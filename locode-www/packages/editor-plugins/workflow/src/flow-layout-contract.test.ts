@@ -64,7 +64,8 @@ describe('workflow layout across editor and MCP persistence', () => {
     'keeps %s paths and manual edits through both serializers',
     async (direction) => {
       const before = document();
-      const result = await layoutWorkflow(before, { direction });
+      const result = await layoutWorkflow(before, { direction, operation: 'rearrange' });
+      expect(result.status).toBe('candidate');
       expect(before.nodes.every((node) => node.x === 0 && node.y === 0)).toBe(true);
       expect(result.document.nodes.map((node) => node.properties)).toEqual(
         before.nodes.map((node) => node.properties),
@@ -94,7 +95,8 @@ describe('workflow layout across editor and MCP persistence', () => {
   );
 
   it('rebinds persisted anchors after published node and edge IDs change', async () => {
-    const { document: original } = await layoutWorkflow(document());
+    const { document: original } = await layoutWorkflow(document(), { operation: 'rearrange' });
+    original.nodes[1]!.layout = { version: 1, mode: 'manual', fixed: true };
     const backend = flowDocumentToBackendFormat(original);
     for (const node of backend.nodeList) node.nodeId = `published-${node.nodeId}`;
     for (const edge of backend.transList) {
@@ -103,6 +105,11 @@ describe('workflow layout across editor and MCP persistence', () => {
       edge.endNodeId = `published-${edge.endNodeId}`;
     }
     const reopened = backendFormatToFlowDocument(backend, original.id, original.name);
+    expect(reopened.nodes.find((node) => node.id === 'published-work')?.layout).toEqual({
+      version: 1,
+      mode: 'manual',
+      fixed: true,
+    });
     const graph = flowDocumentToGraph(reopened);
     for (const edge of graph.edges) {
       expect(edge.sourceHandle).toBe(`source:${edge.id}`);
@@ -156,7 +163,9 @@ describe('workflow layout across editor and MCP persistence', () => {
     before.variables = [{ varName: 'decision', defaultValue: 'pending' }];
     before.roles = [{ roleCode: 'reviewer', roleName: '审核人' }];
     before.organizes = [{ roleCode: 'department', roleName: '办理部门' }];
-    const { document: intended } = await layoutWorkflow(before);
+    const result = await layoutWorkflow(before, { operation: 'rearrange' });
+    expect(result.status).toBe('candidate');
+    const intended = result.document;
     const throughMcp = mcpRead(flowDocumentToBackendFormat(intended), intended.id, intended.name);
     const reopened = backendFormatToFlowDocument(mcpWrite(throughMcp), intended.id, intended.name);
     for (const field of ['groups', 'stages', 'variables', 'roles', 'organizes'] as const) {
@@ -178,5 +187,66 @@ describe('workflow layout across editor and MCP persistence', () => {
     const graph = flowDocumentToGraph(old);
     expect(JSON.stringify(old)).toBe(frozen);
     expect(graph.edges.every((edge) => !edge.data?.layout)).toBe(true);
+    expect(graph.nodes.every((node) => !node.data.layout)).toBe(true);
+  });
+
+  it('keeps node, group and stage protection through editor, backend, MCP and graph saves', () => {
+    const before = document();
+    before.variables = [{ varName: 'decision', defaultValue: 'pending' }];
+    before.roles = [{ roleCode: 'reviewer', roleName: '审核人' }];
+    before.organizes = [{ roleCode: 'department', roleName: '办理部门' }];
+    before.nodes[0]!.layout = { version: 1, mode: 'auto' };
+    before.nodes[1]!.layout = { version: 1, mode: 'manual', fixed: true };
+    before.nodes[2]!.layout = { version: 1, mode: 'manual', fixed: false };
+    before.nodes[1]!.properties.groupId = 'protected-group';
+    before.nodes[1]!.properties.stageCode = 'protected-stage';
+    before.groups = [
+      {
+        id: 'protected-group',
+        name: '固定区域',
+        x: 100,
+        y: 100,
+        width: 400,
+        height: 300,
+        entryNodeId: 'work',
+        exits: [{ id: 'exit-work', nodeId: 'work' }],
+        layout: { version: 1, mode: 'manual', fixed: true },
+      },
+    ];
+    before.stages = [
+      {
+        stageCode: 'protected-stage',
+        stageName: '固定泳道',
+        laneX: 0,
+        laneY: 0,
+        laneWidth: 700,
+        laneHeight: 600,
+        layout: { version: 1, mode: 'auto', fixed: true },
+      },
+    ];
+    const backend = flowDocumentToBackendFormat(before);
+    expect(backend.nodeList.find((node) => node.nodeId === 'work')?.editorLayout).toEqual(
+      before.nodes[1]!.layout,
+    );
+    expect(backend.groups?.[0]?.editorLayout).toEqual(before.groups[0]!.layout);
+    expect(backend.stages?.[0]?.editorLayout).toEqual(before.stages[0]!.layout);
+    expect(backend.groups?.[0]).not.toHaveProperty('layout');
+    expect(backend.stages?.[0]).not.toHaveProperty('layout');
+    const throughMcp = mcpRead(backend, before.id, before.name);
+    const reopened = backendFormatToFlowDocument(mcpWrite(throughMcp), before.id, before.name);
+    const graph = flowDocumentToGraph(reopened);
+    const saved = flowGraphToDocument({ ...reopened, ...graph });
+    expect(saved.nodes.map((node) => node.layout)).toEqual(before.nodes.map((node) => node.layout));
+    expect(saved.groups?.map((group) => group.layout)).toEqual(
+      before.groups.map((group) => group.layout),
+    );
+    expect(saved.stages?.map((stage) => stage.layout)).toEqual(
+      before.stages.map((stage) => stage.layout),
+    );
+    expect(saved.variables).toEqual(before.variables);
+    expect(saved.roles).toEqual(before.roles);
+    expect(saved.organizes).toEqual(before.organizes);
+    expect(saved.nodes[3]?.layout).toBeUndefined();
+    expect(JSON.parse(JSON.stringify(saved.nodes[3]))).not.toHaveProperty('layout');
   });
 });

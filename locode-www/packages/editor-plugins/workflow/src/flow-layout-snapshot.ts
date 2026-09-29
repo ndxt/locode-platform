@@ -13,6 +13,7 @@ export function getFlowGraphSignature(
       node.data.nodeType,
       node.data.properties,
       node.data.ports,
+      node.data.layout,
     ]),
     edges: edges.map((edge) => [
       edge.id,

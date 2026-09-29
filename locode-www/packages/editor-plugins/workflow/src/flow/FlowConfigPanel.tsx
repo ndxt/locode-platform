@@ -8,6 +8,7 @@ import type { FlowValidationIssue } from '../types';
 interface FlowConfigPanelProps {
   pluginContext?: PluginContext | undefined;
   attrs: Record<string, unknown>;
+  layoutDirection?: 'vertical' | 'horizontal' | undefined;
   attrsIssues: FlowValidationIssue[];
   attrsIssueMap: Record<string, string>;
   onAttrsChange: (patch: Record<string, unknown>) => void;
@@ -37,6 +38,7 @@ function InspectorIssueList({ issues }: { issues: FlowValidationIssue[] }) {
 
 export function FlowConfigPanel({
   attrs,
+  layoutDirection,
   pluginContext,
   attrsIssues,
   attrsIssueMap,
@@ -124,8 +126,10 @@ export function FlowConfigPanel({
       <div className="flow-inspector__section">
         <div className="flow-inspector__section-title">流程布局</div>
         <SelectField
-          label="排列方式"
-          value={attrs.layoutDirection ?? attrs.stageLayoutDirection ?? 'vertical'}
+          label="排列方式（先预览后应用）"
+          value={
+            layoutDirection ?? attrs.layoutDirection ?? attrs.stageLayoutDirection ?? 'vertical'
+          }
           options={FLOW_LAYOUT_OPTIONS}
           onChange={(value) => {
             const nextDirection = value || 'vertical';

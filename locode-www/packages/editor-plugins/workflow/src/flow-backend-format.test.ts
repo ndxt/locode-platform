@@ -4,6 +4,52 @@ import { backendFormatToFlowDocument, flowDocumentToBackendFormat } from './flow
 import type { FlowDocumentSchema } from './types';
 
 describe('flow backend format', () => {
+  it('preserves editor context when a legacy document first pins one node before any layout run', () => {
+    const document: FlowDocumentSchema = {
+      id: 'legacy-pin',
+      name: '旧图固定',
+      type: 'workflow-flow',
+      attrs: { flowName: '旧图固定', moduleId: 'module' },
+      nodes: [
+        {
+          id: 'a',
+          type: 'commonly',
+          x: 120,
+          y: 130,
+          properties: { nodeName: '审核', groupId: 'g', stageCode: 's' },
+          layout: { version: 1, mode: 'manual', fixed: true },
+        },
+      ],
+      edges: [],
+      groups: [{ id: 'g', name: '区域', x: 100, y: 100, width: 300, height: 200, exits: [] }],
+      stages: [
+        {
+          stageCode: 's',
+          stageName: '泳道',
+          laneX: 80,
+          laneY: 80,
+          laneWidth: 360,
+          laneHeight: 260,
+        },
+      ],
+      variables: [{ variableName: '结果' }],
+      roles: [{ roleCode: 'r' }],
+      organizes: [{ unitCode: 'u' }],
+    };
+    const backend = flowDocumentToBackendFormat(document);
+    expect(backend.editorLayout).toBeUndefined();
+    expect(backend.nodeList[0]!.editorLayout).toEqual(document.nodes[0]!.layout);
+    expect(backend.groups).toEqual(document.groups);
+    const restored = backendFormatToFlowDocument(backend, document.id, document.name);
+    expect(restored).toMatchObject({
+      groups: document.groups,
+      stages: document.stages,
+      variables: document.variables,
+      roles: document.roles,
+      organizes: document.organizes,
+    });
+    expect(restored.nodes[0]!.layout).toEqual(document.nodes[0]!.layout);
+  });
   it('preserves automatic-node bean and message configuration', () => {
     const document: FlowDocumentSchema = {
       id: '001592',
@@ -84,7 +130,9 @@ describe('flow backend format', () => {
     });
 
     const roundTrip = backendFormatToFlowDocument(backend, document.id, document.name);
-    expect(roundTrip.nodes[0]?.properties.optParam).toBe('{"flowResult":"驳回","optTag":"#leaveNo#"}');
+    expect(roundTrip.nodes[0]?.properties.optParam).toBe(
+      '{"flowResult":"驳回","optTag":"#leaveNo#"}',
+    );
   });
 
   it('recovers legacy object-shaped D+C optParam back to string', () => {
@@ -105,7 +153,9 @@ describe('flow backend format', () => {
     };
 
     const roundTrip = backendFormatToFlowDocument(backend, '001594', 'legacy');
-    expect(roundTrip.nodes[0]?.properties.optParam).toBe('{"flowResult":"驳回","optTag":"#leaveNo#"}');
+    expect(roundTrip.nodes[0]?.properties.optParam).toBe(
+      '{"flowResult":"驳回","optTag":"#leaveNo#"}',
+    );
   });
 
   it('persists adjusted edge anchor ports and handles into the backend format', () => {
@@ -120,7 +170,9 @@ describe('flow backend format', () => {
           type: 'start',
           x: 120,
           y: 120,
-          ports: [{ id: 'source:trans-1', kind: 'source', side: 'right', offset: 0.3, mode: 'auto' }],
+          ports: [
+            { id: 'source:trans-1', kind: 'source', side: 'right', offset: 0.3, mode: 'auto' },
+          ],
           properties: { nodeName: '开始', nodeCode: 'start-1', nodeType: 'A' },
         },
         {
@@ -128,7 +180,9 @@ describe('flow backend format', () => {
           type: 'end',
           x: 320,
           y: 320,
-          ports: [{ id: 'target:trans-1', kind: 'target', side: 'left', offset: 0.7, mode: 'auto' }],
+          ports: [
+            { id: 'target:trans-1', kind: 'target', side: 'left', offset: 0.7, mode: 'auto' },
+          ],
           properties: { nodeName: '结束', nodeCode: 'end-1', nodeType: 'F' },
         },
       ],

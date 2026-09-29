@@ -60,6 +60,11 @@ export function FlowGroupNodeView({ id, data, selected }: NodeProps<FlowCanvasNo
       style={{ width, height }}
       onClick={handleNodeClick}
     >
+      {data.layout?.fixed ? (
+        <span className="flow-group-node__layout-pin" title="区域及成员受保护">
+          固定区域
+        </span>
+      ) : null}
       <Handle
         id={FLOW_GROUP_ENTRY_HANDLE_ID}
         type="target"

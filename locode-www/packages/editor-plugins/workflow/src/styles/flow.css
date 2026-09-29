@@ -2992,3 +2992,133 @@
   font-size: 11px;
   white-space: nowrap;
 }
+
+.flow-layout-panel {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 50;
+  width: 326px;
+  max-height: calc(100% - 24px);
+  overflow: auto;
+  padding: 14px;
+  background: var(--bg-panel, #fff);
+  color: var(--text-primary, #1f2937);
+  border: 1px solid var(--border-primary, #cbd5e1);
+  border-radius: 10px;
+  box-shadow: 0 8px 28px #0f172a20;
+  font-size: 12px;
+}
+.flow-layout-panel header,
+.flow-layout-panel footer,
+.flow-layout-panel__switch {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.flow-layout-panel button {
+  padding: 6px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.flow-layout-panel button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.flow-layout-panel button[aria-pressed='true'],
+.flow-layout-panel .flow-layout-panel__apply {
+  background: #2563eb;
+  color: white;
+  border-color: #2563eb;
+}
+.flow-layout-panel__actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.flow-layout-panel p {
+  line-height: 1.6;
+  margin: 10px 0;
+}
+.flow-layout-panel small {
+  display: block;
+  line-height: 1.5;
+  margin: 10px 0;
+  color: #64748b;
+}
+.flow-layout-panel table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 8px 0;
+  font-size: 11px;
+}
+.flow-layout-panel td,
+.flow-layout-panel th {
+  text-align: right;
+  padding: 4px;
+  border-bottom: 1px solid #e2e8f0;
+}
+.flow-layout-panel td:first-child,
+.flow-layout-panel th:first-child {
+  text-align: left;
+}
+.flow-layout-panel ul {
+  padding-left: 18px;
+  line-height: 1.5;
+}
+.flow-layout-panel footer {
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+.flow-node__layout-pin,
+.flow-group-node__layout-pin {
+  position: absolute;
+  right: -8px;
+  top: -9px;
+  background: #fff;
+  color: #2563eb;
+  border: 1px solid #93c5fd;
+  border-radius: 8px;
+  padding: 1px 3px;
+  font-size: 10px;
+  pointer-events: none;
+}
+
+.flow-stage-lane__layout-actions {
+  position: absolute;
+  top: 44px;
+  left: 8px;
+  z-index: 15;
+  display: flex;
+  gap: 4px;
+  pointer-events: auto;
+}
+.flow-stage-lane__layout-actions button {
+  border: 1px solid #93c5fd;
+  border-radius: 4px;
+  background: #fff;
+  color: #2563eb;
+  padding: 3px 6px;
+  font-size: 11px;
+  cursor: pointer;
+}
+.flow-layout-preview-change .flow-node,
+.flow-layout-preview-change .flow-group-node {
+  outline: 2px solid #818cf8;
+  outline-offset: 3px;
+}
+
+.flow-layout-preview-change .react-flow__edge-path {
+  /* Preview highlighting takes precedence over the edge renderer's inline selection color. */
+  stroke: #6366f1 !important;
+}
+
+.flow-layout-preview-change .flow-edge__arrow {
+  fill: #6366f1;
+  stroke: #6366f1;
+}

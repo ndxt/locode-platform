@@ -1,4 +1,8 @@
-import type { WorkflowEdgeLayout, WorkflowDocumentLayout } from '@shenbi/schema';
+import type {
+  WorkflowEdgeLayout,
+  WorkflowDocumentLayout,
+  WorkflowElementLayout,
+} from '@shenbi/schema';
 import type * as React from 'react';
 import type { CanvasToolMode, PaletteAssetGroup, PaletteAssetInsertKind } from '@shenbi/editor-ui';
 import type { FSTreeNode, HistorySnapshot } from '@shenbi/editor-core';
@@ -258,6 +262,7 @@ export interface FlowVariable extends Record<string, unknown> {
 }
 
 export interface FlowStage extends Record<string, unknown> {
+  layout?: WorkflowElementLayout | undefined;
   stageName?: string | undefined;
   stageCode?: string | undefined;
   stageDesc?: string | undefined;
@@ -474,6 +479,7 @@ export interface FlowUnitOption extends FlowLookupOption {
 }
 
 export interface FlowDocumentNode {
+  layout?: WorkflowElementLayout | undefined;
   id: string;
   type: FlowNodeType;
   x: number;
@@ -489,6 +495,7 @@ export interface FlowDocumentGroupExit extends Record<string, unknown> {
 }
 
 export interface FlowDocumentGroup extends Record<string, unknown> {
+  layout?: WorkflowElementLayout | undefined;
   id: string;
   name: string;
   description?: string | undefined;
@@ -661,6 +668,7 @@ export interface FlowDocumentSchema {
 }
 
 export interface FlowCanvasNodeData extends Record<string, unknown> {
+  layout?: WorkflowElementLayout | undefined;
   layoutDirection?: FlowLayoutDirection | undefined;
   nodeType: FlowCanvasNodeType;
   label: string;
@@ -921,7 +929,7 @@ export type FlowNodeSelectorState =
 
 export interface FlowNodeContextMenuState {
   nodeId: string;
-  nodeType: FlowNodeType;
+  nodeType: FlowCanvasNodeType;
   selectedNodeIds?: string[] | undefined;
   position: { x: number; y: number };
 }
@@ -933,6 +941,8 @@ export interface FlowEdgeContextMenuState {
 }
 
 export interface FlowCanvasProps {
+  layoutDirectionRequest?: { direction: FlowStageLayoutDirection; token: number } | undefined;
+  documentSnapshot?: FlowDocumentSchema | undefined;
   nodes: FlowCanvasNode[];
   edges: FlowCanvasEdge[];
   stages: FlowStage[];
@@ -955,6 +965,7 @@ export interface FlowCanvasProps {
     edges: FlowCanvasEdge[],
     stages?: FlowStage[],
     layout?: WorkflowDocumentLayout,
+    canonicalDocument?: FlowDocumentSchema,
   ) => void;
   onSelectElement: (selection: FlowSelection) => void;
 }
@@ -1107,11 +1118,19 @@ export type FlowSortOrder = 'asc' | 'desc';
 
 export type FlowSortBy = 'name' | 'type' | 'updatedAt';
 
-export type FlowNodeMenuAction = 'change' | 'duplicate' | 'delete';
+export type FlowNodeMenuAction =
+  | 'change'
+  | 'duplicate'
+  | 'delete'
+  | 'fix'
+  | 'unfix'
+  | 'allow-auto'
+  | 'layout-selection';
 
 export interface FlowNodeContextMenuProps {
+  fixed?: boolean | undefined;
   nodeId: string;
-  nodeType: FlowNodeType;
+  nodeType: FlowCanvasNodeType;
   selectedNodeIds?: readonly string[] | undefined;
   position: { x: number; y: number };
   readOnly?: boolean | undefined;
@@ -1128,6 +1147,7 @@ export interface FlowNodeSelectorPanelProps {
 }
 
 export interface BackendFlowNode {
+  editorLayout?: WorkflowElementLayout | undefined;
   groupId?: string | undefined;
   nodeId: string;
   nodeName: string;
@@ -1190,14 +1210,23 @@ export interface BackendFlowTrans {
     | undefined;
 }
 
+export type BackendFlowGroup = Omit<FlowDocumentGroup, 'layout'> & {
+  editorLayout?: WorkflowElementLayout | undefined;
+  layout?: WorkflowElementLayout | undefined;
+};
+export type BackendFlowStage = Omit<FlowStage, 'layout'> & {
+  editorLayout?: WorkflowElementLayout | undefined;
+  layout?: WorkflowElementLayout | undefined;
+};
+
 export interface BackendFlowDocument {
   variables?: FlowVariable[] | undefined;
   roles?: FlowRole[] | undefined;
   organizes?: FlowOrganize[] | undefined;
   attrs?: FlowDocumentAttrs | undefined;
   viewport?: FlowViewport | undefined;
-  groups?: FlowDocumentGroup[] | undefined;
-  stages?: FlowStage[] | undefined;
+  groups?: BackendFlowGroup[] | undefined;
+  stages?: BackendFlowStage[] | undefined;
   editorLayout?: WorkflowDocumentLayout | undefined;
   nodeList: BackendFlowNode[];
   transList: BackendFlowTrans[];

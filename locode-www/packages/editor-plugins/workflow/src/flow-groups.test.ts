@@ -233,7 +233,17 @@ describe('expanded group display anchors', () => {
         properties: {},
       },
     ]);
-    const routed = (await routeWorkflow(document)).document;
+    // This case verifies expanded endpoint anchors, so use a valid member
+    // region; routing-only must not move an overlapping external node.
+    document.nodes.find((node) => node.id === 'before')!.x = 0;
+    document.nodes.find((node) => node.id === 'after')!.x = 700;
+    for (const node of document.nodes) {
+      if (['entry', 'exit-a', 'exit-b'].includes(node.id)) node.properties.groupId = 'group-1';
+    }
+    Object.assign(document.groups![0]!, { x: 180, y: 0, width: 440, height: 300 });
+    const result = await routeWorkflow(document);
+    expect(result.status).toBe('candidate');
+    const routed = result.document;
     const originalEdges = JSON.stringify(routed.edges);
     const graph = flowDocumentToGraph(routed);
     expect(JSON.stringify(routed.edges)).toBe(originalEdges);

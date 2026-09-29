@@ -574,6 +574,7 @@ describe('workflow auto layout', () => {
   it('lays out a linear flow top to bottom and assigns vertical ports', async () => {
     const graph = flowDocumentToGraph(createLinearDocument());
     const layout = await applyWorkflowAutoLayout({
+      operation: 'rearrange',
       nodes: graph.nodes,
       edges: graph.edges,
       stages: [],
@@ -600,6 +601,7 @@ describe('workflow auto layout', () => {
   it('lays out a linear flow left to right and assigns horizontal ports', async () => {
     const graph = flowDocumentToGraph(createLinearDocument());
     const layout = await applyWorkflowAutoLayout({
+      operation: 'rearrange',
       nodes: graph.nodes,
       edges: graph.edges,
       stages: [],
@@ -626,6 +628,7 @@ describe('workflow auto layout', () => {
   it('spreads branch route ports instead of merging them at the center', async () => {
     const graph = flowDocumentToGraph(createBranchDocument(3));
     const layout = await applyWorkflowAutoLayout({
+      operation: 'rearrange',
       nodes: graph.nodes,
       edges: graph.edges,
       stages: [],
@@ -657,7 +660,7 @@ describe('workflow auto layout', () => {
     }
   });
 
-  it('recalculates connected manual ports when auto layout runs', async () => {
+  it('preserves the side and offset of manual ports during explicit rearrangement', async () => {
     const document = createBranchDocument(2);
     document.nodes.find((node) => node.id === 'branch-1')!.ports = [
       {
@@ -670,6 +673,7 @@ describe('workflow auto layout', () => {
     ];
     const graph = flowDocumentToGraph(document);
     const layout = await applyWorkflowAutoLayout({
+      operation: 'rearrange',
       nodes: graph.nodes,
       edges: graph.edges,
       stages: [],
@@ -682,17 +686,18 @@ describe('workflow auto layout', () => {
 
     expect(port).toMatchObject({
       kind: 'source',
-      mode: 'auto',
+      mode: 'manual',
+      side: 'right',
+      offset: 0.25,
     });
     expect(port?.offset).toBeGreaterThanOrEqual(0.16 - Number.EPSILON);
     expect(port?.offset).toBeLessThanOrEqual(0.84 + Number.EPSILON);
-    expect(port?.side).not.toBe('right');
-    expect(port?.offset).not.toBe(0.25);
   });
 
   it('separates branch targets into distinct lanes in vertical layout', async () => {
     const graph = flowDocumentToGraph(createBranchDocument(2));
     const layout = await applyWorkflowAutoLayout({
+      operation: 'rearrange',
       nodes: graph.nodes,
       edges: graph.edges,
       stages: [],
@@ -703,7 +708,7 @@ describe('workflow auto layout', () => {
     const secondRoute = layout.nodes.find((node) => node.id === 'route-2');
 
     expect(Math.abs(firstRoute!.position.x - secondRoute!.position.x)).toBeGreaterThanOrEqual(
-      136 + 96,
+      136 + 64,
     );
     expect(Math.min(firstRoute!.position.y, secondRoute!.position.y)).toBeGreaterThan(
       branch!.position.y,
@@ -713,6 +718,7 @@ describe('workflow auto layout', () => {
   it('routes diagonal branch exits through relative convex waypoints', async () => {
     const graph = flowDocumentToGraph(createBranchDocument(2));
     const layout = await applyWorkflowAutoLayout({
+      operation: 'rearrange',
       nodes: graph.nodes,
       edges: graph.edges,
       stages: [],
@@ -747,6 +753,7 @@ describe('workflow auto layout', () => {
   it('separates branch targets into distinct lanes in horizontal layout', async () => {
     const graph = flowDocumentToGraph(createBranchDocument(2));
     const layout = await applyWorkflowAutoLayout({
+      operation: 'rearrange',
       nodes: graph.nodes,
       edges: graph.edges,
       stages: [],
@@ -757,7 +764,7 @@ describe('workflow auto layout', () => {
     const secondRoute = layout.nodes.find((node) => node.id === 'route-2');
 
     expect(Math.abs(firstRoute!.position.y - secondRoute!.position.y)).toBeGreaterThanOrEqual(
-      58 + 96,
+      58 + 64,
     );
     expect(Math.min(firstRoute!.position.x, secondRoute!.position.x)).toBeGreaterThan(
       branch!.position.x,
@@ -785,6 +792,7 @@ describe('workflow auto layout', () => {
   it('keeps spine nodes centered and routes fork-join edges through separated waypoints', async () => {
     const graph = flowDocumentToGraph(createForkJoinDocument());
     const layout = await applyWorkflowAutoLayout({
+      operation: 'rearrange',
       nodes: graph.nodes,
       edges: graph.edges,
       stages: [],
@@ -803,7 +811,7 @@ describe('workflow auto layout', () => {
     expect(end && branch ? Math.abs(getNodeCenterX(end) - getNodeCenterX(branch)) : 999).toBe(0);
     expect(
       Math.abs((leftRoute?.position.x ?? 0) - (rightRoute?.position.x ?? 0)),
-    ).toBeGreaterThanOrEqual(136 + 96);
+    ).toBeGreaterThanOrEqual(136 + 64);
     expect(incomingEndEdges.every((edge) => (edge.data?.waypoints?.length ?? 0) > 0)).toBe(true);
     expect(JSON.stringify(incomingEndEdges[0]?.data?.waypoints)).not.toBe(
       JSON.stringify(incomingEndEdges[1]?.data?.waypoints),
@@ -813,6 +821,7 @@ describe('workflow auto layout', () => {
   it('keeps multi-input join nodes on the visual spine and separates branch labels', async () => {
     const graph = flowDocumentToGraph(createBranchJoinDocument());
     const layout = await applyWorkflowAutoLayout({
+      operation: 'rearrange',
       nodes: graph.nodes,
       edges: graph.edges,
       stages: [],
@@ -878,6 +887,7 @@ describe('workflow auto layout', () => {
     ];
     const graph = flowDocumentToGraph(document);
     const layout = await applyWorkflowAutoLayout({
+      operation: 'rearrange',
       nodes: graph.nodes,
       edges: graph.edges,
       stages: graph.stages,
@@ -931,6 +941,7 @@ describe('workflow auto layout', () => {
     const document = createForkJoinDocument();
     const graph = flowDocumentToGraph(document);
     const layout = await applyWorkflowAutoLayout({
+      operation: 'rearrange',
       nodes: graph.nodes,
       edges: graph.edges,
       stages: [],

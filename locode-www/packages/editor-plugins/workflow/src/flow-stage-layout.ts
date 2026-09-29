@@ -1,3 +1,4 @@
+import { preserveFlowLayoutProtection } from './flow-layout-protection';
 import {
   FLOW_NODE_TYPES,
   type FlowCanvasNode,
@@ -1143,16 +1144,18 @@ export function applyFlowDesignLayout(
 ): FlowDesignLayoutResult {
   const nextNodes = applyFlowDesignMembershipNodes(nodes, stages, direction, options);
   if (options.compactStages === true) {
-    return { nodes: nextNodes, stages };
+    return preserveFlowLayoutProtection(nodes, nextNodes, stages, stages);
   }
   const nextStages = expandFlowStagesToFitNodes(stages, nextNodes, direction);
   if (nextStages === stages) {
-    return { nodes: nextNodes, stages };
+    return preserveFlowLayoutProtection(nodes, nextNodes, stages, stages);
   }
-  return {
-    nodes: moveFlowNodesWithStageLayout(nextNodes, stages, nextStages, direction),
-    stages: nextStages,
-  };
+  return preserveFlowLayoutProtection(
+    nodes,
+    moveFlowNodesWithStageLayout(nextNodes, stages, nextStages, direction),
+    stages,
+    nextStages,
+  );
 }
 
 export function applyFlowDesignMembership(

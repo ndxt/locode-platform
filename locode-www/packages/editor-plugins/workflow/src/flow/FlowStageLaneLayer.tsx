@@ -1,3 +1,4 @@
+import type { FlowProtectionAction } from '../flow-layout-protection';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Clock, Columns3, Hand, Trash2 } from 'lucide-react';
 import type { FlowStage, FlowStageLayoutDirection, FlowViewport } from '../types';
@@ -12,6 +13,8 @@ import {
 } from '../flow-stage-layout';
 
 interface FlowStageLaneLayerProps {
+  onStageProtection?: ((stageCode: string, action: FlowProtectionAction) => void) | undefined;
+  onStageLayout?: ((stageCode: string) => void) | undefined;
   layer?: 'body' | 'controls' | undefined;
   stages: FlowStage[];
   direction: FlowStageLayoutDirection;
@@ -116,6 +119,8 @@ export function FlowStageLaneLayer({
   onStageReorder,
   onStageResize,
   onStageDelete,
+  onStageProtection,
+  onStageLayout,
 }: FlowStageLaneLayerProps) {
   const dragStateRef = useRef<StageDragState | null>(null);
   const previewFrameRef = useRef<number | null>(null);
@@ -345,6 +350,21 @@ export function FlowStageLaneLayer({
                   </span>
                 </span>
               </button>
+            ) : null}
+            {layer === 'controls' && isSelected && !readOnly ? (
+              <div className="flow-stage-lane__layout-actions nopan">
+                <button
+                  onClick={() =>
+                    onStageProtection?.(stageCode, stage.layout?.fixed ? 'unfix' : 'fix')
+                  }
+                >
+                  {stage.layout?.fixed ? '取消固定泳道' : '固定泳道区域'}
+                </button>
+                <button onClick={() => onStageProtection?.(stageCode, 'allow-auto')}>
+                  允许自动安排
+                </button>
+                <button onClick={() => onStageLayout?.(stageCode)}>整理泳道内容…</button>
+              </div>
             ) : null}
             {layer === 'controls' && !readOnly ? (
               <button

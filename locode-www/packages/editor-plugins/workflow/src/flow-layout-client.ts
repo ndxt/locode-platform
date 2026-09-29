@@ -1,3 +1,4 @@
+import type { WorkflowLayoutOptions } from '@shenbi/workflow-layout';
 import type { layoutFlowCanvasDocument } from './flow-layout-worker';
 import type { FlowDocumentSchema } from './types';
 
@@ -6,7 +7,12 @@ type Result = Awaited<ReturnType<typeof layoutFlowCanvasDocument>>;
 /** A worker is terminated on timeout/cancel so expensive layouts never block later edits. */
 export function requestFlowLayout(
   document: FlowDocumentSchema,
-  options: { signal?: AbortSignal; routeOnly?: boolean; timeoutMs?: number } = {},
+  options: {
+    signal?: AbortSignal;
+    routeOnly?: boolean;
+    timeoutMs?: number;
+    layoutOptions?: WorkflowLayoutOptions;
+  } = {},
 ): Promise<Result> {
   return new Promise((resolve, reject) => {
     if (options.signal?.aborted) {
@@ -38,7 +44,7 @@ export function requestFlowLayout(
         const blocking = !options.routeOnly
           ? event.data.result.quality.issues?.find((issue) => issue.severity === 'error')
           : undefined;
-        if (blocking) {
+        if (blocking && event.data.result.status !== 'blocked') {
           fail(new Error(`布局未应用：${blocking.message}。已保留原图。`));
           return;
         }
@@ -47,6 +53,6 @@ export function requestFlowLayout(
       }
     };
     worker.onerror = (event) => fail(new Error(event.message || '布局计算失败'));
-    worker.postMessage({ document, routeOnly: options.routeOnly });
+    worker.postMessage({ document, routeOnly: options.routeOnly, options: options.layoutOptions });
   });
 }

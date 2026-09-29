@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyWorkflowAutoLayout } from './flow-auto-layout';
-import { flowDocumentToGraph } from './flow-document';
+import { flowDocumentToGraph, flowGraphToDocument } from './flow-document';
+import { buildInstanceGraphView } from './instance/instance-runtime';
 import { getFlowNodeFallbackSize } from './flow-node-ports';
 import type { FlowDocumentSchema } from './types';
 
@@ -55,11 +56,23 @@ function createBranchDocument(routeCount = 2): FlowDocumentSchema {
 }
 
 describe('mixed-size flow layout direction', () => {
+  it('keeps canonical direction through design, instance and save without changing legacy attrs', () => {
+    const document = createBranchDocument(2);
+    document.layout = { version: 1, direction: 'horizontal', engineVersion: 'test' };
+    const graph = flowDocumentToGraph(document);
+    expect(graph.nodes.every((node) => node.data.layoutDirection === 'horizontal')).toBe(true);
+    const instance = buildInstanceGraphView({ flowInstId: 'instance' }, document);
+    expect(instance.nodes.every((node) => node.data.layoutDirection === 'horizontal')).toBe(true);
+    const saved = flowGraphToDocument({ ...document, ...graph });
+    expect(saved.layout).toEqual(document.layout);
+    expect(saved.attrs).toEqual(document.attrs);
+  });
   it.each(['horizontal', 'vertical'] as const)(
     'lays out overlapping nodes forward in %s layout',
     async (direction) => {
       const graph = flowDocumentToGraph(createBranchDocument(2));
       const layout = await applyWorkflowAutoLayout({
+        operation: 'rearrange',
         nodes: graph.nodes,
         edges: graph.edges,
         stages: [],

@@ -45,7 +45,6 @@ import {
   Field,
   FlowExpressionVariablesProvider,
   SelectField,
-  SuggestField,
   UnitSuggestField,
 } from '../components/FlowFields';
 import { FlowBusinessField } from '../components/FlowBusinessField';
@@ -560,7 +559,9 @@ export function FlowNodeConfigPanel({
     const title = getTrimmedText(selectedStage.stageName) || '阶段';
     const Icon = NODE_ICONS.stage;
     const stageLayoutDirection = getFlowStageLayoutDirection(
-      document?.attrs.layoutDirection ?? document?.attrs.stageLayoutDirection,
+      document?.layout?.direction ??
+        document?.attrs.layoutDirection ??
+        document?.attrs.stageLayoutDirection,
     );
     const patchStage = (patch: Record<string, unknown>) => {
       if (!stageCode || !onStageChange) {

@@ -478,11 +478,13 @@ describe('flow stage layout helpers', () => {
 
   it('assigns and clears node stageCode by vertical lane membership by default', () => {
     const insideNode = createFlowCanvasNode({
+      layout: { version: 1, mode: 'auto' },
       id: 'inside',
       type: 'commonly',
       position: { x: 520, y: 120 },
     });
     const outsideNode = createFlowCanvasNode({
+      layout: { version: 1, mode: 'auto' },
       id: 'outside',
       type: 'commonly',
       position: { x: 160, y: 420 },
@@ -502,6 +504,7 @@ describe('flow stage layout helpers', () => {
 
   it('clamps a staged node into the vertical lane inner padding area', () => {
     const node = createFlowCanvasNode({
+      layout: { version: 1, mode: 'auto' },
       id: 'inside',
       type: 'commonly',
       position: { x: 520, y: 84 },
@@ -519,12 +522,14 @@ describe('flow stage layout helpers', () => {
 
   it('expands a vertical stage to keep padding around staged content', () => {
     const firstNode = createFlowCanvasNode({
+      layout: { version: 1, mode: 'auto' },
       id: 'node-a',
       type: 'commonly',
       position: { x: 240, y: 190 },
       properties: { stageCode: 'stage_a' },
     });
     const secondNode = createFlowCanvasNode({
+      layout: { version: 1, mode: 'auto' },
       id: 'node-b',
       type: 'commonly',
       position: { x: 240, y: 280 },
@@ -554,6 +559,7 @@ describe('flow stage layout helpers', () => {
 
   it('expands a horizontal stage to keep padding around staged content', () => {
     const node = createFlowCanvasNode({
+      layout: { version: 1, mode: 'auto' },
       id: 'node-a',
       type: 'commonly',
       position: { x: 230, y: 120 },
@@ -573,6 +579,7 @@ describe('flow stage layout helpers', () => {
 
   it('assigns an unstaged node inside a vertical lane body and keeps leading padding', () => {
     const node = createFlowCanvasNode({
+      layout: { version: 1, mode: 'auto' },
       id: 'inside',
       type: 'commonly',
       position: { x: 520, y: 84 },
@@ -589,11 +596,13 @@ describe('flow stage layout helpers', () => {
 
   it('assigns and clears node stageCode by horizontal lane membership when configured', () => {
     const insideNode = createFlowCanvasNode({
+      layout: { version: 1, mode: 'auto' },
       id: 'inside',
       type: 'commonly',
       position: { x: 160, y: 100 },
     });
     const outsideNode = createFlowCanvasNode({
+      layout: { version: 1, mode: 'auto' },
       id: 'outside',
       type: 'commonly',
       position: { x: 520, y: 100 },
@@ -614,6 +623,7 @@ describe('flow stage layout helpers', () => {
 
   it('uses laneOrder when multiple stages overlap', () => {
     const node = createFlowCanvasNode({
+      layout: { version: 1, mode: 'auto' },
       id: 'node-a',
       type: 'commonly',
       position: { x: 180, y: 100 },
@@ -633,6 +643,7 @@ describe('flow stage layout helpers', () => {
 
   it('assigns every real node in a group to the stage hit by the group center', () => {
     const groupNode = createFlowCanvasGroupNode({
+      layout: { version: 1, mode: 'auto' },
       id: 'group-1',
       name: '分组',
       description: '',
@@ -644,11 +655,13 @@ describe('flow stage layout helpers', () => {
       exits: [],
     });
     const insideNodeA = createFlowCanvasNode({
+      layout: { version: 1, mode: 'auto' },
       id: 'inside-a',
       type: 'commonly',
       position: { x: 160, y: 120 },
     });
     const insideNodeB = createFlowCanvasNode({
+      layout: { version: 1, mode: 'auto' },
       id: 'inside-b',
       type: 'commonly',
       position: { x: 320, y: 210 },
@@ -673,6 +686,7 @@ describe('flow stage layout helpers', () => {
 
   it('expands a group to keep inner padding around a newly added member', () => {
     const groupNode = createFlowCanvasGroupNode({
+      layout: { version: 1, mode: 'auto' },
       id: 'group-1',
       name: '分组',
       description: '',
@@ -684,6 +698,7 @@ describe('flow stage layout helpers', () => {
       exits: [],
     });
     const insideNode = createFlowCanvasNode({
+      layout: { version: 1, mode: 'auto' },
       id: 'inside',
       type: 'commonly',
       position: { x: 380, y: 260 },
@@ -701,6 +716,7 @@ describe('flow stage layout helpers', () => {
 
   it('expands a group outward when a member violates left or top padding', () => {
     const groupNode = createFlowCanvasGroupNode({
+      layout: { version: 1, mode: 'auto' },
       id: 'group-1',
       name: '分组',
       description: '',
@@ -712,6 +728,7 @@ describe('flow stage layout helpers', () => {
       exits: [],
     });
     const insideNode = createFlowCanvasNode({
+      layout: { version: 1, mode: 'auto' },
       id: 'inside',
       type: 'commonly',
       position: { x: 130, y: 110 },
@@ -733,6 +750,7 @@ describe('flow stage layout helpers', () => {
 
   it('clears groupId when a moved member leaves its group instead of expanding forever', () => {
     const groupNode = createFlowCanvasGroupNode({
+      layout: { version: 1, mode: 'auto' },
       id: 'group-1',
       name: '分组',
       description: '',
@@ -744,6 +762,7 @@ describe('flow stage layout helpers', () => {
       exits: [],
     });
     const insideNode = createFlowCanvasNode({
+      layout: { version: 1, mode: 'auto' },
       id: 'inside',
       type: 'commonly',
       position: { x: 520, y: 120 },
@@ -763,6 +782,7 @@ describe('flow stage layout helpers', () => {
 
   it('assigns multi-selected moved nodes to the group hit by their batch center', () => {
     const groupNode = createFlowCanvasGroupNode({
+      layout: { version: 1, mode: 'auto' },
       id: 'group-1',
       name: '分组',
       description: '',
@@ -774,11 +794,13 @@ describe('flow stage layout helpers', () => {
       exits: [],
     });
     const firstNode = createFlowCanvasNode({
+      layout: { version: 1, mode: 'auto' },
       id: 'node-a',
       type: 'commonly',
       position: { x: 180, y: 160 },
     });
     const secondNode = createFlowCanvasNode({
+      layout: { version: 1, mode: 'auto' },
       id: 'node-b',
       type: 'commonly',
       position: { x: 320, y: 220 },
@@ -799,6 +821,7 @@ describe('flow stage layout helpers', () => {
 
   it('persists automatically expanded group size when converting graph to document', () => {
     const groupNode = createFlowCanvasGroupNode({
+      layout: { version: 1, mode: 'auto' },
       id: 'group-1',
       name: '分组',
       description: '',
@@ -810,6 +833,7 @@ describe('flow stage layout helpers', () => {
       exits: [],
     });
     const insideNode = createFlowCanvasNode({
+      layout: { version: 1, mode: 'auto' },
       id: 'inside',
       type: 'commonly',
       position: { x: 380, y: 260 },
@@ -832,6 +856,7 @@ describe('flow stage layout helpers', () => {
 
   it('moves staged nodes by the stage delta after reordering lanes', () => {
     const node = createFlowCanvasNode({
+      layout: { version: 1, mode: 'auto' },
       id: 'node-a',
       type: 'commonly',
       position: { x: 240, y: 312 },
@@ -851,6 +876,7 @@ describe('flow stage layout helpers', () => {
 
   it('moves a group and its internal nodes by the group stage delta after reordering lanes', () => {
     const groupNode = createFlowCanvasGroupNode({
+      layout: { version: 1, mode: 'auto' },
       id: 'group-1',
       name: '分组',
       description: '',
@@ -862,6 +888,7 @@ describe('flow stage layout helpers', () => {
       exits: [],
     });
     const insideNode = createFlowCanvasNode({
+      layout: { version: 1, mode: 'auto' },
       id: 'inside-a',
       type: 'commonly',
       position: { x: 180, y: 300 },
@@ -889,11 +916,13 @@ describe('flow stage layout helpers', () => {
 
   it('assigns moved real nodes as one batch when the selection center hits a stage', () => {
     const firstNode = createFlowCanvasNode({
+      layout: { version: 1, mode: 'auto' },
       id: 'node-a',
       type: 'commonly',
       position: { x: 120, y: 150 },
     });
     const secondNode = createFlowCanvasNode({
+      layout: { version: 1, mode: 'auto' },
       id: 'node-b',
       type: 'commonly',
       position: { x: 320, y: 170 },
@@ -911,12 +940,14 @@ describe('flow stage layout helpers', () => {
 
   it('clears moved real nodes as one batch when the selection center leaves stages', () => {
     const firstNode = createFlowCanvasNode({
+      layout: { version: 1, mode: 'auto' },
       id: 'node-a',
       type: 'commonly',
       position: { x: 120, y: 420 },
       properties: { stageCode: 'stage_a' },
     });
     const secondNode = createFlowCanvasNode({
+      layout: { version: 1, mode: 'auto' },
       id: 'node-b',
       type: 'commonly',
       position: { x: 320, y: 430 },

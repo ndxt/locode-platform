@@ -141,6 +141,7 @@ export function FlowPropsPanel({
         <FlowConfigPanel
           pluginContext={pluginContext}
           attrs={attrs}
+          layoutDirection={inspectorState.document?.layout?.direction}
           attrsIssues={attrsIssues}
           attrsIssueMap={attrsIssueMap}
           onAttrsChange={patchAttrs ?? noopAttrsChange}

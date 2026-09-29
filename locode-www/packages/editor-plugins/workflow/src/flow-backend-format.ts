@@ -1,4 +1,8 @@
-import { normalizeWorkflowEdgeLayout, normalizeWorkflowDocumentLayout } from '@shenbi/schema';
+import {
+  normalizeWorkflowEdgeLayout,
+  normalizeWorkflowDocumentLayout,
+  normalizeWorkflowElementLayout,
+} from '@shenbi/schema';
 import type { FlowDocumentEdge, FlowDocumentNode, FlowDocumentSchema, FlowNodeType } from './types';
 import { FLOW_NODE_DEFINITION_BY_TYPE } from './types';
 import type {
@@ -122,6 +126,7 @@ function buildBackendNode(node: FlowDocumentNode): BackendFlowNode {
     nodeCode: typeof props.nodeCode === 'string' ? props.nodeCode : node.id,
     nodeType: NODE_TYPE_BY_FRONTEND[node.type],
     iconPos: { x: node.x, y: node.y },
+    ...(node.layout ? { editorLayout: node.layout } : {}),
   };
 
   const ports = normalizeNodePorts(node.ports);
@@ -184,15 +189,36 @@ export function flowDocumentToBackendFormat(document: FlowDocumentSchema): Backe
   const normalizedDocument = prepareFlowBranchRoutesForPersist(
     compileFlowGroupsForPersist(document),
   );
+  const hasEditorLayout = Boolean(
+    document.layout ||
+    document.nodes.some((node) => node.layout) ||
+    document.edges.some((edge) => edge.layout) ||
+    document.groups?.some((group) => group.layout) ||
+    document.stages?.some((stage) => stage.layout),
+  );
   return {
     ...(normalizedDocument.layout ? { editorLayout: normalizedDocument.layout } : {}),
-    ...(document.layout ? { attrs: document.attrs } : {}),
+    ...(hasEditorLayout ? { attrs: document.attrs } : {}),
     ...(document.viewport ? { viewport: document.viewport } : {}),
-    ...(document.layout && document.groups?.length ? { groups: document.groups } : {}),
-    ...(document.layout && document.stages?.length ? { stages: document.stages } : {}),
-    ...(document.layout && document.variables ? { variables: document.variables } : {}),
-    ...(document.layout && document.roles ? { roles: document.roles } : {}),
-    ...(document.layout && document.organizes ? { organizes: document.organizes } : {}),
+    ...(hasEditorLayout && document.groups?.length
+      ? {
+          groups: document.groups.map(({ layout, ...group }) => ({
+            ...group,
+            ...(layout ? { editorLayout: layout } : {}),
+          })),
+        }
+      : {}),
+    ...(hasEditorLayout && document.stages?.length
+      ? {
+          stages: document.stages.map(({ layout, ...stage }) => ({
+            ...stage,
+            ...(layout ? { editorLayout: layout } : {}),
+          })),
+        }
+      : {}),
+    ...(hasEditorLayout && document.variables ? { variables: document.variables } : {}),
+    ...(hasEditorLayout && document.roles ? { roles: document.roles } : {}),
+    ...(hasEditorLayout && document.organizes ? { organizes: document.organizes } : {}),
     nodeList: normalizedDocument.nodes.map(buildBackendNode),
     transList: normalizedDocument.edges.map(buildBackendTrans),
   };
@@ -256,6 +282,7 @@ function buildFrontendNode(backendNode: BackendFlowNode): FlowDocumentNode {
 
   return {
     id: backendNode.nodeId,
+    layout: normalizeWorkflowElementLayout(backendNode.editorLayout),
     type: frontendType,
     x: backendNode.iconPos?.x ?? 120,
     y: backendNode.iconPos?.y ?? 160,
@@ -352,9 +379,19 @@ export function backendFormatToFlowDocument(
     },
     nodes: nodes.length > 0 ? nodes : createFallbackDocument(fallbackId, fallbackName).nodes,
     edges,
-    groups: Array.isArray(data.groups) ? data.groups : [],
+    groups: Array.isArray(data.groups)
+      ? data.groups.map(({ editorLayout, ...group }) => ({
+          ...group,
+          layout: normalizeWorkflowElementLayout(editorLayout ?? group.layout),
+        }))
+      : [],
     variables: Array.isArray(data.variables) ? data.variables : [],
-    stages: Array.isArray(data.stages) ? data.stages : [],
+    stages: Array.isArray(data.stages)
+      ? data.stages.map(({ editorLayout, ...stage }) => ({
+          ...stage,
+          layout: normalizeWorkflowElementLayout(editorLayout ?? stage.layout),
+        }))
+      : [],
     roles: Array.isArray(data.roles) ? data.roles : [],
     organizes: Array.isArray(data.organizes) ? data.organizes : [],
   };

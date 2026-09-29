@@ -361,6 +361,11 @@ export function FlowNodeView({ id, data, selected }: NodeProps<FlowCanvasNode>) 
       }
       onClick={handleNodeClick}
     >
+      {data.layout?.fixed ? (
+        <span className="flow-node__layout-pin" title="自动布局保持位置；可手动拖动">
+          固定
+        </span>
+      ) : null}
       {hasPorts ? renderPortHandles(ports, nodeType) : null}
       {hasPorts && onNodePortChange
         ? ports.map((port) =>

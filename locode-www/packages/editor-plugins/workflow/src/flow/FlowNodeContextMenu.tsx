@@ -1,9 +1,10 @@
 import { useEffect, useRef } from 'react';
-import { ArrowLeftRight, Copy, Trash2 } from 'lucide-react';
-import { FLOW_NODE_DEFINITION_BY_TYPE, type FlowNodeType } from '../types';
+import { ArrowLeftRight, Copy, Trash2, Pin, PinOff, WandSparkles } from 'lucide-react';
+import { FLOW_NODE_DEFINITION_BY_TYPE, type FlowCanvasNodeType } from '../types';
 import type { FlowNodeContextMenuProps, FlowNodeMenuAction } from '../types';
 
-function getNodeDescription(nodeType: FlowNodeType): string {
+function getNodeDescription(nodeType: FlowCanvasNodeType): string {
+  if (nodeType === 'group') return '固定区域会保护边框和全部成员；手动拖动仍可移动。';
   const definition = FLOW_NODE_DEFINITION_BY_TYPE[nodeType];
   if (nodeType === 'start') {
     return '流程从该节点开始流转';
@@ -20,6 +21,7 @@ export function FlowNodeContextMenu({
   selectedNodeIds,
   position,
   readOnly,
+  fixed,
   onAction,
   onClose,
 }: FlowNodeContextMenuProps) {
@@ -27,8 +29,12 @@ export function FlowNodeContextMenu({
   const isStartNode = nodeType === 'start';
   const selectedNodeCount = selectedNodeIds?.length ?? 0;
   const isMultiSelection = selectedNodeCount > 1;
-  const changeDisabled = Boolean(readOnly || isStartNode || isMultiSelection);
-  const duplicateDisabled = Boolean(readOnly || isStartNode || isMultiSelection);
+  const changeDisabled = Boolean(
+    readOnly || isStartNode || isMultiSelection || nodeType === 'group',
+  );
+  const duplicateDisabled = Boolean(
+    readOnly || isStartNode || isMultiSelection || nodeType === 'group',
+  );
   const deleteDisabled = Boolean(readOnly);
 
   useEffect(() => {
@@ -67,6 +73,35 @@ export function FlowNodeContextMenu({
       onClick={(event) => event.stopPropagation()}
       onMouseDown={(event) => event.stopPropagation()}
     >
+      <button
+        type="button"
+        className="flow-node-context-menu__item"
+        disabled={readOnly}
+        onClick={() => dispatch(fixed ? 'unfix' : 'fix')}
+      >
+        {fixed ? <PinOff size={14} /> : <Pin size={14} />}
+        <span>{fixed ? '取消固定' : nodeType === 'group' ? '固定区域' : '固定位置'}</span>
+      </button>
+      <button
+        type="button"
+        className="flow-node-context-menu__item"
+        disabled={readOnly}
+        title="允许优化位置，已固定的内容仍保持固定"
+        onClick={() => dispatch('allow-auto')}
+      >
+        <WandSparkles size={14} />
+        <span>允许自动安排</span>
+      </button>
+      <button
+        type="button"
+        className="flow-node-context-menu__item"
+        disabled={readOnly}
+        onClick={() => dispatch('layout-selection')}
+      >
+        <WandSparkles size={14} />
+        <span>整理所选布局…</span>
+      </button>
+      <div className="flow-node-context-menu__separator" />
       <button
         type="button"
         className="flow-node-context-menu__item"

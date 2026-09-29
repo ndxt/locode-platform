@@ -1,5 +1,10 @@
 import { resolveFlowGroupExitId } from './flow-groups';
-import { normalizeWorkflowEdgeLayout, normalizeWorkflowDocumentLayout } from '@shenbi/schema';
+import { getFlowGraphSignature } from './flow-layout-snapshot';
+import {
+  normalizeWorkflowEdgeLayout,
+  normalizeWorkflowDocumentLayout,
+  normalizeWorkflowElementLayout,
+} from '@shenbi/schema';
 import { MarkerType } from '@xyflow/react';
 import type {
   FlowCanvasEdge,
@@ -220,6 +225,7 @@ function normalizeDocumentNode(rawNode: unknown, index: number): FlowDocumentNod
     type,
     x,
     y,
+    layout: normalizeWorkflowElementLayout(rawNode.layout),
     ports: normalizeNodePorts(rawNode.ports),
     properties,
   };
@@ -288,6 +294,7 @@ function normalizeDocumentGroup(rawGroup: unknown, index: number): FlowDocumentG
   const exits = Array.isArray(rawGroup.exits) ? rawGroup.exits.map(normalizeDocumentGroupExit) : [];
   return {
     ...rawGroup,
+    layout: normalizeWorkflowElementLayout(rawGroup.layout),
     id,
     name:
       typeof rawGroup.name === 'string' && rawGroup.name.trim()
@@ -314,6 +321,7 @@ function normalizeFlowStage(rawStage: FlowStage, index: number): FlowStage {
       : `阶段 ${index + 1}`;
   return {
     ...rawStage,
+    layout: normalizeWorkflowElementLayout(rawStage.layout),
     stageCode,
     stageName,
     stageColor:
@@ -459,6 +467,7 @@ export function createFlowCanvasGroupNode(group: FlowDocumentGroup): FlowCanvasN
     position: { x: group.x, y: group.y },
     data: {
       nodeType: 'group',
+      layout: normalizeWorkflowElementLayout(group.layout),
       label: group.name,
       properties: {
         name: group.name,
@@ -478,6 +487,7 @@ export function createFlowCanvasNode(args: {
   type: FlowNodeType;
   position: { x: number; y: number };
   ports?: FlowNodePort[] | undefined;
+  layout?: FlowDocumentNode['layout'];
   properties?: Record<string, unknown> | undefined;
 }): FlowCanvasNode {
   const properties = buildNodeProperties(args.type, args.properties);
@@ -487,6 +497,7 @@ export function createFlowCanvasNode(args: {
     position: args.position,
     data: {
       nodeType: args.type,
+      layout: normalizeWorkflowElementLayout(args.layout),
       label: getNodeLabel(args.type, properties),
       properties,
       ...(args.ports ? { ports: args.ports.map((port) => ({ ...port })) } : {}),
@@ -561,6 +572,7 @@ export function flowDocumentToGraph(documentSchema?: FlowDocumentSchema | null):
           type: node.type,
           position: { x: node.x, y: node.y },
           ports: node.ports,
+          layout: node.layout,
           properties: node.properties,
         });
         canvasNode.data.layoutDirection =
@@ -624,10 +636,12 @@ export function flowGraphToDocument({
   roles,
   organizes,
   layout,
+  sourceDocument,
 }: {
   id: string;
   name: string;
   layout?: FlowDocumentSchema['layout'];
+  sourceDocument?: FlowDocumentSchema | undefined;
   attrs: Record<string, unknown>;
   nodes: FlowCanvasNode[];
   edges: FlowCanvasEdge[];
@@ -639,10 +653,8 @@ export function flowGraphToDocument({
 }): FlowDocumentSchema {
   const realNodes = nodes.filter((node) => FLOW_NODE_TYPE_SET.has(node.data.nodeType));
   const groupNodes = nodes.filter((node) => node.data.nodeType === 'group');
-  return normalizeFlowBranchRoutes({
-    layout: layout
-      ? { ...layout, direction: attrs.layoutDirection === 'horizontal' ? 'horizontal' : 'vertical' }
-      : undefined,
+  const serialized: FlowDocumentSchema = normalizeFlowBranchRoutes({
+    layout,
     id,
     name,
     type: FLOW_DOCUMENT_TYPE,
@@ -655,14 +667,17 @@ export function flowGraphToDocument({
       type: node.data.nodeType as FlowNodeType,
       x: node.position.x,
       y: node.position.y,
-      ...(node.data.ports?.length ? { ports: node.data.ports.map((port) => ({ ...port })) } : {}),
-      properties: {
-        ...node.data.properties,
-        label: node.data.label,
-      },
+      layout: normalizeWorkflowElementLayout(node.data.layout),
+      ...(node.data.ports?.length &&
+      (!sourceDocument?.nodes.some((source) => source.id === node.id) ||
+        sourceDocument.nodes.find((source) => source.id === node.id)?.ports !== undefined)
+        ? { ports: node.data.ports.map((port) => ({ ...port })) }
+        : {}),
+      properties: { ...node.data.properties },
     })),
     groups: groupNodes.map((node) => ({
       id: node.id,
+      layout: normalizeWorkflowElementLayout(node.data.layout),
       name:
         typeof node.data.properties.name === 'string' && node.data.properties.name.trim()
           ? node.data.properties.name.trim()
@@ -708,4 +723,43 @@ export function flowGraphToDocument({
     organizes: organizes ?? [],
     ...(viewport ? { viewport } : {}),
   });
+  if (!sourceDocument) return serialized;
+  // Hydration creates display ports and normalizes optional fields. Saving an
+  // unchanged element must retain the canonical object, not those UI caches.
+  const originalGraph = flowDocumentToGraph(sourceDocument);
+  const currentNodes = new Map(nodes.map((node) => [node.id, node]));
+  const originalNodes = new Map(originalGraph.nodes.map((node) => [node.id, node]));
+  const unchangedNode = (id: string) => {
+    const current = currentNodes.get(id),
+      original = originalNodes.get(id);
+    return (
+      current &&
+      original &&
+      getFlowGraphSignature([current], []) === getFlowGraphSignature([original], [])
+    );
+  };
+  const currentEdges = new Map(edges.map((edge) => [edge.id, edge]));
+  const originalEdges = new Map(originalGraph.edges.map((edge) => [edge.id, edge]));
+  return {
+    ...serialized,
+    nodes: serialized.nodes.map((node) =>
+      unchangedNode(node.id)
+        ? sourceDocument.nodes.find((original) => original.id === node.id)!
+        : node,
+    ),
+    groups: serialized.groups?.map((group) =>
+      unchangedNode(group.id)
+        ? (sourceDocument.groups?.find((original) => original.id === group.id) ?? group)
+        : group,
+    ),
+    edges: serialized.edges.map((edge) => {
+      const current = currentEdges.get(edge.id),
+        original = originalEdges.get(edge.id);
+      return current &&
+        original &&
+        getFlowGraphSignature([], [current]) === getFlowGraphSignature([], [original])
+        ? sourceDocument.edges.find((before) => before.id === edge.id)!
+        : edge;
+    }),
+  };
 }

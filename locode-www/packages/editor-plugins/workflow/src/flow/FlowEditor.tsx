@@ -195,8 +195,14 @@ function buildStageHostPayload(stage: FlowStage): Omit<FlowStage, 'moduleId'> {
   return payload;
 }
 
-function resolveFlowDocumentLayoutDirection(attrs: Record<string, unknown>) {
-  return getFlowStageLayoutDirection(attrs.layoutDirection ?? attrs.stageLayoutDirection);
+function resolveFlowDocumentLayoutDirection(
+  document: Pick<FlowDocumentSchema, 'attrs' | 'layout'>,
+) {
+  return getFlowStageLayoutDirection(
+    document.layout?.direction ??
+      document.attrs.layoutDirection ??
+      document.attrs.stageLayoutDirection,
+  );
 }
 
 export function FlowEditor({
@@ -239,6 +245,10 @@ export function FlowEditor({
   const [nodes, setNodes] = useState(initialGraph.nodes);
   const [edges, setEdges] = useState(initialGraph.edges);
   const [selectedElement, setSelectedElement] = useState<FlowSelection>({ kind: 'document' });
+  const [layoutDirectionRequest, setLayoutDirectionRequest] = useState<{
+    direction: 'vertical' | 'horizontal';
+    token: number;
+  }>();
   const flowStoreKey = fileId ?? history.document.id;
   const nodesRef = useRef(nodes);
   const edgesRef = useRef(edges);
@@ -346,6 +356,7 @@ export function FlowEditor({
           name: fileName ?? history.document.name,
           attrs: nextAttrs,
           layout: history.document.layout,
+          sourceDocument: history.document,
           nodes: nextNodes,
           edges: nextEdges,
           variables: contextSource.variables,
@@ -420,7 +431,12 @@ export function FlowEditor({
       nextEdges: FlowCanvasEdge[],
       stages?: FlowStage[],
       layout?: FlowDocumentSchema['layout'],
+      canonicalDocument?: FlowDocumentSchema,
     ) => {
+      if (canonicalDocument) {
+        persistDocument(canonicalDocument);
+        return;
+      }
       const document = buildDocument(
         nextNodes,
         nextEdges,
@@ -469,19 +485,13 @@ export function FlowEditor({
         persistDocument(buildDocument(nodesRef.current, edgesRef.current, nextAttrs));
         return;
       }
-      const nextStageDirection = resolveFlowDocumentLayoutDirection(nextAttrs);
-      const nextStages = normalizeFlowStageLayouts(
-        historyDocumentRef.current.stages ?? [],
-        nextStageDirection,
-      );
-      const layout = applyFlowDesignLayout(nodesRef.current, nextStages, nextStageDirection);
-      const finalStages = layout.stages;
-      const nextNodes = layout.nodes;
-      nodesRef.current = nextNodes;
-      setNodes(nextNodes);
-      persistDocument(
-        buildDocument(nextNodes, edgesRef.current, nextAttrs, history.document, finalStages),
-      );
+      const nextStageDirection = resolveFlowDocumentLayoutDirection({ attrs: nextAttrs });
+      if (nextStageDirection !== resolveFlowDocumentLayoutDirection(history.document)) {
+        setLayoutDirectionRequest((previous) => ({
+          direction: nextStageDirection,
+          token: (previous?.token ?? 0) + 1,
+        }));
+      }
     },
     [buildDocument, history.document, history.document.attrs, persistDocument],
   );
@@ -528,8 +538,7 @@ export function FlowEditor({
             edges: nextEdges,
             approveNodeId: nodeId,
             nextMode,
-            horizontalLayout:
-              resolveFlowDocumentLayoutDirection(history.document.attrs) === 'horizontal',
+            horizontalLayout: resolveFlowDocumentLayoutDirection(history.document) === 'horizontal',
           });
           if (switched) {
             nextNodes = switched.nodes;
@@ -624,7 +633,7 @@ export function FlowEditor({
         });
       }
       if (hasLanePatch) {
-        const stageDirection = resolveFlowDocumentLayoutDirection(historyDocumentRef.current.attrs);
+        const stageDirection = resolveFlowDocumentLayoutDirection(historyDocumentRef.current);
         nextStages = resizeFlowStageLayout(
           historyDocumentRef.current.stages ?? [],
           oldStageCode,
@@ -666,13 +675,13 @@ export function FlowEditor({
       );
       const normalizedStages = normalizeFlowStageLayouts(
         nextStages,
-        resolveFlowDocumentLayoutDirection(historyDocumentRef.current.attrs),
+        resolveFlowDocumentLayoutDirection(historyDocumentRef.current),
       );
       const clearedNodes = clearFlowStageCodeFromNodes(nodesRef.current, normalizedStageCode);
       const layout = applyFlowDesignLayout(
         clearedNodes,
         normalizedStages,
-        resolveFlowDocumentLayoutDirection(historyDocumentRef.current.attrs),
+        resolveFlowDocumentLayoutDirection(historyDocumentRef.current),
       );
       const nextNodes = layout.nodes;
       const finalStages = layout.stages;
@@ -1106,10 +1115,12 @@ export function FlowEditor({
   return (
     <div className="flow-editor">
       <FlowCanvas
+        documentSnapshot={history.document}
+        layoutDirectionRequest={layoutDirectionRequest}
         nodes={nodes}
         edges={edges}
         stages={history.document.stages ?? []}
-        stageLayoutDirection={resolveFlowDocumentLayoutDirection(history.document.attrs)}
+        stageLayoutDirection={resolveFlowDocumentLayoutDirection(history.document)}
         selectedElement={selectedElement}
         focusNodeRequest={focusRequest}
         readOnly={effectiveReadOnly}
