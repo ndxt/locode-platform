@@ -12,7 +12,7 @@
 | 推断候选 | F_APPLICATION_DOCUMENT，DOC_TYPE=ontoCandidate | 独立修订、来源、评审历史，不参与模型合并 |
 | 文件目录 | 应用 workspace 文档 | 文件身份和 parentId，不按模块生成目录 |
 | 本体发布快照 | F_ONTOLOGY_DEFINE | 按版本追加，不修改历史 JSON |
-| 来源依赖 | F_ONTOLOGY_DEPENDENCY | 与发布快照同一事务保存，供影响分析使用 |
+| 来源依赖 | F_ONTOLOGY_DEPENDENCY | 发布时全量重建（同事务），仅保留最新版本，供影响分析使用 |
 
 对象、动作仍保存在模型和发布快照 JSON 中。F_ONTOLOGY_OBJECT_INDEX、F_ONTOLOGY_ACTION_INDEX 没有生产读取者，已移除其创建和写入；不为未来查询预建派生存储。
 
@@ -50,7 +50,7 @@ F_ONTOLOGY_DEPENDENCY 保存 object/property/link/action/lifecycle/projection �
 
 版本行为与消费现状（2026-09-29 核实）：
 
-- 依赖行随发布版本追加，不删除旧版本行；查询（listByTarget/listByFrom）固定传当前最新 published 版本，历史版本的依赖行暂无读取者，与发布快照的历史版本同构，随发布次数线性增长。
+- 版本行为（2026-09-29 决策调整）：依赖索引是**纯派生数据**，仅服务最新版本检索——查询（listByTarget/listByFrom）固定传 getLatestPublished 取到的版本号，历史版本行零读取者；恢复历史版本走 F_ONTOLOGY_DEFINE 快照重新发布再生依赖，不依赖旧行。发布时**全量重建**：先删除该本体全部依赖行再写入新版本行（同事务，发布失败回滚则旧行原样保留），每个本体只保留当前最新版本，控制索引规模、保障检索效率。
 - 影响分析含义：本体元素（object/property/link/action/lifecycle/policy/projection）与来源工件（table/column/relation/dde-api/workflow/page/check-rule/requirement 等）的双向依赖图。四个 REST 端点：`/app/ontology/impact/source|element|analyze/source|analyze/element`。
   - 反向（来源工件变更 → 受影响本体元素 + 下游实现工件 dde-api/workflow/function + 投影工件 page/api/mcp-tool + broken/stale 分级 + 建议发布顺序 ontology→policy→implementation→projection）。
   - 正向（本体元素 → 依赖资源清单；action 额外返回效果与外部系统）。

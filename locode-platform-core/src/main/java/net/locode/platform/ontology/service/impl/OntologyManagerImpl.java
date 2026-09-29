@@ -449,6 +449,10 @@ public class OntologyManagerImpl implements OntologyManager {
         buildProjectionDependencies(ontologyId, version, merged, dependencyRows);
         buildRequirementDependencies(ontologyId, version, provenance, dependencyRows);
 
+        // 依赖索引只服务最新版本检索：发布即全量重建，先清掉该本体的全部
+        // 历史版本行（同事务，失败回滚则旧行保留）。恢复历史版本走
+        // F_ONTOLOGY_DEFINE 快照重新发布再生依赖，不依赖此处的旧行。
+        dependencyDao.deleteByOntology(ontologyId);
         dependencyDao.saveIndexBatch(dependencyRows);
     }
 

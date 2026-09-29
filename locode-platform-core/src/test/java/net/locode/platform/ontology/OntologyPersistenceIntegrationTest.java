@@ -125,6 +125,12 @@ class OntologyPersistenceIntegrationTest {
             JSONObject snapshot = JSONObject.parseObject(definitions.getLatestPublished(id).getDefinitionJson());
             assertEquals(2, snapshot.getJSONObject("version").getIntValue("number"));
             assertEquals("published", snapshot.getJSONObject("version").getString("state"));
+            // 依赖索引只保留最新版本：v1 的行随 v2 发布被全量重建清除。
+            assertEquals(List.of(2), jdbc.queryForList(
+                    "select distinct VERSION from F_ONTOLOGY_DEPENDENCY where ONTOLOGY_ID = ? order by VERSION",
+                    Integer.class, id));
+            assertEquals(1, jdbc.queryForObject(
+                    "select count(*) from F_ONTOLOGY_DEPENDENCY where ONTOLOGY_ID = ?", Integer.class, id));
             JSONObject group = new JSONObject().fluentPut("objects", new com.alibaba.fastjson2.JSONArray());
             tx.execute(status -> manager.saveDraft("a", "m", "group", group, 0, "u"));
             tx.execute(status -> manager.saveDraft("a", "m", "group", group, 1, "u"));
@@ -137,6 +143,9 @@ class OntologyPersistenceIntegrationTest {
             doThrow(new IllegalStateException("injected index failure")).when(dependencies).saveIndexBatch(anyList());
             assertThrows(IllegalStateException.class, () -> tx.execute(status -> manager.publishOntology("a", "m", "u")));
             assertEquals(2, definitions.getLatestPublished(id).getVersion());
+            // 索引失败整体回滚：清空与写入同事务，v2 的依赖行原样保留。
+            assertEquals(1, jdbc.queryForObject(
+                    "select count(*) from F_ONTOLOGY_DEPENDENCY where ONTOLOGY_ID = ?", Integer.class, id));
 
             doCallRealMethod().when(dependencies).saveIndexBatch(anyList());
             when(drift.detectSnapshot(anyString(), anyString(), any())).thenReturn(List.of(
@@ -165,7 +174,8 @@ class OntologyPersistenceIntegrationTest {
                 {"$schema":"locode.business-ontology/v1","ontologyId":"orders","displayName":"Orders",
                  "scope":{"topUnit":"t","applicationId":"a","moduleId":"m"},
                  "version":{"number":1,"baseVersion":0,"state":"draft"},
-                 "objects":[{"id":"order","displayName":"Order","properties":[{"id":"id","type":"string"}],
+                 "objects":[{"id":"order","displayName":"Order","properties":[{"id":"id","type":"string",
+                 "source":{"kind":"table","tableId":"T1","column":"id","version":"1"}}],
                  "key":{"properties":["id"]}}]}
                 """);
     }
