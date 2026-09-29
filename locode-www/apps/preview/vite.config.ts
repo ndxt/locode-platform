@@ -96,6 +96,8 @@ const quietWebApiRefusals: NonNullable<ProxyOptions['configure']> = (proxy) => {
 };
 
 export default defineConfig(({ command, mode }) => ({
+  // Layout workers load ELK lazily and therefore need module chunks in production.
+  worker: { format: 'es' },
   customLogger: createDevNoiseFilteredLogger(),
   base:
     command === 'build'

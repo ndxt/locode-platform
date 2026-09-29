@@ -1,3 +1,4 @@
+import type { WorkflowEdgeLayout, WorkflowDocumentLayout } from '@shenbi/schema';
 import type * as React from 'react';
 import type { CanvasToolMode, PaletteAssetGroup, PaletteAssetInsertKind } from '@shenbi/editor-ui';
 import type { FSTreeNode, HistorySnapshot } from '@shenbi/editor-core';
@@ -507,6 +508,7 @@ export interface FlowDocumentEdge {
   sourceHandle?: string | null | undefined;
   targetHandle?: string | null | undefined;
   properties: Record<string, unknown>;
+  layout?: WorkflowEdgeLayout | undefined;
 }
 
 export interface FlowViewport {
@@ -643,6 +645,7 @@ export type FlowLogRequest =
   | { enabled: false; cacheKey: string; placeholder?: string };
 
 export interface FlowDocumentSchema {
+  layout?: WorkflowDocumentLayout | undefined;
   id: string;
   name: string;
   type: typeof FLOW_DOCUMENT_TYPE;
@@ -658,6 +661,7 @@ export interface FlowDocumentSchema {
 }
 
 export interface FlowCanvasNodeData extends Record<string, unknown> {
+  layoutDirection?: FlowLayoutDirection | undefined;
   nodeType: FlowCanvasNodeType;
   label: string;
   properties: Record<string, unknown>;
@@ -676,6 +680,16 @@ export interface FlowEdgeWaypoint {
 }
 
 export type FlowCanvasEdge = Edge<{
+  /** Runtime-only group references; visible endpoints attach to expanded member nodes. */
+  documentEndpoints?:
+    | {
+        sourceNodeId?: string | undefined;
+        targetNodeId?: string | undefined;
+        sourceHandle?: string | null | undefined;
+        targetHandle?: string | null | undefined;
+      }
+    | undefined;
+  layout?: WorkflowEdgeLayout | undefined;
   properties: Record<string, unknown>;
   waypoints?: FlowEdgeWaypoint[] | undefined;
   labelPoint?: FlowEdgeWaypoint | undefined;
@@ -883,6 +897,7 @@ export interface FlowMinimapViewport {
 }
 
 export interface FlowMinimapModelOptions {
+  edges?: FlowCanvasEdge[] | undefined;
   nodes: FlowCanvasNode[];
   viewport: FlowMinimapViewport;
   viewportWidth: number;
@@ -935,7 +950,12 @@ export interface FlowCanvasProps {
   onNodesChange: (nodes: FlowCanvasNode[]) => void;
   onEdgesChange: (edges: FlowCanvasEdge[]) => void;
   onStagesChange: (stages: FlowStage[], nodes?: FlowCanvasNode[] | undefined) => void;
-  onGraphChange: (nodes: FlowCanvasNode[], edges: FlowCanvasEdge[]) => void;
+  onGraphChange: (
+    nodes: FlowCanvasNode[],
+    edges: FlowCanvasEdge[],
+    stages?: FlowStage[],
+    layout?: WorkflowDocumentLayout,
+  ) => void;
   onSelectElement: (selection: FlowSelection) => void;
 }
 
@@ -947,6 +967,7 @@ export interface FlowEdgeAddNodePayload {
 }
 
 export interface FlowCanvasCallbacks {
+  onEdgeRouteChange?: ((edgeId: string, points: FlowEdgeWaypoint[] | null) => void) | undefined;
   onAddNodeFromEdge?: ((payload: FlowEdgeAddNodePayload) => void) | undefined;
   onSelectNode?: ((nodeId: string) => void) | undefined;
   onSelectEdge?: ((edgeId: string) => void) | undefined;
@@ -1107,6 +1128,7 @@ export interface FlowNodeSelectorPanelProps {
 }
 
 export interface BackendFlowNode {
+  groupId?: string | undefined;
   nodeId: string;
   nodeName: string;
   nodeCode: string;
@@ -1144,6 +1166,7 @@ export interface BackendFlowNode {
 }
 
 export interface BackendFlowTrans {
+  editorLayout?: WorkflowEdgeLayout | undefined;
   transId: string;
   transName?: string | undefined;
   startNodeId: string;
@@ -1168,6 +1191,14 @@ export interface BackendFlowTrans {
 }
 
 export interface BackendFlowDocument {
+  variables?: FlowVariable[] | undefined;
+  roles?: FlowRole[] | undefined;
+  organizes?: FlowOrganize[] | undefined;
+  attrs?: FlowDocumentAttrs | undefined;
+  viewport?: FlowViewport | undefined;
+  groups?: FlowDocumentGroup[] | undefined;
+  stages?: FlowStage[] | undefined;
+  editorLayout?: WorkflowDocumentLayout | undefined;
   nodeList: BackendFlowNode[];
   transList: BackendFlowTrans[];
 }

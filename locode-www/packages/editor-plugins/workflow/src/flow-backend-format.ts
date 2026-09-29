@@ -1,3 +1,4 @@
+import { normalizeWorkflowEdgeLayout, normalizeWorkflowDocumentLayout } from '@shenbi/schema';
 import type { FlowDocumentEdge, FlowDocumentNode, FlowDocumentSchema, FlowNodeType } from './types';
 import { FLOW_NODE_DEFINITION_BY_TYPE } from './types';
 import type {
@@ -133,6 +134,7 @@ function buildBackendNode(node: FlowDocumentNode): BackendFlowNode {
   }
 
   if (typeof props.stageCode === 'string') backendNode.stageCode = props.stageCode;
+  if (typeof props.groupId === 'string') backendNode.groupId = props.groupId;
   if (typeof props.optType === 'string') backendNode.optType = props.optType;
   if (typeof props.optCode === 'string') backendNode.optCode = props.optCode;
   if (typeof props.optBean === 'string') backendNode.optBean = props.optBean;
@@ -164,6 +166,7 @@ function buildBackendTrans(edge: FlowDocumentEdge): BackendFlowTrans {
   const props = edge.properties;
   return {
     transId: edge.id,
+    ...(edge.layout ? { editorLayout: edge.layout } : {}),
     transName: typeof props.transName === 'string' ? props.transName : undefined,
     startNodeId: edge.startNodeId,
     endNodeId: edge.endNodeId,
@@ -182,6 +185,14 @@ export function flowDocumentToBackendFormat(document: FlowDocumentSchema): Backe
     compileFlowGroupsForPersist(document),
   );
   return {
+    ...(normalizedDocument.layout ? { editorLayout: normalizedDocument.layout } : {}),
+    ...(document.layout ? { attrs: document.attrs } : {}),
+    ...(document.viewport ? { viewport: document.viewport } : {}),
+    ...(document.layout && document.groups?.length ? { groups: document.groups } : {}),
+    ...(document.layout && document.stages?.length ? { stages: document.stages } : {}),
+    ...(document.layout && document.variables ? { variables: document.variables } : {}),
+    ...(document.layout && document.roles ? { roles: document.roles } : {}),
+    ...(document.layout && document.organizes ? { organizes: document.organizes } : {}),
     nodeList: normalizedDocument.nodes.map(buildBackendNode),
     transList: normalizedDocument.edges.map(buildBackendTrans),
   };
@@ -216,6 +227,7 @@ function buildFrontendNode(backendNode: BackendFlowNode): FlowDocumentNode {
 
   if (routerType) properties.routerType = routerType;
   if (backendNode.stageCode) properties.stageCode = backendNode.stageCode;
+  if (backendNode.groupId) properties.groupId = backendNode.groupId;
   if (nodeType !== 'R' && backendNode.optType) properties.optType = backendNode.optType;
   if (backendNode.optCode) properties.optCode = backendNode.optCode;
   if (backendNode.optBean) properties.optBean = backendNode.optBean;
@@ -263,6 +275,7 @@ function buildFrontendEdge(backendTrans: BackendFlowTrans): FlowDocumentEdge {
 
   return {
     id: backendTrans.transId,
+    layout: normalizeWorkflowEdgeLayout(backendTrans.editorLayout),
     startNodeId: backendTrans.startNodeId,
     endNodeId: backendTrans.endNodeId,
     type: 'customLine',
@@ -316,9 +329,20 @@ export function backendFormatToFlowDocument(
   const doc: FlowDocumentSchema = {
     id: typeof data.flowCode === 'string' ? data.flowCode : fallbackId,
     name: flowName,
+    layout: normalizeWorkflowDocumentLayout(data.editorLayout),
     type: 'workflow-flow',
+    ...(isRecord(data.viewport) &&
+    typeof data.viewport.x === 'number' &&
+    typeof data.viewport.y === 'number' &&
+    typeof data.viewport.zoom === 'number'
+      ? { viewport: { x: data.viewport.x, y: data.viewport.y, zoom: data.viewport.zoom } }
+      : {}),
     attrs: {
+      ...(isRecord(data.attrs) ? data.attrs : {}),
       flowName,
+      ...(normalizeWorkflowDocumentLayout(data.editorLayout)
+        ? { layoutDirection: normalizeWorkflowDocumentLayout(data.editorLayout)!.direction }
+        : {}),
       ...(typeof data.moduleId === 'string' ? { moduleId: data.moduleId } : {}),
       ...(typeof data.flowTag === 'string' ? { flowTag: data.flowTag } : {}),
       ...(typeof data.timeLimit === 'string' ? { timeLimit: data.timeLimit } : {}),
@@ -328,13 +352,33 @@ export function backendFormatToFlowDocument(
     },
     nodes: nodes.length > 0 ? nodes : createFallbackDocument(fallbackId, fallbackName).nodes,
     edges,
-    groups: [],
+    groups: Array.isArray(data.groups) ? data.groups : [],
     variables: Array.isArray(data.variables) ? data.variables : [],
     stages: Array.isArray(data.stages) ? data.stages : [],
     roles: Array.isArray(data.roles) ? data.roles : [],
     organizes: Array.isArray(data.organizes) ? data.organizes : [],
   };
 
+  for (const edge of doc.edges) {
+    if (!edge.layout) continue;
+    const oldSource = edge.sourceHandle;
+    const oldTarget = edge.targetHandle;
+    edge.sourceHandle = `source:${edge.id}`;
+    edge.targetHandle = `target:${edge.id}`;
+    for (const kind of ['source', 'target'] as const) {
+      const node = doc.nodes.find(
+        (item) => item.id === (kind === 'source' ? edge.startNodeId : edge.endNodeId),
+      );
+      if (!node) continue;
+      const id = `${kind}:${edge.id}`;
+      node.ports = [
+        ...(node.ports ?? []).filter(
+          (port) => port.id !== id && port.id !== (kind === 'source' ? oldSource : oldTarget),
+        ),
+        { id, kind, ...edge.layout[kind === 'source' ? 'sourcePort' : 'targetPort'] },
+      ];
+    }
+  }
   return doc;
 }
 

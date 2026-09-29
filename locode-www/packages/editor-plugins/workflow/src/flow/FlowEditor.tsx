@@ -1,3 +1,4 @@
+import { patchFlowEdgeProperties } from '../flow-edge-layout';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MarkerType } from '@xyflow/react';
 import { ListTree } from 'lucide-react';
@@ -147,6 +148,7 @@ function getDocumentSignature(document: FlowDocumentSchema): string {
 function stripVolatileFlowFields(document: FlowDocumentSchema): FlowDocumentSchema {
   return {
     id: document.id,
+    layout: document.layout,
     name: document.name,
     type: document.type,
     attrs: document.attrs,
@@ -343,6 +345,7 @@ export function FlowEditor({
           id: fileId ?? history.document.id,
           name: fileName ?? history.document.name,
           attrs: nextAttrs,
+          layout: history.document.layout,
           nodes: nextNodes,
           edges: nextEdges,
           variables: contextSource.variables,
@@ -412,8 +415,20 @@ export function FlowEditor({
   );
 
   const handleGraphChange = useCallback(
-    (nextNodes: FlowCanvasNode[], nextEdges: FlowCanvasEdge[]) => {
-      persistDocument(buildDocument(nextNodes, nextEdges, history.document.attrs));
+    (
+      nextNodes: FlowCanvasNode[],
+      nextEdges: FlowCanvasEdge[],
+      stages?: FlowStage[],
+      layout?: FlowDocumentSchema['layout'],
+    ) => {
+      const document = buildDocument(
+        nextNodes,
+        nextEdges,
+        history.document.attrs,
+        history.document,
+        stages,
+      );
+      persistDocument(layout ? { ...document, layout } : document);
     },
     [buildDocument, history.document.attrs, persistDocument],
   );
@@ -522,6 +537,17 @@ export function FlowEditor({
           }
         }
       }
+      if (targetNode?.data.nodeType === 'group' && ('entryNodeId' in patch || 'exits' in patch)) {
+        const changedDocument = buildDocument(nextNodes, nextEdges, history.document.attrs);
+        changedDocument.edges = changedDocument.edges.map((edge) =>
+          edge.startNodeId === nodeId || edge.endNodeId === nodeId
+            ? { ...edge, layout: undefined }
+            : edge,
+        );
+        const rebound = flowDocumentToGraph(changedDocument);
+        nextNodes = rebound.nodes;
+        nextEdges = rebound.edges;
+      }
       nodesRef.current = nextNodes;
       edgesRef.current = nextEdges;
       setNodes(nextNodes);
@@ -537,18 +563,7 @@ export function FlowEditor({
         if (edge.id !== edgeId) {
           return edge;
         }
-        const nextProperties = {
-          ...(edge.data?.properties ?? {}),
-          ...patch,
-        };
-        return {
-          ...edge,
-          label:
-            typeof nextProperties.transName === 'string' ? nextProperties.transName : edge.label,
-          data: {
-            properties: nextProperties,
-          },
-        };
+        return patchFlowEdgeProperties(edge, patch);
       });
       edgesRef.current = nextEdges;
       setEdges(nextEdges);

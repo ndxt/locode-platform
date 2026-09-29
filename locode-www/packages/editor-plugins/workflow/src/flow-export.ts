@@ -1,3 +1,4 @@
+import { getFlowVisualBounds } from './flow-visual-bounds';
 import { getViewportForBounds, type ReactFlowInstance } from '@xyflow/react';
 import { toPng } from 'html-to-image';
 import type {
@@ -93,7 +94,9 @@ export function buildFlowExportFileName({
   const documentName = getString(document?.name);
   const documentId = getString(document?.id);
   const resolvedInstId =
-    getString(flowInstId) || getString(instanceDetail?.flowInstId) || getString(document?.attrs.flowInstId);
+    getString(flowInstId) ||
+    getString(instanceDetail?.flowInstId) ||
+    getString(document?.attrs.flowInstId);
   const baseName = instanceName || documentName || documentId || 'workflow-flow';
   const suffix = kind === 'instance' && resolvedInstId ? resolvedInstId : '';
   return sanitizeFlowExportFileName(suffix ? `${baseName}-${suffix}` : baseName);
@@ -109,7 +112,9 @@ export function buildFlowJsonExportPayload({
 }: BuildFlowJsonExportPayloadArgs): FlowJsonExportPayload {
   const exportKind: FlowExportKind = kind === 'instance' ? 'instance' : 'definition';
   const resolvedFlowInstId =
-    getString(flowInstId) || getString(instanceDetail?.flowInstId) || getString(document?.attrs.flowInstId);
+    getString(flowInstId) ||
+    getString(instanceDetail?.flowInstId) ||
+    getString(document?.attrs.flowInstId);
   const flowCode = getString(document?.id) || getString(instanceDetail?.flowCode);
 
   return {
@@ -151,7 +156,7 @@ export async function exportFlowCanvasImage({
     throw new Error('当前流程没有可导出的节点');
   }
 
-  const bounds = instance.getNodesBounds(reactFlowNodes);
+  const bounds = getFlowVisualBounds(reactFlowNodes, instance.getEdges());
   const imageWidth = clamp(
     Math.ceil(Math.max(wrapper.clientWidth, bounds.width + IMAGE_PADDING)),
     IMAGE_MIN_WIDTH,

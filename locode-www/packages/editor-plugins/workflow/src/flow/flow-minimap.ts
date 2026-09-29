@@ -1,3 +1,4 @@
+import { getFlowVisualBounds } from '../flow-visual-bounds';
 import type { MinimapBounds, MinimapModel } from '@shenbi/editor-ui';
 import { FLOW_NODE_DEFINITION_BY_TYPE, type FlowCanvasNode } from '../types';
 import { getFlowNodeFallbackSize } from '../flow-node-ports';
@@ -36,6 +37,7 @@ function getNodeColor(node: FlowCanvasNode): string {
 
 export function buildFlowMinimapModel({
   nodes,
+  edges,
   viewport,
   viewportWidth,
   viewportHeight,
@@ -79,7 +81,9 @@ export function buildFlowMinimapModel({
   }, null);
 
   return {
-    bounds: itemBounds ? unionBounds(itemBounds, viewportRect) : viewportRect,
+    bounds: itemBounds
+      ? unionBounds(getFlowVisualBounds(nodes, edges), viewportRect)
+      : viewportRect,
     viewport: viewportRect,
     items,
   };

@@ -1,7 +1,10 @@
+import { getFlowGraphSignature } from '../flow-layout-snapshot';
+import { getFlowVisualBounds } from '../flow-visual-bounds';
 import { getFlowNodeMaxOutgoing, resolveFlowTopologyEdges } from '@shenbi/schema';
 import { message } from 'antd';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  getViewportForBounds,
   MarkerType,
   ReactFlow,
   ReactFlowProvider,
@@ -21,8 +24,11 @@ import {
   DEFAULT_FLOW_EDGE_PROPERTIES,
   createFlowCanvasGroupNode,
   createFlowCanvasNode,
+  flowDocumentToGraph,
+  flowGraphToDocument,
 } from '../flow-document';
-import { applyWorkflowAutoLayout } from '../flow-auto-layout';
+import { requestFlowLayout } from '../flow-layout-client';
+import { getFlowEdgeLayout, updateFlowEdgeAnchors } from '../flow-edge-layout';
 import {
   applyFlowNodePortToEdges,
   buildFlowNodePortRenderState,
@@ -71,6 +77,7 @@ import type {
   FlowDesignNodeType,
   FlowDocumentGroup,
   FlowEdgeAddNodePayload,
+  FlowEdgeWaypoint,
   FlowEdgeContextMenuState,
   FlowEdgeMenuAction,
   FlowNodeContextMenuState,
@@ -81,7 +88,6 @@ import type {
   FlowPaletteItemType,
   FlowSelection,
   FlowStage,
-  FlowStageLayoutDirection,
   FlowViewport,
 } from '../types';
 import { FlowCanvasProvider } from './FlowCanvasContext';
@@ -302,7 +308,6 @@ function createDefaultFlowStage(
   stageCode: string,
   position: { x: number; y: number },
   order: number,
-  _direction: FlowStageLayoutDirection,
 ): FlowStage {
   return {
     stageCode,
@@ -449,6 +454,8 @@ function FlowCanvasInner({
   const wrapperRef = useRef<HTMLDivElement>(null);
   const instanceRef = useRef<ReactFlowInstance<FlowCanvasNode, FlowCanvasEdge> | null>(null);
   const nodesRef = useRef(nodes);
+  const onGraphChangeRef = useRef(onGraphChange);
+  onGraphChangeRef.current = onGraphChange;
   const edgesRef = useRef(edges);
   const stagesRef = useRef(stages);
   const pendingPositionGraphRef = useRef<{
@@ -462,13 +469,9 @@ function FlowCanvasInner({
   const [localActiveTool, setLocalActiveTool] = useState<CanvasToolMode>('select');
   const [isSpacePressed, setIsSpacePressed] = useState(false);
   const [isViewportPanning, setIsViewportPanning] = useState(false);
-  const [zoom, setZoom] = useState(
-    initialViewport ? Math.min(initialViewport.zoom, FIT_VIEW_MAX_ZOOM) : 1,
-  );
+  const [zoom, setZoom] = useState(initialViewport ? initialViewport.zoom : 1);
   const [viewport, setViewport] = useState<FlowViewport>(
-    initialViewport
-      ? { ...initialViewport, zoom: Math.min(initialViewport.zoom, FIT_VIEW_MAX_ZOOM) }
-      : { x: 0, y: 0, zoom: 1 },
+    initialViewport ? { ...initialViewport } : { x: 0, y: 0, zoom: 1 },
   );
   const [viewportSize, setViewportSize] = useState({ width: 1, height: 1 });
   const [showZoomMenu, setShowZoomMenu] = useState(false);
@@ -480,6 +483,9 @@ function FlowCanvasInner({
     () => new Set(),
   );
   const [isAutoLayouting, setIsAutoLayouting] = useState(false);
+  const layoutAbortRef = useRef<AbortController | null>(null);
+  const displayRouteAbortRef = useRef<AbortController | null>(null);
+  const graphRevisionRef = useRef(0);
   const [portPreview, setPortPreview] = useState<FlowNodePortChangePayload | null>(null);
   const zoomMenuRef = useRef<HTMLDivElement>(null);
   const activeTool = externalActiveTool ?? localActiveTool;
@@ -522,18 +528,24 @@ function FlowCanvasInner({
     () =>
       buildFlowMinimapModel({
         nodes,
+        edges,
         viewport,
         viewportWidth: viewportSize.width,
         viewportHeight: viewportSize.height,
       }),
-    [nodes, viewport, viewportSize.height, viewportSize.width],
+    [nodes, edges, viewport, viewportSize.height, viewportSize.width],
   );
 
   const emitGraphChange = useCallback(
     (nextNodes: FlowCanvasNode[], nextEdges: FlowCanvasEdge[]) => {
-      onGraphChange(nextNodes, nextEdges);
+      graphRevisionRef.current += 1;
+      layoutAbortRef.current?.abort();
+      const anchored = updateFlowEdgeAnchors(nextEdges, nextNodes, stageDirection);
+      edgesRef.current = anchored;
+      onEdgesChange(anchored);
+      onGraphChange(nextNodes, anchored);
     },
-    [onGraphChange],
+    [onGraphChange, onEdgesChange, stageDirection],
   );
 
   const markStageTransitions = useCallback(
@@ -577,6 +589,70 @@ function FlowCanvasInner({
     emitGraphChange(pending.nodes, pending.edges);
   }, [emitGraphChange]);
 
+  const commitRoutedGraph = useCallback(
+    async (
+      nextNodes: FlowCanvasNode[],
+      nextEdges: FlowCanvasEdge[],
+      nextStages: FlowStage[] = stagesRef.current,
+    ) => {
+      layoutAbortRef.current?.abort();
+      displayRouteAbortRef.current?.abort();
+      const controller = new AbortController();
+      layoutAbortRef.current = controller;
+      const revision = ++graphRevisionRef.current;
+      const signature = getFlowGraphSignature(
+        nodesRef.current,
+        edgesRef.current,
+        stagesRef.current,
+      );
+      const anchored = updateFlowEdgeAnchors(nextEdges, nextNodes, stageDirection);
+      const document = flowGraphToDocument({
+        id: 'canvas',
+        name: '',
+        attrs: { layoutDirection: stageDirection },
+        nodes: nextNodes,
+        edges: anchored,
+        stages: nextStages,
+      });
+      let finalNodes = nextNodes;
+      let finalEdges = anchored;
+      try {
+        const result = await requestFlowLayout(document, {
+          signal: controller.signal,
+          routeOnly: true,
+        });
+        if (
+          controller.signal.aborted ||
+          revision !== graphRevisionRef.current ||
+          signature !== getFlowGraphSignature(nodesRef.current, edgesRef.current, stagesRef.current)
+        )
+          return;
+        const graph = flowDocumentToGraph(result.document);
+        finalNodes = graph.nodes;
+        finalEdges = graph.edges;
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        void message.warning(
+          error instanceof Error ? error.message : '连线重排失败，已保留拖动结果',
+        );
+      }
+      if (
+        controller.signal.aborted ||
+        revision !== graphRevisionRef.current ||
+        signature !== getFlowGraphSignature(nodesRef.current, edgesRef.current, stagesRef.current)
+      )
+        return;
+      layoutAbortRef.current = null;
+      nodesRef.current = finalNodes;
+      edgesRef.current = finalEdges;
+      stagesRef.current = nextStages;
+      onNodesChange(finalNodes);
+      onEdgesChange(finalEdges);
+      onGraphChangeRef.current(finalNodes, finalEdges, nextStages);
+    },
+    [onEdgesChange, onGraphChange, onNodesChange, stageDirection],
+  );
+
   const commitNodeLayoutInteractions = useCallback(() => {
     const pending = pendingPositionGraphRef.current;
     const previousNodes = nodesRef.current;
@@ -589,13 +665,8 @@ function FlowCanvasInner({
     onNodesChange(nextNodes);
     pendingPositionGraphRef.current = null;
     markStageTransitions(previousNodes, nextNodes);
-    if (nextStages !== stagesRef.current) {
-      stagesRef.current = nextStages;
-      onStagesChange(nextStages, nextNodes);
-      return;
-    }
-    emitGraphChange(nextNodes, edgesRef.current);
-  }, [emitGraphChange, markStageTransitions, onNodesChange, onStagesChange, stageDirection]);
+    void commitRoutedGraph(nextNodes, edgesRef.current, nextStages);
+  }, [commitRoutedGraph, markStageTransitions, onNodesChange, stageDirection]);
 
   const handleNodesChange = useCallback(
     (changes: NodeChange<FlowCanvasNode>[]) => {
@@ -757,8 +828,13 @@ function FlowCanvasInner({
           };
         });
       }
+      graphRevisionRef.current += 1;
+      layoutAbortRef.current?.abort();
       nodesRef.current = nextNodes;
       onNodesChange(nextNodes);
+      const movedEdges = updateFlowEdgeAnchors(edgesRef.current, nextNodes, stageDirection);
+      edgesRef.current = movedEdges;
+      onEdgesChange(movedEdges);
 
       if (isOnlyPositionChanges(persistentChanges)) {
         pendingPositionGraphRef.current = {
@@ -770,7 +846,15 @@ function FlowCanvasInner({
       }
       emitGraphChange(nextNodes, edgesRef.current);
     },
-    [emitGraphChange, onNodesChange, onSelectElement, readOnly, selectedElement],
+    [
+      emitGraphChange,
+      onNodesChange,
+      onEdgesChange,
+      onSelectElement,
+      readOnly,
+      selectedElement,
+      stageDirection,
+    ],
   );
 
   const handleEdgesChange = useCallback(
@@ -895,7 +979,6 @@ function FlowCanvasInner({
           createUniqueStageCode(stagesRef.current),
           position,
           stagesRef.current.length + 1,
-          stageDirection,
         );
         const nextStages = normalizeFlowStageLayouts(
           [...stagesRef.current, nextStage],
@@ -1036,9 +1119,9 @@ function FlowCanvasInner({
       setPortPreview(null);
       onNodesChange(nextNodes);
       onEdgesChange(nextEdges);
-      emitGraphChange(nextNodes, nextEdges);
+      void commitRoutedGraph(nextNodes, nextEdges);
     },
-    [emitGraphChange, onEdgesChange, onNodesChange, readOnly],
+    [commitRoutedGraph, onEdgesChange, onNodesChange, readOnly],
   );
 
   const handleNodePortChange = useCallback(
@@ -1269,7 +1352,6 @@ function FlowCanvasInner({
           sourceNode.data.nodeType === 'branch'
             ? buildFlowBranchRouteHandleId(firstEdgeId)
             : originalEdge.sourceHandle,
-        targetHandle: originalEdge.targetHandle,
         properties: originalEdge.data?.properties,
       });
       const secondEdge = createFlowEdge({
@@ -1277,7 +1359,31 @@ function FlowCanvasInner({
         source: newNode.id,
         target: originalEdge.target,
         sourceHandle: type === 'branch' ? buildFlowBranchRouteHandleId(secondEdgeId) : undefined,
+        targetHandle: originalEdge.targetHandle,
       });
+      // Splitting an expanded group edge keeps the original group contract on
+      // the outer endpoints while the new node remains an ordinary endpoint.
+      const groupEndpoints = originalEdge.data?.documentEndpoints;
+      if (groupEndpoints?.sourceNodeId) {
+        firstEdge.data = {
+          ...firstEdge.data,
+          properties: firstEdge.data?.properties ?? {},
+          documentEndpoints: {
+            sourceNodeId: groupEndpoints.sourceNodeId,
+            sourceHandle: groupEndpoints.sourceHandle,
+          },
+        };
+      }
+      if (groupEndpoints?.targetNodeId) {
+        secondEdge.data = {
+          ...secondEdge.data,
+          properties: secondEdge.data?.properties ?? {},
+          documentEndpoints: {
+            targetNodeId: groupEndpoints.targetNodeId,
+            targetHandle: groupEndpoints.targetHandle,
+          },
+        };
+      }
 
       const previousNodes = nodesRef.current;
       const layout = applyFlowDesignLayout(
@@ -1386,8 +1492,98 @@ function FlowCanvasInner({
     [handleDeleteEdge],
   );
 
+  const handleEdgeRouteChange = useCallback(
+    async (edgeId: string, points: FlowEdgeWaypoint[] | null) => {
+      if (readOnly) return;
+      const edge = edgesRef.current.find((item) => item.id === edgeId);
+      if (!edge) return;
+      let nextEdges: FlowCanvasEdge[];
+      let nextNodes = nodesRef.current;
+      if (points) {
+        const previous = getFlowEdgeLayout(edge, nodesRef.current, stageDirection);
+        if (!previous) return;
+        const layout = { ...previous, mode: 'manual' as const, points, labelPoint: undefined };
+        nextEdges = edgesRef.current.map((item) =>
+          item.id === edgeId
+            ? {
+                ...item,
+                data: {
+                  ...item.data,
+                  properties: item.data?.properties ?? {},
+                  layout,
+                  waypoints: points,
+                  labelPoint: undefined,
+                },
+              }
+            : item,
+        );
+      } else {
+        const revision = graphRevisionRef.current;
+        const signature = getFlowGraphSignature(
+          nodesRef.current,
+          edgesRef.current,
+          stagesRef.current,
+        );
+        const document = flowGraphToDocument({
+          id: 'canvas',
+          name: '',
+          attrs: { layoutDirection: stageDirection },
+          nodes: nodesRef.current,
+          edges: edgesRef.current,
+          stages: stagesRef.current,
+        });
+        const reset = document.edges.find((item) => item.id === edgeId);
+        if (reset) reset.layout = undefined;
+        try {
+          const result = await requestFlowLayout(document, { routeOnly: true });
+          if (
+            revision !== graphRevisionRef.current ||
+            signature !==
+              getFlowGraphSignature(nodesRef.current, edgesRef.current, stagesRef.current)
+          )
+            return;
+          const routedGraph = flowDocumentToGraph(result.document);
+          const routed = routedGraph.edges.find((item) => item.id === edgeId);
+          if (!routed) return;
+          nextNodes = nodesRef.current.map((node) => {
+            const newPorts = routedGraph.nodes
+              .find((item) => item.id === node.id)
+              ?.data.ports?.filter(
+                (port) => port.id === routed.sourceHandle || port.id === routed.targetHandle,
+              );
+            return newPorts?.length
+              ? {
+                  ...node,
+                  data: {
+                    ...node.data,
+                    ports: [
+                      ...(node.data.ports ?? []).filter(
+                        (port) => !newPorts.some((item) => item.id === port.id),
+                      ),
+                      ...newPorts,
+                    ],
+                  },
+                }
+              : node;
+          });
+          nextEdges = edgesRef.current.map((item) => (item.id === edgeId ? routed : item));
+        } catch (error) {
+          void message.warning(error instanceof Error ? error.message : '恢复自动连线失败');
+          return;
+        }
+      }
+      nodesRef.current = nextNodes;
+      edgesRef.current = nextEdges;
+      onNodesChange(nextNodes);
+      onEdgesChange(nextEdges);
+      emitGraphChange(nextNodes, nextEdges);
+    },
+    [emitGraphChange, onEdgesChange, onNodesChange, readOnly, stageDirection],
+  );
+
   const canvasCallbacks = useMemo<FlowCanvasCallbacks>(
     () => ({
+      onEdgeRouteChange: readOnly ? undefined : handleEdgeRouteChange,
       onAddNodeFromEdge: readOnly ? undefined : handleAddNodeFromEdge,
       onSelectNode: (nodeId: string) => {
         onSelectElement({ kind: 'node', id: nodeId });
@@ -1400,6 +1596,7 @@ function FlowCanvasInner({
       onNodePortReset: readOnly ? undefined : handleNodePortReset,
     }),
     [
+      handleEdgeRouteChange,
       handleAddNodeFromEdge,
       handleNodePortChange,
       handleNodePortPreviewChange,
@@ -1547,17 +1744,20 @@ function FlowCanvasInner({
       const reusable =
         cached &&
         cached.source === node &&
+        cached.rendered.data.layoutDirection === stageDirection &&
         cached.selected === selected &&
         cached.stageTransition === stageTransition &&
         cached.measured === measured;
       let rendered = cached?.rendered;
       if (!rendered || !reusable) {
-        const { selected: _selected, ...nodeWithoutSelection } = node;
+        const nodeWithoutSelection = { ...node };
+        delete nodeWithoutSelection.selected;
         rendered = {
           ...nodeWithoutSelection,
           data: {
             ...node.data,
             selectionState: selected ? 'selected' : undefined,
+            layoutDirection: stageDirection,
           },
           className: stageTransition
             ? [node.className, 'flow-node-stage-transition'].filter(Boolean).join(' ')
@@ -1570,7 +1770,7 @@ function FlowCanvasInner({
     });
     renderedNodesIdentityRef.current = nextIdentity;
     return nodes;
-  }, [renderedPortState.nodes, selectedNodeIdSet, stageTransitionNodeIds]);
+  }, [renderedPortState.nodes, selectedNodeIdSet, stageTransitionNodeIds, stageDirection]);
 
   const renderedEdgesIdentityRef = useRef(
     new Map<
@@ -1585,7 +1785,11 @@ function FlowCanvasInner({
       string,
       { rendered: FlowCanvasEdge; source: FlowCanvasEdge; selected: boolean; connected: boolean }
     >();
-    const edges = renderedPortState.edges.map((edge) => {
+    const edges = updateFlowEdgeAnchors(
+      renderedPortState.edges,
+      renderedPortState.nodes,
+      stageDirection,
+    ).map((edge) => {
       const selected = selectedElement.kind === 'edge' && selectedElement.id === edge.id;
       const connected = !selected && connectedEdgeIds.has(edge.id);
       const cached = previousIdentity.get(edge.id);
@@ -1610,7 +1814,13 @@ function FlowCanvasInner({
     });
     renderedEdgesIdentityRef.current = nextIdentity;
     return edges;
-  }, [connectedEdgeIds, renderedPortState.edges, selectedElement]);
+  }, [
+    connectedEdgeIds,
+    renderedPortState.edges,
+    renderedPortState.nodes,
+    selectedElement,
+    stageDirection,
+  ]);
 
   const handleNodeClick = useCallback(
     (event: React.MouseEvent, node: FlowCanvasNode) => {
@@ -1637,13 +1847,21 @@ function FlowCanvasInner({
   }, []);
 
   const handleFit = useCallback(() => {
-    void instanceRef.current?.fitView({
-      padding: 0.25,
-      duration: 180,
-      maxZoom: FIT_VIEW_MAX_ZOOM,
-    });
+    const frame = wrapperRef.current;
+    if (frame && instanceRef.current)
+      void instanceRef.current.setViewport(
+        getViewportForBounds(
+          getFlowVisualBounds(nodesRef.current, edgesRef.current, stageDirection),
+          frame.clientWidth,
+          frame.clientHeight,
+          0.2,
+          FIT_VIEW_MAX_ZOOM,
+          0.2,
+        ),
+        { duration: 180 },
+      );
     setShowZoomMenu(false);
-  }, []);
+  }, [stageDirection]);
 
   const focusNodesByIds = useCallback((nodeIds: readonly string[]) => {
     const focusNodeIds = nodeIds.filter((nodeId) =>
@@ -1684,35 +1902,130 @@ function FlowCanvasInner({
     });
   }, []);
 
+  const fitReadable = useCallback(
+    (
+      instance: ReactFlowInstance<FlowCanvasNode, FlowCanvasEdge>,
+      nextNodes: FlowCanvasNode[],
+      duration = 0,
+    ) => {
+      const frame = wrapperRef.current;
+      if (!frame) return;
+      const next = getViewportForBounds(
+        getFlowVisualBounds(nextNodes, edgesRef.current, stageDirection),
+        frame.clientWidth,
+        frame.clientHeight,
+        0.2,
+        FIT_VIEW_MAX_ZOOM,
+        0.2,
+      );
+      if (next.zoom < 0.7) {
+        const start = nextNodes.find((node) => node.data.nodeType === 'start') ?? nextNodes[0];
+        if (start) {
+          const { width, height } = getFlowNodeFallbackSize(start.data.nodeType);
+          next.x = frame.clientWidth / 2 - (start.position.x + width / 2) * 0.7;
+          next.y = 80 - (start.position.y + height / 2) * 0.7;
+          next.zoom = 0.7;
+        }
+      }
+      void instance.setViewport(next, { duration });
+    },
+    [stageDirection],
+  );
+
+  const legacyRoutingKey = `${stageDirection}:${nodes.map((node) => node.id).join(',')}:${edges.map((edge) => edge.id).join(',')}`;
+  useEffect(() => {
+    if (!edgesRef.current.length || edgesRef.current.every((edge) => edge.data?.layout)) return;
+    const controller = new AbortController();
+    displayRouteAbortRef.current = controller;
+    const revision = graphRevisionRef.current;
+    const signature = getFlowGraphSignature(nodesRef.current, edgesRef.current, stagesRef.current);
+    const document = flowGraphToDocument({
+      id: 'canvas',
+      name: '',
+      attrs: { layoutDirection: stageDirection },
+      nodes: nodesRef.current,
+      edges: edgesRef.current,
+      stages: stagesRef.current,
+    });
+    void requestFlowLayout(document, { signal: controller.signal, routeOnly: true })
+      .then((result) => {
+        if (
+          controller.signal.aborted ||
+          revision !== graphRevisionRef.current ||
+          signature !== getFlowGraphSignature(nodesRef.current, edgesRef.current, stagesRef.current)
+        )
+          return;
+        const graph = flowDocumentToGraph(result.document);
+        nodesRef.current = graph.nodes;
+        edgesRef.current = graph.edges;
+        // Derived display data must not enter history or mark an opened legacy document dirty.
+        onNodesChange(graph.nodes);
+        onEdgesChange(graph.edges);
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [legacyRoutingKey, onEdgesChange, onNodesChange, stageDirection]);
+
   const handleAutoLayout = useCallback(async () => {
-    if (readOnly || isAutoLayouting) {
+    if (readOnly) return;
+    if (isAutoLayouting) {
+      layoutAbortRef.current?.abort();
       return;
     }
     flushPendingPositionGraph();
+    displayRouteAbortRef.current?.abort();
+    const controller = new AbortController();
+    layoutAbortRef.current = controller;
     setIsAutoLayouting(true);
+    const revision = graphRevisionRef.current;
     const previousNodes = nodesRef.current;
+    const previousEdges = edgesRef.current;
+    const document = flowGraphToDocument({
+      id: 'canvas',
+      name: '',
+      attrs: { layoutDirection: stageDirection },
+      nodes: previousNodes,
+      edges: previousEdges,
+      stages: stagesRef.current,
+    });
     try {
-      const layout = await applyWorkflowAutoLayout({
-        nodes: previousNodes,
+      const result = await requestFlowLayout(document, { signal: controller.signal });
+      const currentDocument = flowGraphToDocument({
+        id: 'canvas',
+        name: '',
+        attrs: { layoutDirection: stageDirection },
+        nodes: nodesRef.current,
         edges: edgesRef.current,
         stages: stagesRef.current,
-        direction: stageDirection,
       });
+      if (
+        controller.signal.aborted ||
+        revision !== graphRevisionRef.current ||
+        JSON.stringify(currentDocument) !== JSON.stringify(document)
+      )
+        return;
+      const warnings = result.quality.issues.filter((issue) => issue.severity === 'warning');
+      if (warnings.length)
+        void message.warning(
+          `布局已完成，${[...new Set(warnings.map((issue) => issue.message))].slice(0, 2).join('；')}`,
+        );
+      const layout = flowDocumentToGraph(result.document);
       nodesRef.current = layout.nodes;
       edgesRef.current = layout.edges;
       stagesRef.current = layout.stages;
+      graphRevisionRef.current += 1;
       onNodesChange(layout.nodes);
       onEdgesChange(layout.edges);
       markStageTransitions(previousNodes, layout.nodes);
-      onStagesChange(layout.stages, layout.nodes);
+      onGraphChangeRef.current(layout.nodes, layout.edges, layout.stages, result.document.layout);
       window.setTimeout(() => {
-        void instanceRef.current?.fitView({
-          padding: 0.25,
-          duration: 180,
-          maxZoom: FIT_VIEW_MAX_ZOOM,
-        });
+        if (instanceRef.current) fitReadable(instanceRef.current, layout.nodes, 180);
       }, 0);
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === 'AbortError'))
+        void message.warning(error instanceof Error ? error.message : '布局失败，已保留原图');
     } finally {
+      if (layoutAbortRef.current === controller) layoutAbortRef.current = null;
       setIsAutoLayouting(false);
     }
   }, [
@@ -1721,10 +2034,13 @@ function FlowCanvasInner({
     markStageTransitions,
     onEdgesChange,
     onNodesChange,
-    onStagesChange,
+    onGraphChange,
     readOnly,
     stageDirection,
+    fitReadable,
   ]);
+
+  useEffect(() => () => layoutAbortRef.current?.abort(), [stageDirection]);
 
   const toolbarActions = useMemo<
     NonNullable<React.ComponentProps<typeof CanvasToolRail>['actions']>
@@ -1732,9 +2048,9 @@ function FlowCanvasInner({
     () => [
       {
         id: 'auto-layout',
-        title: isAutoLayouting ? '正在自动布局' : '自动布局',
+        title: isAutoLayouting ? '取消自动布局' : '自动布局',
         icon: <WandSparkles size={14} />,
-        disabled: readOnly || isAutoLayouting,
+        disabled: Boolean(readOnly),
         onClick: () => {
           void handleAutoLayout();
         },
@@ -1977,17 +2293,13 @@ function FlowCanvasInner({
             if (initialViewport) {
               const nextViewport = {
                 ...initialViewport,
-                zoom: Math.min(initialViewport.zoom, FIT_VIEW_MAX_ZOOM),
+                zoom: initialViewport.zoom,
               };
               setViewport(nextViewport);
               void instance.setViewport(nextViewport, { duration: 0 });
             } else {
               window.setTimeout(() => {
-                void instance.fitView({
-                  padding: 0.25,
-                  duration: 0,
-                  maxZoom: FIT_VIEW_MAX_ZOOM,
-                });
+                fitReadable(instance, nodesRef.current);
               }, 0);
             }
           }}

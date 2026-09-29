@@ -1,55 +1,16 @@
-import React from 'react';
-import { BaseEdge, EdgeLabelRenderer, getSmoothStepPath } from '@xyflow/react';
+import { dedupeEdgePoints, buildPolylinePath, getPolylineLabelPosition } from '../flow-edge-path';
+import { moveFlowEdgeSegment } from '../flow-edge-layout';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  BaseEdge,
+  EdgeLabelRenderer,
+  getSmoothStepPath,
+  useReactFlow,
+  Position,
+} from '@xyflow/react';
 import { useFlowCanvasCallbacks } from './FlowCanvasContext';
 import { buildFlowEdgeArrowPath } from '../flow-edge-arrow';
 import type { FlowEdgeProps, FlowEdgeWaypoint } from '../types';
-
-function dedupeEdgePoints(points: FlowEdgeWaypoint[]): FlowEdgeWaypoint[] {
-  return points.filter((point, index) => {
-    const previous = points[index - 1];
-    return !previous || previous.x !== point.x || previous.y !== point.y;
-  });
-}
-
-function buildPolylinePath(points: FlowEdgeWaypoint[]): string {
-  const [firstPoint, ...restPoints] = dedupeEdgePoints(points);
-  if (!firstPoint) {
-    return '';
-  }
-  return [
-    `M ${firstPoint.x},${firstPoint.y}`,
-    ...restPoints.map((point) => `L ${point.x},${point.y}`),
-  ].join(' ');
-}
-
-function getPolylineLabelPosition(points: FlowEdgeWaypoint[]): [number, number] {
-  const pathPoints = dedupeEdgePoints(points);
-  if (pathPoints.length === 0) {
-    return [0, 0];
-  }
-  if (pathPoints.length === 1) {
-    return [pathPoints[0]!.x, pathPoints[0]!.y];
-  }
-  const segmentLengths = pathPoints.slice(1).map((point, index) => {
-    const previous = pathPoints[index]!;
-    return Math.abs(point.x - previous.x) + Math.abs(point.y - previous.y);
-  });
-  const totalLength = segmentLengths.reduce((sum, length) => sum + length, 0);
-  let cursor = 0;
-  const targetLength = totalLength / 2;
-  for (let index = 1; index < pathPoints.length; index += 1) {
-    const start = pathPoints[index - 1]!;
-    const end = pathPoints[index]!;
-    const segmentLength = segmentLengths[index - 1] ?? 0;
-    if (cursor + segmentLength >= targetLength && segmentLength > 0) {
-      const ratio = (targetLength - cursor) / segmentLength;
-      return [start.x + (end.x - start.x) * ratio, start.y + (end.y - start.y) * ratio];
-    }
-    cursor += segmentLength;
-  }
-  const lastPoint = pathPoints[pathPoints.length - 1]!;
-  return [lastPoint.x, lastPoint.y];
-}
 
 export function FlowEdge({
   id,
@@ -66,10 +27,33 @@ export function FlowEdge({
   label,
   data,
 }: FlowEdgeProps) {
-  const { onAddNodeFromEdge, onSelectEdge } = useFlowCanvasCallbacks();
-  const routePoints = data?.waypoints?.length
-    ? dedupeEdgePoints([{ x: sourceX, y: sourceY }, ...data.waypoints, { x: targetX, y: targetY }])
-    : undefined;
+  const { onAddNodeFromEdge, onSelectEdge, onEdgeRouteChange } = useFlowCanvasCallbacks();
+  const { screenToFlowPosition } = useReactFlow();
+  const [preview, setPreview] = useState<FlowEdgeWaypoint[] | null>(null);
+  const cleanupDrag = useRef<(() => void) | null>(null);
+  useEffect(() => () => cleanupDrag.current?.(), []);
+  useEffect(() => {
+    cleanupDrag.current?.();
+    setPreview(null);
+  }, [data?.layout]);
+  const storedPoints = data?.layout?.points ?? data?.waypoints;
+  const horizontal = sourcePosition === Position.Left || sourcePosition === Position.Right;
+  const fallbackPoints = horizontal
+    ? [
+        { x: sourceX, y: sourceY },
+        { x: (sourceX + targetX) / 2, y: sourceY },
+        { x: (sourceX + targetX) / 2, y: targetY },
+        { x: targetX, y: targetY },
+      ]
+    : [
+        { x: sourceX, y: sourceY },
+        { x: sourceX, y: (sourceY + targetY) / 2 },
+        { x: targetX, y: (sourceY + targetY) / 2 },
+        { x: targetX, y: targetY },
+      ];
+  const editablePoints = storedPoints?.length ? storedPoints : dedupeEdgePoints(fallbackPoints);
+  const routePoints =
+    preview ?? (storedPoints?.length ? dedupeEdgePoints(storedPoints) : undefined);
   const [smoothEdgePath, smoothLabelX, smoothLabelY] = getSmoothStepPath({
     sourceX,
     sourceY,
@@ -80,11 +64,12 @@ export function FlowEdge({
     borderRadius: 12,
   });
   const edgePath = routePoints ? buildPolylinePath(routePoints) : smoothEdgePath;
-  const [labelX, labelY] = data?.labelPoint
-    ? [data.labelPoint.x, data.labelPoint.y]
-    : routePoints
-      ? getPolylineLabelPosition(routePoints)
-      : [smoothLabelX, smoothLabelY];
+  const [labelX, labelY] =
+    !preview && data?.labelPoint
+      ? [data.labelPoint.x, data.labelPoint.y]
+      : routePoints
+        ? getPolylineLabelPosition(routePoints)
+        : [smoothLabelX, smoothLabelY];
 
   const hasLabel = typeof label === 'string' && label.trim();
   const isConnectedToSelection = data?.selectionState === 'connected';
@@ -92,7 +77,7 @@ export function FlowEdge({
     ? 'var(--color-primary, #2563eb)'
     : isConnectedToSelection
       ? 'var(--color-primary, #2563eb)'
-    : 'var(--color-text-secondary, #64748b)';
+      : 'var(--color-text-secondary, #64748b)';
   const edgeStrokeWidth = selected ? 3 : isConnectedToSelection ? 2.75 : 2.25;
   const edgeArrowPath = buildFlowEdgeArrowPath({ targetX, targetY, targetPosition });
 
@@ -102,15 +87,77 @@ export function FlowEdge({
     onSelectEdge?.(id);
   };
 
+  const startSegmentDrag = (event: React.PointerEvent, index: number) => {
+    if (!onEdgeRouteChange) return;
+    event.preventDefault();
+    event.stopPropagation();
+    cleanupDrag.current?.();
+    const initial = editablePoints.map((point) => ({ ...point }));
+    let latest = initial;
+    const segmentHorizontal = initial[index]!.y === initial[index + 1]!.y;
+    const move = (pointer: PointerEvent) => {
+      if (pointer.pointerId !== event.pointerId) return;
+      const point = screenToFlowPosition({ x: pointer.clientX, y: pointer.clientY });
+      latest = moveFlowEdgeSegment(initial, index, segmentHorizontal ? point.y : point.x);
+      setPreview(latest);
+    };
+    const cleanup = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', finish);
+      window.removeEventListener('pointercancel', cancel);
+      window.removeEventListener('keydown', keydown);
+      cleanupDrag.current = null;
+    };
+    const cancel = () => {
+      cleanup();
+      setPreview(null);
+    };
+    const finish = (pointer: PointerEvent) => {
+      if (pointer.pointerId !== event.pointerId) return;
+      move(pointer);
+      cleanup();
+      setPreview(null);
+      onEdgeRouteChange(id, latest);
+    };
+    const keydown = (key: KeyboardEvent) => {
+      if (key.key === 'Escape') {
+        key.preventDefault();
+        key.stopPropagation();
+        cancel();
+      }
+    };
+    cleanupDrag.current = cleanup;
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', finish);
+    window.addEventListener('pointercancel', cancel);
+    window.addEventListener('keydown', keydown);
+  };
+
   return (
     <>
+      {selected && onEdgeRouteChange ? (
+        <EdgeLabelRenderer>
+          {editablePoints.slice(1).map((point, index) => {
+            const previous = editablePoints[index]!;
+            if (Math.hypot(point.x - previous.x, point.y - previous.y) < 24) return null;
+            return (
+              <button
+                key={index}
+                type="button"
+                className={`flow-edge__segment-handle nodrag nopan${point.x === previous.x ? ' flow-edge__segment-handle--vertical' : ''}`}
+                aria-label="拖动调整折线，Esc 取消"
+                title="拖动调整折线，Esc 取消"
+                style={{ left: (point.x + previous.x) / 2, top: (point.y + previous.y) / 2 }}
+                onPointerDown={(event) => startSegmentDrag(event, index)}
+              />
+            );
+          })}
+        </EdgeLabelRenderer>
+      ) : null}
       <BaseEdge
         id={id}
         path={edgePath}
-        className={[
-          'flow-edge__path',
-          isConnectedToSelection ? 'flow-edge__path--connected' : '',
-        ]
+        className={['flow-edge__path', isConnectedToSelection ? 'flow-edge__path--connected' : '']
           .filter(Boolean)
           .join(' ')}
         style={{
@@ -141,7 +188,7 @@ export function FlowEdge({
       {(hasLabel || (onAddNodeFromEdge && source && target)) && (
         <EdgeLabelRenderer>
           <div
-            className="flow-edge__label-container nodrag nopan"
+            className={`flow-edge__label-container nodrag nopan${selected ? ' flow-edge__label-container--selected' : ''}`}
             style={{
               left: `${labelX}px`,
               top: `${labelY}px`,
@@ -149,6 +196,19 @@ export function FlowEdge({
               pointerEvents: 'auto',
             }}
           >
+            {selected && onEdgeRouteChange ? (
+              <button
+                className="flow-edge__reset-route"
+                type="button"
+                onClick={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  onEdgeRouteChange(id, null);
+                }}
+              >
+                恢复自动
+              </button>
+            ) : null}
             {hasLabel && (
               <div
                 className="flow-edge__label"

@@ -1,3 +1,4 @@
+import { buildPolylinePath, getPolylineLabelPosition } from '../flow-edge-path';
 import { BaseEdge, EdgeLabelRenderer, getSmoothStepPath } from '@xyflow/react';
 import { buildFlowEdgeArrowPath } from '../flow-edge-arrow';
 import type { InstanceEdgeProps } from '../types';
@@ -15,7 +16,7 @@ export function InstanceEdge({
   label,
   data,
 }: InstanceEdgeProps) {
-  const [edgePath, labelX, labelY] = getSmoothStepPath({
+  const [smoothPath, smoothLabelX, smoothLabelY] = getSmoothStepPath({
     sourceX,
     sourceY,
     sourcePosition,
@@ -25,6 +26,14 @@ export function InstanceEdge({
     borderRadius: 12,
   });
 
+  const points = data?.layout?.points ?? data?.waypoints;
+  const edgePath = points?.length ? buildPolylinePath(points) : smoothPath;
+  const labelPoint = data?.layout?.labelPoint ?? data?.labelPoint;
+  const [labelX, labelY] = labelPoint
+    ? [labelPoint.x, labelPoint.y]
+    : points?.length
+      ? getPolylineLabelPosition(points)
+      : [smoothLabelX, smoothLabelY];
   const hasLabel = typeof label === 'string' && label.trim();
   const executed = data?.instance?.state === 'executed';
   const edgeStroke = selected ? 'var(--color-primary, #2563eb)' : executed ? '#2563eb' : '#cbd5e1';

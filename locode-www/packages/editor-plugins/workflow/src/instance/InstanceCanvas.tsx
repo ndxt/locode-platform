@@ -1,5 +1,7 @@
+import { getFlowVisualBounds } from '../flow-visual-bounds';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  getViewportForBounds,
   MarkerType,
   ReactFlow,
   ReactFlowProvider,
@@ -101,9 +103,7 @@ function InstanceCanvasInner({
   const [localActiveTool, setLocalActiveTool] = useState<CanvasToolMode>('select');
   const [isSpacePressed, setIsSpacePressed] = useState(false);
   const [isViewportPanning, setIsViewportPanning] = useState(false);
-  const [zoom, setZoom] = useState(
-    initialViewport ? Math.min(initialViewport.zoom, FIT_VIEW_MAX_ZOOM) : 1,
-  );
+  const [zoom, setZoom] = useState(initialViewport ? initialViewport.zoom : 1);
   const [viewport, setViewport] = useState(
     initialViewport
       ? { ...initialViewport, zoom: Math.min(initialViewport.zoom, FIT_VIEW_MAX_ZOOM) }
@@ -137,11 +137,12 @@ function InstanceCanvasInner({
     () =>
       buildFlowMinimapModel({
         nodes,
+        edges,
         viewport,
         viewportWidth: viewportSize.width,
         viewportHeight: viewportSize.height,
       }),
-    [nodes, viewport, viewportSize.height, viewportSize.width],
+    [nodes, edges, viewport, viewportSize.height, viewportSize.width],
   );
 
   useEffect(() => {
@@ -227,14 +228,40 @@ function InstanceCanvasInner({
     setShowZoomMenu(false);
   }, []);
 
+  const fitInstance = useCallback(
+    (
+      instance: ReactFlowInstance<FlowCanvasNode, FlowCanvasEdge>,
+      readable: boolean,
+      duration: number,
+    ) => {
+      const frame = wrapperRef.current;
+      if (!frame) return;
+      const next = getViewportForBounds(
+        getFlowVisualBounds(nodesRef.current, edgesRef.current),
+        frame.clientWidth,
+        frame.clientHeight,
+        0.2,
+        FIT_VIEW_MAX_ZOOM,
+        0.2,
+      );
+      if (readable && next.zoom < 0.7) {
+        const start =
+          nodesRef.current.find((node) => node.data.nodeType === 'start') ?? nodesRef.current[0];
+        if (start) {
+          next.x = frame.clientWidth / 2 - (start.position.x + 16) * 0.7;
+          next.y = 80 - (start.position.y + 16) * 0.7;
+          next.zoom = 0.7;
+        }
+      }
+      void instance.setViewport(next, { duration });
+    },
+    [],
+  );
+
   const handleFit = useCallback(() => {
-    void instanceRef.current?.fitView({
-      padding: 0.25,
-      duration: 180,
-      maxZoom: FIT_VIEW_MAX_ZOOM,
-    });
+    if (instanceRef.current) fitInstance(instanceRef.current, false, 180);
     setShowZoomMenu(false);
-  }, []);
+  }, [fitInstance]);
 
   const focusNodeById = useCallback((nodeId: string) => {
     if (!nodesRef.current.some((node) => node.id === nodeId)) {
@@ -411,17 +438,13 @@ function InstanceCanvasInner({
             void instance.setViewport(
               {
                 ...initialViewport,
-                zoom: Math.min(initialViewport.zoom, FIT_VIEW_MAX_ZOOM),
+                zoom: initialViewport.zoom,
               },
               { duration: 0 },
             );
           } else {
             window.setTimeout(() => {
-              void instance.fitView({
-                padding: 0.25,
-                duration: 0,
-                maxZoom: FIT_VIEW_MAX_ZOOM,
-              });
+              fitInstance(instance, true, 0);
             }, 0);
           }
         }}

@@ -21,6 +21,7 @@ import { FLOW_BRANCH_EMPTY_ROUTE_HANDLE_ID } from '../flow-branch-routes';
 import {
   clampFlowNodePortOffset,
   getFlowNodeFallbackSize,
+  getFlowPortHandleStyle,
   isCompactFlowNodeType,
   resolveSourceHandleOffset,
 } from '../flow-node-ports';
@@ -67,14 +68,6 @@ function mapPortSideToPosition(side: FlowNodePortSide): Position {
   }
 }
 
-function getPortHandleStyle(port: FlowNodePort): React.CSSProperties {
-  const percentage = `${Math.max(0, Math.min(1, port.offset)) * 100}%`;
-  if (port.side === 'top' || port.side === 'bottom') {
-    return { left: percentage };
-  }
-  return { top: percentage };
-}
-
 function readNodePorts(value: unknown): FlowNodePort[] {
   return Array.isArray(value)
     ? value.filter(
@@ -89,7 +82,21 @@ function readNodePorts(value: unknown): FlowNodePort[] {
 function resolvePortFromPointer(
   rect: DOMRect,
   event: PointerEvent | React.PointerEvent,
+  compact = false,
 ): Pick<FlowNodePort, 'side' | 'offset'> {
+  if (compact) {
+    const dx = (event.clientX - rect.left) / rect.width - 0.5;
+    const dy = (event.clientY - rect.top) / rect.height - 0.5;
+    const length = Math.hypot(dx, dy) || 1;
+    const side =
+      Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'top' : 'bottom';
+    return {
+      side,
+      offset: clampFlowNodePortOffset(
+        0.5 + (side === 'left' || side === 'right' ? dy : dx) / length / 2,
+      ),
+    };
+  }
   const localX = Math.max(0, Math.min(rect.width, event.clientX - rect.left));
   const localY = Math.max(0, Math.min(rect.height, event.clientY - rect.top));
   const distances = [
@@ -128,12 +135,25 @@ function renderSourceHandles(nodeType: FlowNodeType, sourceHandleIds: string[] |
       type="source"
       position={Position.Bottom}
       className="flow-node__handle flow-node__handle--branch-source"
-      style={{ left: resolveSourceHandleOffset(index, handleIds.length) }}
+      style={getFlowPortHandleStyle(
+        {
+          id: handleId,
+          kind: 'source',
+          side: 'bottom',
+          offset:
+            handleIds.length <= 1
+              ? 0.5
+              : Number.parseFloat(resolveSourceHandleOffset(index, handleIds.length)) /
+                getFlowNodeFallbackSize(nodeType).width,
+          mode: 'auto',
+        },
+        nodeType,
+      )}
     />
   ));
 }
 
-function renderPortHandles(ports: FlowNodePort[]) {
+function renderPortHandles(ports: FlowNodePort[], nodeType: string) {
   return ports.map((port) => (
     <Handle
       key={port.id}
@@ -141,7 +161,7 @@ function renderPortHandles(ports: FlowNodePort[]) {
       type={port.kind}
       position={mapPortSideToPosition(port.side)}
       className={`flow-node__handle flow-node__handle--port flow-node__handle--${port.kind}`}
-      style={getPortHandleStyle(port)}
+      style={getFlowPortHandleStyle(port, nodeType)}
     />
   ));
 }
@@ -155,7 +175,9 @@ function renderRouteLabel(args: {
   const { label, originalLabel, showOriginalLabel, code } = args;
   return (
     <div className="flow-node__route-text">
-      <div className="flow-node__label">{label}</div>
+      <div className="flow-node__label" title={label}>
+        {label}
+      </div>
       {showOriginalLabel ? <div className="flow-node__label-secondary">{originalLabel}</div> : null}
       {code ? <div className="flow-node__code">{code}</div> : null}
     </div>
@@ -187,6 +209,8 @@ function renderNodeBadge(args: {
 
 export function FlowNodeView({ id, data, selected }: NodeProps<FlowCanvasNode>) {
   const nodeRef = useRef<HTMLDivElement>(null);
+  const portDragCleanupRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => portDragCleanupRef.current?.(), []);
   const { onNodePortChange, onNodePortPreviewChange, onNodePortReset, onSelectNode } =
     useFlowCanvasCallbacks();
   const updateNodeInternals = useUpdateNodeInternals();
@@ -232,10 +256,11 @@ export function FlowNodeView({ id, data, selected }: NodeProps<FlowCanvasNode>) 
     }
     event.preventDefault();
     event.stopPropagation();
+    portDragCleanupRef.current?.();
     const rect = nodeRef.current.getBoundingClientRect();
     const pointerId = event.pointerId;
     const emitPreview = (pointerEvent: PointerEvent | React.PointerEvent) => {
-      const nextPortPosition = resolvePortFromPointer(rect, pointerEvent);
+      const nextPortPosition = resolvePortFromPointer(rect, pointerEvent, isRouteNode);
       onNodePortPreviewChange?.({
         nodeId: id,
         port: {
@@ -259,7 +284,9 @@ export function FlowNodeView({ id, data, selected }: NodeProps<FlowCanvasNode>) 
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerCancel);
-      const nextPortPosition = resolvePortFromPointer(rect, upEvent);
+      window.removeEventListener('keydown', handleKeyDown);
+      portDragCleanupRef.current = null;
+      const nextPortPosition = resolvePortFromPointer(rect, upEvent, isRouteNode);
       onNodePortPreviewChange?.(null);
       onNodePortChange({
         nodeId: id,
@@ -277,8 +304,25 @@ export function FlowNodeView({ id, data, selected }: NodeProps<FlowCanvasNode>) 
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerCancel);
+      window.removeEventListener('keydown', handleKeyDown);
+      portDragCleanupRef.current = null;
       onNodePortPreviewChange?.(null);
     };
+    const handleKeyDown = (keyEvent: KeyboardEvent) => {
+      if (keyEvent.key !== 'Escape') return;
+      keyEvent.preventDefault();
+      keyEvent.stopPropagation();
+      portDragCleanupRef.current?.();
+      onNodePortPreviewChange?.(null);
+    };
+    portDragCleanupRef.current = () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerCancel);
+      window.removeEventListener('keydown', handleKeyDown);
+      portDragCleanupRef.current = null;
+    };
+    window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('pointermove', handlePointerMove);
     window.addEventListener('pointerup', handlePointerUp);
     window.addEventListener('pointercancel', handlePointerCancel);
@@ -305,6 +349,7 @@ export function FlowNodeView({ id, data, selected }: NodeProps<FlowCanvasNode>) 
 
   return (
     <div
+      data-layout-direction={data.layoutDirection ?? 'vertical'}
       ref={nodeRef}
       className={`flow-node flow-node--${nodeType}${isRouteNode ? ' flow-node--route' : ''}${visuallySelected ? ' flow-node--selected' : ''}${issueCount > 0 ? ' flow-node--error' : ''}`}
       style={
@@ -316,7 +361,7 @@ export function FlowNodeView({ id, data, selected }: NodeProps<FlowCanvasNode>) 
       }
       onClick={handleNodeClick}
     >
-      {hasPorts ? renderPortHandles(ports) : null}
+      {hasPorts ? renderPortHandles(ports, nodeType) : null}
       {hasPorts && onNodePortChange
         ? ports.map((port) =>
             editablePortIds.has(port.id) ? (
@@ -334,7 +379,7 @@ export function FlowNodeView({ id, data, selected }: NodeProps<FlowCanvasNode>) 
                     ? '拖动调整出口位置，双击恢复自动'
                     : '拖动调整入口位置，双击恢复自动'
                 }
-                style={getPortHandleStyle(port)}
+                style={getFlowPortHandleStyle(port, nodeType)}
                 onDoubleClick={(event) => handlePortDoubleClick(event, port)}
                 onPointerDown={(event) => handlePortPointerDown(event, port)}
               />
@@ -351,7 +396,7 @@ export function FlowNodeView({ id, data, selected }: NodeProps<FlowCanvasNode>) 
         renderRouteLabel({
           label: customNodeName || data.label,
           originalLabel: originalNodeName,
-          showOriginalLabel: showOriginalNodeName,
+          showOriginalLabel: false,
           code: typeof nodeCode === 'string' && nodeCode.trim() ? nodeCode : '',
         })
       ) : (

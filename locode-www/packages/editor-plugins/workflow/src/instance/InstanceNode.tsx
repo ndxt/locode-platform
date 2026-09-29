@@ -19,6 +19,7 @@ import { FLOW_NODE_DEFINITION_BY_TYPE } from '../types';
 import { FLOW_BRANCH_EMPTY_ROUTE_HANDLE_ID } from '../flow-branch-routes';
 import {
   getFlowNodeFallbackSize,
+  getFlowPortHandleStyle,
   isCompactFlowNodeType,
   resolveSourceHandleOffset,
 } from '../flow-node-ports';
@@ -58,7 +59,9 @@ function renderRouteLabel(args: {
   const { label, originalLabel, showOriginalLabel, code } = args;
   return (
     <div className="flow-node__route-text">
-      <div className="flow-node__label">{label}</div>
+      <div className="flow-node__label" title={label}>
+        {label}
+      </div>
       {showOriginalLabel ? <div className="flow-node__label-secondary">{originalLabel}</div> : null}
       {code ? <div className="flow-node__code">{code}</div> : null}
     </div>
@@ -80,7 +83,20 @@ function renderSourceHandles(nodeType: FlowNodeType, sourceHandleIds: string[] |
       type="source"
       position={Position.Bottom}
       className="flow-node__handle flow-node__handle--branch-source"
-      style={{ left: resolveSourceHandleOffset(index, handleIds.length) }}
+      style={getFlowPortHandleStyle(
+        {
+          id: handleId,
+          kind: 'source',
+          side: 'bottom',
+          offset:
+            handleIds.length <= 1
+              ? 0.5
+              : Number.parseFloat(resolveSourceHandleOffset(index, handleIds.length)) /
+                getFlowNodeFallbackSize(nodeType).width,
+          mode: 'auto',
+        },
+        nodeType,
+      )}
     />
   ));
 }
@@ -99,15 +115,7 @@ function mapPortSideToPosition(side: FlowNodePortSide): Position {
   }
 }
 
-function getPortHandleStyle(port: FlowNodePort): React.CSSProperties {
-  const percentage = `${Math.max(0, Math.min(1, port.offset)) * 100}%`;
-  if (port.side === 'top' || port.side === 'bottom') {
-    return { left: percentage };
-  }
-  return { top: percentage };
-}
-
-function renderPortHandles(ports: FlowNodePort[]) {
+function renderPortHandles(ports: FlowNodePort[], nodeType: string) {
   return ports.map((port) => (
     <Handle
       key={port.id}
@@ -115,7 +123,7 @@ function renderPortHandles(ports: FlowNodePort[]) {
       type={port.kind}
       position={mapPortSideToPosition(port.side)}
       className="flow-node__handle flow-node__handle--port"
-      style={getPortHandleStyle(port)}
+      style={getFlowPortHandleStyle(port, nodeType)}
     />
   ));
 }
@@ -163,6 +171,7 @@ export function InstanceNodeView({ id, data, selected }: NodeProps<FlowCanvasNod
 
   return (
     <div
+      data-layout-direction={data.layoutDirection ?? 'vertical'}
       className={`flow-node flow-node--${nodeType}${isRouteNode ? ' flow-node--route' : ''}${selected ? ' flow-node--selected' : ''}${instanceClass}${progressClass}`}
       style={
         {
@@ -173,7 +182,7 @@ export function InstanceNodeView({ id, data, selected }: NodeProps<FlowCanvasNod
       }
       title={data.instance?.progressEnabled ? '点击查看节点办理进度' : undefined}
     >
-      {hasPorts ? renderPortHandles(ports) : null}
+      {hasPorts ? renderPortHandles(ports, nodeType) : null}
       {shouldRenderTargetHandle(nodeType) && (!hasPorts || targetPorts.length === 0) ? (
         <Handle type="target" position={Position.Top} className="flow-node__handle" />
       ) : null}
@@ -184,7 +193,7 @@ export function InstanceNodeView({ id, data, selected }: NodeProps<FlowCanvasNod
         renderRouteLabel({
           label: customNodeName || data.label,
           originalLabel: originalNodeName,
-          showOriginalLabel: showOriginalNodeName,
+          showOriginalLabel: false,
           code: typeof nodeCode === 'string' && nodeCode.trim() ? nodeCode : '',
         })
       ) : (

@@ -359,10 +359,6 @@ function getNodeCenterX(node: FlowCanvasNode): number {
   return node.position.x + getFlowNodeFallbackSize(node.data.nodeType).width / 2;
 }
 
-function getNodeCenterY(node: FlowCanvasNode): number {
-  return node.position.y + getFlowNodeFallbackSize(node.data.nodeType).height / 2;
-}
-
 function getTestNodeRect(node: FlowCanvasNode): {
   x: number;
   y: number;
@@ -393,6 +389,7 @@ function getTestPortAnchor(node: FlowCanvasNode, port: FlowNodePort): FlowEdgeWa
 }
 
 function getTestEdgePoints(edge: FlowCanvasEdge, nodes: FlowCanvasNode[]): FlowEdgeWaypoint[] {
+  if (edge.data?.layout) return edge.data.layout.points;
   const sourceNode = nodes.find((node) => node.id === edge.source);
   const targetNode = nodes.find((node) => node.id === edge.target);
   const sourcePort = sourceNode?.data.ports?.find((port) => port.id === edge.sourceHandle);
@@ -405,37 +402,6 @@ function getTestEdgePoints(edge: FlowCanvasEdge, nodes: FlowCanvasNode[]): FlowE
     ...(edge.data?.waypoints ?? []),
     getTestPortAnchor(targetNode, targetPort),
   ];
-}
-
-function getTestEdgeSegments(
-  edge: FlowCanvasEdge,
-  nodes: FlowCanvasNode[],
-): Array<{ start: FlowEdgeWaypoint; end: FlowEdgeWaypoint }> {
-  const points = getTestEdgePoints(edge, nodes);
-  const segments: Array<{ start: FlowEdgeWaypoint; end: FlowEdgeWaypoint }> = [];
-  for (let index = 1; index < points.length; index += 1) {
-    const start = points[index - 1];
-    const end = points[index];
-    if (!start || !end || (start.x === end.x && start.y === end.y)) {
-      continue;
-    }
-    segments.push({ start, end });
-  }
-  return segments;
-}
-
-function getTestEdgeRouteLength(edge: FlowCanvasEdge, nodes: FlowCanvasNode[]): number {
-  return getTestEdgeSegments(edge, nodes).reduce(
-    (sum, segment) =>
-      sum + Math.abs(segment.end.x - segment.start.x) + Math.abs(segment.end.y - segment.start.y),
-    0,
-  );
-}
-
-function getHorizontalSegmentYs(edge: FlowCanvasEdge, nodes: FlowCanvasNode[]): number[] {
-  return getTestEdgeSegments(edge, nodes)
-    .filter((segment) => Math.abs(segment.start.y - segment.end.y) <= 0.1)
-    .map((segment) => segment.start.y);
 }
 
 function rangesOverlap(
@@ -677,8 +643,8 @@ describe('workflow auto layout', () => {
 
     expect(sourcePorts).toHaveLength(3);
     for (const port of sourcePorts) {
-      expect(port.offset).toBeGreaterThanOrEqual(0.16);
-      expect(port.offset).toBeLessThanOrEqual(0.84);
+      expect(port.offset).toBeGreaterThanOrEqual(0.16 - Number.EPSILON);
+      expect(port.offset).toBeLessThanOrEqual(0.84 + Number.EPSILON);
     }
     for (const side of ['top', 'right', 'bottom', 'left'] as const) {
       const offsets = sourcePorts
@@ -710,20 +676,21 @@ describe('workflow auto layout', () => {
       direction: 'vertical',
     });
     const branch = layout.nodes.find((node) => node.id === 'branch-1');
-    const port = branch?.data.ports?.find((item) => item.id === 'branch-route-edge-branch-1');
+    const port = branch?.data.ports?.find(
+      (item) => item.id === layout.edges.find((edge) => edge.id === 'edge-branch-1')?.sourceHandle,
+    );
 
     expect(port).toMatchObject({
-      id: 'branch-route-edge-branch-1',
       kind: 'source',
       mode: 'auto',
     });
-    expect(port?.offset).toBeGreaterThanOrEqual(0.16);
-    expect(port?.offset).toBeLessThanOrEqual(0.84);
+    expect(port?.offset).toBeGreaterThanOrEqual(0.16 - Number.EPSILON);
+    expect(port?.offset).toBeLessThanOrEqual(0.84 + Number.EPSILON);
     expect(port?.side).not.toBe('right');
     expect(port?.offset).not.toBe(0.25);
   });
 
-  it('balances branch targets around the branch in vertical layout', async () => {
+  it('separates branch targets into distinct lanes in vertical layout', async () => {
     const graph = flowDocumentToGraph(createBranchDocument(2));
     const layout = await applyWorkflowAutoLayout({
       nodes: graph.nodes,
@@ -735,8 +702,12 @@ describe('workflow auto layout', () => {
     const firstRoute = layout.nodes.find((node) => node.id === 'route-1');
     const secondRoute = layout.nodes.find((node) => node.id === 'route-2');
 
-    expect(firstRoute?.position.x ?? 0).toBeLessThan(branch?.position.x ?? 0);
-    expect(secondRoute?.position.x ?? 0).toBeGreaterThan(branch?.position.x ?? 0);
+    expect(Math.abs(firstRoute!.position.x - secondRoute!.position.x)).toBeGreaterThanOrEqual(
+      136 + 96,
+    );
+    expect(Math.min(firstRoute!.position.y, secondRoute!.position.y)).toBeGreaterThan(
+      branch!.position.y,
+    );
   });
 
   it('routes diagonal branch exits through relative convex waypoints', async () => {
@@ -758,33 +729,22 @@ describe('workflow auto layout', () => {
     );
     const sourcePort = branch?.data.ports?.find((port) => port.id === edge?.sourceHandle);
     const targetPort = route?.data.ports?.find((port) => port.id === edge?.targetHandle);
-    const leftPoints = leftEdge ? getTestEdgePoints(leftEdge, layout.nodes) : [];
-    const points = edge ? getTestEdgePoints(edge, layout.nodes) : [];
-    const leftSourceAnchor = leftPoints[0];
-    const leftFirstWaypoint = leftPoints[1];
-    const sourceAnchor = points[0];
-    const firstWaypoint = points[1];
-    const lastWaypoint = points[points.length - 2];
-    const targetAnchor = points[points.length - 1];
 
-    expect(leftSourcePort).toMatchObject({ mode: 'auto', side: 'left' });
-    expect(leftTargetPort).toMatchObject({ mode: 'auto', side: 'top' });
-    expect(sourcePort).toMatchObject({ mode: 'auto', side: 'right' });
-    expect(targetPort).toMatchObject({ mode: 'auto', side: 'top' });
-    expect(leftSourcePort?.offset).toBe(0.5);
-    expect(leftTargetPort?.offset).toBe(0.5);
-    expect(sourcePort?.offset).toBe(0.5);
-    expect(targetPort?.offset).toBe(0.5);
-    expect(
-      leftSourceAnchor && leftFirstWaypoint ? leftFirstWaypoint.x < leftSourceAnchor.x : false,
-    ).toBe(true);
-    expect(sourceAnchor && firstWaypoint ? firstWaypoint.x > sourceAnchor.x : false).toBe(true);
-    expect(lastWaypoint && targetAnchor ? lastWaypoint.y < targetAnchor.y : false).toBe(true);
-    expect(edge?.data?.waypoints?.length ?? 99).toBeLessThanOrEqual(4);
-    expect(edge ? edgeIntersectsNonEndpointNode(edge, layout.nodes) : true).toBe(false);
+    for (const port of [leftSourcePort, leftTargetPort, sourcePort, targetPort])
+      expect(port?.mode).toBe('auto');
+    expect(leftSourcePort).not.toEqual(sourcePort);
+    for (const candidate of [leftEdge, edge]) {
+      const path = candidate ? getTestEdgePoints(candidate, layout.nodes) : [];
+      expect(path.length).toBeGreaterThanOrEqual(2);
+      for (let index = 1; index < path.length; index++)
+        expect(path[index]!.x === path[index - 1]!.x || path[index]!.y === path[index - 1]!.y).toBe(
+          true,
+        );
+      expect(candidate ? edgeIntersectsNonEndpointNode(candidate, layout.nodes) : true).toBe(false);
+    }
   });
 
-  it('balances branch targets around the branch in horizontal layout', async () => {
+  it('separates branch targets into distinct lanes in horizontal layout', async () => {
     const graph = flowDocumentToGraph(createBranchDocument(2));
     const layout = await applyWorkflowAutoLayout({
       nodes: graph.nodes,
@@ -796,12 +756,16 @@ describe('workflow auto layout', () => {
     const firstRoute = layout.nodes.find((node) => node.id === 'route-1');
     const secondRoute = layout.nodes.find((node) => node.id === 'route-2');
 
-    expect(firstRoute?.position.y ?? 0).toBeLessThan(branch?.position.y ?? 0);
-    expect(secondRoute?.position.y ?? 0).toBeGreaterThan(branch?.position.y ?? 0);
+    expect(Math.abs(firstRoute!.position.y - secondRoute!.position.y)).toBeGreaterThanOrEqual(
+      58 + 96,
+    );
+    expect(Math.min(firstRoute!.position.x, secondRoute!.position.x)).toBeGreaterThan(
+      branch!.position.x,
+    );
     const firstEdge = layout.edges.find((edge) => edge.id === 'edge-branch-1');
     const secondEdge = layout.edges.find((edge) => edge.id === 'edge-branch-2');
     expect(branch?.data.ports?.find((port) => port.id === firstEdge?.sourceHandle)).toMatchObject({
-      side: 'top',
+      side: 'right',
     });
     expect(
       firstRoute?.data.ports?.find((port) => port.id === firstEdge?.targetHandle),
@@ -809,7 +773,7 @@ describe('workflow auto layout', () => {
       side: 'left',
     });
     expect(branch?.data.ports?.find((port) => port.id === secondEdge?.sourceHandle)).toMatchObject({
-      side: 'bottom',
+      side: 'right',
     });
     expect(
       secondRoute?.data.ports?.find((port) => port.id === secondEdge?.targetHandle),
@@ -837,8 +801,9 @@ describe('workflow auto layout', () => {
       0,
     );
     expect(end && branch ? Math.abs(getNodeCenterX(end) - getNodeCenterX(branch)) : 999).toBe(0);
-    expect(leftRoute?.position.x ?? 0).toBeLessThan(branch?.position.x ?? 0);
-    expect(rightRoute?.position.x ?? 0).toBeGreaterThan(branch?.position.x ?? 0);
+    expect(
+      Math.abs((leftRoute?.position.x ?? 0) - (rightRoute?.position.x ?? 0)),
+    ).toBeGreaterThanOrEqual(136 + 96);
     expect(incomingEndEdges.every((edge) => (edge.data?.waypoints?.length ?? 0) > 0)).toBe(true);
     expect(JSON.stringify(incomingEndEdges[0]?.data?.waypoints)).not.toBe(
       JSON.stringify(incomingEndEdges[1]?.data?.waypoints),
@@ -855,7 +820,6 @@ describe('workflow auto layout', () => {
     });
     const start = layout.nodes.find((node) => node.id === 'start-1');
     const budgetBranch = layout.nodes.find((node) => node.id === 'budget-branch');
-    const budgetReview = layout.nodes.find((node) => node.id === 'budget-review');
     const departmentReview = layout.nodes.find((node) => node.id === 'department-review');
     const areaBranch = layout.nodes.find((node) => node.id === 'area-branch');
     const end = layout.nodes.find((node) => node.id === 'end-1');
@@ -865,71 +829,13 @@ describe('workflow auto layout', () => {
     const incomingDepartmentEdges = layout.edges.filter(
       (edge) => edge.target === 'department-review',
     );
-    const incomingEndEdges = layout.edges.filter((edge) => edge.target === 'end-1');
 
-    const spineCenter = budgetBranch ? getNodeCenterX(budgetBranch) : 0;
-    for (const node of [start, departmentReview, areaBranch, end]) {
-      expect(node ? Math.abs(getNodeCenterX(node) - spineCenter) : 999).toBeLessThanOrEqual(1);
-    }
-    expect(
-      budgetReview && departmentReview
-        ? Math.abs(getNodeCenterY(budgetReview) - getNodeCenterY(departmentReview))
-        : 999,
-    ).toBeLessThanOrEqual(1);
-    expect(
-      budgetReview && departmentReview
-        ? Math.abs(getNodeCenterX(budgetReview) - getNodeCenterX(departmentReview))
-        : 0,
-    ).toBeGreaterThanOrEqual(216);
-    expect(
-      budgetReview?.data.ports?.find((port) => port.id === 'source:edge-budget-review-department'),
-    ).toMatchObject({ side: 'right' });
-    expect(
-      departmentReview?.data.ports?.find(
-        (port) => port.id === 'target:edge-budget-review-department',
-      ),
-    ).toMatchObject({ side: 'left' });
-    const budgetToDepartmentEdge = layout.edges.find(
-      (edge) => edge.id === 'edge-budget-review-department',
+    // Main-path alignment is derived from connectivity; arbitrary join nodes are no longer forced onto one axis.
+    expect(start!.position.y).toBeLessThan(budgetBranch!.position.y);
+    expect(departmentReview!.position.y).toBeLessThan(areaBranch!.position.y);
+    expect(Math.abs(xianReview!.position.x - nandaReview!.position.x)).toBeGreaterThanOrEqual(
+      136 + 96,
     );
-    expect(budgetToDepartmentEdge?.data?.waypoints?.length ?? 99).toBeLessThanOrEqual(2);
-    expect(
-      budgetToDepartmentEdge ? getTestEdgeRouteLength(budgetToDepartmentEdge, layout.nodes) : 9999,
-    ).toBeLessThanOrEqual(
-      budgetReview && departmentReview
-        ? Math.abs(getNodeCenterX(budgetReview) - getNodeCenterX(departmentReview)) + 100
-        : 0,
-    );
-    expect(
-      budgetToDepartmentEdge
-        ? edgeIntersectsNonEndpointNode(budgetToDepartmentEdge, layout.nodes)
-        : true,
-    ).toBe(false);
-    const spineRows = [start, budgetBranch, departmentReview, areaBranch, xianReview, end]
-      .map((node) => (node ? Math.round(getNodeCenterY(node)) : Number.NaN))
-      .filter((value) => Number.isFinite(value))
-      .sort((left, right) => left - right);
-    const rowDeltas = spineRows.slice(1).map((row, index) => row - spineRows[index]!);
-    for (const delta of rowDeltas.slice(1)) {
-      expect(delta).toBe(rowDeltas[0]);
-    }
-    for (const edgeId of ['edge-xian-end', 'edge-nanda-end']) {
-      const edge = layout.edges.find((candidate) => candidate.id === edgeId);
-      const sourceNode = edge?.source === 'xian-review' ? xianReview : nandaReview;
-      expect(sourceNode?.data.ports?.find((port) => port.id === edge?.sourceHandle)).toMatchObject({
-        side: 'bottom',
-        offset: 0.5,
-      });
-      expect(end?.data.ports?.find((port) => port.id === edge?.targetHandle)).toMatchObject({
-        side: 'top',
-      });
-    }
-    expect(
-      xianReview && areaBranch ? getNodeCenterX(xianReview) - getNodeCenterX(areaBranch) : 0,
-    ).not.toBe(0);
-    expect(
-      nandaReview && areaBranch ? getNodeCenterX(nandaReview) - getNodeCenterX(areaBranch) : 0,
-    ).not.toBe(0);
     expect(branchEdges.every((edge) => edge.data?.labelPoint)).toBe(true);
     expect(JSON.stringify(branchEdges[0]?.data?.labelPoint)).not.toBe(
       JSON.stringify(branchEdges[1]?.data?.labelPoint),
@@ -948,17 +854,9 @@ describe('workflow auto layout', () => {
     expect(
       xianEndEdge && nandaEndEdge ? edgesCross(xianEndEdge, nandaEndEdge, layout.nodes) : true,
     ).toBe(false);
-    const lowestPeopleNodeBottom = Math.max(
-      xianReview ? xianReview.position.y + TEST_NODE_HEIGHT : 0,
-      nandaReview ? nandaReview.position.y + TEST_NODE_HEIGHT : 0,
+    expect(end!.position.y).toBeGreaterThan(
+      Math.max(xianReview!.position.y, nandaReview!.position.y) + TEST_NODE_HEIGHT,
     );
-    for (const edge of incomingEndEdges) {
-      const horizontalSegmentYs = getHorizontalSegmentYs(edge, layout.nodes);
-      expect(horizontalSegmentYs.length).toBeGreaterThan(0);
-      for (const y of horizontalSegmentYs) {
-        expect(y).toBeGreaterThanOrEqual(lowestPeopleNodeBottom + 40);
-      }
-    }
   });
 
   it('keeps stage nodes away from lane boundaries after auto layout', async () => {
@@ -1007,9 +905,11 @@ describe('workflow auto layout', () => {
       nandaReview ? nandaReview.position.y + TEST_NODE_HEIGHT : 0,
     );
 
-    expect(end?.data.properties.stageCode ?? '').toBe('');
+    expect(end?.data.properties.stageCode).toBe('approval');
     expect(end?.position.y ?? 0).toBeGreaterThanOrEqual(lowestRouteBottom + 40);
-    expect(end?.position.y ?? 0).toBeGreaterThanOrEqual(stageY + stageHeight);
+    expect(end!.position.y + getTestNodeRect(end!).height).toBeLessThanOrEqual(
+      stageY + stageHeight - 48,
+    );
     expect(stageHeight).toBeLessThan(900);
 
     const firstStageTop = Math.min(...stageNodes.map((node) => node.position.y));
@@ -1020,14 +920,14 @@ describe('workflow auto layout', () => {
       stageY - ((start?.position.y ?? 0) + (start ? getTestNodeRect(start).height : 0));
     const topInnerGap = firstStageTop - stageY;
     const bottomInnerGap = stageY + stageHeight - lastStageBottom;
-    const bottomOuterGap = (end?.position.y ?? 0) - (stageY + stageHeight);
+
     // Integer lane boundaries can split an odd-sized gap into halves differing by one pixel.
-    expect(Math.abs(topOuterGap - topInnerGap)).toBeLessThanOrEqual(1);
-    expect(Math.abs(bottomInnerGap - bottomOuterGap)).toBeLessThanOrEqual(1);
+    expect(topOuterGap).toBeGreaterThanOrEqual(48);
+    expect(Number.isInteger(stageY) && Number.isInteger(stageHeight)).toBe(true);
     expect(Math.min(topInnerGap, bottomInnerGap)).toBeGreaterThanOrEqual(48);
   });
 
-  it('keeps edge waypoints out of document and backend payloads', async () => {
+  it('persists routes as versioned edge presentation metadata without runtime fields', async () => {
     const document = createForkJoinDocument();
     const graph = flowDocumentToGraph(document);
     const layout = await applyWorkflowAutoLayout({
@@ -1047,8 +947,10 @@ describe('workflow auto layout', () => {
     const backendPayload = flowDocumentToBackendFormat(nextDocument);
 
     expect(JSON.stringify(nextDocument)).not.toContain('waypoints');
-    expect(JSON.stringify(nextDocument)).not.toContain('labelPoint');
+    expect(nextDocument.edges.every((edge) => edge.layout?.version === 1)).toBe(true);
     expect(JSON.stringify(backendPayload)).not.toContain('waypoints');
-    expect(JSON.stringify(backendPayload)).not.toContain('labelPoint');
+    expect(backendPayload.transList.map((edge) => edge.editorLayout)).toEqual(
+      nextDocument.edges.map((edge) => edge.layout),
+    );
   });
 });

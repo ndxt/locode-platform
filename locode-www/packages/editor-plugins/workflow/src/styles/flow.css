@@ -191,8 +191,10 @@
   color: var(--color-text-primary, #142033);
   font-size: 12px;
   font-weight: 500;
-  line-height: 1.4;
-  padding: 4px 8px;
+  line-height: 16px;
+  box-sizing: border-box;
+  height: 22px;
+  padding: 2px 6px;
   border-radius: 4px;
   border: 1px solid var(--color-border-ide, #dbe3ef);
   box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
@@ -375,6 +377,7 @@
   display: flex;
   box-sizing: border-box;
   width: var(--flow-node-width);
+  height: var(--flow-node-height);
   min-height: var(--flow-node-height);
   align-items: center;
   gap: 10px;
@@ -387,7 +390,7 @@
     0 1px 2px rgba(15, 23, 42, 0.1),
     0 6px 16px rgba(15, 23, 42, 0.18);
   color: var(--color-text-primary, #142033);
-  padding: 10px 12px;
+  padding: 5px 10px;
   transition:
     border-color 0.2s ease,
     box-shadow 0.2s ease,
@@ -435,7 +438,7 @@
     0 0 0 2px rgba(16, 185, 129, 0.18),
     0 1px 2px rgba(15, 23, 42, 0.1),
     0 8px 18px rgba(15, 23, 42, 0.2);
-  border-width: 3px;
+  border-width: 1px;
 }
 
 .flow-node--instance-suspend {
@@ -473,6 +476,7 @@
 
 /* 标签不参与尺寸测量，路由节点的外框始终与共享直径一致。 */
 .flow-node--route {
+  border: 0;
   height: var(--flow-node-height);
   gap: 0;
   border-radius: 50%;
@@ -498,8 +502,9 @@
   position: absolute;
   top: 100%;
   left: 50%;
-  width: 96px;
-  margin-top: 3px;
+  width: 120px;
+  height: 32px;
+  margin-top: 8px;
   text-align: center;
   transform: translateX(-50%);
 }
@@ -552,6 +557,9 @@
 
 .flow-node__label {
   overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  line-height: 16px;
   font-size: 12px;
   font-weight: 600;
 }
@@ -561,7 +569,7 @@
   margin-top: 2px;
   color: var(--color-text-secondary, #64748b);
   font-size: 10px;
-  line-height: 1.3;
+  line-height: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -571,7 +579,7 @@
   margin-top: 2px;
   color: var(--color-text-secondary, #64748b);
   font-size: 10px;
-  line-height: 1.3;
+  line-height: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -2942,4 +2950,45 @@
   font-size: 12px;
   line-height: 1.5;
   padding: 8px 10px;
+}
+
+/* Vertical flows keep compact labels beside the node, away from the main-axis edge. */
+.flow-node--route[data-layout-direction='vertical'] .flow-node__route-text {
+  top: 0;
+  left: 40px;
+  margin-top: 0;
+  text-align: left;
+  transform: none;
+}
+.flow-edge__add-button {
+  opacity: 0;
+  pointer-events: none;
+}
+.flow-edge__label-container:hover .flow-edge__add-button,
+.flow-edge__label-container--selected .flow-edge__add-button,
+.flow-edge__add-button:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+.flow-edge__segment-handle {
+  position: absolute;
+  z-index: 20;
+  width: 24px;
+  height: 12px;
+  border: 1px solid var(--color-primary, #2563eb);
+  border-radius: 4px;
+  background: var(--color-bg-canvas, #fff);
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  cursor: ns-resize;
+}
+.flow-edge__segment-handle--vertical {
+  width: 12px;
+  height: 24px;
+  cursor: ew-resize;
+}
+.flow-edge__reset-route {
+  pointer-events: auto;
+  font-size: 11px;
+  white-space: nowrap;
 }

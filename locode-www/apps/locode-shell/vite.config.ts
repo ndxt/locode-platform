@@ -11,6 +11,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const locodeClientBuildId = resolveLocodeClientBuildId();
 
 export default defineConfig(({ command, mode }) => ({
+  // Layout workers load ELK lazily and therefore need module chunks in production.
+  worker: { format: 'es' },
   base: command === 'build' ? '/locode/shell/' : '/',
   define: {
     __LOCODE_CLIENT_BUILD_ID__: JSON.stringify(locodeClientBuildId),

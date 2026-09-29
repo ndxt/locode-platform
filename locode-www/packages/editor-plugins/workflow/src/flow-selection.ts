@@ -57,7 +57,13 @@ export function getConnectedFlowEdgeIds(
   }
   return new Set(
     edges
-      .filter((edge) => selectedNodeIdSet.has(edge.source) || selectedNodeIdSet.has(edge.target))
+      .filter(
+        (edge) =>
+          selectedNodeIdSet.has(edge.source) ||
+          selectedNodeIdSet.has(edge.target) ||
+          selectedNodeIdSet.has(edge.data?.documentEndpoints?.sourceNodeId ?? '') ||
+          selectedNodeIdSet.has(edge.data?.documentEndpoints?.targetNodeId ?? ''),
+      )
       .map((edge) => edge.id),
   );
 }
@@ -104,7 +110,11 @@ export function deleteFlowSelectedNodes(args: {
       };
     });
   const edges = args.edges.filter(
-    (edge) => !deletedNodeIdSet.has(edge.source) && !deletedNodeIdSet.has(edge.target),
+    (edge) =>
+      !deletedNodeIdSet.has(edge.source) &&
+      !deletedNodeIdSet.has(edge.target) &&
+      !deletedNodeIdSet.has(edge.data?.documentEndpoints?.sourceNodeId ?? '') &&
+      !deletedNodeIdSet.has(edge.data?.documentEndpoints?.targetNodeId ?? ''),
   );
 
   return {

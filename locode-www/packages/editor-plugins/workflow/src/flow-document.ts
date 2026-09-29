@@ -1,3 +1,5 @@
+import { resolveFlowGroupExitId } from './flow-groups';
+import { normalizeWorkflowEdgeLayout, normalizeWorkflowDocumentLayout } from '@shenbi/schema';
 import { MarkerType } from '@xyflow/react';
 import type {
   FlowCanvasEdge,
@@ -257,6 +259,7 @@ function normalizeDocumentEdge(rawEdge: unknown, index: number): FlowDocumentEdg
     startNodeId: sourceNodeId,
     endNodeId: targetNodeId,
     type: typeof rawEdge.type === 'string' ? rawEdge.type : 'customLine',
+    layout: normalizeWorkflowEdgeLayout(rawEdge.layout),
     sourceHandle: typeof rawEdge.sourceHandle === 'string' ? rawEdge.sourceHandle : undefined,
     targetHandle: typeof rawEdge.targetHandle === 'string' ? rawEdge.targetHandle : undefined,
     properties: { ...DEFAULT_FLOW_EDGE_PROPERTIES, ...cloneRecord(rawEdge.properties) },
@@ -397,19 +400,18 @@ export function normalizeFlowDocument(
   const name =
     typeof input.name === 'string' && input.name.trim() ? input.name.trim() : fallbackName;
   const rawAttrs = cloneRecord(input.attrs);
+  const persistedLayout = normalizeWorkflowDocumentLayout(input.layout);
   const layoutDirection =
-    rawAttrs.layoutDirection === 'horizontal' || rawAttrs.stageLayoutDirection === 'horizontal'
+    persistedLayout?.direction ??
+    (rawAttrs.layoutDirection === 'horizontal' || rawAttrs.stageLayoutDirection === 'horizontal'
       ? 'horizontal'
-      : 'vertical';
+      : 'vertical');
   const attrs: FlowDocumentSchema['attrs'] = {
     flowName: name,
     expireOpt: 'O',
     ...rawAttrs,
     layoutDirection,
-    stageLayoutDirection:
-      rawAttrs.stageLayoutDirection === 'horizontal' || rawAttrs.layoutDirection === 'horizontal'
-        ? 'horizontal'
-        : 'vertical',
+    stageLayoutDirection: layoutDirection,
   };
   const rawNodes = Array.isArray(input.nodes) ? input.nodes : [];
   const nodes = rawNodes
@@ -430,6 +432,7 @@ export function normalizeFlowDocument(
     : [];
 
   const document: FlowDocumentSchema = {
+    layout: normalizeWorkflowDocumentLayout(input.layout),
     id,
     name,
     type: FLOW_DOCUMENT_TYPE,
@@ -494,11 +497,59 @@ export function createFlowCanvasNode(args: {
 
 export function flowDocumentToGraph(documentSchema?: FlowDocumentSchema | null): FlowGraphState {
   const document = normalizeFlowDocument(documentSchema, documentSchema?.id, documentSchema?.name);
+  const documentEndpoints = new Map<
+    string,
+    NonNullable<NonNullable<FlowCanvasEdge['data']>['documentEndpoints']>
+  >();
+  const groupById = new Map((document.groups ?? []).map((group) => [group.id, group]));
+  const nodeIds = new Set(document.nodes.map((node) => node.id));
+  // Groups are expanded containers. Attach both polyline and React Flow arrow to the
+  // same executable member node while retaining the editable group entry/exit contract.
+  for (const edge of document.edges) {
+    const sourceGroup = groupById.get(edge.startNodeId);
+    const targetGroup = groupById.get(edge.endNodeId);
+    const exitId = resolveFlowGroupExitId(edge.sourceHandle);
+    const exit = exitId
+      ? sourceGroup?.exits.find((item) => item.id === exitId)
+      : sourceGroup?.exits[0];
+    const original: NonNullable<NonNullable<FlowCanvasEdge['data']>['documentEndpoints']> = {};
+    if (exit?.nodeId && nodeIds.has(exit.nodeId)) {
+      original.sourceNodeId = edge.startNodeId;
+      original.sourceHandle = edge.sourceHandle;
+      edge.startNodeId = exit.nodeId;
+      edge.sourceHandle = undefined;
+    }
+    if (targetGroup?.entryNodeId && nodeIds.has(targetGroup.entryNodeId)) {
+      original.targetNodeId = edge.endNodeId;
+      original.targetHandle = edge.targetHandle;
+      edge.endNodeId = targetGroup.entryNodeId;
+      edge.targetHandle = undefined;
+    }
+    if (original.sourceNodeId || original.targetNodeId) documentEndpoints.set(edge.id, original);
+  }
   const outgoingEdgesByNodeId = new Map<string, FlowDocumentEdge[]>();
   for (const edge of document.edges) {
     const list = outgoingEdgesByNodeId.get(edge.startNodeId) ?? [];
     list.push(edge);
     outgoingEdgesByNodeId.set(edge.startNodeId, list);
+  }
+  // Edge-owned port metadata survives backend remapping of transition IDs.
+  for (const edge of document.edges) {
+    if (!edge.layout) continue;
+    for (const kind of ['source', 'target'] as const) {
+      const node = document.nodes.find(
+        (item) => item.id === (kind === 'source' ? edge.startNodeId : edge.endNodeId),
+      );
+      if (!node) continue;
+      const id = `${kind}:${edge.id}`;
+      const oldId = kind === 'source' ? edge.sourceHandle : edge.targetHandle;
+      node.ports = [
+        ...(node.ports ?? []).filter((port) => port.id !== id && port.id !== oldId),
+        { id, kind, ...edge.layout[kind === 'source' ? 'sourcePort' : 'targetPort'] },
+      ];
+      if (kind === 'source') edge.sourceHandle = id;
+      else edge.targetHandle = id;
+    }
   }
   const nodeById = new Map(document.nodes.map((node) => [node.id, node]));
   return {
@@ -512,6 +563,8 @@ export function flowDocumentToGraph(documentSchema?: FlowDocumentSchema | null):
           ports: node.ports,
           properties: node.properties,
         });
+        canvasNode.data.layoutDirection =
+          document.layout?.direction ?? document.attrs.layoutDirection;
         if (node.type !== 'branch') {
           return canvasNode;
         }
@@ -542,6 +595,12 @@ export function flowDocumentToGraph(documentSchema?: FlowDocumentSchema | null):
           typeof edge.properties.transName === 'string' ? edge.properties.transName : undefined,
         data: {
           properties: edge.properties,
+          ...(documentEndpoints.has(edge.id)
+            ? { documentEndpoints: documentEndpoints.get(edge.id) }
+            : {}),
+          layout: edge.layout,
+          waypoints: edge.layout?.points,
+          labelPoint: edge.layout?.labelPoint,
         },
         markerEnd: {
           type: MarkerType.ArrowClosed,
@@ -564,9 +623,11 @@ export function flowGraphToDocument({
   stages,
   roles,
   organizes,
+  layout,
 }: {
   id: string;
   name: string;
+  layout?: FlowDocumentSchema['layout'];
   attrs: Record<string, unknown>;
   nodes: FlowCanvasNode[];
   edges: FlowCanvasEdge[];
@@ -579,6 +640,9 @@ export function flowGraphToDocument({
   const realNodes = nodes.filter((node) => FLOW_NODE_TYPE_SET.has(node.data.nodeType));
   const groupNodes = nodes.filter((node) => node.data.nodeType === 'group');
   return normalizeFlowBranchRoutes({
+    layout: layout
+      ? { ...layout, direction: attrs.layoutDirection === 'horizontal' ? 'horizontal' : 'vertical' }
+      : undefined,
     id,
     name,
     type: FLOW_DOCUMENT_TYPE,
@@ -589,8 +653,8 @@ export function flowGraphToDocument({
     nodes: realNodes.map((node) => ({
       id: node.id,
       type: node.data.nodeType as FlowNodeType,
-      x: Math.round(node.position.x),
-      y: Math.round(node.position.y),
+      x: node.position.x,
+      y: node.position.y,
       ...(node.data.ports?.length ? { ports: node.data.ports.map((port) => ({ ...port })) } : {}),
       properties: {
         ...node.data.properties,
@@ -621,11 +685,16 @@ export function flowGraphToDocument({
     })),
     edges: edges.map((edge) => ({
       id: edge.id,
-      startNodeId: edge.source,
-      endNodeId: edge.target,
+      startNodeId: edge.data?.documentEndpoints?.sourceNodeId ?? edge.source,
+      endNodeId: edge.data?.documentEndpoints?.targetNodeId ?? edge.target,
       type: 'customLine',
-      sourceHandle: edge.sourceHandle,
-      targetHandle: edge.targetHandle,
+      layout: edge.data?.layout,
+      sourceHandle: edge.data?.documentEndpoints?.sourceNodeId
+        ? edge.data.documentEndpoints.sourceHandle
+        : edge.sourceHandle,
+      targetHandle: edge.data?.documentEndpoints?.targetNodeId
+        ? edge.data.documentEndpoints.targetHandle
+        : edge.targetHandle,
       properties: {
         ...(edge.data?.properties ?? {}),
         ...(typeof edge.label === 'string' && edge.label.trim()
