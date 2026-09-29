@@ -131,7 +131,7 @@ export async function loadModelSources(
 
 export function diagnosticSource(path: string, merged: ModelEntry, sources: ModelSource[]) {
   const match =
-    /^(?:\$\.)?(objects|links|actions|policies)(?:\[(\d+)\]|\.(.+?)(?=\.(?:properties|security|target|object|operations|id|displayName|kind|condition)|$))/.exec(
+    /^(?:\$\.)?(objects|links|actions|policies|lifecycles)(?:\[(\d+)\]|\.(.+?)(?=\.(?:properties|security|target|object|operations|id|displayName|kind|condition|transitions|stateProperty|states|initial)|$))/.exec(
       path,
     );
   if (!match) return undefined;

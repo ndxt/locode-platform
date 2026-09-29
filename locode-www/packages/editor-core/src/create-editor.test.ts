@@ -554,6 +554,40 @@ describe('createEditor', () => {
     });
     expect(await vfs.readFile('project-1', 'demo')).toMatchObject({ name: 'saved-version' });
   });
+  it('stays clean when a same-body renderer schema echo lands inside the save window', async () => {
+    const vfs = createVersionedMemoryVFS(createGatewaySchema('base'));
+    const tabManager = new TabManager();
+    const editor = createEditor({ tabManager, vfs, projectId: 'p' });
+    await editor.commands.execute('tab.open', { fileId: 'demo', preview: false });
+    await editor.commands.execute('tab.syncState', {
+      fileId: 'demo',
+      schema: createGatewaySchema('edited'),
+      isDirty: true,
+    });
+    let complete!: () => void;
+    const originalWrite = vfs.writeFileAtomic!.bind(vfs);
+    const entered = new Promise<void>((resolve) => {
+      vi.spyOn(vfs, 'writeFileAtomic').mockImplementation(async (...args) => {
+        resolve();
+        await new Promise<void>((finish) => {
+          complete = finish;
+        });
+        return originalWrite(...(args as Parameters<typeof originalWrite>));
+      });
+    });
+    const saving = editor.commands.execute('tab.saveFile', { fileId: 'demo', source: 'manual' });
+    await entered;
+    // The canvas document bridge re-reports the same body via replaceDocument
+    // (onSchemaChange → tab.syncState) while the save is still persisting.
+    await editor.commands.execute('tab.syncState', {
+      fileId: 'demo',
+      schema: createGatewaySchema('edited'),
+    });
+    complete();
+    await saving;
+    expect(editor.sessions.getSession('demo')?.dirty).toBe(false);
+    expect(tabManager.getTab('demo')?.isDirty).toBe(false);
+  });
   it.each([createSchema, createGatewaySchema])(
     'rejects a stale session save even when the other-tab broadcast was missed (%#)',
     async (schema) => {

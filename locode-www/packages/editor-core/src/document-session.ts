@@ -20,6 +20,31 @@ function cloneContent<T extends FileContent>(content: T): T {
   return JSON.parse(JSON.stringify(content)) as T;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function sameContent(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true;
+  if (Array.isArray(left) || Array.isArray(right)) {
+    return (
+      Array.isArray(left) &&
+      Array.isArray(right) &&
+      left.length === right.length &&
+      left.every((value, index) => sameContent(value, right[index]))
+    );
+  }
+  if (!isRecord(left) || !isRecord(right)) return false;
+  const keys = Object.keys(left).filter((key) => left[key] !== undefined);
+  return (
+    keys.length === Object.keys(right).filter((key) => right[key] !== undefined).length &&
+    keys.every(
+      (key) =>
+        Object.prototype.hasOwnProperty.call(right, key) && sameContent(left[key], right[key]),
+    )
+  );
+}
+
 function defaultOwnerForFileType(fileType: FileType): DocumentOwner {
   return isPageSchemaFileType(fileType) ? 'page-editor' : 'renderer';
 }
@@ -146,7 +171,11 @@ export class DocumentSessionManager {
   ): Readonly<DocumentSession> | undefined {
     const session = this.sessions.get(fileId);
     if (!session) return undefined;
-    if (session.revision === revision) return this.replacePersistedContent(fileId, content);
+    // A schema echo can advance the revision without changing the body; only a
+    // real difference between the working copy and the saved content is an
+    // unsaved edit that must keep the session dirty.
+    if (session.revision === revision || sameContent(session.workingContent, content))
+      return this.replacePersistedContent(fileId, content);
     session.persistedContent = cloneContent(content);
     session.savedRevision = revision;
     session.dirty = true;

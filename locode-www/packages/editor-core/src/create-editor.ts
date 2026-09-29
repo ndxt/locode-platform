@@ -2431,7 +2431,14 @@ function registerTabCommands(
         return { synced: false };
       }
       if (schema !== undefined) {
-        sessions.updateWorkingContent(fileId, schema, isDirty ?? session.dirty);
+        // Renderer schema echoes (replaceDocument → onSchemaChange) re-report the
+        // same body; skipping them keeps the revision stable across saves so the
+        // save acknowledgement is not beaten into a false dirty state.
+        if (sameContent(session.workingContent, schema)) {
+          if (typeof isDirty === 'boolean') sessions.markDirty(fileId, isDirty);
+        } else {
+          sessions.updateWorkingContent(fileId, schema, isDirty ?? session.dirty);
+        }
       } else if (typeof isDirty === 'boolean') {
         sessions.markDirty(fileId, isDirty);
       }

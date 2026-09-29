@@ -25,6 +25,46 @@ describe('diagnostic targets', () => {
     expect(diagnosticTarget('objects[0].name', merged, local)).toBeUndefined();
     expect(diagnosticTarget('actions[0].rule', merged, local)).toBeUndefined();
   });
+  it('reveals lifecycle diagnostics through the owning object', () => {
+    const orderObject = { id: 'order' };
+    const lifecycle = { id: 'transferLifecycle', object: 'order' };
+    const lifecycleMerged = {
+      objects: [{ id: 'external' }, orderObject],
+      lifecycles: [lifecycle],
+    };
+    const lifecycleLocal = { objects: [orderObject], lifecycles: [lifecycle] };
+    // ONT-REF-202 semantic path and ONT-SEM-107 index path both land on the owner.
+    expect(
+      diagnosticTarget(
+        'lifecycles.transferLifecycle.transitions.transferCancel.action',
+        lifecycleMerged,
+        lifecycleLocal,
+      ),
+    ).toBe('objects:0');
+    expect(
+      diagnosticTarget(
+        'lifecycles.transferLifecycle.transitions[1].action',
+        lifecycleMerged,
+        lifecycleLocal,
+      ),
+    ).toBe('objects:0');
+    expect(diagnosticTarget('lifecycles[0].object', lifecycleMerged, lifecycleLocal)).toBe(
+      'objects:0',
+    );
+    // Dangling owner or cross-file lifecycle falls back to the JSON view target.
+    expect(
+      diagnosticTarget('lifecycles.transferLifecycle.object', lifecycleMerged, {
+        objects: [],
+        lifecycles: [lifecycle],
+      }),
+    ).toBe('lifecycles:0');
+    expect(
+      diagnosticTarget('lifecycles.transferLifecycle.object', lifecycleMerged, {
+        objects: [orderObject],
+        lifecycles: [],
+      }),
+    ).toBeUndefined();
+  });
   it('rejects ambiguous dotted IDs, duplicate IDs and malformed arrays', () => {
     expect(
       diagnosticTarget(

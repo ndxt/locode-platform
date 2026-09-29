@@ -1,8 +1,10 @@
 # 本体层文档与对象存储方案
 
-更新：2026-09-15。实施范围以 [研发方案](./ontology-enhancement-proposal.md) 和 [开发计划](../process/ontology-development-plan.md) 为准。文件组织遵循 [平台文件与权限契约](../../platform/Description/file-and-permission-organization.md)，本体只维护模型语义与发布数据。
+更新：2026-09-29。实施范围以 [研发方案](./ontology-enhancement-proposal.md) 和 [开发计划](../process/ontology-development-plan.md) 为准。文件组织遵循 [平台文件与权限契约](../../platform/Description/file-and-permission-organization.md)，本体只维护模型语义与发布数据。
 
 ## 1. 总览
+
+设计目标（2026-09-29 用户确认）：本体存储以 AI/Agent 消费为第一目标。表结构与服务能力围绕 Agent 上下文、生成与影响评估设计，人工界面其次；无消费者的派生存储一律不保留。
 
 | 存储对象 | 载体 | 生命周期 |
 | --- | --- | --- |
@@ -34,11 +36,26 @@ F_ONTOLOGY_DEFINE 的主键为 ONTOLOGY_ID、VERSION。存储 ID 由租户、应
 
 准确 DDL 维护在 [p10_create_f_ontology.sql](../../platform/sql/p10_create_f_ontology.sql)，并同步完整建库与后端测试 schema；本文不复制一套容易过期的建表语句。
 
+发布触发与历史版本（2026-09-29 核实，同日接入前端）：
+
+- 发布入口：编辑器"模型校验与评审"面板在评审确认后提供"发布预检 → 发布"操作（blocked 展示阻断诊断；confirmation-required 需勾选 warning 复核后携带 confirmationToken 发布，Token 绑定已评审内容，评审状态变化即失效）；REST `POST /app/ontology/publish/{applicationId}/{moduleId}` 仍可直接调用（Swagger/脚本/测试）；MCP 发布工具为下一步待办。门禁链：stage → approve（评审回执）→ publication-preview（ready / blocked / confirmation-required）→ publish（携带 confirmationToken 复核 warning；ONT-PUB-601 error 阻断，ONT-PUB-602 warning 需令牌，见 OntologyPublication）。
+- 历史版本目前无生产读取者：`listVersions` 仅 REST 暴露，编辑器插件与 MCP 工具均未调用；运行时消费（Agent 上下文、影响分析作用域）一律取最新 published 版本。历史行的价值是审计与证据——发布人、时间、来源草稿、依赖 hash 与 `x-publish-review` 回执冻结在版本行上，不可变性保证这些证据可信；重新发布总是从草稿进行，不从旧快照恢复。
+- 若历史版本要服务 AI/Agent（如两次发布间的演进对比上下文），需先设计对应消费端；不为此预建能力。
+
 ## 4. 依赖索引
 
 F_ONTOLOGY_DEPENDENCY 保存 object/property/link/action/lifecycle/projection 等元素对表、列、关系、API、流程、页面、策略和需求的引用。OntologyImpactService 是实际读取者，支持来源变更后的反向影响查询；Agent 上下文读取发布 JSON。
 
 依赖索引通过 ONTOLOGY_ID、VERSION 关联发布快照取得作用域。查询必须经过服务端授权，反向查询不能暴露其他租户的引用。来源漂移诊断不会改写不可变发布定义。
+
+版本行为与消费现状（2026-09-29 核实）：
+
+- 依赖行随发布版本追加，不删除旧版本行；查询（listByTarget/listByFrom）固定传当前最新 published 版本，历史版本的依赖行暂无读取者，与发布快照的历史版本同构，随发布次数线性增长。
+- 影响分析含义：本体元素（object/property/link/action/lifecycle/policy/projection）与来源工件（table/column/relation/dde-api/workflow/page/check-rule/requirement 等）的双向依赖图。四个 REST 端点：`/app/ontology/impact/source|element|analyze/source|analyze/element`。
+  - 反向（来源工件变更 → 受影响本体元素 + 下游实现工件 dde-api/workflow/function + 投影工件 page/api/mcp-tool + broken/stale 分级 + 建议发布顺序 ontology→policy→implementation→projection）。
+  - 正向（本体元素 → 依赖资源清单；action 额外返回效果与外部系统）。
+  - 与漂移检测互补：drift 诊断"本体声明 vs 工件当前状态"差异（读草稿）；impact 在发布依赖图上导航（读本表）。
+- 消费现状：无编辑器页面、无 MCP 工具调用 impact 端点；能力已实现（含集成测试）但未接入任何用户或 Agent 界面。Agent 接入形态（方向与修改场景的对应、analyzeElement 返回清单、analyze→validate/drift→发布刷新闭环）见 [研发方案](./ontology-enhancement-proposal.md) §4.3。
 
 ## 5. 版本仓库文件布局
 

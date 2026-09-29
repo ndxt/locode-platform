@@ -226,6 +226,29 @@ describe('model review checkpoint', () => {
     expect(stageButton().disabled).toBe(true);
   });
 
+  it('accepts the saved draft when the server advanced the revision metadata', async () => {
+    setup(
+      backendWith({
+        '/app/document/server-doc': {
+          ...content,
+          version: { number: 3, baseVersion: 2, state: 'draft' },
+        },
+      }),
+    );
+    check();
+    await screen.findByText(/此修订没有诊断/);
+    expect(stageButton().disabled).toBe(false);
+  });
+
+  it('accepts the saved draft when the server stripped a stale review receipt', async () => {
+    setup(backendWith({ '/app/document/server-doc': content }), {
+      content: { ...content, 'x-design-review': { reviewId: 'r', status: 'staged' } },
+    });
+    check();
+    await screen.findByText(/此修订没有诊断/);
+    expect(stageButton().disabled).toBe(false);
+  });
+
   it('rejects changed revisions and invalidates checked content after an edit', async () => {
     let reads = 0;
     const app = setup(
@@ -312,5 +335,413 @@ describe('model review checkpoint', () => {
     check();
     await screen.findByText(/此修订没有诊断/);
     expect(stageButton().disabled).toBe(true);
+  });
+
+  it('clears broken source bindings of the current file in one batch', async () => {
+    const onClearSources = vi.fn();
+    const local = {
+      ...content,
+      objects: [
+        { id: 'order', properties: [{ id: 'name', source: { kind: 'table', tableId: 'ghost' } }] },
+      ],
+    };
+    setup(
+      backendWith({
+        '/app/document/server-doc': local,
+        '/app/ontology/draft/app/sales': local,
+        '/app/ontology/draft/validate/app/sales': [
+          {
+            severity: 'error',
+            code: 'ONT-SEC-502',
+            path: '$.objects[0].properties[0].source.tableId',
+            message: '来源不存在或不在授权范围内',
+          },
+        ],
+      }),
+      {
+        content: local,
+        onClearSources,
+        loadSources: async () => [
+          { fileId: 'local-file', name: '模型', group: '', definition: local },
+        ],
+      },
+    );
+    check();
+    const button = await screen.findByRole('button', { name: '清除失效来源绑定 (1)' });
+    fireEvent.click(button);
+    expect(onClearSources).toHaveBeenCalledWith(['$.objects[0].properties[0]']);
+    expect(await screen.findByText(/已清除 1 处失效来源绑定/)).toBeTruthy();
+  });
+
+  it('reports broken bindings in other group files without a batch action', async () => {
+    const onClearSources = vi.fn();
+    const merged = {
+      ...content,
+      objects: [
+        { id: 'order', properties: [{ id: 'name', source: { kind: 'table', tableId: 'ghost' } }] },
+      ],
+    };
+    setup(
+      backendWith({
+        '/app/ontology/draft/app/sales': merged,
+        '/app/ontology/draft/validate/app/sales': [
+          {
+            severity: 'error',
+            code: 'ONT-SEC-502',
+            path: '$.objects[0].properties[0].source.tableId',
+            message: '来源不存在或不在授权范围内',
+          },
+        ],
+      }),
+      {
+        onClearSources,
+        loadSources: async () => [
+          { fileId: 'other-file', name: '分组模型', group: 'details', definition: merged },
+        ],
+      },
+    );
+    check();
+    await screen.findByText(/共有 1 条诊断/);
+    expect(screen.queryByRole('button', { name: /清除失效来源绑定/ })).toBeNull();
+    expect(screen.getByText(/另有 1 条失效来源绑定在其他分组文件中/)).toBeTruthy();
+    expect(onClearSources).not.toHaveBeenCalled();
+  });
+
+  it('groups diagnostics by severity with per-level counts', async () => {
+    setup(
+      backendWith({
+        '/app/ontology/draft/validate/app/sales': [
+          { severity: 'error', code: 'ONT-REF-202', path: 'links.l.to', message: '悬空引用' },
+          { severity: 'warning', code: 'ONT-SEM-102', path: 'objects.o', message: '未被引用' },
+          { severity: 'info', code: 'ONT-SEM-104', path: 'lifecycles.l', message: '终态无后继' },
+        ],
+      }),
+    );
+    check();
+    expect(await screen.findByText('错误 · 1 条 · 阻断评审')).toBeTruthy();
+    expect(screen.getByText('警告 · 1 条 · 需复核')).toBeTruthy();
+    expect(screen.getByText('提示 · 1 条 · 参考')).toBeTruthy();
+    expect(screen.getByText(/共有 3 条诊断/)).toBeTruthy();
+  });
+
+  it('removes invalid lifecycle transitions of the current file in one batch', async () => {
+    const onRemoveTransitions = vi.fn();
+    const local = {
+      ...content,
+      objects: [{ id: 'order' }],
+      lifecycles: [
+        {
+          id: 'transferLifecycle',
+          object: 'order',
+          transitions: [{ id: 'transferCancel', from: 'done', to: 'draft', action: 'ghost' }],
+        },
+      ],
+    };
+    setup(
+      backendWith({
+        '/app/document/server-doc': local,
+        '/app/ontology/draft/app/sales': local,
+        '/app/ontology/draft/validate/app/sales': [
+          {
+            severity: 'error',
+            code: 'ONT-REF-202',
+            path: 'lifecycles.transferLifecycle.transitions.transferCancel.action',
+            message: '悬空引用',
+          },
+          {
+            severity: 'error',
+            code: 'ONT-SEM-107',
+            path: 'lifecycles.otherLifecycle.transitions[0].action',
+            message: '动作目标不一致',
+          },
+        ],
+      }),
+      { content: local, onRemoveTransitions },
+    );
+    check();
+    const button = await screen.findByRole('button', { name: '移除无效生命周期转换 (1)' });
+    fireEvent.click(button);
+    expect(onRemoveTransitions).toHaveBeenCalledWith([
+      { lifecycleId: 'transferLifecycle', transitionId: 'transferCancel' },
+    ]);
+    expect(await screen.findByText(/已移除 1 处无效生命周期转换/)).toBeTruthy();
+    expect(screen.getByText(/另有 1 条无效生命周期转换在其他分组文件中/)).toBeTruthy();
+  });
+
+  it('confirms inferred elements of the current file and ignores same-shape codes', async () => {
+    const onConfirmInferred = vi.fn();
+    const local = {
+      ...content,
+      provenance: { objects: { order: { status: 'inferred' } } },
+    };
+    setup(
+      backendWith({
+        '/app/document/server-doc': local,
+        '/app/ontology/draft/app/sales': local,
+        '/app/ontology/draft/validate/app/sales': [
+          {
+            severity: 'warning',
+            code: 'ONT-SEM-103',
+            path: 'objects.order',
+            message: '推断未经确认',
+          },
+          {
+            severity: 'warning',
+            code: 'ONT-SEM-103',
+            path: 'objects.externalOne',
+            message: '推断未经确认',
+          },
+          {
+            severity: 'warning',
+            code: 'ONT-SEM-102',
+            path: 'objects.unreferenced',
+            message: '未被引用',
+          },
+        ],
+      }),
+      { content: local, onConfirmInferred },
+    );
+    check();
+    const button = await screen.findByRole('button', { name: '确认推断元素 (1)' });
+    fireEvent.click(button);
+    expect(onConfirmInferred).toHaveBeenCalledWith([{ category: 'objects', id: 'order' }]);
+    expect(await screen.findByText(/已确认 1 个推断元素/)).toBeTruthy();
+    expect(screen.getByText(/另有 1 条待确认推断在其他分组文件中/)).toBeTruthy();
+  });
+
+  it('reveals lifecycle diagnostics via the owning object, also across files', async () => {
+    const onReveal = vi.fn();
+    const onRevealExternal = vi.fn();
+    const local = {
+      ...content,
+      objects: [{ id: 'order' }],
+      lifecycles: [
+        {
+          id: 'transferLifecycle',
+          object: 'order',
+          transitions: [{ id: 'transferCancel', from: 'done', to: 'draft', action: 'ghost' }],
+        },
+      ],
+    };
+    const external = {
+      ...content,
+      objects: [{ id: 'asset' }],
+      lifecycles: [
+        {
+          id: 'assetLifecycle',
+          object: 'asset',
+          transitions: [{ id: 'assetCancel', from: 'done', to: 'draft', action: 'ghost' }],
+        },
+      ],
+    };
+    setup(
+      backendWith({
+        '/app/document/server-doc': local,
+        '/app/ontology/draft/app/sales': {
+          ...local,
+          objects: [...local.objects, ...external.objects],
+          lifecycles: [...local.lifecycles, ...external.lifecycles],
+        },
+        '/app/ontology/draft/validate/app/sales': [
+          {
+            severity: 'error',
+            code: 'ONT-REF-202',
+            path: 'lifecycles.transferLifecycle.transitions.transferCancel.action',
+            message: '悬空引用',
+          },
+          {
+            severity: 'error',
+            code: 'ONT-REF-202',
+            path: 'lifecycles.assetLifecycle.transitions.assetCancel.action',
+            message: '悬空引用',
+          },
+        ],
+      }),
+      {
+        content: local,
+        onReveal,
+        onRevealExternal,
+        loadSources: async () => [
+          { fileId: 'group-file', name: '分组模型', group: 'details', definition: external },
+          { fileId: 'local-file', name: '模型', group: '', definition: local },
+        ],
+      },
+    );
+    check();
+    const buttons = await screen.findAllByRole('button', { name: '定位' });
+    fireEvent.click(buttons[0]!);
+    expect(onReveal).toHaveBeenCalledWith('objects:0');
+    fireEvent.click(buttons[1]!);
+    expect(onRevealExternal).toHaveBeenCalledWith('group-file', 'objects:0');
+    expect(onReveal).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('model publication', () => {
+  const stagedReview = {
+    reviewId: 'saved-review',
+    contentHash: 'saved-hash',
+    status: 'staged',
+    draftRevisions: revisions,
+  };
+  const publishable = {
+    '/app/ontology/draft/publication-preview/app/sales': {
+      kind: 'publication-precheck',
+      status: 'ready',
+      requiresWarningConfirmation: false,
+      contentHash: 'checked-content',
+      diagnostics: [],
+    },
+    '/app/ontology/publish/app/sales': {
+      ontologyId: 'ont-orders',
+      version: 3,
+      publishState: 'published',
+    },
+  };
+  function approvedSetup(overrides: Record<string, unknown> = {}, readOnly = false) {
+    const saved = { ...content, 'x-design-review': stagedReview };
+    return setup(
+      backendWith({
+        '/app/document/server-doc': saved,
+        '/app/ontology/draft/app/sales': saved,
+        '/app/ontology/draft/approve/app/sales': { ...stagedReview, status: 'approved' },
+        ...overrides,
+      }),
+      { content: saved, readOnly },
+    );
+  }
+  async function confirmReview() {
+    fireEvent.change(await screen.findByLabelText('评审说明'), {
+      target: { value: '已核对' },
+    });
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByRole('button', { name: '确认设计评审' }));
+    await screen.findByText(/评审已确认：/);
+  }
+  const previewButton = () => screen.getByRole('button', { name: '发布预检' }) as HTMLButtonElement;
+
+  it('previews and publishes right after an approved review without a token', async () => {
+    const app = approvedSetup(publishable);
+    check();
+    await confirmReview();
+    expect(previewButton().matches(':disabled')).toBe(false);
+    fireEvent.click(previewButton());
+    await screen.findByText(/预检通过/);
+    fireEvent.click(screen.getByRole('button', { name: '发布新版本' }));
+    expect(await screen.findByText(/已发布 ont-orders v3/)).toBeTruthy();
+    expect(app.backend.request).toHaveBeenLastCalledWith('/app/ontology/publish/app/sales', {
+      method: 'POST',
+      body: {},
+    });
+    expect(screen.queryByRole('button', { name: '发布预检' })).toBeNull();
+  });
+
+  it('requires warning acknowledgement and submits the confirmationToken', async () => {
+    const app = approvedSetup({
+      '/app/ontology/draft/publication-preview/app/sales': {
+        status: 'confirmation-required',
+        requiresWarningConfirmation: true,
+        confirmationToken: 'token-1',
+        diagnostics: [
+          {
+            severity: 'warning',
+            code: 'ONT-REF-002',
+            path: 'links[0].to',
+            message: '引用待核对',
+          },
+        ],
+      },
+      '/app/ontology/publish/app/sales': { ontologyId: 'ont-orders', version: 4 },
+    });
+    check();
+    await confirmReview();
+    fireEvent.click(previewButton());
+    expect(await screen.findByText(/存在 warning，需复核确认后才能发布/)).toBeTruthy();
+    expect(screen.getByText(/ONT-REF-002/)).toBeTruthy();
+    expect(screen.getByText('links[0].to').tagName).toBe('CODE');
+    const publish = screen.getByRole('button', { name: '确认并发布' }) as HTMLButtonElement;
+    expect(publish.disabled).toBe(true);
+    fireEvent.click(screen.getByRole('checkbox'));
+    expect(publish.disabled).toBe(false);
+    fireEvent.click(publish);
+    expect(await screen.findByText(/已发布 ont-orders v4/)).toBeTruthy();
+    expect(app.backend.request).toHaveBeenLastCalledWith('/app/ontology/publish/app/sales', {
+      method: 'POST',
+      body: { confirmationToken: 'token-1' },
+    });
+  });
+
+  it('shows blocking diagnostics without a publish action and keeps the precheck', async () => {
+    approvedSetup({
+      '/app/ontology/draft/publication-preview/app/sales': {
+        status: 'blocked',
+        diagnostics: [
+          {
+            severity: 'error',
+            code: 'ONT-PUB-601',
+            path: 'provenance.objects.x',
+            message: '推断元素必须人工确认后发布',
+          },
+        ],
+      },
+    });
+    check();
+    await confirmReview();
+    fireEvent.click(previewButton());
+    expect(await screen.findByText(/发布被阻断/)).toBeTruthy();
+    expect(screen.getByText(/ONT-PUB-601/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '发布新版本' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '确认并发布' })).toBeNull();
+    expect(previewButton().matches(':disabled')).toBe(false);
+  });
+
+  it('offers publication for a synced draft whose stored review is already approved', async () => {
+    const saved = {
+      ...content,
+      'x-design-review': {
+        reviewId: 'saved-review',
+        contentHash: 'saved-hash',
+        status: 'approved',
+        draftRevisions: revisions,
+      },
+    };
+    setup(
+      backendWith({
+        '/app/document/server-doc': saved,
+        '/app/ontology/draft/app/sales': saved,
+        ...publishable,
+      }),
+      { content: saved },
+    );
+    check();
+    await waitFor(() => expect(previewButton().matches(':disabled')).toBe(false));
+    expect(screen.queryByRole('button', { name: '确认设计评审' })).toBeNull();
+    fireEvent.click(previewButton());
+    await screen.findByText(/预检通过/);
+  });
+
+  it('disables publication controls in readonly mode', async () => {
+    const saved = {
+      ...content,
+      'x-design-review': { ...stagedReview, status: 'approved' },
+    };
+    setup(
+      backendWith({
+        '/app/document/server-doc': saved,
+        '/app/ontology/draft/app/sales': saved,
+        ...publishable,
+      }),
+      { content: saved, readOnly: true },
+    );
+    check();
+    expect(await screen.findByRole('button', { name: '发布预检' })).toBeTruthy();
+    expect(previewButton().matches(':disabled')).toBe(true);
+  });
+
+  it('hides publication before the design review is approved', async () => {
+    setup(backendWith());
+    check();
+    await screen.findByText(/此修订没有诊断/);
+    expect(screen.queryByRole('button', { name: '发布预检' })).toBeNull();
   });
 });

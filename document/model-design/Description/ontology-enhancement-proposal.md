@@ -89,6 +89,20 @@ P2 首先打通“平台主 Agent 读取确认模型 → 现有页面 delegate �
 
 2026-09-22 用户确认暂缓业务助手运行期本体接入，移出当前 P2/P3 实施和退出范围；P3 优先完善统计 API 契约与分析交互。后续出现现有契约无法充分解决的跨接口语义问题，或明确启动 P4 时，再以真实用例评估收益和维护成本，决定是否及如何接入。P4 需要的数据语义与查询约束不等于必须采用完整本体。本决策保留本文原有开发期建模、需求确认与辅助生成的可选能力。具体边界见[业务助手总体设计](../../im/Description/application-business-assistant.md#6-本体作为可选增强)，状态统一见其[执行计划](../../im/process/optAgent/execution-plan.md)。
 
+### 4.3 影响分析的 Agent 接入形态（2026-09-29 与用户确认）
+
+影响分析基于 F_ONTOLOGY_DEPENDENCY 发布依赖索引（存储与版本行为见 [存储方案](./ontology-storage-design.md) §4），两个方向分别服务两种修改发起方：正向 `analyze/element` 用于**本体修改**——回答"改这个对象/动作，它的地基是什么、谁会被波及"；反向 `analyze/source` 用于**平台工件修改**——回答"改这张表/这个 API/这节需求，波及哪些本体元素和实现"。
+
+analyzeElement 返回四块内容构成 Agent 的改动清单：dependencies（该元素当前依赖的资源）、impacts 与反向引用（谁依赖它）、downstream（下游实现工件 dde-api/workflow/function 与投影工件 page/api/mcp-tool）、suggestedPublishOrder（建议执行顺序 本体→策略→实现→投影）。典型流程：用户要求修改本体（如给对象加属性）→ Agent 先查影响面 → 得知需同步的表/API/页面 → 修改本体草稿 → 按建议顺序同步各工件 → 重新发布本体。
+
+时序约束：依赖索引只在发布时重建，查询反映的是最近一次发布冻结的依赖图；本体草稿修改阶段的增量检查由 draft/validate 与 draft/drift 承担（两者已有 MCP 工具）。完整闭环三件套：改前 analyze（依赖索引）→ 改中 validate/drift（草稿校验）→ 发布后 analyze 刷新。分析结果中的 broken/stale 落入 blocking/warnings，Agent 可据此决定阻断或仅提示。
+
+当前状态：四个 REST 端点已实现（/app/ontology/impact/*，含集成测试），尚无编辑器页面与 MCP 工具接入；按 AI/Agent 优先原则（本体存储以 AI/Agent 消费为第一目标），这是该能力的第一候选接入场景，实施排期另行确定。
+
+发布入口（2026-09-29 决策）：编辑器优先——"模型校验与评审"面板已在评审确认后接入 publication-preview 与 publish 两个端点（发布预检 → 发布；blocked 展示阻断诊断，confirmation-required 需勾选 warning 复核后携带 confirmationToken 发布），发布不再依赖 Swagger/curl。**下一步待办：为 Agent 补 preview/publish 的 MCP 工具**——发布是带门禁的人工决策（评审回执 + warning 复核令牌），Agent 触发发布须另行设计确认语义，不因前端入口完成而默认放行。
+
+诊断面板分级与批量修复（2026-09-29）：校验结果按 error（阻断评审）/warning（需复核）/info（参考）三级分组计数展示；批量修复按问题类型区分且只作用于当前打开文件，跨分组问题提示打开对应文件处理——①ONT-SEC-502 清除失效来源绑定；②ONT-REF-202/ONT-SEM-107 的生命周期转换（悬空动作引用或动作目标与生命周期对象不一致）批量移除 transition（splice 保持数组连续，按 id 的 REF-202 与按下标的 SEM-107 两种诊断路径形态统一解析）；③ONT-SEM-103 批量确认推断元素（provenance 状态置 user-confirmed 并记录 verifiedAt，不代填核验人；须按诊断 code 区分——ONT-SEM-102 未被引用预警与 SEM-103 同为 `objects.{id}` 路径形态）。其余类型（IMPL-407 待实现、POL-035 幂等键、SEM-102/104 等）属提示或业务决策，不提供自动修复。lifecycle 诊断定位：诊断路径经宿主对象解析（`lifecycles.{id}.transitions…` → 唯一归属对象的 `objects:{index}`，宿主不可解析回退高级 JSON 视图），跨分组文件经来源归属跳转打开。
+
 ## 5. 本期不建设
 
 - 独立本体执行引擎、通用 Function 框架、对象查询 ORM、第二套确认/幂等/审计平台。
