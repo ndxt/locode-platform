@@ -6,13 +6,15 @@ target contract, never from the length of an example ID.
 | Identity | Source and use |
 | --- | --- |
 | Page/API/flow document | Use its authoritative backend ID (`pageCode`, `optId` or `flowCode` as exposed by the host). Preserve the document `id` and the verified remote identity when editing. |
-| Ordinary document, including requirements/plan/DB design/ontology | Use the workspace's UUID32 document allocation contract. Preserve existing IDs. A saved design document does not establish a live table or published ontology identity. |
+| Ordinary document, including requirements/plan/DB design/ontology | Preserve the actual UUID32 storage fileId separately from body fields. In external artifact tools pass the allocated fileId in the transport envelope. Embedded Write has no separate fileId argument: for a new schema without root id, let the host allocate, then resolve/read back the actual ID before references. Never add an unsupported root id to carry storage identity. A saved design does not establish a live table or published ontology identity. |
 | File-tree node / local workspace path | Locate an artifact, then resolve its remote identity. Do not substitute a tree node's ID, a filename, or an option label for the referenced runtime artifact. |
 | DB metadata table | Read the target DB context's `metadataTableId` with `classification: "metadata_backed"`; only that value belongs in metadata `query`/`update.config.tableId`. |
 | DB draft / physical table / ER graph node | Keep `draftTableId`, physical identity and graph-local node ID separate. None establishes metadata readiness. Graph node IDs need only be non-empty and unique in that graph. |
 | Page, API or workflow graph element | Preserve local component/node/edge IDs. Apply its domain contract (for example Gateway node IDs are expression-safe dataset names). Do not allocate a backend document for each node. |
 
-For new scope, allocate once with the active ID tool and record the key-to-ID map before writes.
+For new scope whose transport accepts an explicit ID, allocate once with the active ID tool and
+record the key-to-ID map before writes. For host-allocated ordinary documents, record the actual
+first-save identity before dependent writes; do not allocate a second identity or replay creation.
 The current `id_generate` requires a stable string `value`; `length` defaults to 22 and optional
 `count` defaults to 1. Request `length: 32` for ordinary document storage. The result contains
 `id` (the first ID) and `ids` (the complete batch). Record seed, length, count and the resulting map:
@@ -22,6 +24,11 @@ Follow the active tool schema if the host exposes a different allocator. Declara
 random-ID tools allocate local IDs only; their output never proves that a backend resource exists.
 Use the same IDs on retries, read uncertain saves first, and check duplicates within each identity
 namespace. Never truncate a real ID, regenerate an existing target or use a display name as a key.
+
+Ontology's semantic `ontologyId` is a stable slug, distinct from its storage fileId and element IDs.
+The canonical ontology root has no `id`. Existing workspace edits preserve the file-node identity
+even when a mistakenly added root `id` is removed. Use ontology_schema for body fields, and native
+file/tree readback for storage identity; do not wrap the definition or invent extension bindings.
 
 Static references must resolve to the intended artifact and its current version:
 

@@ -26,9 +26,10 @@ Do not create root technical-layer folders such as `api/`, `pages/`, `flow/`, `m
 ## Ids
 
 Use [artifact identity](artifact-identity.md) for allocation inputs, document/graph/metadata
-namespaces and retry-safe key-to-ID maps. Preserve existing real `fileId` / top-level `id`.
-For new files, write the allocated document ID at JSON top level before creating the file;
-component, node and edge IDs remain local to their document.
+namespaces and retry-safe key-to-ID maps. Preserve existing real `fileId` and only write a
+top-level `id` when the domain schema defines it (page/API/flow). Ordinary document storage and
+ontology's semantic identity are separate; follow the host allocation/transport rule there.
+Component, node and edge IDs remain local to their document.
 
 ## Ordinary CRUD Shape
 

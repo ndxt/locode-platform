@@ -51,9 +51,10 @@ small edits, subject to an explicit user request to use a writer. Standard CRUD 
 - Do not rebuild built-in users/personnel, organizations/units, roles, permissions or approval
   runtime capabilities unless explicitly requested. Ordinary CRUD has no implicit approval or
   batch/bulk operations.
-- Preallocate stable ids using `references/artifact-identity.md` for confirmed new scope before
-  the first write. The document's top-level `id` is its real backend `fileId`; keep existing ids
-  during edits. Static references use actual target ids, never paths, aliases or later substitutions.
+- Resolve stable ids using `references/artifact-identity.md` before cross-file references. Preserve
+  existing storage identities; only schemas that define a root `id` use it as the document ID.
+  Ontology uses `ontologyId` plus a separate storage fileId. Static references use actual target
+  ids, never paths, aliases or later substitutions.
 - Use metadata `propertyName` and the actual primary key throughout pages/APIs. Physical names
   stay in DB metadata/raw SQL. Reference fields retain code values in forms, filters, sorting and
   writes; normalized display properties are read-only. Page bindings/pickers belong to `locode-page`.

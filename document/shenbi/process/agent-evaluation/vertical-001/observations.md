@@ -155,3 +155,9 @@ attempt-12随后发生编辑定位字符串不匹配、部分读取保护和非�
 08:00前UI可见调用read_context仅传applicationId和tableId；07:59:17监控以相同目标独立只读测量：JSON紧凑序列化31,114字符，其中context19,011字符含19表及7关系，tableContext11,924字符；columns和metadataColumns引用同一数组（各11列），draftColumns是另一层不能盲删。源码databaseService.readContext始终列全库并附目标正文。公开模型投影按发现/定向读取分离、保留总数/ID/层次及按需访问；不改变内部编辑器上下文或真实验收快照。同名读取是否同参数重复需另证。
 
 CONTEXT-12补齐单表投影及有界完整目录/字段分页；08:39相同目标两次独立后台读取、内容相等核对通过，紧凑JSON31,114→8,770字符（71.81%），pretty41,085→12,419（69.77%）。原生11列与11草稿列分别保留；19表完整分母可分页获取；7关系均与该目标无关。证据database-context-projection.evidence.json，归因高；单响应字符缩减不冒充实际token/质量收益。回归标准：选择不外扩、分页无遗漏、缺失/异常不伪造完整、保留不同层值及原生验证、同条件真实模型后续验收。详见[交付记录](../../2026-09-29-database-context-projection.md)。
+
+## VERTICAL-ONTOLOGY-002：父技能根id指导与本体schema冲突
+
+08:42新评测标签14恢复原会话；现有标签13在租户管理页，未接管或刷新。导航工具超时后实际页面加载成功、自动登录校验通过，未提交验证码。独立后台snapshot-before-attempt-13/ontology-before-attempt-13确认仍revision948和版本5错误。本轮尚未发送接续。
+
+页面历史技能正文和磁盘locode/SKILL.md均将根id泛化到所有文档，minimal-dsl重复；canonical本体schema无根id且拒绝附加属性。指导冲突归因高，作为模型生成错误的贡献因素，非唯一根因证明。候选路径skills/locode/{SKILL.md,references/artifact-identity.md,references/minimal-dsl.md}及locode-ontology/references/objects-actions.md；IDENTITY-2删除错误泛化、明确存储/语义身份和现有宿主分配行为，未放宽schema或手工改本体。回归：同一fileId、canonical根结构、真实诊断通过、语义及跨域运行另验。详见[交付记录](../../2026-09-29-ontology-storage-identity-guidance.md)。

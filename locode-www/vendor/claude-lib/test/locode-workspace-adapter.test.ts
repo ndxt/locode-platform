@@ -265,26 +265,35 @@ describe('locode workspace adapter hidden DB context files', () => {
   });
 
   it.each(['ontology', 'document'] as const)(
-    'creates, reads and renames %s JSON with its allocated identity',
+    'creates, reads and renames %s JSON with its storage identity',
     async (fileType) => {
       const { adapter, vfs } = createAdapter();
       const path = `/workspace/model.${fileType}.json`;
-      const content = { id: 'allocated-document-id', definition: { ontologyId: 'example' } };
+      const content =
+        fileType === 'ontology'
+          ? {
+              $schema: 'locode.business-ontology/v1',
+              ontologyId: 'example',
+              displayName: 'Example',
+              scope: { topUnit: 'unit', applicationId: 'app-1' },
+              version: { number: 1, state: 'draft', baseVersion: 0 },
+              objects: [],
+            }
+          : { id: 'allocated-document-id', description: 'Document' };
+      const storageId = fileType === 'ontology' ? 'model-id' : 'allocated-document-id';
       await adapter.writeTextAtomic(path, JSON.stringify(content), { createDirs: true });
       expect(vfs.createFile).toHaveBeenCalledWith('app-1', null, 'model', fileType, content, {
-        id: 'allocated-document-id',
+        ...(fileType === 'document' ? { id: storageId } : {}),
         expectedPathAbsent: false,
       });
       expect(JSON.parse((await adapter.readTextWithMetadata(path)).content)).toEqual(content);
-      expect(await adapter.fileIdForPath(path)).toBe('allocated-document-id');
-      expect(await adapter.pathForFileId('allocated-document-id')).toBe(path);
+      expect(await adapter.fileIdForPath(path)).toBe(storageId);
+      expect(await adapter.pathForFileId(storageId)).toBe(path);
       expect(await adapter.listFiles()).toEqual(
         expect.arrayContaining([expect.objectContaining({ path, name: `model.${fileType}.json` })]),
       );
       await adapter.movePath!(path, `/workspace/renamed.${fileType}.json`);
-      expect(await adapter.fileIdForPath(`/workspace/renamed.${fileType}.json`)).toBe(
-        'allocated-document-id',
-      );
+      expect(await adapter.fileIdForPath(`/workspace/renamed.${fileType}.json`)).toBe(storageId);
       await expect(
         adapter.movePath!(`/workspace/renamed.${fileType}.json`, '/workspace/model.md'),
       ).rejects.toThrow(/file type changes/);
