@@ -13,6 +13,7 @@ import {
   type FlowStageLayoutDirection,
 } from './types';
 import { buildFlowBranchRouteHandleId } from './flow-branch-routes';
+import { FLOW_NODE_HEIGHT, FLOW_NODE_WIDTH, getFlowNodeFallbackSize } from './flow-node-ports';
 import { resolveFlowGroupExitId } from './flow-groups';
 import {
   FLOW_STAGE_INNER_PADDING,
@@ -26,8 +27,8 @@ import {
 } from './flow-stage-layout';
 
 const FLOW_NODE_TYPE_SET = new Set<string>(FLOW_NODE_TYPES);
-const DEFAULT_NODE_WIDTH = 136;
-const DEFAULT_NODE_HEIGHT = 58;
+const DEFAULT_NODE_WIDTH = FLOW_NODE_WIDTH;
+const DEFAULT_NODE_HEIGHT = FLOW_NODE_HEIGHT;
 const DEFAULT_GROUP_WIDTH = 360;
 const DEFAULT_GROUP_HEIGHT = 220;
 const DEFAULT_LAYOUT_ORIGIN = 120;
@@ -295,13 +296,13 @@ function readNumber(value: unknown, fallback: number): number {
 function getNodeWidth(node: FlowCanvasNode): number {
   return node.data.nodeType === 'group'
     ? readNumber(node.data.properties.width, DEFAULT_GROUP_WIDTH)
-    : DEFAULT_NODE_WIDTH;
+    : getFlowNodeFallbackSize(node.data.nodeType).width;
 }
 
 function getNodeHeight(node: FlowCanvasNode): number {
   return node.data.nodeType === 'group'
     ? readNumber(node.data.properties.height, DEFAULT_GROUP_HEIGHT)
-    : DEFAULT_NODE_HEIGHT;
+    : getFlowNodeFallbackSize(node.data.nodeType).height;
 }
 
 function getNodeRect(node: FlowCanvasNode): NodeRect {
@@ -745,8 +746,10 @@ function buildElkGraph(
       const ports = buildElkPorts(node);
       return {
         id: node.id,
-        width: DEFAULT_NODE_WIDTH,
-        height: DEFAULT_NODE_HEIGHT,
+        // 必须与 buildElkPorts 用同一套尺寸：端口 x/y 由 width/height 乘偏移算出，
+        // 这里写死 136×58 会让缩小后的路由节点端口漂到圆外面去。
+        width: getNodeWidth(node),
+        height: getNodeHeight(node),
         ...(ports?.length
           ? {
               ports,
@@ -1502,10 +1505,6 @@ function getPortId(edge: FlowCanvasEdge, nodeId: string, kind: FlowNodePortKind)
   return edge.targetHandle || (edge.target === nodeId ? `target:${edge.id}` : '');
 }
 
-function getNodePortKey(nodeId: string, portId: string): string {
-  return `${nodeId}::${portId}`;
-}
-
 function getNodeCenter(node: FlowCanvasNode): { x: number; y: number } {
   return {
     x: node.position.x + getNodeWidth(node) / 2,
@@ -1547,67 +1546,6 @@ function getOppositePortSide(side: FlowNodePortSide): FlowNodePortSide {
   return 'top';
 }
 
-function getSemanticAutoPortSide(args: {
-  node: FlowCanvasNode;
-  peer: FlowCanvasNode | undefined;
-  kind: FlowNodePortKind;
-  direction: FlowStageLayoutDirection;
-  spineNodeIds: Set<string>;
-}): FlowNodePortSide {
-  const { node, peer, kind, direction, spineNodeIds } = args;
-  if (!peer) {
-    return kind === 'source' ? getMainSourcePortSide(direction) : getMainTargetPortSide(direction);
-  }
-  const nodeCenter = getNodeCenter(node);
-  const peerCenter = getNodeCenter(peer);
-  const deltaX = peerCenter.x - nodeCenter.x;
-  const deltaY = peerCenter.y - nodeCenter.y;
-  const sameMainLayer =
-    direction === 'horizontal'
-      ? Math.abs(deltaX) <= SAME_AXIS_TOLERANCE
-      : Math.abs(deltaY) <= SAME_AXIS_TOLERANCE;
-  if (!sameMainLayer && kind === 'source' && spineNodeIds.has(node.id)) {
-    return getMainSourcePortSide(direction);
-  }
-  if (!sameMainLayer && kind === 'target' && spineNodeIds.has(node.id)) {
-    return getMainTargetPortSide(direction);
-  }
-  if (direction === 'horizontal') {
-    if (kind === 'source') {
-      return Math.abs(deltaY) > SAME_AXIS_TOLERANCE
-        ? deltaY > 0
-          ? 'bottom'
-          : 'top'
-        : deltaX >= 0
-          ? 'right'
-          : 'left';
-    }
-    return Math.abs(deltaX) > SAME_AXIS_TOLERANCE
-      ? deltaX > 0
-        ? 'right'
-        : 'left'
-      : deltaY > 0
-        ? 'bottom'
-        : 'top';
-  }
-  if (kind === 'source') {
-    return Math.abs(deltaX) > SAME_AXIS_TOLERANCE
-      ? deltaX > 0
-        ? 'right'
-        : 'left'
-      : deltaY >= 0
-        ? 'bottom'
-        : 'top';
-  }
-  return Math.abs(deltaY) > SAME_AXIS_TOLERANCE
-    ? deltaY > 0
-      ? 'bottom'
-      : 'top'
-    : deltaX > 0
-      ? 'right'
-      : 'left';
-}
-
 function getSidePreferredByPeer(
   node: FlowCanvasNode,
   peer: FlowCanvasNode,
@@ -1627,31 +1565,6 @@ function getSidePreferredByPeer(
     return deltaY > 0 ? 'bottom' : 'top';
   }
   return deltaX >= 0 ? 'right' : 'left';
-}
-
-function getTemporaryPortAnchor(
-  node: FlowCanvasNode,
-  side: FlowNodePortSide,
-  offset = 0.5,
-): FlowEdgeWaypoint {
-  return getPortAnchor(node, {
-    id: '__auto_candidate__',
-    kind: 'source',
-    side,
-    offset,
-    mode: 'auto',
-  });
-}
-
-function getCandidatePathLength(
-  sourceNode: FlowCanvasNode,
-  targetNode: FlowCanvasNode,
-  sourceSide: FlowNodePortSide,
-  targetSide: FlowNodePortSide,
-): number {
-  const sourceAnchor = getTemporaryPortAnchor(sourceNode, sourceSide);
-  const targetAnchor = getTemporaryPortAnchor(targetNode, targetSide);
-  return Math.abs(sourceAnchor.x - targetAnchor.x) + Math.abs(sourceAnchor.y - targetAnchor.y);
 }
 
 function getExpandedNodeRect(node: FlowCanvasNode, padding: number): NodeRect {
@@ -1699,80 +1612,6 @@ function doesOrthogonalSegmentIntersectRect(
   return false;
 }
 
-function buildCandidateScoringPoints(
-  sourceNode: FlowCanvasNode,
-  targetNode: FlowCanvasNode,
-  sourceSide: FlowNodePortSide,
-  targetSide: FlowNodePortSide,
-): FlowEdgeWaypoint[] {
-  const sourceAnchor = getTemporaryPortAnchor(sourceNode, sourceSide);
-  const targetAnchor = getTemporaryPortAnchor(targetNode, targetSide);
-  if (
-    Math.abs(sourceAnchor.x - targetAnchor.x) <= 0.1 ||
-    Math.abs(sourceAnchor.y - targetAnchor.y) <= 0.1
-  ) {
-    return [sourceAnchor, targetAnchor];
-  }
-  if (
-    (sourceSide === 'left' || sourceSide === 'right') &&
-    (targetSide === 'left' || targetSide === 'right')
-  ) {
-    const midX = Math.round((sourceAnchor.x + targetAnchor.x) / 2);
-    return [
-      sourceAnchor,
-      { x: midX, y: sourceAnchor.y },
-      { x: midX, y: targetAnchor.y },
-      targetAnchor,
-    ];
-  }
-  if (
-    (sourceSide === 'top' || sourceSide === 'bottom') &&
-    (targetSide === 'top' || targetSide === 'bottom')
-  ) {
-    const midY = Math.round((sourceAnchor.y + targetAnchor.y) / 2);
-    return [
-      sourceAnchor,
-      { x: sourceAnchor.x, y: midY },
-      { x: targetAnchor.x, y: midY },
-      targetAnchor,
-    ];
-  }
-  return [sourceAnchor, { x: sourceAnchor.x, y: targetAnchor.y }, targetAnchor];
-}
-
-function countCandidatePathObstructions(args: {
-  sourceNode: FlowCanvasNode;
-  targetNode: FlowCanvasNode;
-  sourceSide: FlowNodePortSide;
-  targetSide: FlowNodePortSide;
-  nodes: FlowCanvasNode[];
-}): number {
-  const { sourceNode, targetNode, sourceSide, targetSide, nodes } = args;
-  const points = buildCandidateScoringPoints(sourceNode, targetNode, sourceSide, targetSide);
-  const blockingRects = nodes
-    .filter(
-      (node) =>
-        node.id !== sourceNode.id &&
-        node.id !== targetNode.id &&
-        isRealFlowNodeType(node.data.nodeType),
-    )
-    .map((node) => getExpandedNodeRect(node, EDGE_NODE_CLEARANCE / 2));
-  let count = 0;
-  for (let index = 1; index < points.length; index += 1) {
-    const start = points[index - 1];
-    const end = points[index];
-    if (!start || !end) {
-      continue;
-    }
-    for (const rect of blockingRects) {
-      if (doesOrthogonalSegmentIntersectRect(start, end, rect)) {
-        count += 1;
-      }
-    }
-  }
-  return count;
-}
-
 function isSameLayerOpposingCandidate(args: {
   sourceNode: FlowCanvasNode;
   targetNode: FlowCanvasNode;
@@ -1792,140 +1631,6 @@ function isSameLayerOpposingCandidate(args: {
         targetSide === getOppositePortSide(sourceSide);
 }
 
-function scoreAutoPortPair(args: {
-  edge: FlowCanvasEdge;
-  sourceNode: FlowCanvasNode;
-  targetNode: FlowCanvasNode;
-  sourceSide: FlowNodePortSide;
-  targetSide: FlowNodePortSide;
-  direction: FlowStageLayoutDirection;
-  spineNodeIds: Set<string>;
-  nodes: FlowCanvasNode[];
-}): number {
-  const { edge, sourceNode, targetNode, sourceSide, targetSide, direction, spineNodeIds, nodes } =
-    args;
-  let score = getCandidatePathLength(sourceNode, targetNode, sourceSide, targetSide);
-  const preferredSourceSide = getSemanticAutoPortSide({
-    node: sourceNode,
-    peer: targetNode,
-    kind: 'source',
-    direction,
-    spineNodeIds,
-  });
-  const preferredTargetSide = getSemanticAutoPortSide({
-    node: targetNode,
-    peer: sourceNode,
-    kind: 'target',
-    direction,
-    spineNodeIds,
-  });
-  if (sourceSide !== preferredSourceSide) {
-    score += 48;
-  }
-  if (targetSide !== preferredTargetSide) {
-    score += 48;
-  }
-  score += scorePreferredFlowDirectionPorts({
-    sourceNode,
-    targetNode,
-    sourceSide,
-    targetSide,
-    direction,
-  });
-  if (
-    isSameLayerOpposingCandidate({
-      sourceNode,
-      targetNode,
-      sourceSide,
-      targetSide,
-      direction,
-    })
-  ) {
-    score -= 160;
-  }
-  if (sourceSide === getOppositePortSide(targetSide)) {
-    score -= 24;
-  }
-  if (sourceSide === targetSide) {
-    score += 96;
-  }
-  if (sourceNode.data.nodeType === 'branch' && edge.source === sourceNode.id) {
-    score += sourceSide === getMainSourcePortSide(direction) ? 0 : 32;
-  }
-  score +=
-    countCandidatePathObstructions({
-      sourceNode,
-      targetNode,
-      sourceSide,
-      targetSide,
-      nodes,
-    }) * 1000;
-  return score;
-}
-
-function chooseAutoPortPair(args: {
-  edge: FlowCanvasEdge;
-  sourceNode: FlowCanvasNode;
-  targetNode: FlowCanvasNode;
-  direction: FlowStageLayoutDirection;
-  spineNodeIds: Set<string>;
-  nodes: FlowCanvasNode[];
-  sourceFixedSide?: FlowNodePortSide;
-  targetFixedSide?: FlowNodePortSide;
-}): { sourceSide: FlowNodePortSide; targetSide: FlowNodePortSide } {
-  const {
-    edge,
-    sourceNode,
-    targetNode,
-    direction,
-    spineNodeIds,
-    nodes,
-    sourceFixedSide,
-    targetFixedSide,
-  } = args;
-  const sides: FlowNodePortSide[] = ['top', 'right', 'bottom', 'left'];
-  let bestPair = {
-    sourceSide:
-      sourceFixedSide ??
-      getSemanticAutoPortSide({
-        node: sourceNode,
-        peer: targetNode,
-        kind: 'source',
-        direction,
-        spineNodeIds,
-      }),
-    targetSide:
-      targetFixedSide ??
-      getSemanticAutoPortSide({
-        node: targetNode,
-        peer: sourceNode,
-        kind: 'target',
-        direction,
-        spineNodeIds,
-      }),
-  };
-  let bestScore = Number.POSITIVE_INFINITY;
-  for (const sourceSide of sourceFixedSide ? [sourceFixedSide] : sides) {
-    for (const targetSide of targetFixedSide ? [targetFixedSide] : sides) {
-      const score = scoreAutoPortPair({
-        edge,
-        sourceNode,
-        targetNode,
-        sourceSide,
-        targetSide,
-        direction,
-        spineNodeIds,
-        nodes,
-      });
-      if (score < bestScore) {
-        bestScore = score;
-        bestPair = { sourceSide, targetSide };
-      }
-    }
-  }
-  return bestPair;
-}
-
 function getPortSideSortValue(
   edge: FlowCanvasEdge,
   node: FlowCanvasNode,
@@ -1943,7 +1648,6 @@ function assignAutoPorts(
   edges: FlowCanvasEdge[],
   direction: FlowStageLayoutDirection,
 ): { nodes: FlowCanvasNode[]; edges: FlowCanvasEdge[] } {
-  const analysis = buildWorkflowLayoutAnalysis(nodes, edges);
   const nodeById = new Map(nodes.map((node) => [node.id, node]));
   const nextEdges = edges.map((edge) => {
     const sourceNode = nodeById.get(edge.source);
@@ -1964,43 +1668,7 @@ function assignAutoPorts(
     } satisfies FlowCanvasEdge;
   });
 
-  const preferredAutoPortSideById = new Map<string, FlowNodePortSide>();
-  for (const edge of nextEdges) {
-    const sourceNode = nodeById.get(edge.source);
-    const targetNode = nodeById.get(edge.target);
-    if (
-      !sourceNode ||
-      !targetNode ||
-      !isRealFlowNodeType(sourceNode.data.nodeType) ||
-      !isRealFlowNodeType(targetNode.data.nodeType)
-    ) {
-      continue;
-    }
-    const sourcePortId = getPortId(edge, edge.source, 'source');
-    const targetPortId = getPortId(edge, edge.target, 'target');
-    const autoPortPair = chooseAutoPortPair({
-      edge,
-      sourceNode,
-      targetNode,
-      direction,
-      spineNodeIds: analysis.spineNodeIds,
-      nodes,
-    });
-
-    if (sourcePortId) {
-      preferredAutoPortSideById.set(
-        getNodePortKey(edge.source, sourcePortId),
-        autoPortPair.sourceSide,
-      );
-    }
-    if (targetPortId) {
-      preferredAutoPortSideById.set(
-        getNodePortKey(edge.target, targetPortId),
-        autoPortPair.targetSide,
-      );
-    }
-  }
-
+  // Seed ELK ports from the requested direction, independently of old node positions.
   const nextNodes = nodes.map((node) => {
     if (!isRealFlowNodeType(node.data.nodeType)) {
       return node;
@@ -2028,19 +1696,13 @@ function assignAutoPorts(
     const portById = new Map<string, FlowNodePort>();
 
     for (const entry of connectedPortEntries) {
-      const peer = nodeById.get(entry.kind === 'source' ? entry.edge.target : entry.edge.source);
       portById.set(entry.id, {
         id: entry.id,
         kind: entry.kind,
         side:
-          preferredAutoPortSideById.get(getNodePortKey(node.id, entry.id)) ??
-          getSemanticAutoPortSide({
-            node,
-            peer,
-            kind: entry.kind,
-            direction,
-            spineNodeIds: analysis.spineNodeIds,
-          }),
+          entry.kind === 'source'
+            ? getMainSourcePortSide(direction)
+            : getMainTargetPortSide(direction),
         offset: 0.5,
         mode: 'auto',
       });

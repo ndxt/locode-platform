@@ -373,8 +373,9 @@
 .flow-node {
   position: relative;
   display: flex;
-  width: 136px;
-  min-height: 58px;
+  box-sizing: border-box;
+  width: var(--flow-node-width);
+  min-height: var(--flow-node-height);
   align-items: center;
   gap: 10px;
   border: 1px solid var(--color-node-border, #cbd5e1);
@@ -470,8 +471,74 @@
   color: var(--color-text-inverse, #fff);
 }
 
-.flow-node--route .flow-node__icon {
+/* 标签不参与尺寸测量，路由节点的外框始终与共享直径一致。 */
+.flow-node--route {
+  height: var(--flow-node-height);
+  gap: 0;
   border-radius: 50%;
+  padding: 0;
+  justify-content: center;
+}
+
+/* 图标即整个节点本体：填满圆，底色改为低饱和色调 + 主色描边。
+   五个圆若都用纯色实心，在画布上会和业务节点的色块抢视觉重心。 */
+.flow-node--route .flow-node__icon {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  border: 2px solid var(--flow-node-color);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--flow-node-color) 12%, var(--color-node-bg, #fff));
+  color: var(--flow-node-color);
+}
+
+/* 名称放在圆下方，绝对定位脱离文档流——这样节点的实测盒仍等于圆形尺寸，
+   不会被标签文字撑宽或撑高。 */
+.flow-node--route .flow-node__route-text {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  width: 96px;
+  margin-top: 3px;
+  text-align: center;
+  transform: translateX(-50%);
+}
+
+.flow-node--route .flow-node__route-text .flow-node__label {
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 圆下方的次级信息再收一号，避免三个圆挤在一起时文字连成一片 */
+.flow-node--route .flow-node__route-text .flow-node__label-secondary,
+.flow-node--route .flow-node__route-text .flow-node__code {
+  font-size: 9px;
+}
+
+/* 徽标向圆的右上角外移，避免遮住缩小后的图标。 */
+.flow-node--route .flow-node__error-badge,
+.flow-node--route .flow-node__instance-count {
+  top: -3px;
+  right: -3px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  font-size: 9px;
+}
+
+/* 选中/报错的描边在圆上换成贴近轮廓的环形光晕 */
+.flow-node--route.flow-node--selected {
+  box-shadow:
+    0 0 0 2px var(--color-bg-canvas, #f1f5f9),
+    0 0 0 5px color-mix(in srgb, var(--flow-node-color) 52%, transparent),
+    0 3px 8px rgba(15, 23, 42, 0.16);
+}
+
+.flow-node--route.flow-node--error {
+  box-shadow:
+    0 0 0 3px rgba(239, 68, 68, 0.2),
+    0 2px 4px rgba(15, 23, 42, 0.12);
 }
 
 .flow-node__text {

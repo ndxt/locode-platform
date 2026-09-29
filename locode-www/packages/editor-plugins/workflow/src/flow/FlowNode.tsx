@@ -18,7 +18,12 @@ import type { FlowCanvasNode, FlowNodeType } from '../types';
 import { FLOW_NODE_DEFINITION_BY_TYPE } from '../types';
 import { validateFlowNodeProperties } from '../flow-validation';
 import { FLOW_BRANCH_EMPTY_ROUTE_HANDLE_ID } from '../flow-branch-routes';
-import { clampFlowNodePortOffset } from '../flow-node-ports';
+import {
+  clampFlowNodePortOffset,
+  getFlowNodeFallbackSize,
+  isCompactFlowNodeType,
+  resolveSourceHandleOffset,
+} from '../flow-node-ports';
 import { useFlowCanvasCallbacks } from './FlowCanvasContext';
 import type { FlowNodePort, FlowNodePortSide } from '../types';
 
@@ -46,15 +51,6 @@ function shouldRenderTargetHandle(type: FlowNodeType): boolean {
 
 function shouldRenderSourceHandle(type: FlowNodeType): boolean {
   return type !== 'end';
-}
-
-function resolveSourceHandleOffset(index: number, count: number): string {
-  if (count <= 1) {
-    return '50%';
-  }
-  const min = 24;
-  const max = 76;
-  return `${min + ((max - min) * index) / (count - 1)}%`;
 }
 
 function mapPortSideToPosition(side: FlowNodePortSide): Position {
@@ -150,6 +146,45 @@ function renderPortHandles(ports: FlowNodePort[]) {
   ));
 }
 
+function renderRouteLabel(args: {
+  label: string;
+  originalLabel: string;
+  showOriginalLabel: boolean;
+  code: string;
+}) {
+  const { label, originalLabel, showOriginalLabel, code } = args;
+  return (
+    <div className="flow-node__route-text">
+      <div className="flow-node__label">{label}</div>
+      {showOriginalLabel ? <div className="flow-node__label-secondary">{originalLabel}</div> : null}
+      {code ? <div className="flow-node__code">{code}</div> : null}
+    </div>
+  );
+}
+
+function renderNodeBadge(args: {
+  variant: 'error' | 'instance-count';
+  text: string;
+  tooltip: string;
+  ariaLabel: string;
+}) {
+  const { variant, text, tooltip, ariaLabel } = args;
+  return (
+    <FloatingTooltip label={tooltip} placement="top">
+      {(triggerProps) => (
+        <span
+          {...triggerProps}
+          className={variant === 'error' ? 'flow-node__error-badge' : 'flow-node__instance-count'}
+          tabIndex={0}
+          aria-label={ariaLabel}
+        >
+          {text}
+        </span>
+      )}
+    </FloatingTooltip>
+  );
+}
+
 export function FlowNodeView({ id, data, selected }: NodeProps<FlowCanvasNode>) {
   const nodeRef = useRef<HTMLDivElement>(null);
   const { onNodePortChange, onNodePortPreviewChange, onNodePortReset, onSelectNode } =
@@ -162,14 +197,15 @@ export function FlowNodeView({ id, data, selected }: NodeProps<FlowCanvasNode>) 
     .join(',')}`;
   useEffect(() => {
     updateNodeInternals(id);
-  }, [id, handleSignature, updateNodeInternals]);
+  }, [id, data.nodeType, handleSignature, updateNodeInternals]);
   if (!isFlowNodeType(data.nodeType)) {
     return null;
   }
   const nodeType = data.nodeType;
   const definition = FLOW_NODE_DEFINITION_BY_TYPE[nodeType];
   const Icon = NODE_ICONS[nodeType];
-  const isRouteNode = definition.group === 'route';
+  const isRouteNode = isCompactFlowNodeType(nodeType);
+  const nodeSize = getFlowNodeFallbackSize(nodeType);
   const nodeCode = data.properties.nodeCode;
   const customNodeName =
     typeof data.properties.nodeName === 'string' && data.properties.nodeName.trim()
@@ -271,7 +307,13 @@ export function FlowNodeView({ id, data, selected }: NodeProps<FlowCanvasNode>) 
     <div
       ref={nodeRef}
       className={`flow-node flow-node--${nodeType}${isRouteNode ? ' flow-node--route' : ''}${visuallySelected ? ' flow-node--selected' : ''}${issueCount > 0 ? ' flow-node--error' : ''}`}
-      style={{ '--flow-node-color': definition.color } as React.CSSProperties}
+      style={
+        {
+          '--flow-node-color': definition.color,
+          '--flow-node-width': `${nodeSize.width}px`,
+          '--flow-node-height': `${nodeSize.height}px`,
+        } as React.CSSProperties
+      }
       onClick={handleNodeClick}
     >
       {hasPorts ? renderPortHandles(ports) : null}
@@ -303,36 +345,39 @@ export function FlowNodeView({ id, data, selected }: NodeProps<FlowCanvasNode>) 
         <Handle type="target" position={Position.Top} className="flow-node__handle" />
       ) : null}
       <div className="flow-node__icon">
-        <Icon size={18} />
+        <Icon size={isRouteNode ? 14 : 18} />
       </div>
-      <div className="flow-node__text">
-        <div className="flow-node__label-wrap">
-          <div className="flow-node__label">{customNodeName || data.label}</div>
-          {showOriginalNodeName ? (
-            <div className="flow-node__label-secondary">{originalNodeName}</div>
+      {isRouteNode ? (
+        renderRouteLabel({
+          label: customNodeName || data.label,
+          originalLabel: originalNodeName,
+          showOriginalLabel: showOriginalNodeName,
+          code: typeof nodeCode === 'string' && nodeCode.trim() ? nodeCode : '',
+        })
+      ) : (
+        <div className="flow-node__text">
+          <div className="flow-node__label-wrap">
+            <div className="flow-node__label">{customNodeName || data.label}</div>
+            {showOriginalNodeName ? (
+              <div className="flow-node__label-secondary">{originalNodeName}</div>
+            ) : null}
+          </div>
+          {typeof nodeCode === 'string' && nodeCode.trim() ? (
+            <div className="flow-node__code">{nodeCode}</div>
           ) : null}
         </div>
-        {typeof nodeCode === 'string' && nodeCode.trim() ? (
-          <div className="flow-node__code">{nodeCode}</div>
-        ) : null}
-      </div>
+      )}
       {!hasPorts || sourcePorts.length === 0
         ? renderSourceHandles(nodeType, data.sourceHandleIds)
         : null}
-      {issueCount > 0 ? (
-        <FloatingTooltip label={issues[0]?.message ?? ''} placement="top">
-          {(triggerProps) => (
-            <span
-              {...triggerProps}
-              className="flow-node__error-badge"
-              tabIndex={0}
-              aria-label={`校验问题数量：${issueCount}`}
-            >
-              {issueCount > 9 ? '9+' : issueCount}
-            </span>
-          )}
-        </FloatingTooltip>
-      ) : null}
+      {issueCount > 0
+        ? renderNodeBadge({
+            variant: 'error',
+            text: issueCount > 9 ? '9+' : `${issueCount}`,
+            tooltip: issues[0]?.message ?? '',
+            ariaLabel: `校验问题数量：${issueCount}`,
+          })
+        : null}
     </div>
   );
 }

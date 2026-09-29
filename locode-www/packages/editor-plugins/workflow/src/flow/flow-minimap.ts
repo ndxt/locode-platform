@@ -1,9 +1,7 @@
 import type { MinimapBounds, MinimapModel } from '@shenbi/editor-ui';
 import { FLOW_NODE_DEFINITION_BY_TYPE, type FlowCanvasNode } from '../types';
+import { getFlowNodeFallbackSize } from '../flow-node-ports';
 import type { FlowMinimapModelOptions } from '../types';
-
-const DEFAULT_FLOW_NODE_WIDTH = 136;
-const DEFAULT_FLOW_NODE_HEIGHT = 58;
 
 function unionBounds(a: MinimapBounds, b: MinimapBounds): MinimapBounds {
   const left = Math.min(a.x, b.x);
@@ -21,12 +19,12 @@ function unionBounds(a: MinimapBounds, b: MinimapBounds): MinimapBounds {
 
 function getNodeWidth(node: FlowCanvasNode) {
   const measured = (node as FlowCanvasNode & { measured?: { width?: number } }).measured;
-  return measured?.width ?? node.width ?? DEFAULT_FLOW_NODE_WIDTH;
+  return measured?.width ?? node.width ?? getFlowNodeFallbackSize(node.data.nodeType).width;
 }
 
 function getNodeHeight(node: FlowCanvasNode) {
   const measured = (node as FlowCanvasNode & { measured?: { height?: number } }).measured;
-  return measured?.height ?? node.height ?? DEFAULT_FLOW_NODE_HEIGHT;
+  return measured?.height ?? node.height ?? getFlowNodeFallbackSize(node.data.nodeType).height;
 }
 
 function getNodeColor(node: FlowCanvasNode): string {

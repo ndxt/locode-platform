@@ -1,5 +1,5 @@
-import React from 'react';
-import { Handle, Position, type NodeProps } from '@xyflow/react';
+import React, { useEffect } from 'react';
+import { Handle, Position, useUpdateNodeInternals, type NodeProps } from '@xyflow/react';
 import { FloatingTooltip } from '@shenbi/editor-ui';
 import {
   Bot,
@@ -17,6 +17,11 @@ import {
 import type { FlowCanvasNode, FlowNodePort, FlowNodePortSide, FlowNodeType } from '../types';
 import { FLOW_NODE_DEFINITION_BY_TYPE } from '../types';
 import { FLOW_BRANCH_EMPTY_ROUTE_HANDLE_ID } from '../flow-branch-routes';
+import {
+  getFlowNodeFallbackSize,
+  isCompactFlowNodeType,
+  resolveSourceHandleOffset,
+} from '../flow-node-ports';
 
 const NODE_ICONS: Record<FlowNodeType, React.ComponentType<{ size?: number }>> = {
   start: Play,
@@ -44,13 +49,20 @@ function shouldRenderSourceHandle(type: FlowNodeType): boolean {
   return type !== 'end';
 }
 
-function resolveSourceHandleOffset(index: number, count: number): string {
-  if (count <= 1) {
-    return '50%';
-  }
-  const min = 24;
-  const max = 76;
-  return `${min + ((max - min) * index) / (count - 1)}%`;
+function renderRouteLabel(args: {
+  label: string;
+  originalLabel: string;
+  showOriginalLabel: boolean;
+  code: string;
+}) {
+  const { label, originalLabel, showOriginalLabel, code } = args;
+  return (
+    <div className="flow-node__route-text">
+      <div className="flow-node__label">{label}</div>
+      {showOriginalLabel ? <div className="flow-node__label-secondary">{originalLabel}</div> : null}
+      {code ? <div className="flow-node__code">{code}</div> : null}
+    </div>
+  );
 }
 
 function renderSourceHandles(nodeType: FlowNodeType, sourceHandleIds: string[] | undefined) {
@@ -117,14 +129,22 @@ function readNodePorts(value: unknown): FlowNodePort[] {
     : [];
 }
 
-export function InstanceNodeView({ data, selected }: NodeProps<FlowCanvasNode>) {
+export function InstanceNodeView({ id, data, selected }: NodeProps<FlowCanvasNode>) {
+  const updateNodeInternals = useUpdateNodeInternals();
+  const handleSignature = `${(data.sourceHandleIds ?? []).join(',')}|${readNodePorts(data.ports)
+    .map((port) => `${port.id}:${port.kind}:${port.side}:${port.offset}`)
+    .join(',')}`;
+  useEffect(() => {
+    updateNodeInternals(id);
+  }, [id, data.nodeType, handleSignature, updateNodeInternals]);
   if (!isFlowNodeType(data.nodeType)) {
     return null;
   }
   const nodeType = data.nodeType;
   const definition = FLOW_NODE_DEFINITION_BY_TYPE[nodeType];
   const Icon = NODE_ICONS[nodeType];
-  const isRouteNode = definition.group === 'route';
+  const isRouteNode = isCompactFlowNodeType(nodeType);
+  const nodeSize = getFlowNodeFallbackSize(nodeType);
   const nodeCode = data.properties.nodeCode;
   const customNodeName =
     typeof data.properties.nodeName === 'string' && data.properties.nodeName.trim()
@@ -144,7 +164,13 @@ export function InstanceNodeView({ data, selected }: NodeProps<FlowCanvasNode>) 
   return (
     <div
       className={`flow-node flow-node--${nodeType}${isRouteNode ? ' flow-node--route' : ''}${selected ? ' flow-node--selected' : ''}${instanceClass}${progressClass}`}
-      style={{ '--flow-node-color': definition.color } as React.CSSProperties}
+      style={
+        {
+          '--flow-node-color': definition.color,
+          '--flow-node-width': `${nodeSize.width}px`,
+          '--flow-node-height': `${nodeSize.height}px`,
+        } as React.CSSProperties
+      }
       title={data.instance?.progressEnabled ? '点击查看节点办理进度' : undefined}
     >
       {hasPorts ? renderPortHandles(ports) : null}
@@ -152,19 +178,28 @@ export function InstanceNodeView({ data, selected }: NodeProps<FlowCanvasNode>) 
         <Handle type="target" position={Position.Top} className="flow-node__handle" />
       ) : null}
       <div className="flow-node__icon">
-        <Icon size={18} />
+        <Icon size={isRouteNode ? 14 : 18} />
       </div>
-      <div className="flow-node__text">
-        <div className="flow-node__label-wrap">
-          <div className="flow-node__label">{customNodeName || data.label}</div>
-          {showOriginalNodeName ? (
-            <div className="flow-node__label-secondary">{originalNodeName}</div>
+      {isRouteNode ? (
+        renderRouteLabel({
+          label: customNodeName || data.label,
+          originalLabel: originalNodeName,
+          showOriginalLabel: showOriginalNodeName,
+          code: typeof nodeCode === 'string' && nodeCode.trim() ? nodeCode : '',
+        })
+      ) : (
+        <div className="flow-node__text">
+          <div className="flow-node__label-wrap">
+            <div className="flow-node__label">{customNodeName || data.label}</div>
+            {showOriginalNodeName ? (
+              <div className="flow-node__label-secondary">{originalNodeName}</div>
+            ) : null}
+          </div>
+          {typeof nodeCode === 'string' && nodeCode.trim() ? (
+            <div className="flow-node__code">{nodeCode}</div>
           ) : null}
         </div>
-        {typeof nodeCode === 'string' && nodeCode.trim() ? (
-          <div className="flow-node__code">{nodeCode}</div>
-        ) : null}
-      </div>
+      )}
       {!hasPorts || sourcePorts.length === 0
         ? renderSourceHandles(nodeType, data.sourceHandleIds)
         : null}

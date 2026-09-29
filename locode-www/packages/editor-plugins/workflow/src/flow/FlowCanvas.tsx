@@ -25,6 +25,7 @@ import {
   applyFlowNodePortToEdges,
   buildFlowNodePortRenderState,
   getDefaultFlowNodePortPosition,
+  getFlowNodeFallbackSize,
   mergeFlowNodePort,
 } from '../flow-node-ports';
 import { buildFlowMinimapModel } from './flow-minimap';
@@ -129,8 +130,6 @@ const DEFAULT_EDGE_OPTIONS = {
 };
 
 const SHORT_ID_SPACE = 36 ** 6;
-const FLOW_NODE_WIDTH = 136;
-const FLOW_NODE_HEIGHT = 58;
 const FLOW_GROUP_WIDTH = 360;
 const FLOW_GROUP_HEIGHT = 220;
 const FLOW_STAGE_WIDTH = 280;
@@ -1152,7 +1151,22 @@ function FlowCanvasInner({
       const nextNode = createFlowCanvasNode({
         id: sourceNode.id,
         type,
-        position: sourceNode.position,
+        // 路由圆与业务卡片尺寸不同，沿用旧左上角会让节点跳位：
+        // 按各自中心点换算，保证替换后视觉位置不动。
+        position: {
+          x: Math.round(
+            sourceNode.position.x +
+              (getFlowNodeFallbackSize(sourceNode.data.nodeType).width -
+                getFlowNodeFallbackSize(type).width) /
+                2,
+          ),
+          y: Math.round(
+            sourceNode.position.y +
+              (getFlowNodeFallbackSize(sourceNode.data.nodeType).height -
+                getFlowNodeFallbackSize(type).height) /
+                2,
+          ),
+        },
       });
       const nextNodes = nodesRef.current.map((node) => (node.id === nodeId ? nextNode : node));
       nodesRef.current = nextNodes;
@@ -1192,19 +1206,21 @@ function FlowCanvasInner({
 
       const insertFlowPosition = instance.screenToFlowPosition(panel.insertPosition);
       const nodeIds = new Set(nodesRef.current.map((node) => node.id));
+      // 按节点实际尺寸居中，避免路由圆沿用普通卡片尺寸产生偏移。
+      const insertNodeSize = getFlowNodeFallbackSize(type);
       const newNode = createFlowCanvasNode({
         id: createShortId(nodeIds, type),
         type,
         position: {
-          x: Math.round(insertFlowPosition.x - FLOW_NODE_WIDTH / 2),
-          y: Math.round(insertFlowPosition.y - FLOW_NODE_HEIGHT / 2),
+          x: Math.round(insertFlowPosition.x - insertNodeSize.width / 2),
+          y: Math.round(insertFlowPosition.y - insertNodeSize.height / 2),
         },
       });
 
       const shiftedNodes = new Map<string, FlowCanvasNode>();
       const targetBelowSource = targetNode.position.y >= sourceNode.position.y;
       if (targetBelowSource) {
-        const minTargetY = newNode.position.y + FLOW_NODE_HEIGHT + 88;
+        const minTargetY = newNode.position.y + insertNodeSize.height + 88;
         const shiftY = minTargetY - targetNode.position.y;
         if (shiftY > 0) {
           const downstreamIds = collectDownstreamNodeIds(targetNode.id, edgesRef.current);
@@ -1309,8 +1325,10 @@ function FlowCanvasInner({
           handleDuplicateNode(nodeId);
           break;
         case 'change': {
+          // 面板锚在节点右侧，使用对应节点宽度。
+          const { width: nodeWidth } = getFlowNodeFallbackSize(node.data.nodeType);
           const screenPosition = instanceRef.current?.flowToScreenPosition({
-            x: node.position.x + FLOW_NODE_WIDTH + 24,
+            x: node.position.x + nodeWidth + 24,
             y: node.position.y - 20,
           }) ?? { x: 400, y: 160 };
           setSelectorPanel({
@@ -1502,8 +1520,11 @@ function FlowCanvasInner({
     const nodes = renderedPortState.nodes.map((node) => {
       const selected = selectedNodeIdSet.has(node.id);
       const stageTransition = stageTransitionNodeIds.has(node.id);
-      const measured = measuredByNodeIdRef.current.get(node.id);
       const cached = previousIdentity.get(node.id);
+      if (cached && cached.source.data.nodeType !== node.data.nodeType) {
+        measuredByNodeIdRef.current.delete(node.id);
+      }
+      const measured = measuredByNodeIdRef.current.get(node.id);
       const reusable =
         cached &&
         cached.source === node &&
@@ -1550,7 +1571,10 @@ function FlowCanvasInner({
       const connected = !selected && connectedEdgeIds.has(edge.id);
       const cached = previousIdentity.get(edge.id);
       const reusable =
-        cached && cached.source === edge && cached.selected === selected && cached.connected === connected;
+        cached &&
+        cached.source === edge &&
+        cached.selected === selected &&
+        cached.connected === connected;
       let rendered = cached?.rendered;
       if (!rendered || !reusable) {
         rendered = {
@@ -1877,13 +1901,13 @@ function FlowCanvasInner({
           actions={toolbarActions}
         />
         <CanvasZoomHud
-            onMinimapViewportChange={({ x, y }) => {
-              const instance = instanceRef.current;
-              if (!instance) return;
-              const zoom = instance.getZoom();
-              const nextViewport = { x: -x * zoom, y: -y * zoom, zoom };
-              void instance.setViewport(nextViewport, { duration: 0 });
-            }}
+          onMinimapViewportChange={({ x, y }) => {
+            const instance = instanceRef.current;
+            if (!instance) return;
+            const zoom = instance.getZoom();
+            const nextViewport = { x: -x * zoom, y: -y * zoom, zoom };
+            void instance.setViewport(nextViewport, { duration: 0 });
+          }}
           className="nopan"
           scale={zoom}
           menuOpen={showZoomMenu}

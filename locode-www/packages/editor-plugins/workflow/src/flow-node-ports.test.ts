@@ -4,8 +4,37 @@ import {
   applyFlowNodePortToEdges,
   buildFlowNodePortRenderState,
   mergeFlowNodePort,
+  getFlowNodeFallbackSize,
+  resolveSourceHandleOffset,
 } from './flow-node-ports';
 import type { FlowDocumentSchema, FlowNodePort } from './types';
+import { FLOW_NODE_DEFINITIONS } from './types';
+
+describe('flow node geometry', () => {
+  it('uses compact geometry for every route definition and card geometry otherwise', () => {
+    for (const definition of FLOW_NODE_DEFINITIONS) {
+      expect(getFlowNodeFallbackSize(definition.type)).toEqual(
+        definition.group === 'route' || definition.type === 'start' || definition.type === 'end'
+          ? { width: 32, height: 32 }
+          : { width: 136, height: 58 },
+      );
+    }
+  });
+
+  it.each([1, 2, 3, 5, 8])('keeps %i branch outlets distinct, centered and ordered', (count) => {
+    const positions = Array.from({ length: count }, (_, index) => {
+      const offset = resolveSourceHandleOffset(index, count);
+      return offset === '50%' ? 16 : Number.parseFloat(offset);
+    });
+    expect(new Set(positions).size).toBe(count);
+    positions.forEach((position, index) => {
+      expect(position).toBeGreaterThanOrEqual(8);
+      expect(position).toBeLessThanOrEqual(24);
+      expect(position + positions[count - index - 1]!).toBeCloseTo(32);
+      if (index > 0) expect(position).toBeGreaterThan(positions[index - 1]!);
+    });
+  });
+});
 
 function createLinearDocument(): FlowDocumentSchema {
   return {

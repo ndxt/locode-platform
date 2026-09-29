@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { flowDocumentToBackendFormat } from './flow-backend-format';
 import { flowDocumentToGraph, flowGraphToDocument } from './flow-document';
 import { applyWorkflowAutoLayout } from './flow-auto-layout';
+import { FLOW_NODE_HEIGHT, getFlowNodeFallbackSize } from './flow-node-ports';
 import type {
   FlowCanvasEdge,
   FlowCanvasNode,
@@ -10,8 +11,7 @@ import type {
   FlowNodePort,
 } from './types';
 
-const TEST_NODE_WIDTH = 136;
-const TEST_NODE_HEIGHT = 58;
+const TEST_NODE_HEIGHT = FLOW_NODE_HEIGHT;
 
 function createLinearDocument(): FlowDocumentSchema {
   return {
@@ -355,12 +355,12 @@ function createBranchJoinDocument(): FlowDocumentSchema {
   };
 }
 
-function getNodeCenterX(node: { position: { x: number } }): number {
-  return node.position.x + 68;
+function getNodeCenterX(node: FlowCanvasNode): number {
+  return node.position.x + getFlowNodeFallbackSize(node.data.nodeType).width / 2;
 }
 
-function getNodeCenterY(node: { position: { y: number } }): number {
-  return node.position.y + 29;
+function getNodeCenterY(node: FlowCanvasNode): number {
+  return node.position.y + getFlowNodeFallbackSize(node.data.nodeType).height / 2;
 }
 
 function getTestNodeRect(node: FlowCanvasNode): {
@@ -369,11 +369,12 @@ function getTestNodeRect(node: FlowCanvasNode): {
   width: number;
   height: number;
 } {
+  const size = getFlowNodeFallbackSize(node.data.nodeType);
   return {
     x: node.position.x,
     y: node.position.y,
-    width: TEST_NODE_WIDTH,
-    height: TEST_NODE_HEIGHT,
+    width: size.width,
+    height: size.height,
   };
 }
 
@@ -948,8 +949,8 @@ describe('workflow auto layout', () => {
       xianEndEdge && nandaEndEdge ? edgesCross(xianEndEdge, nandaEndEdge, layout.nodes) : true,
     ).toBe(false);
     const lowestPeopleNodeBottom = Math.max(
-      xianReview ? xianReview.position.y + 58 : 0,
-      nandaReview ? nandaReview.position.y + 58 : 0,
+      xianReview ? xianReview.position.y + TEST_NODE_HEIGHT : 0,
+      nandaReview ? nandaReview.position.y + TEST_NODE_HEIGHT : 0,
     );
     for (const edge of incomingEndEdges) {
       const horizontalSegmentYs = getHorizontalSegmentYs(edge, layout.nodes);
@@ -994,7 +995,7 @@ describe('workflow auto layout', () => {
     const stageNodes = layout.nodes.filter((item) => item.data.properties.stageCode === 'approval');
     for (const node of stageNodes) {
       expect(node.position.y).toBeGreaterThanOrEqual(minY);
-      expect(node.position.y + TEST_NODE_HEIGHT).toBeLessThanOrEqual(maxY);
+      expect(node.position.y + getTestNodeRect(node).height).toBeLessThanOrEqual(maxY);
     }
 
     const start = layout.nodes.find((node) => node.id === 'start-1');
@@ -1002,8 +1003,8 @@ describe('workflow auto layout', () => {
     const xianReview = layout.nodes.find((node) => node.id === 'xian-review');
     const nandaReview = layout.nodes.find((node) => node.id === 'nanda-review');
     const lowestRouteBottom = Math.max(
-      xianReview ? xianReview.position.y + 58 : 0,
-      nandaReview ? nandaReview.position.y + 58 : 0,
+      xianReview ? xianReview.position.y + TEST_NODE_HEIGHT : 0,
+      nandaReview ? nandaReview.position.y + TEST_NODE_HEIGHT : 0,
     );
 
     expect(end?.data.properties.stageCode ?? '').toBe('');
@@ -1013,14 +1014,17 @@ describe('workflow auto layout', () => {
 
     const firstStageTop = Math.min(...stageNodes.map((node) => node.position.y));
     const lastStageBottom = Math.max(
-      ...stageNodes.map((node) => node.position.y + TEST_NODE_HEIGHT),
+      ...stageNodes.map((node) => node.position.y + getTestNodeRect(node).height),
     );
-    const topOuterGap = stageY - ((start?.position.y ?? 0) + TEST_NODE_HEIGHT);
+    const topOuterGap =
+      stageY - ((start?.position.y ?? 0) + (start ? getTestNodeRect(start).height : 0));
     const topInnerGap = firstStageTop - stageY;
     const bottomInnerGap = stageY + stageHeight - lastStageBottom;
     const bottomOuterGap = (end?.position.y ?? 0) - (stageY + stageHeight);
-    expect(Math.round(topOuterGap)).toBe(Math.round(topInnerGap));
-    expect(Math.round(bottomInnerGap)).toBe(Math.round(bottomOuterGap));
+    // Integer lane boundaries can split an odd-sized gap into halves differing by one pixel.
+    expect(Math.abs(topOuterGap - topInnerGap)).toBeLessThanOrEqual(1);
+    expect(Math.abs(bottomInnerGap - bottomOuterGap)).toBeLessThanOrEqual(1);
+    expect(Math.min(topInnerGap, bottomInnerGap)).toBeGreaterThanOrEqual(48);
   });
 
   it('keeps edge waypoints out of document and backend payloads', async () => {

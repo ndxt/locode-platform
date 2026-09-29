@@ -5,10 +5,9 @@ import {
   type FlowStage,
   type FlowStageLayoutDirection,
 } from './types';
+import { getFlowNodeFallbackSize } from './flow-node-ports';
 
 const FLOW_NODE_TYPE_SET = new Set<string>(FLOW_NODE_TYPES);
-const DEFAULT_FLOW_NODE_WIDTH = 136;
-const DEFAULT_FLOW_NODE_HEIGHT = 58;
 const DEFAULT_FLOW_GROUP_WIDTH = 360;
 const DEFAULT_FLOW_GROUP_HEIGHT = 220;
 export const FLOW_GROUP_INNER_PADDING = 48;
@@ -70,9 +69,10 @@ function readLayoutNumber(value: unknown, fallback: number): number {
 }
 
 function getNodeCenter(node: FlowCanvasNode): { x: number; y: number } {
+  const size = getFlowNodeFallbackSize(node.data.nodeType);
   return {
-    x: node.position.x + DEFAULT_FLOW_NODE_WIDTH / 2,
-    y: node.position.y + DEFAULT_FLOW_NODE_HEIGHT / 2,
+    x: node.position.x + size.width / 2,
+    y: node.position.y + size.height / 2,
   };
 }
 
@@ -238,16 +238,13 @@ function findStageEntryForPoint(
   return entries.find((entry) => isPointInStageEntry(entry, point, direction, safeArea));
 }
 
-function getNodeRect(
-  node: FlowCanvasNode,
-  width: number = DEFAULT_FLOW_NODE_WIDTH,
-  height: number = DEFAULT_FLOW_NODE_HEIGHT,
-): FlowRect {
+function getNodeRect(node: FlowCanvasNode, width?: number, height?: number): FlowRect {
+  const size = getFlowNodeFallbackSize(node.data.nodeType);
   return {
     x: node.position.x,
     y: node.position.y,
-    width,
-    height,
+    width: width ?? size.width,
+    height: height ?? size.height,
   };
 }
 

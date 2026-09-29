@@ -1,4 +1,5 @@
 import {
+  FLOW_NODE_DEFINITIONS,
   FLOW_NODE_TYPES,
   type FlowCanvasEdge,
   type FlowCanvasNode,
@@ -12,8 +13,57 @@ import {
 import { buildFlowBranchRouteHandleId } from './flow-branch-routes';
 
 const FLOW_NODE_TYPE_SET = new Set<string>(FLOW_NODE_TYPES);
+/** 路由节点集合：从节点定义表的 group 推导，避免再手写一份会漂移的类型清单。 */
+const FLOW_ROUTE_NODE_TYPE_SET = new Set<string>(
+  FLOW_NODE_DEFINITIONS.filter((definition) => definition.group === 'route').map(
+    (definition) => definition.type,
+  ),
+);
+
+/** 开始、结束与路由共用紧凑外观；不改变节点的业务分类或连接规则。 */
+export function isCompactFlowNodeType(nodeType: string): boolean {
+  return nodeType === 'start' || nodeType === 'end' || FLOW_ROUTE_NODE_TYPE_SET.has(nodeType);
+}
 const PORT_OFFSET_MIN = 0.08;
 const PORT_OFFSET_MAX = 0.92;
+
+/** 普通业务节点的画布兜底尺寸（矩形卡片，与 .flow-node 的 CSS 尺寸一致）。 */
+export const FLOW_NODE_WIDTH = 136;
+export const FLOW_NODE_HEIGHT = 58;
+/** 路由节点只保留圆形图标，画布兜底尺寸为直径 32 的圆。 */
+export const FLOW_ROUTE_NODE_DIAMETER = 32;
+/** 分支多出口把手沿节点底边一字排开的中心间距（px）。 */
+export const FLOW_BRANCH_HANDLE_SPACING = 16;
+
+/**
+ * 未测量时的兜底节点尺寸，供自动布局、阶段布局、插入定位、小地图共用。
+ *
+ * 只有 `group` 例外——它的尺寸由节点属性决定（默认 360×220），
+ * 因此调用方需要自己读属性，这里返回普通业务节点的尺寸以便兜底不为 0。
+ */
+export function getFlowNodeFallbackSize(nodeType: string): { width: number; height: number } {
+  if (isCompactFlowNodeType(nodeType)) {
+    return { width: FLOW_ROUTE_NODE_DIAMETER, height: FLOW_ROUTE_NODE_DIAMETER };
+  }
+  return { width: FLOW_NODE_WIDTH, height: FLOW_NODE_HEIGHT };
+}
+
+/**
+ * 分支出口以 16px 间距居中；空间不足时整体缩小间距，避免逐点截断产生重合端口。
+ */
+export function resolveSourceHandleOffset(
+  index: number,
+  count: number,
+  nodeWidth: number = FLOW_ROUTE_NODE_DIAMETER,
+): string {
+  if (count <= 1) {
+    return '50%';
+  }
+  const center = nodeWidth / 2;
+  const maxOffset = Math.max(0, center - 8);
+  const spacing = Math.min(FLOW_BRANCH_HANDLE_SPACING, (maxOffset * 2) / (count - 1));
+  return `${center + (index - (count - 1) / 2) * spacing}px`;
+}
 
 export interface FlowNodePortRenderOptions {
   nodes: FlowCanvasNode[];
