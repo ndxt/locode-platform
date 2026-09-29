@@ -32,6 +32,8 @@ export async function recoverWorkspaceFile(options: {
   editor: RecoveryEditor;
   assertScope(): void;
   assertSafe?(fileIds: string[]): void;
+  /** Own VFS notifications until the confirmed content has reached every open session. */
+  beginRecovery?(fileIds: string[]): () => void;
   confirm(message: string): Promise<boolean>;
   localContent?: FileContent | ((content: FileContent) => FileContent) | undefined;
   expectedRemoteRevisions?: WorkspaceSyncRecoveryOptions['expectedRemoteRevisions'];
@@ -175,54 +177,59 @@ export async function recoverWorkspaceFile(options: {
     }
   };
   check();
-  let pendingError: unknown;
+  const endRecovery = options.beginRecovery?.(preview.affectedFileIds);
   try {
-    await vfs.resolveFileConflict(projectId, fileId, resolution, {
-      expectedLocalRevisions: preview.expectedLocalRevisions,
-      localContents,
-      ...(options.expectedRemoteRevisions
-        ? { expectedRemoteRevisions: options.expectedRemoteRevisions }
-        : {}),
-      beforeApply: check,
-    });
-  } catch (error) {
-    if (!error || typeof error !== 'object' || !('applied' in error) || error.applied !== true)
-      throw error;
-    // The recovery transaction committed, but its replacement write still needs syncing.
-    // Refresh sessions to the applied content before reporting the actionable blocker.
-    pendingError = error;
-  }
-  options.assertScope();
-  for (const [id, capture] of captures) {
-    const current = editor.sessions?.getSession(id);
-    // The background pull may already have refreshed a clean tab. Never replace newer editing.
-    if (
-      current &&
-      (current !== capture?.session ||
-        (current.dirty && (current.revision !== capture?.revision || !capture?.dirty)))
-    ) {
-      throw new Error('同步已处理，期间的新编辑仍已保留，请检查后保存');
+    let pendingError: unknown;
+    try {
+      await vfs.resolveFileConflict(projectId, fileId, resolution, {
+        expectedLocalRevisions: preview.expectedLocalRevisions,
+        localContents,
+        ...(options.expectedRemoteRevisions
+          ? { expectedRemoteRevisions: options.expectedRemoteRevisions }
+          : {}),
+        beforeApply: check,
+      });
+    } catch (error) {
+      if (!error || typeof error !== 'object' || !('applied' in error) || error.applied !== true)
+        throw error;
+      // The recovery transaction committed, but its replacement write still needs syncing.
+      // Refresh sessions to the applied content before reporting the actionable blocker.
+      pendingError = error;
     }
-    const sessionRevision = current?.revision;
-    const sessionDirty = current?.dirty;
-    const node = await vfs.getNode(projectId, id);
     options.assertScope();
-    if (editor.sessions?.getSession(id) !== current)
-      throw new Error('文件已重新打开，已保留当前会话，请重新检查恢复结果');
-    if (current) {
-      const result = (await editor.commands.execute(node ? 'tab.reloadFromVfs' : 'tab.close', {
-        fileId: id,
-        source: 'external',
-        force: true,
-        expectedSessionRevision: sessionRevision,
-        expectedSessionDirty: sessionDirty,
-      })) as { reloaded?: boolean; reason?: string } | undefined;
-      if (result?.reason === 'session-changed')
+    for (const [id, capture] of captures) {
+      const current = editor.sessions?.getSession(id);
+      // The background pull may already have refreshed a clean tab. Never replace newer editing.
+      if (
+        current &&
+        (current !== capture?.session ||
+          (current.dirty && (current.revision !== capture?.revision || !capture?.dirty)))
+      ) {
         throw new Error('同步已处理，期间的新编辑仍已保留，请检查后保存');
+      }
+      const sessionRevision = current?.revision;
+      const sessionDirty = current?.dirty;
+      const node = await vfs.getNode(projectId, id);
+      options.assertScope();
+      if (editor.sessions?.getSession(id) !== current)
+        throw new Error('文件已重新打开，已保留当前会话，请重新检查恢复结果');
+      if (current) {
+        const result = (await editor.commands.execute(node ? 'tab.reloadFromVfs' : 'tab.close', {
+          fileId: id,
+          source: 'external',
+          force: true,
+          expectedSessionRevision: sessionRevision,
+          expectedSessionDirty: sessionDirty,
+        })) as { reloaded?: boolean; reason?: string } | undefined;
+        if (result?.reason === 'session-changed')
+          throw new Error('同步已处理，期间的新编辑仍已保留，请检查后保存');
+      }
     }
+    if (pendingError) throw pendingError;
+    return true;
+  } finally {
+    endRecovery?.();
   }
-  if (pendingError) throw pendingError;
-  return true;
 }
 
 export interface WorkspaceRecoveryBatchResult {

@@ -100,6 +100,114 @@ describe('useWorkspaceHost', () => {
     vi.useRealTimers();
   });
 
+  it('lets confirmed recovery own related VFS notifications until sessions are reloaded', async () => {
+    Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: {} });
+    useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState());
+    const tabManager = new TabManager();
+    const sessions = new DocumentSessionManager();
+    for (const fileId of ['flow', 'related']) {
+      tabManager.openTab(fileId, {
+        filePath: `/${fileId}.flow`,
+        fileType: 'flow',
+        fileName: fileId,
+        isDirty: true,
+      });
+      sessions.ensureSession({
+        fileId,
+        fileType: 'flow',
+        content: { text: 'unsaved' },
+        dirty: true,
+      });
+    }
+    let notify!: (notification: { changedFileIds: string[] }) => void;
+    const handlers = new Map<string, (payload: unknown) => void>();
+    const execute = vi.fn(async (command: string, payload: unknown) => {
+      if (command !== 'tab.reloadFromVfs') return;
+      const { fileId, force } = payload as { fileId: string; force?: boolean };
+      if (!force) {
+        handlers.get('file:externalConflict')?.({ fileId, message: '文件有未保存修改' });
+        return { reloaded: false, reason: 'dirty' };
+      }
+      sessions.replacePersistedContent(fileId, { text: 'remote' });
+      tabManager.updateTab(fileId, { isDirty: false });
+      return { reloaded: true };
+    });
+    const vfs = {
+      ...createVfs(),
+      getNode: vi.fn(async (_project: string, id: string) => ({ id, name: id }) as never),
+      subscribeWorkspace: vi.fn((_project: string, listener: typeof notify) => {
+        notify = listener;
+        return () => {};
+      }),
+      inspectSyncRecovery: vi.fn(async () => ({
+        fileId: 'flow',
+        affectedFileIds: ['flow', 'related'],
+        expectedLocalRevisions: { flow: 1, related: 1 },
+        conflicts: [],
+        unknownOperationIds: [],
+      })),
+      resolveFileConflict: vi.fn(
+        async (
+          _project: string,
+          _id: string,
+          _resolution: string,
+          options: { beforeApply?(): void },
+        ) => {
+          options.beforeApply?.();
+          notify({ changedFileIds: ['flow', 'related'] });
+        },
+      ),
+    };
+    const notifications = { warning: vi.fn(), error: vi.fn(), success: vi.fn() };
+    const { result } = renderWorkspaceHost({
+      appMode: 'shell',
+      activeProjectId: 'project-1',
+      activeScenarioSnapshot: createSnapshot('scenario'),
+      consumePendingMigration: () => null,
+      fileEditor: {
+        commands: { execute },
+        sessions,
+        eventBus: {
+          on: vi.fn((name: string, handler: (payload: unknown) => void) => {
+            handlers.set(name, handler);
+            return () => {
+              handlers.delete(name);
+            };
+          }),
+        },
+      },
+      shellSnapshot: createSnapshot('shell'),
+      tabManager,
+      vfs,
+      createEmptySchema: () => createSchema('empty'),
+      messages: createMessages(),
+      dialogs: { confirmClose: vi.fn(async () => true) },
+      notifications,
+    });
+    await waitFor(() => expect(vfs.subscribeWorkspace).toHaveBeenCalled());
+    await act(async () => {
+      expect(await result.current.handleResolveFileConflict('flow', 'accept-remote')).toBe(true);
+    });
+    expect(execute.mock.calls.filter(([command]) => command === 'tab.reloadFromVfs')).toHaveLength(
+      2,
+    );
+    expect(execute).toHaveBeenCalledWith(
+      'tab.reloadFromVfs',
+      expect.objectContaining({ fileId: 'flow', force: true, expectedSessionDirty: true }),
+    );
+    expect(sessions.getSession('flow')).toMatchObject({
+      dirty: false,
+      workingContent: { text: 'remote' },
+    });
+    expect(result.current.syncRecoveryOpen).toBe(false);
+    expect(notifications.warning).not.toHaveBeenCalled();
+    // Protection is released after recovery: a later independent conflict remains visible.
+    await act(async () => {
+      notify({ changedFileIds: ['flow'] });
+    });
+    await waitFor(() => expect(notifications.warning).toHaveBeenCalledWith('文件有未保存修改'));
+  });
+
   it('batch recovery checks host generation locks and reports skipped files after one impact confirmation', async () => {
     Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: {} });
     useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState());

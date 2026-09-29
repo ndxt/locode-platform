@@ -45,6 +45,23 @@ function fixture() {
   };
 }
 describe('recoverWorkspaceFile', () => {
+  it('releases recovery ownership after failure and retains new edits made during the transaction', async () => {
+    const f = fixture();
+    const release = vi.fn();
+    const beginRecovery = vi.fn(() => release);
+    f.vfs.resolveFileConflict.mockImplementation(async (_project, _file, _resolution, options) => {
+      options?.beforeApply?.();
+      f.session.revision++;
+      f.session.workingContent = { text: 'new edit' };
+    });
+    await expect(
+      recoverWorkspaceFile({ ...f.options, beginRecovery, resolution: 'accept-remote' }),
+    ).rejects.toThrow('新编辑仍已保留');
+    expect(beginRecovery).toHaveBeenCalledWith(['file']);
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(f.editor.commands.execute).not.toHaveBeenCalled();
+    expect(f.session.workingContent).toEqual({ text: 'new edit' });
+  });
   it('cleans a confirmed remote deletion with explicit consent and closes a clean stale tab', async () => {
     const f = fixture();
     f.session.dirty = false;

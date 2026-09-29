@@ -61,6 +61,69 @@ afterEach(() => {
 });
 
 describe('MCP activity controller', () => {
+  it('clears observed conflicts for recovered files while retaining skipped files and newer writes', async () => {
+    const controller = createController({ now: () => 11_000 });
+    controller.setRuntime({ navigateTarget: async () => ({ outcome: 'conflict' }) });
+    await controller.ingest([
+      activity(1),
+      activity(2, { operationId: 'older-same-file' }),
+      activity(3, {
+        operationId: 'other-file',
+        targets: [
+          {
+            targetId: 'page-b',
+            kind: 'file',
+            fileId: 'page-b',
+            surface: 'page',
+            action: 'updated',
+          },
+        ],
+      }),
+    ]);
+    const observed = controller.getSnapshot();
+    await controller.ingest([activity(4)]);
+    controller.markFileConflictsResolved(['page-a'], observed);
+    const outcomes = Object.fromEntries(
+      controller
+        .getSnapshot()
+        .records.map((record) => [record.operationId, record.targets[0]?.outcome]),
+    );
+    expect(outcomes).toEqual({
+      'operation-1': 'conflict',
+      'older-same-file': 'background',
+      'other-file': 'conflict',
+    });
+    expect(observed.records.every((record) => record.targets[0]?.outcome === 'conflict')).toBe(
+      true,
+    );
+    controller.markFileConflictsResolved(['page-a'], controller.getSnapshot());
+    expect(
+      controller.getSnapshot().records.find((record) => record.operationId === 'operation-1')
+        ?.status,
+    ).toBe('succeeded');
+  });
+
+  it('does not acknowledge a new conflict arriving while an older resolution is pending', async () => {
+    const controller = createController({ now: () => 11_000 });
+    let finish!: (result: { outcome: 'opened' }) => void;
+    controller.setRuntime({
+      navigateTarget: async () => ({ outcome: 'conflict' }),
+      resolveConflict: () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    });
+    await controller.ingest([activity(1)]);
+    const pending = controller.resolveConflict('operation-1', 'page-a', 'accept-remote');
+    await controller.ingest([activity(2)]);
+    finish({ outcome: 'opened' });
+    await pending;
+    expect(controller.getSnapshot().records[0]).toMatchObject({
+      eventId: 'event-2',
+      status: 'conflict',
+    });
+  });
+
   it('keeps useSyncExternalStore snapshots referentially stable until state changes', () => {
     const controller = createController({ now: () => 11_000 });
     expect(controller.getSnapshot()).toBe(controller.getSnapshot());

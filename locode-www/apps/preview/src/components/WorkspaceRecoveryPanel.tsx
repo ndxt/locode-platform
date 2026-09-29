@@ -37,13 +37,13 @@ interface BatchResult {
   cancelled?: boolean;
 }
 
-const recoveryFileIds = (details?: WorkspaceSyncDetails, fileId?: string) => [
+const recoveryFileIds = (details?: WorkspaceSyncDetails, retained: Iterable<string> = []) => [
   ...new Set([
     ...(details?.summary.blocked?.fileIds ?? []),
     ...(details?.fileIssues?.map((issue) => issue.fileId) ?? []),
     ...(details?.conflicts.map((item) => item.fileId) ?? []),
     ...(details?.operations.flatMap((item) => item.aggregateIds) ?? []),
-    ...(fileId ? [fileId] : []),
+    ...retained,
   ]),
 ];
 
@@ -91,6 +91,11 @@ export function WorkspaceRecoveryPanel(props: {
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
   const epoch = useRef(0);
+  // In-memory editing conflicts need not have a durable outbox/conflict entry.
+  const retainedFileIds = useRef(new Set<string>());
+  useEffect(() => {
+    retainedFileIds.current = new Set(props.fileId ? [props.fileId] : []);
+  }, [open, projectId, vfs, props.fileId]);
   useEffect(() => {
     const current = ++epoch.current;
     setSelected(undefined);
@@ -109,9 +114,14 @@ export function WorkspaceRecoveryPanel(props: {
     void (async () => {
       const next = await vfs.getSyncDetails?.(projectId);
       const backups = (await vfs.listSyncRecoveryBackups?.(projectId)) ?? [];
+      const retained = await Promise.all(
+        [...retainedFileIds.current].map(async (id) =>
+          (await vfs.getNode(projectId, id)) ? id : undefined,
+        ),
+      );
       const ids = recoveryFileIds(
         next,
-        props.fileId && (await vfs.getNode(projectId, props.fileId)) ? props.fileId : undefined,
+        retained.filter((id): id is string => !!id),
       );
       const names = await Promise.all(
         ids.map(async (value) => ({
@@ -197,14 +207,43 @@ export function WorkspaceRecoveryPanel(props: {
     try {
       const result = await action();
       if (current !== epoch.current) return;
+      const batch =
+        result && typeof result === 'object' && 'resolvedFileIds' in result
+          ? (result as BatchResult)
+          : undefined;
+      if (batch) {
+        setBatchResult(batch);
+        batch.resolvedFileIds.forEach((id) => retainedFileIds.current.delete(id));
+        [...batch.skipped, ...batch.failed].forEach(({ fileId }) =>
+          retainedFileIds.current.add(fileId),
+        );
+      } else if (result !== false && resetComparison) {
+        if (selected) retainedFileIds.current.delete(selected);
+        setBatchResult((previous) =>
+          previous
+            ? {
+                ...previous,
+                skipped: previous.skipped.filter((item) => item.fileId !== selected),
+                failed: previous.failed.filter((item) => item.fileId !== selected),
+              }
+            : previous,
+        );
+      } else if (result === false && resetComparison && selected) {
+        retainedFileIds.current.add(selected);
+      }
       props.onChanged();
-      if (result !== false) {
+      if (
+        result !== false &&
+        !batch?.cancelled &&
+        !batch?.skipped.length &&
+        !batch?.failed.length
+      ) {
         setNotice(success);
         if (resetComparison) setComparison(undefined);
       }
       const next = await vfs.getSyncDetails?.(projectId);
       const backups = (await vfs.listSyncRecoveryBackups?.(projectId)) ?? [];
-      const ids = recoveryFileIds(next);
+      const ids = recoveryFileIds(next, retainedFileIds.current);
       const names = await Promise.all(
         ids.map(async (value) => ({
           value,
@@ -223,6 +262,7 @@ export function WorkspaceRecoveryPanel(props: {
       }
     } catch (cause) {
       if (current === epoch.current) {
+        if (resetComparison && selected) retainedFileIds.current.add(selected);
         setError(String(cause instanceof Error ? cause.message : cause));
         // A failed flush may have confirmed some files. Read its remaining issues even when
         // no recovery transaction was applied, retaining the actual operation error.
@@ -234,7 +274,7 @@ export function WorkspaceRecoveryPanel(props: {
         if (current !== epoch.current) return;
         if (backups.status === 'fulfilled') setCopies(backups.value ?? []);
         if (next.status === 'fulfilled') {
-          const ids = recoveryFileIds(next.value);
+          const ids = recoveryFileIds(next.value, retainedFileIds.current);
           const names = await Promise.all(
             ids.map(async (value) => ({
               value,
@@ -259,11 +299,7 @@ export function WorkspaceRecoveryPanel(props: {
   };
   const runBatch = (resolution: 'keep-local' | 'accept-remote' | 'accept-deletion') =>
     run(
-      async () => {
-        const result = await props.onResolveBatch!(checkedIds, resolution);
-        setBatchResult(result);
-        return result.cancelled ? false : true;
-      },
+      () => props.onResolveBatch!(checkedIds, resolution),
       resolution === 'accept-deletion'
         ? '批量清理结束，请查看逐项结果；已有内容和元数据保存在恢复副本中'
         : '批量处理结束，请查看逐项结果；恢复草稿不会自动发布',
@@ -416,6 +452,9 @@ export function WorkspaceRecoveryPanel(props: {
             <div key={item.fileId}>
               {files.find((file) => file.value === item.fileId)?.label ?? item.fileId}：
               {item.reason}
+              <Button type="link" disabled={busy} onClick={() => setSelected(item.fileId)}>
+                单独比较处理
+              </Button>
             </div>
           ))}
         />

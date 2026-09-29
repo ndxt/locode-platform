@@ -133,6 +133,11 @@ export interface McpActivityController {
     targetId: string,
     resolution: McpActivityConflictResolution,
   ) => Promise<boolean>;
+  /** Reconcile only conflicts observed before a successful workspace recovery. */
+  markFileConflictsResolved: (
+    fileIds: readonly string[],
+    observed: McpActivityControllerSnapshot,
+  ) => void;
   ingestBrowserWorkspaceChange: (change: McpBrowserWorkspaceChange) => Promise<boolean>;
   recordLocalActivity: (input: RecordLocalActivityInput) => void;
   setFollowMode: (mode: McpActivityFollowMode) => void;
@@ -678,6 +683,49 @@ export function createMcpActivityController(
       };
       return await runtime.readConflictComparison(storedTarget.target, activity);
     },
+    markFileConflictsResolved: (fileIds, observed) => {
+      const recovered = new Set(fileIds);
+      let changed = false;
+      records = records.map((record) => {
+        const previous = observed.records.find(
+          (item) => item.operationId === record.operationId && item.eventId === record.eventId,
+        );
+        if (!previous) return record;
+        const targets = record.targets.map((item) => {
+          const target = item.target;
+          const fileId =
+            target.kind === 'file'
+              ? target.fileId
+              : target.kind === 'workspace-node'
+                ? (target.fileId ?? target.nodeId)
+                : undefined;
+          if (
+            !fileId ||
+            !recovered.has(fileId) ||
+            item.outcome !== 'conflict' ||
+            !previous.targets.some(
+              (observedTarget) =>
+                observedTarget.target.targetId === target.targetId &&
+                observedTarget.outcome === 'conflict',
+            )
+          )
+            return item;
+          changed = true;
+          return { ...item, outcome: 'background' as const, message: '已处理草稿冲突' };
+        });
+        return targets.some((item, index) => item !== record.targets[index])
+          ? {
+              ...record,
+              targets,
+              status: targets.some((item) => item.outcome === 'conflict')
+                ? ('conflict' as const)
+                : record.phase,
+              updatedAt: now(),
+            }
+          : record;
+      });
+      if (changed) emit();
+    },
     resolveConflict: async (operationId, targetId, resolution) => {
       const record = records.find((item) => item.operationId === operationId);
       const storedTarget = record?.targets.find((item) => item.target.targetId === targetId);
@@ -695,7 +743,8 @@ export function createMcpActivityController(
         primaryTargetId: targetId,
       };
       const result = await runtime.resolveConflict(storedTarget.target, resolution, activity);
-      updateTargetOutcome(operationId, targetId, result);
+      if (records.find((item) => item.operationId === operationId)?.eventId === record.eventId)
+        updateTargetOutcome(operationId, targetId, result);
       return result.outcome === 'opened' || result.outcome === 'background';
     },
     ingestBrowserWorkspaceChange: async (change) => {

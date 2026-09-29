@@ -2589,6 +2589,27 @@ function PreviewShellAppContent({
     [mcpActivityController, runtimeProjectId, vfs],
   );
 
+  const handleResolveFileConflict = useCallback(
+    async (...args: Parameters<typeof workspaceState.handleResolveFileConflict>) => {
+      const observed = mcpActivityController?.getSnapshot();
+      const resolved = await workspaceState.handleResolveFileConflict(...args);
+      if (resolved && observed)
+        mcpActivityController?.markFileConflictsResolved([args[0]], observed);
+      return resolved;
+    },
+    [mcpActivityController, workspaceState.handleResolveFileConflict],
+  );
+  const handleResolveFileConflicts = useCallback(
+    async (...args: Parameters<typeof workspaceState.handleResolveFileConflicts>) => {
+      const observed = mcpActivityController?.getSnapshot();
+      const result = await workspaceState.handleResolveFileConflicts(...args);
+      if (observed)
+        mcpActivityController?.markFileConflictsResolved(result.resolvedFileIds, observed);
+      return result;
+    },
+    [mcpActivityController, workspaceState.handleResolveFileConflicts],
+  );
+
   const mcpRemoteConflicts = useMemo(() => {
     const openTabs = documentTabsRef.current.filter(isFileTabState);
     return mcpActivitySnapshot.records.flatMap((record) =>
@@ -2970,7 +2991,7 @@ function PreviewShellAppContent({
         assertScope();
         if (!fileId) return { outcome: 'not-found', message: '无法解析冲突资源' };
         if (target.kind !== 'database') {
-          const resolved = await workspaceState.handleResolveFileConflict(
+          const resolved = await handleResolveFileConflict(
             fileId,
             resolution,
             undefined,
@@ -3035,7 +3056,7 @@ function PreviewShellAppContent({
   }, [
     fileEditor.commands,
     findDirtyActivityTab,
-    workspaceState.handleResolveFileConflict,
+    handleResolveFileConflict,
     hasActivityWorkspaceTargets,
     mcpActivityController,
     messageApi,
@@ -3696,8 +3717,8 @@ function PreviewShellAppContent({
           const session = fileEditor.sessions?.getSession(fileId);
           return session?.dirty ? session.workingContent : undefined;
         }}
-        onResolve={workspaceState.handleResolveFileConflict}
-        onResolveBatch={workspaceState.handleResolveFileConflicts}
+        onResolve={handleResolveFileConflict}
+        onResolveBatch={handleResolveFileConflicts}
         onRetry={workspaceState.handleRetryWorkspaceSync}
         onClose={workspaceState.handleCloseSyncRecovery}
         onChanged={() => {

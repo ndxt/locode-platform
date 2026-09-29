@@ -163,6 +163,78 @@ it('batch cleanup sends the selected files through the same guarded recovery cal
   await waitFor(() => expect(onResolveBatch).toHaveBeenCalledWith(['api'], 'accept-deletion'));
   await screen.findByText('已处理 1 · 跳过 0 · 失败 0');
 });
+it('keeps skipped unsaved files available for individual recovery even with an empty outbox', async () => {
+  const f = fixture();
+  f.vfs.getSyncDetails.mockResolvedValue({
+    summary: {
+      mode: 'v2',
+      revision: '2',
+      failed: 0,
+      pending: 0,
+      syncing: 0,
+      conflicts: 0,
+      online: true,
+    },
+    operations: [],
+    conflicts: [],
+  } as never);
+  const onResolveBatch = vi.fn(async () => ({
+    resolvedFileIds: [],
+    skipped: [{ fileId: 'api', reason: '文件有未保存修改，请单独比较处理' }],
+    failed: [],
+  }));
+  render(<WorkspaceRecoveryPanel {...f.props} onResolveBatch={onResolveBatch} />);
+  await screen.findByText('本次涉及：阻塞接口、业务页面');
+  fireEvent.click(screen.getByRole('checkbox', { name: '全选待处理文件' }));
+  fireEvent.click(screen.getByRole('button', { name: '从远端恢复所选' }));
+  await screen.findByText('已处理 0 · 跳过 1 · 失败 0');
+  await waitFor(() => expect(screen.getByRole('button', { name: '接受远端' })).toBeEnabled());
+  expect(screen.queryByText('没有待处理的同步问题')).not.toBeInTheDocument();
+  expect(
+    screen.queryByText('批量处理结束，请查看逐项结果；恢复草稿不会自动发布'),
+  ).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '刷新状态和比较' }));
+  await screen.findByText('本次涉及：阻塞接口、业务页面');
+  fireEvent.click(screen.getByRole('button', { name: '接受远端' }));
+  await screen.findByText('已接受远端，本地内容可在恢复副本中找回');
+  expect(f.props.onResolve).toHaveBeenCalledWith(
+    'api',
+    'accept-remote',
+    undefined,
+    f.remoteRevisions,
+  );
+  await screen.findByText('没有待处理的同步问题');
+});
+
+it.each(['cancelled', 'failed'])(
+  'retains an in-memory conflict when individual recovery is %s',
+  async (outcome) => {
+    const f = fixture();
+    f.vfs.getSyncDetails.mockResolvedValue({
+      summary: {
+        mode: 'v2',
+        revision: '2',
+        failed: 0,
+        pending: 0,
+        syncing: 0,
+        conflicts: 0,
+        online: true,
+      },
+      operations: [],
+      conflicts: [],
+    } as never);
+    if (outcome === 'failed')
+      f.props.onResolve.mockRejectedValue(new Error('处理期间文件又有修改'));
+    else f.props.onResolve.mockResolvedValue(false);
+    render(<WorkspaceRecoveryPanel {...f.props} />);
+    await screen.findByText('本次涉及：阻塞接口、业务页面');
+    fireEvent.click(screen.getByRole('button', { name: '接受远端' }));
+    await waitFor(() => expect(f.props.onResolve).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByRole('button', { name: '接受远端' })).toBeEnabled());
+    expect(screen.queryByText('没有待处理的同步问题')).not.toBeInTheDocument();
+    expect(screen.getByText('本次涉及：阻塞接口、业务页面')).toBeInTheDocument();
+  },
+);
 it('uses the displayed revision of the requested API for either resolution', async () => {
   const f = fixture();
   render(<WorkspaceRecoveryPanel {...f.props} />);

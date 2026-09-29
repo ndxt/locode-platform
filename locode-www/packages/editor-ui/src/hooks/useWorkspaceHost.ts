@@ -670,12 +670,20 @@ export function useWorkspaceHost({
     setSyncRecoveryFileId(undefined);
   }, [activeProjectId, vfs]);
   const tabSnapshot = useTabManager(tabManager);
-  const recoveryScopeRef = useRef({ projectId: activeProjectId, vfs });
+  const recoveryScopeRef = useRef({
+    projectId: activeProjectId,
+    vfs,
+    recoveringFileIds: new Set<string>(),
+  });
   if (
     recoveryScopeRef.current.projectId !== activeProjectId ||
     recoveryScopeRef.current.vfs !== vfs
   ) {
-    recoveryScopeRef.current = { projectId: activeProjectId, vfs };
+    recoveryScopeRef.current = {
+      projectId: activeProjectId,
+      vfs,
+      recoveringFileIds: new Set<string>(),
+    };
   }
   useEffect(() => {
     const scope = recoveryScopeRef.current;
@@ -1067,7 +1075,7 @@ export function useWorkspaceHost({
       await Promise.all(
         openFileIds.map(async (fileId) => {
           const currentTab = tabManager.getTab(fileId);
-          if (!currentTab) return;
+          if (!currentTab || scope.recoveringFileIds.has(fileId)) return;
           const session = fileEditor.sessions?.getSession(fileId);
           if (currentTab.isDirty || session?.dirty) {
             // The core compares the current VFS body without replacing unsaved
@@ -1079,7 +1087,7 @@ export function useWorkspaceHost({
           const node = unavailable.has(fileId)
             ? undefined
             : await vfs.getNode(activeProjectId, fileId);
-          if (recoveryScopeRef.current !== scope) return;
+          if (recoveryScopeRef.current !== scope || scope.recoveringFileIds.has(fileId)) return;
           const latestTab = tabManager.getTab(fileId);
           if (!latestTab || latestTab.isDirty || fileEditor.sessions?.getSession(fileId)?.dirty)
             return;
@@ -1198,6 +1206,7 @@ export function useWorkspaceHost({
 
   useEffect(() => {
     return fileEditor.eventBus?.on?.('file:externalConflict', ({ fileId, message }) => {
+      if (recoveryScopeRef.current.recoveringFileIds.has(fileId)) return;
       notificationsRef.current.warning(message);
       handleOpenSyncRecovery(fileId);
     });
@@ -2134,6 +2143,14 @@ export function useWorkspaceHost({
     }
   }, [activeProjectId, vfs, handleRefreshWorkspaceSync]);
 
+  const beginRecovery = useCallback((fileIds: string[]) => {
+    const { recoveringFileIds } = recoveryScopeRef.current;
+    if (fileIds.some((id) => recoveringFileIds.has(id)))
+      throw new Error('文件正在恢复，请等待处理完成');
+    fileIds.forEach((id) => recoveringFileIds.add(id));
+    return () => fileIds.forEach((id) => recoveringFileIds.delete(id));
+  }, []);
+
   const handleResolveFileConflict = useCallback(
     async (
       fileId: string,
@@ -2145,6 +2162,7 @@ export function useWorkspaceHost({
       if (scope.projectId !== activeProjectId || scope.vfs !== vfs)
         throw new Error('工作区已切换，请重新打开恢复面板');
       const resolved = await recoverWorkspaceFile({
+        beginRecovery,
         vfs,
         projectId: activeProjectId,
         fileId,
@@ -2182,6 +2200,7 @@ export function useWorkspaceHost({
       return resolved;
     },
     [
+      beginRecovery,
       activeProjectId,
       vfs,
       fileEditor,
@@ -2205,6 +2224,7 @@ export function useWorkspaceHost({
       };
       try {
         return await recoverWorkspaceFiles({
+          beginRecovery,
           vfs,
           projectId: activeProjectId,
           fileIds,
@@ -2240,6 +2260,7 @@ export function useWorkspaceHost({
       }
     },
     [
+      beginRecovery,
       activeProjectId,
       vfs,
       fileEditor,
@@ -2310,6 +2331,7 @@ export function useWorkspaceHost({
             });
           if (!vfs.resolveFileConflict) throw new Error('当前工作区不支持安全批量处理');
           await recoverWorkspaceFile({
+            beginRecovery,
             vfs,
             projectId: activeProjectId,
             fileId: targetConflict.fileId,
@@ -2380,6 +2402,7 @@ export function useWorkspaceHost({
     },
     [
       activeProjectId,
+      beginRecovery,
       dirtyFileIds,
       handleRefreshWorkspaceSync,
       handleResolveFileConflict,

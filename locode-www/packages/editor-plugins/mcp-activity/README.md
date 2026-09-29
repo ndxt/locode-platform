@@ -16,6 +16,11 @@ the preceding clean preview instead of pinning every generated file. A preview t
 or edits is never replaced. Opening a target manually from the activity panel always pins that
 file. Database and menu navigation keep their renderer-specific behavior.
 
+Workspace recovery captures the controller snapshot before confirmation and calls
+`markFileConflictsResolved` only for files successfully recovered. This clears stale conflict
+banners from both the activity action and the shared recovery panel. Newer activity events,
+skipped files, cancelled recovery, and failed recovery retain their conflict state.
+
 The `mcpActivity.ingestWorkspaceChange` command is an internal compatibility bridge for the
 embedded Browser Agent. It must remain hidden from the command palette.
 
