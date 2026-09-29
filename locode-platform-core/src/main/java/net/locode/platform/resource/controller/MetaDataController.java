@@ -175,7 +175,7 @@ public class MetaDataController extends BaseController {
             description = "请求体 tablesDesc 包含以下字段：\n" +
                     "- databaseId (String): 数据库资源ID，必填\n" +
                     "- tableNames (String[]): 要同步的表名数组，必填\n" +
-                    "只更新正式元数据和结构基线；保留草稿正文，仅重新计算发布状态。返回两类 ID。")
+                    "只更新正式元数据；保留草稿正文，仅依据真实结构重新计算发布状态。返回两类 ID。")
     @PostMapping("/syncTables")
     @WrapUpResponseBody
     public JSONObject syncTablesMateData(@RequestBody JSONObject tablesDesc, HttpServletRequest request) {

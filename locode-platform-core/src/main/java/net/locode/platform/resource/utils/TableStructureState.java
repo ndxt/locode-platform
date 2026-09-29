@@ -3,9 +3,7 @@ package net.locode.platform.resource.utils;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
-import com.centit.support.database.utils.DBType;
 import net.locode.platform.resource.po.MetaTable;
-import net.locode.platform.resource.po.MetaTableBaseline;
 import net.locode.platform.resource.po.TableStruct;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -145,30 +143,13 @@ public final class TableStructureState {
         return supplement;
     }
 
-    public static boolean complete(MetaTable table, MetaTableBaseline baseline) {
-        return baseline != null && Objects.equals(table.getTableId(), baseline.getTableId())
-                && Objects.equals(table.getServiceId(), baseline.getServiceId())
-                && key(table.getTableName()).equals(key(baseline.getTableName()))
-                && baseline.getBaselineJson() != null && baseline.getBaselineJson().getIntValue("version") == 1
-                && baseline.getBaselineJson().containsKey("indexes")
-                && Objects.equals(hash(baseline.getBaselineJson()), baseline.getBaselineHash())
-                && (!"V".equals(table.getTableType()) || !key(baseline.getBaselineJson().getString("viewSql")).isEmpty());
-    }
-
-    public static String status(TableStruct draft, MetaTable table, MetaTableBaseline baseline, DBType type) {
-        if (table == null) return "N";
-        if (!complete(table, baseline)) return "W";
-        return hash(canonical(draft.toTableInfo(type), draftSupplement(draft)))
-                .equals(hash(canonical(table, baseline.getBaselineJson()))) ? "S" : "W";
-    }
-
-    public static TableStruct restore(MetaTable table, MetaTableBaseline baseline, TableStruct original) {
-        if (!complete(table, baseline)) throw new IllegalArgumentException("baseline_missing");
+    public static TableStruct restore(MetaTable table, JSONObject supplement, TableStruct original) {
+        if (table == null || supplement == null) throw new IllegalArgumentException("physical_missing");
         TableStruct result = new TableStruct();
         // Deep-copy metadata: copyMetaTable must never change objects retained in runtime caches.
         result.copyMetaTable(snapshot(table).toJavaObject(MetaTable.class));
         if (original != null) { result.setTableId(original.getTableId()); result.setSourceId(original.getSourceId()); }
-        JSONObject extra = JSON.parseObject(baseline.getBaselineJson().toJSONString());
+        JSONObject extra = JSON.parseObject(supplement.toJSONString());
         result.getMetadataJson().put("indexes", extra.getJSONArray("indexes"));
         result.getMetadataJson().put("viewSql", extra.getString("viewSql"));
         result.setViewSql(extra.getString("viewSql"));

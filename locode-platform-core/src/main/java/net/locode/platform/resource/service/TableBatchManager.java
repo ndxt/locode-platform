@@ -26,7 +26,7 @@ public class TableBatchManager {
     @Autowired private MetaColumnDao columns;
     @Autowired private TableStructDao drafts;
     @Autowired private MetaDataCache cache;
-    @Autowired private TableBaselineManager baseline;
+    @Autowired private TableBaselineManager tableBaselineManager;
     @Autowired private ApplicationResourcesManager resources;
     @Autowired private MetaDataManager metadataManager;
 
@@ -77,7 +77,7 @@ public class TableBatchManager {
             TableStruct draft = drafts.getTableByName(table.getServiceId(), table.getTableName());
             if (draft != null) {
                 draft = drafts.getObjectById(draft.getTableId());
-                drafts.updatePublishStatus(draft.getTableId(), baseline.status(draft));
+                drafts.updatePublishStatus(draft.getTableId(), tableBaselineManager.status(draft));
             }
             item.put("status", "updated"); result.add(item);
         }
@@ -146,7 +146,7 @@ public class TableBatchManager {
             }
             if (changed > 0) {
                 table.setLastUpdator(user); table.setLastUpdateTime(new Date());
-                table.setPublishStatus(baseline.status(table)); drafts.updateObject(table);
+                table.setPublishStatus(tableBaselineManager.status(table)); drafts.updateObject(table);
             }
             item.put("changed", changed); item.put("skipped", skipped); item.put("status", changed > 0 ? "updated" : "skipped");
             results.add(item);

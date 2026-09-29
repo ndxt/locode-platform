@@ -107,8 +107,6 @@ public class MetaDataManagerImpl implements MetaDataManager {
             metaTables = metaTableDao.listObjectsByProperties(Map.of("serviceId", databaseCode));
         }
 
-        // Read the complete selected scope before making any platform writes.
-        Map<String, JSONObject> baselines = tableBaselineManager.capture(databaseCode, dbTables);
         Triple<List<SimpleTableInfo>, List<Pair<MetaTable, SimpleTableInfo>>, List<MetaTable>> triple =
             compareMetaBetweenDbTables(metaTables, dbTables,  (o1, o2) ->
                     Strings.CS.compare(o1.getTableName().toUpperCase(), o2.getTableName().toUpperCase()));
@@ -123,7 +121,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
             updateSyncData(recorder, triple.getMiddle());
         }
         // 批量反向工程同步涉及多表增删改，整体 evict 最稳妥（sync 是低频管理操作）
-        tableBaselineManager.record(databaseCode, recorder, baselines, tableNames);
+        tableBaselineManager.record(databaseCode, tableNames);
         metaDataCache.evictAll();
         if (tableNames == null) {
             Set<String> names = new java.util.LinkedHashSet<>();
@@ -514,7 +512,6 @@ public class MetaDataManagerImpl implements MetaDataManager {
             metaTableDao.deleteObjectReferences(table);
             metaTableDao.deleteObjectById(table.getTableId());
             //将对应的设计表格设置为 新建，这样保留的结构也可以在页面上删除
-            tableBaselineManager.remove(table);
             TableStruct draft = tableStructDao.getTableByName(table.getServiceId(), table.getTableName());
             if (draft != null) tableStructDao.updatePublishStatus(draft.getTableId(), "N");
         }

@@ -35,7 +35,6 @@ class MetadataLayersH2Test {
     MetaTableDao meta;
     MetaColumnDao columns;
     TableStructDao drafts;
-    MetaTableBaselineDao baselines;
     MetaDataManagerImpl reverse;
     TableBaselineManager formal;
     TableStructManagerImpl design;
@@ -47,7 +46,7 @@ class MetadataLayersH2Test {
         String token = UUID.randomUUID().toString();
         platform = new SingleConnectionDataSource("jdbc:h2:mem:platform_" + token + ";MODE=MySQL;DB_CLOSE_DELAY=-1", "sa", "", true);
         jdbc = new JdbcTemplate(platform);
-        for (Class<?> type : List.of(MetaTable.class, MetaColumn.class, MetaRelation.class, TableStruct.class, MetaTableBaseline.class, TablePublishLog.class)) createPoTable(type);
+        for (Class<?> type : List.of(MetaTable.class, MetaColumn.class, MetaRelation.class, TableStruct.class, TablePublishLog.class)) createPoTable(type);
         resource = new DataService(); resource.setServiceId("resource-a");
         resource.setServiceUrl("jdbc:h2:mem:physical_" + token + ";DB_CLOSE_DELAY=-1");
         resource.setUsername("sa"); resource.setPassword(""); resource.setExtProps(JSONObject.of("schema", "PUBLIC"));
@@ -55,17 +54,16 @@ class MetadataLayersH2Test {
         meta = new MetaTableDao(); meta.setDataSource(platform);
         columns = new MetaColumnDao(); columns.setDataSource(platform);
         drafts = new TableStructDao(); drafts.setDataSource(platform);
-        baselines = new MetaTableBaselineDao(); baselines.setDataSource(platform);
         MetaRelationDao relations = new MetaRelationDao(); relations.setDataSource(platform);
         cache = mock(MetaDataCache.class); when(cache.getDataService(resource.getServiceId())).thenReturn(resource);
         when(cache.getTableInfo(anyString())).thenAnswer(i -> meta.getObjectWithReferences(i.getArgument(0)));
         access = mock(ApplicationResourcesManager.class);
-        formal = new TableBaselineManager(); inject(formal, "baselineDao", baselines, "metaTableDao", meta, "draftDao", drafts, "cache", cache, "resources", access);
+        formal = new TableBaselineManager(); inject(formal, "metaTableDao", meta, "draftDao", drafts, "cache", cache, "resources", access);
         reverse = new MetaDataManagerImpl(); inject(reverse, "metaTableDao", meta, "metaColumnDao", columns, "metaRelationDao", relations, "tableStructDao", drafts, "metaDataCache", cache, "tableBaselineManager", formal);
         design = new TableStructManagerImpl(); inject(design, "metaTableDao", meta, "metaColumnDao", columns, "tableStructDao", drafts, "metaDataCache", cache, "tableBaselineManager", formal, "metaDataManager", reverse);
         inject(design,"transactionManager",new org.springframework.jdbc.datasource.DataSourceTransactionManager(platform));
         MetaPublishLogDao logs = new MetaPublishLogDao(); logs.setDataSource(platform); inject(design, "metaPublishLogDao", logs);
-        batch = new TableBatchManager(); inject(batch, "metadata", meta, "columns", columns, "drafts", drafts, "cache", cache, "baseline", formal, "resources", access, "metadataManager", reverse);
+        batch = new TableBatchManager(); inject(batch, "metadata", meta, "columns", columns, "drafts", drafts, "cache", cache, "tableBaselineManager", formal, "resources", access, "metadataManager", reverse);
     }
     @AfterEach void close() throws Exception { AbstractDBConnectPools.delDataSource(resource); physical.close(); platform.destroy(); }
 
@@ -98,11 +96,11 @@ class MetadataLayersH2Test {
         TableStruct saved = drafts.getObjectById(draft.getTableId());
         assertEquals(before, saved.getMetadataJson().toJSONString()); assertEquals("W", saved.getPublishStatus());
         assertNull(drafts.getObjectById(m.getTableId()));
-        assertEquals(1, baselines.getObjectById(m.getTableId()).getBaselineJson().getJSONArray("indexes").size());
+        assertEquals(1, formal.captureTable(resource.getServiceId(), "SAMPLE").getJSONArray("indexes").size());
         ddl("drop table SAMPLE"); reverse("SAMPLE");
         assertEquals("N", drafts.getObjectById(draft.getTableId()).getPublishStatus());
         assertEquals(before, drafts.getObjectById(draft.getTableId()).getMetadataJson().toJSONString());
-        assertNull(baselines.getObjectById(m.getTableId()));
+        assertNull(formal.captureTable(resource.getServiceId(), "SAMPLE"));
     }
 
     @Test void reverseNewPhysicalTableDoesNotCreateDraftAndRevertCreatesCompleteDraft() throws Exception {
@@ -112,7 +110,7 @@ class MetadataLayersH2Test {
         assertTrue(preview.getJSONObject(0).getBooleanValue("canRevert"));
         formal.revert(preview, "tester");
         TableStruct restored = drafts.getObjectById(m.getTableId());
-        assertEquals(TableStructureState.canonical(meta.getObjectWithReferences(m.getTableId()), baselines.getObjectById(m.getTableId()).getBaselineJson()), TableStructureState.canonical(restored.toTableInfo(resource.getDBType()), TableStructureState.draftSupplement(restored))); assertEquals("S", formal.status(restored)); assertEquals(2, restored.getMetadataJson().getJSONArray("columns").size());
+        assertEquals(TableStructureState.canonical(meta.getObjectWithReferences(m.getTableId()), formal.captureTable(resource.getServiceId(), "NEW_TABLE")), TableStructureState.canonical(restored.toTableInfo(resource.getDBType()), TableStructureState.draftSupplement(restored))); assertEquals("S", formal.status(restored)); assertEquals(2, restored.getMetadataJson().getJSONArray("columns").size());
         assertEquals(1, restored.fetchIndexes().size());
     }
 
@@ -126,18 +124,19 @@ class MetadataLayersH2Test {
         assertEquals(d.getTableId(), latest.getJSONObject(0).getString("draftTableId"));
         MetaTable expectedMeta = meta.getObjectWithReferences(meta.getMetaTableByName(resource.getServiceId(), d.getTableName()).getTableId());
         TableStruct savedDraft = drafts.getObjectById(d.getTableId());
-        assertEquals(TableStructureState.canonical(expectedMeta, baselines.getObjectById(expectedMeta.getTableId()).getBaselineJson()), TableStructureState.canonical(savedDraft.toTableInfo(resource.getDBType()), TableStructureState.draftSupplement(savedDraft)));
+        assertEquals(TableStructureState.canonical(expectedMeta, formal.captureTable(resource.getServiceId(), "SAMPLE")), TableStructureState.canonical(savedDraft.toTableInfo(resource.getDBType()), TableStructureState.draftSupplement(savedDraft)));
         assertEquals("S", formal.status(savedDraft));
     }
 
-    @Test void missingBaselineAndDraftOnlyAreExplicitlySkipped() throws Exception {
+    @Test void draftOnlyAndPhysicalMissingAreExplicitlySkipped() throws Exception {
         TableStruct newDraft=draft("NEW_DRAFT");
         JSONArray preview=formal.previewRevert(JSONArray.of(ref(newDraft)), "tester");
         assertEquals("draft_only", preview.getJSONObject(0).getString("reason"));
         assertEquals("skipped", formal.revert(preview,"tester").getJSONObject(0).getString("status"));
-        ddl("create table SAMPLE (ID bigint primary key)"); TableStruct d=draft("SAMPLE"); MetaTable m=reverse("SAMPLE"); baselines.deleteObjectById(m.getTableId());
+        ddl("create table SAMPLE (ID bigint primary key)"); TableStruct d=draft("SAMPLE"); reverse("SAMPLE");
+        ddl("drop table SAMPLE");
         assertEquals("W", formal.status(d));
-        assertEquals("baseline_missing", formal.previewRevert(JSONArray.of(ref(d)),"tester").getJSONObject(0).getString("reason"));
+        assertEquals("physical_missing", formal.previewRevert(JSONArray.of(ref(d)),"tester").getJSONObject(0).getString("reason"));
     }
 
     @Test void viewRevertRestoresSqlAndIndexOnlyChangesRemainPending() throws Exception {
@@ -167,7 +166,7 @@ class MetadataLayersH2Test {
         assertThrows(ObjectException.class,()->batch.patchMetadata(JSONObject.of("filter",new JSONObject(),"props",JSONObject.of("writeOptLog",true)),"tester",false));
     }
 
-    @Test void publishPreviewsIndexOnlyChangesAndDetectsPhysicalDrift() throws Exception {
+    @Test void publishPreviewsIndexOnlyChanges() throws Exception {
         ddl("create table SAMPLE (ID bigint primary key, TITLE varchar(64))");
         ddl("create index IX_TITLE on SAMPLE(TITLE)");
         TableStruct d=draft("SAMPLE"); reverse("SAMPLE");
@@ -175,12 +174,15 @@ class MetadataLayersH2Test {
         d=drafts.getObjectById(d.getTableId());
         d.getMetadataJson().getJSONArray("indexes").getJSONObject(0).put("indexType","UNIQUE");
         design.updateTableStruct(d);
+        // 索引发布只增不删：同名索引定义不同直接拒绝，不做隐式替换。
+        final String conflictDraftId = d.getTableId();
+        assertThrows(ObjectException.class, () -> design.previewPublish(conflictDraftId));
+        d=drafts.getObjectById(d.getTableId());
+        d.getMetadataJson().getJSONArray("indexes").getJSONObject(0).put("indexName","IX_TITLE_NEW");
+        design.updateTableStruct(d);
         JSONObject preview=design.previewPublish(d.getTableId());
         List<String> sql=preview.getJSONArray("sql").toJavaList(String.class);
-        assertEquals(2, sql.size()); assertTrue(sql.get(0).toLowerCase().startsWith("drop index")); assertTrue(sql.get(1).toLowerCase().startsWith("create unique index"));
-        ddl("alter table SAMPLE add EXTERNAL_FIELD int");
-        String draftId=d.getTableId();
-        assertThrows(ObjectException.class,()->design.previewPublish(draftId));
+        assertEquals(1, sql.size(), () -> "SQL list was: " + sql); assertTrue(sql.get(0).toLowerCase().startsWith("create unique index"), () -> "SQL was: " + sql.get(0));
     }
 
     @Test void publishOrmOnlyChangesKeepsPhysicalDataAndFormalIdentity() throws Exception {

@@ -3,17 +3,16 @@ package net.locode.platform.resource.service.impl;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONArray;
+import net.locode.platform.resource.utils.TableDdlDefaults;
 import net.locode.platform.resource.utils.TableStructureState;
 import net.locode.platform.resource.vo.TableIndexInfo;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.ObjectException;
-import com.centit.support.database.ddl.DDLOperations;
 import com.centit.support.database.ddl.GeneralDDLOperations;
 import com.centit.support.database.metadata.SimpleTableField;
 import com.centit.support.database.metadata.SimpleTableInfo;
-import com.centit.support.database.metadata.TableField;
 import com.centit.support.database.metadata.TableInfo;
 import com.centit.support.database.utils.*;
 import net.locode.platform.framework.common.I18nSupport;
@@ -44,19 +43,12 @@ import org.springframework.transaction.interceptor.TransactionAspectSupport;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.*;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 @Service("tableStructService")
 @Transactional
 public class TableStructManagerImpl implements TableStructManager {
     private static final String VIEW = "V";
     private static final Logger logger = LoggerFactory.getLogger(TableStructManagerImpl.class);
-    private static final Pattern DEFAULT_KEYWORD_PATTERN = Pattern.compile("\\bdefault\\b", Pattern.CASE_INSENSITIVE);
-    private static final Pattern TRAILING_INLINE_COMMENT_PATTERN =
-            Pattern.compile("\\s+comment\\s+'(?:''|[^'])*'\\s*$", Pattern.CASE_INSENSITIVE);
-    private static final Pattern COMMENT_BEFORE_DEFAULT_PATTERN =
-            Pattern.compile("(\\s+comment\\s+'(?:''|[^'])*')\\s+(default\\s+[^,\\r\\n)]+)", Pattern.CASE_INSENSITIVE);
 
     @Autowired
     protected TableStructDao tableStructDao;
@@ -268,10 +260,11 @@ public class TableStructManagerImpl implements TableStructManager {
         if (meta == null) return null;
         TableStruct byName = tableStructDao.getTableByName(meta.getServiceId(), meta.getTableName());
         if (byName != null) return tableStructDao.getObjectById(byName.getTableId());
-        MetaTableBaseline baseline = tableBaselineManager.get(meta.getTableId());
-        if (!net.locode.platform.resource.utils.TableStructureState.complete(meta, baseline))
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.metadata.baseline_missing"));
-        return net.locode.platform.resource.utils.TableStructureState.restore(meta, baseline, null);
+        JSONObject supplement = tableBaselineManager.captureTable(meta.getServiceId(), meta.getTableName());
+        if (supplement == null)
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.metadata.physical_missing", meta.getTableName()));
+        return TableStructureState.restore(meta, supplement, null);
     }
 
     @Override
@@ -286,7 +279,7 @@ public class TableStructManagerImpl implements TableStructManager {
         TableStruct ts = tableStructDao.getObjectById(tableId);
         if(ts==null)
             return null;
-        return normalizeDefaultBeforeInlineComment(ts.buildCreateTableSql(dbType));
+        return TableDdlDefaults.normalizeDefaultBeforeInlineComment(ts.buildCreateTableSql(dbType));
     }
 
     @Override
@@ -300,7 +293,7 @@ public class TableStructManagerImpl implements TableStructManager {
             return Collections.emptyList();
         }
         MetaTable pendingMetaTable = struct.toTableInfo(databaseInfo.getDBType());
-        return makeAlterTableSqlList(databaseInfo, struct, pendingMetaTable);
+        return tableBaselineManager.makeAlterTableSqlList(databaseInfo, struct, pendingMetaTable);
     }
 
     /**
@@ -324,15 +317,12 @@ public class TableStructManagerImpl implements TableStructManager {
         if (draft == null) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.metadata.target_missing"));
         MetaTable meta = metaTableDao.getMetaTableByName(draft.getServiceId(), draft.getTableName());
         if (meta != null) meta = metaTableDao.getObjectWithReferences(meta.getTableId());
-        MetaTableBaseline baseline = meta == null ? null : tableBaselineManager.get(meta.getTableId());
-        if (meta != null && !TableStructureState.complete(meta, baseline))
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.metadata.baseline_missing"));
         SimpleTableInfo physical = metaDataManager.getRealTableWithColumns(draft.getServiceId(), draft.getTableName());
-        JSONObject actual = physical == null ? null : tableBaselineManager.capture(draft.getServiceId(), List.of(physical)).get(TableStructureState.key(draft.getTableName()));
-        if ((meta == null) != (physical == null) || (baseline != null && !TableStructureState.hash(actual).equals(baseline.getBaselineHash())))
+        // 正式元数据与真实表的存续必须一致，否则说明库被外部改动，须先反向工程。
+        if ((meta == null) != (physical == null))
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.metadata.physical_changed"));
         Map<String, Object> state = new LinkedHashMap<>();
-        state.put("draft", draft); state.put("metadata", TableStructureState.snapshot(meta)); state.put("baseline", baseline); state.put("physical", actual);
+        state.put("draft", draft); state.put("metadata", TableStructureState.snapshot(meta));
         JSONObject result = JSONObject.of("resourceId", draft.getServiceId(), "draftTableId", draft.getTableId(),
                 "metadataTableId", meta == null ? null : meta.getTableId(), "tableName", draft.getTableName(),
                 "fingerprint", TableStructureState.hash(state));
@@ -361,222 +351,6 @@ public class TableStructManagerImpl implements TableStructManager {
             return ResponseData.makeErrorMessageWithData(JSONObject.of("status", "unknown", "automaticRetryAllowed", false,
                     "attemptId", fingerprint == null ? null : fingerprint.substring(0, 32)), 1,
                     I18nSupport.getMessage("error.metadata.publish_unverified"));
-        }
-    }
-
-    public List<String> makeAlterTableSqlList(DataService databaseInfo, TableStruct struct, MetaTable pendingMetaTable) {
-        MetaTable metaTable = metaTableDao.getMetaTableByName(struct.getServiceId(), pendingMetaTable.getTableName());
-        if (metaTable != null) {
-            metaTable = metaTableDao.fetchObjectReferences(metaTable);
-        }
-        DBType dbType = databaseInfo.getDBType();
-        DDLOperations ddlOpt = new DefaultValueDDLOperations(GeneralDDLOperations.createDDLOperations(dbType));
-        List<String> sqlList;
-        if (VIEW.equals(struct.getTableType())) {
-            sqlList = new ArrayList<>();
-            MetaTableBaseline baseline = metaTable == null ? null : tableBaselineManager.get(metaTable.getTableId());
-            if (metaTable != null && !TableStructureState.complete(metaTable, baseline))
-                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.metadata.baseline_missing"));
-            if (StringUtils.isBlank(struct.extraViewSql()))
-                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.view_sql_not_defined", struct.getTableName()));
-            if (baseline == null || !StringUtils.trimToEmpty(struct.extraViewSql()).equals(StringUtils.trimToEmpty(baseline.getBaselineJson().getString("viewSql"))))
-                sqlList.add(ddlOpt.makeCreateViewSql(struct.extraViewSql(), pendingMetaTable.getTableName()));
-        } else {
-            sqlList = DDLUtils.makeAlterTableSqlList(pendingMetaTable, metaTable, dbType, ddlOpt);
-            appendDefaultValueChangeSqls(sqlList, pendingMetaTable, metaTable, ddlOpt);
-        }
-        if (struct.fetchIndexes() != null && !struct.fetchIndexes().isEmpty()) {
-            JSONObject physical = metaTable == null ? null
-                    : metaDataManager.verifyRealTable(struct.getServiceId(), struct.getTableName());
-            sqlList.addAll(TableIndexPlanner.plan(struct, dbType, physical, metaTable != null));
-        }
-        return sqlList;
-    }
-
-    private static void appendDefaultValueChangeSqls(
-            List<String> sqlList,
-            TableInfo pendingTable,
-            TableInfo metaTable,
-            DDLOperations ddlOpt) {
-        if (pendingTable == null || metaTable == null || pendingTable.getColumns() == null) {
-            return;
-        }
-        for (TableField pendingColumn : pendingTable.getColumns()) {
-            TableField metaColumn = metaTable.findFieldByColumn(pendingColumn.getColumnName());
-            if (metaColumn == null || !isDefaultValueChanged(metaColumn, pendingColumn)
-                    || hasColumnDefinitionSql(sqlList, pendingColumn.getColumnName())) {
-                continue;
-            }
-            sqlList.add(ddlOpt.makeModifyColumnSql(pendingTable.getTableName(), metaColumn, pendingColumn));
-        }
-    }
-
-    private static boolean isDefaultValueChanged(TableField oldColumn, TableField newColumn) {
-        return !Strings.CS.equals(
-                StringUtils.trimToEmpty(oldColumn.getDefaultValue()),
-                StringUtils.trimToEmpty(newColumn.getDefaultValue()));
-    }
-
-    private static String normalizeDefaultBeforeInlineComment(String sql) {
-        if (StringUtils.isBlank(sql)) {
-            return sql;
-        }
-        Matcher matcher = COMMENT_BEFORE_DEFAULT_PATTERN.matcher(sql);
-        StringBuilder buffer = new StringBuilder();
-        while (matcher.find()) {
-            matcher.appendReplacement(buffer, Matcher.quoteReplacement(" " + matcher.group(2).trim() + matcher.group(1)));
-        }
-        matcher.appendTail(buffer);
-        return buffer.toString();
-    }
-
-    private static String appendDefaultValueSql(String sql, TableField column) {
-        String normalizedSql = normalizeDefaultBeforeInlineComment(sql);
-        if (column == null || StringUtils.isBlank(column.getDefaultValue())
-                || DEFAULT_KEYWORD_PATTERN.matcher(normalizedSql).find()) {
-            return normalizedSql;
-        }
-        String defaultClause = " default " + column.getDefaultValue().trim();
-        Matcher matcher = TRAILING_INLINE_COMMENT_PATTERN.matcher(normalizedSql);
-        if (matcher.find()) {
-            return normalizedSql.substring(0, matcher.start()) + defaultClause + normalizedSql.substring(matcher.start());
-        }
-        return normalizedSql + defaultClause;
-    }
-
-    private static boolean isColumnDefinitionSql(String sql) {
-        if (StringUtils.isBlank(sql)) {
-            return false;
-        }
-        String lowerSql = sql.toLowerCase(Locale.ROOT);
-        return lowerSql.contains(" add column ")
-                || lowerSql.contains(" modify column ")
-                || lowerSql.contains(" alter column ");
-    }
-
-    private static boolean hasColumnDefinitionSql(List<String> sqlList, String columnName) {
-        if (sqlList == null || sqlList.isEmpty() || StringUtils.isBlank(columnName)) {
-            return false;
-        }
-        String lookupColumnName = columnName.toLowerCase(Locale.ROOT);
-        for (String sql : sqlList) {
-            if (isColumnDefinitionSql(sql) && sql.toLowerCase(Locale.ROOT).contains(lookupColumnName)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static class DefaultValueDDLOperations implements DDLOperations {
-        private final DDLOperations delegate;
-
-        private DefaultValueDDLOperations(DDLOperations delegate) {
-            this.delegate = delegate;
-        }
-
-        @Override
-        public String makeCreateSequenceSql(String s) {
-            return delegate.makeCreateSequenceSql(s);
-        }
-
-        @Override
-        public String makeCreateTableSql(TableInfo tableInfo) {
-            return normalizeDefaultBeforeInlineComment(delegate.makeCreateTableSql(tableInfo));
-        }
-
-        @Override
-        public String makeCreateTableSql(TableInfo tableInfo, boolean comment) {
-            return normalizeDefaultBeforeInlineComment(delegate.makeCreateTableSql(tableInfo, comment));
-        }
-
-        @Override
-        public List<String> makeTableColumnComments(TableInfo tableInfo, int i) {
-            return delegate.makeTableColumnComments(tableInfo, i);
-        }
-
-        @Override
-        public String makeDropTableSql(String s) {
-            return delegate.makeDropTableSql(s);
-        }
-
-        @Override
-        public String makeAddColumnSql(String tableName, TableField column) {
-            return appendDefaultValueSql(delegate.makeAddColumnSql(tableName, column), column);
-        }
-
-        @Override
-        public String makeModifyColumnSql(String tableName, TableField oldColumn, TableField newColumn) {
-            return appendDefaultValueSql(delegate.makeModifyColumnSql(tableName, oldColumn, newColumn), newColumn);
-        }
-
-        @Override
-        public String makeDropColumnSql(String tableName, String columnName) {
-            return delegate.makeDropColumnSql(tableName, columnName);
-        }
-
-        @Override
-        public String makeRenameColumnSql(String tableName, String oldColumnName, TableField newColumn) {
-            return normalizeDefaultBeforeInlineComment(delegate.makeRenameColumnSql(tableName, oldColumnName, newColumn));
-        }
-
-        @Override
-        public List<String> makeReconfigurationColumnSqls(String tableName, String oldColumnName, TableField newColumn) {
-            List<String> sqlList = delegate.makeReconfigurationColumnSqls(tableName, oldColumnName, newColumn);
-            if (sqlList == null || sqlList.isEmpty()) {
-                return sqlList;
-            }
-            List<String> fixedSqlList = new ArrayList<>(sqlList.size());
-            for (String sql : sqlList) {
-                fixedSqlList.add(isColumnDefinitionSql(sql)
-                        ? appendDefaultValueSql(sql, newColumn)
-                        : normalizeDefaultBeforeInlineComment(sql));
-            }
-            return fixedSqlList;
-        }
-
-        @Override
-        public void createSequence(String s) throws SQLException {
-            delegate.createSequence(s);
-        }
-
-        @Override
-        public String makeCreateViewSql(String s, String s1) {
-            return delegate.makeCreateViewSql(s, s1);
-        }
-
-        @Override
-        public void createTable(TableInfo tableInfo) throws SQLException {
-            delegate.createTable(tableInfo);
-        }
-
-        @Override
-        public void dropTable(String s) throws SQLException {
-            delegate.dropTable(s);
-        }
-
-        @Override
-        public void addColumn(String tableName, TableField column) throws SQLException {
-            delegate.addColumn(tableName, column);
-        }
-
-        @Override
-        public void modifyColumn(String tableName, TableField oldColumn, TableField newColumn) throws SQLException {
-            delegate.modifyColumn(tableName, oldColumn, newColumn);
-        }
-
-        @Override
-        public void dropColumn(String tableName, String columnName) throws SQLException {
-            delegate.dropColumn(tableName, columnName);
-        }
-
-        @Override
-        public void renameColumn(String tableName, String oldColumnName, TableField newColumn) throws SQLException {
-            delegate.renameColumn(tableName, oldColumnName, newColumn);
-        }
-
-        @Override
-        public void reconfigurationColumn(String tableName, String oldColumnName, TableField newColumn) throws SQLException {
-            delegate.reconfigurationColumn(tableName, oldColumnName, newColumn);
         }
     }
 
@@ -629,7 +403,7 @@ public class TableStructManagerImpl implements TableStructManager {
         Pair<Integer, String> validation = VIEW.equals(pending.getTableType())
                 ? GeneralDDLOperations.checkViewWellDefined(pending) : GeneralDDLOperations.checkTableWellDefined(pending);
         if (validation.getLeft() != 0) return ResponseData.makeErrorMessageWithData(validation.getRight(), validation.getLeft(), validation.getRight());
-        List<String> sql = makeAlterTableSqlList(database, struct, pending);
+        List<String> sql = tableBaselineManager.makeAlterTableSqlList(database, struct, pending);
         List<String> errors = new ArrayList<>();
         JSONObject execution = JSONObject.of("resourceId", struct.getServiceId(), "draftTableId", struct.getTableId(),
                 "executed", new JSONArray(), "remaining", sql, "automaticRetryAllowed", false);
@@ -660,10 +434,10 @@ public class TableStructManagerImpl implements TableStructManager {
             // A successful view DDL may be rewritten by the database (qualification/aliases).
             // Accept only its actual readback after this reviewed execution; reverse never edits drafts.
             if (VIEW.equals(struct.getTableType()) && !sql.isEmpty()) {
-                MetaTableBaseline actualBaseline = tableBaselineManager.get(pending.getTableId());
-                if (!TableStructureState.complete(pending, actualBaseline))
-                    throw new IllegalStateException("View readback baseline is incomplete");
-                String actualSql = actualBaseline.getBaselineJson().getString("viewSql");
+                JSONObject actual = tableBaselineManager.captureTable(struct.getServiceId(), struct.getTableName());
+                if (actual == null || actual.getString("viewSql") == null)
+                    throw new IllegalStateException("View readback is incomplete");
+                String actualSql = actual.getString("viewSql");
                 struct.setViewSql(actualSql);
                 struct.getMetadataJson().put("viewSql", actualSql);
                 tableStructDao.updateObject(struct);

@@ -21,6 +21,15 @@ public final class TableBaselineReader {
         return result;
     }
 
+    /** Table presence and kind for a single table: "T", "V", or null when absent. */
+    public static String tableType(Connection connection, String schema, String table) throws SQLException {
+        try (ResultSet rs = connection.getMetaData().getTables(connection.getCatalog(), schema, table, new String[]{"TABLE", "VIEW"})) {
+            // H2 2.3.x reports plain tables as BASE TABLE; anything that is not a view is a table.
+            if (rs.next()) return "VIEW".equalsIgnoreCase(rs.getString("TABLE_TYPE")) ? "V" : "T";
+        }
+        return null;
+    }
+
     /** JDBC visibility alone is not proof of absence; permission errors preserve metadata. */
     public static void assertTableAbsent(Connection connection, String schema, String table) throws SQLException {
         String quote = connection.getMetaData().getIdentifierQuoteString().trim();

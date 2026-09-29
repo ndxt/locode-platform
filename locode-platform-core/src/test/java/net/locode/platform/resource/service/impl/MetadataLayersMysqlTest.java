@@ -38,13 +38,17 @@ class MetadataLayersMysqlTest {
             f.drafts.updateObject(draft);
             assertEquals("W", f.formal.status(draft));
             var preview = f.design.previewPublish(draft.getTableId());
-            assertEquals(2, preview.getJSONArray("sql").size());
+            // 索引发布只增不删：改名即新增一条 create index，不隐式删除旧索引。
+            assertEquals(1, preview.getJSONArray("sql").size());
+            assertTrue(preview.getJSONArray("sql").get(0).toString().toLowerCase().contains("ix_title_new"),
+                    preview.toJSONString());
             UserInfo user = new UserInfo(); user.setUserCode("tester");
             var result = f.design.publishReviewed(draft.getTableId(), preview.getString("fingerprint"), user);
             assertEquals(0, result.getCode(), JSONObject.toJSONString(result));
             assertEquals("S", f.formal.status(f.drafts.getObjectById(draft.getTableId())));
-            var index = f.baselines.getObjectById(metadata.getTableId()).getBaselineJson().getJSONArray("indexes").getJSONObject(0);
-            assertEquals("IX_TITLE_NEW", index.getString("indexName"));
+            // 只增不删：发布后新旧索引并存，按名断言存在，不依赖采集顺序。
+            var indexes = f.formal.captureTable(f.resource.getServiceId(), "ORDERS").getJSONArray("indexes");
+            assertTrue(indexes.stream().anyMatch(i -> "IX_TITLE_NEW".equals(((com.alibaba.fastjson2.JSONObject) i).getString("indexName"))));
             draft = f.drafts.getObjectById(draft.getTableId());
             draft.getMetadataJson().getJSONObject("orm").put("objectTitle", "TITLE");
             f.drafts.updateObject(draft);
@@ -67,10 +71,11 @@ class MetadataLayersMysqlTest {
             assertEquals("S", f.formal.status(view));
             assertTrue(f.design.previewPublish(view.getTableId()).getJSONArray("sql").isEmpty());
             f.ddl("create index IX_PART on ORDERS(TITLE(4))");
-            final String metaId = metadata.getTableId();
-            String baselineHash = f.baselines.getObjectById(metaId).getBaselineHash();
-            assertThrows(Exception.class, () -> f.reverse("ORDERS"));
-            assertEquals(baselineHash, f.baselines.getObjectById(metaId).getBaselineHash());
+            // 反向工程只按 JdbcMetadata 采集列，不再因前缀索引 fail-close 中止；
+            // 平台未声明的前缀索引在"只增不删"语义下不影响待发布判据，状态仍为一致。
+            f.reverse("ORDERS");
+            TableStruct published = f.drafts.getTableByName(f.resource.getServiceId(), "ORDERS");
+            assertEquals("S", f.formal.status(f.drafts.getObjectById(published.getTableId())));
         } finally {
             f.ddl("drop view if exists ORDER_VIEW"); f.ddl("drop table if exists ORDERS"); f.close();
         }

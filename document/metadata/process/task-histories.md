@@ -82,3 +82,18 @@ locode-platform-core/src/main/java/net/locode/platform/resource/controller/MetaD
 
 ### 对数据库文件的操作
 需要能够删除和添加数据库文件，现在绑定数据库资源自动创建数据库文件可以保留
+
+net/locode/platform/resource/service/TableBaselineManager.java 这个类中的方法起到什么作用？ 
+
+
+# 代码重构
+先提交一下代码再做下面的重构
+## 合并代码
+将 locode-platform-core/src/main/java/net/locode/platform/resource/service/TableBaselineManager.java 中的防范
+合并到  locode-platform-core/src/main/java/net/locode/platform/resource/service/TableBatchManager.java 类中
+
+并按照现有的风格 将 实现和接口分量， 注入的对象 也按照现有的习惯命名，就是尽量和bean的名字一致。
+
+## 迁移代码
+将 locode-platform-core/src/main/java/net/locode/platform/resource/service/TablePublishAttemptManager.java
+中的两个函数直接迁移到调用它的地方

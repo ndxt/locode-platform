@@ -55,7 +55,7 @@ public class TableDesignController extends BaseController {
     @Autowired
     private net.locode.platform.resource.service.TableBaselineManager tableBaselineManager;
 
-    @Operation(summary = "预览从正式元数据完整恢复设计草稿", description = "仅预览，不执行 DDL；缺少基线和仅有草稿的表跳过")
+    @Operation(summary = "预览从正式元数据完整恢复设计草稿", description = "仅预览，不执行 DDL；仅有草稿或真实表不可读的表跳过")
     @PostMapping("/revert/preview")
     @WrapUpResponseBody
     public JSONArray previewRevert(@RequestBody JSONObject form, HttpServletRequest request) {
@@ -63,7 +63,7 @@ public class TableDesignController extends BaseController {
         return tableBaselineManager.previewRevert(form.getJSONArray("targets"), user.getUserCode());
     }
 
-    @Operation(summary = "撤销表设计变更", description = "提交预览返回的目标及 fingerprint；正文和正式基线变化后必须重新预览")
+    @Operation(summary = "撤销表设计变更", description = "提交预览返回的目标及 fingerprint；正文、元数据或真实结构变化后必须重新预览")
     @PostMapping("/revert")
     @WrapUpResponseBody
     public JSONArray revert(@RequestBody JSONObject form, HttpServletRequest request) {
