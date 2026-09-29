@@ -122,9 +122,16 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
   const laidOut = await callTool(rpc, 'flow_layout', {
     document: sourceFlow,
     direction: 'vertical',
+    operation: 'rearrange',
+    scope: { type: 'all' },
+    manualRoutes: 'preserve',
   });
   assert.equal(laidOut.isError, undefined, JSON.stringify(laidOut));
   const layoutResult = laidOut.structuredContent.result;
+  assert.equal(layoutResult.status, 'candidate');
+  assert.ok(layoutResult.changes.nodeIds.length > 0);
+  assert.ok(Array.isArray(layoutResult.protection));
+  assert.ok(Number.isFinite(layoutResult.metrics.after.area));
   assert.equal(layoutResult.quality.nodeOverlaps, 0);
   assert.equal(layoutResult.quality.edgeNodeHits, 0);
   assert.deepEqual(
@@ -133,6 +140,22 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
   );
   assert.equal(layoutResult.document.variables[0].token, 'caller-owned-data');
   assert.deepEqual(layoutResult.document.attrs, sourceFlow.attrs);
+  const legacyFlow = structuredClone(layoutResult.document);
+  for (const node of legacyFlow.nodes) delete node.layout;
+  const protectedPreview = await callTool(rpc, 'flow_layout', { document: legacyFlow });
+  assert.equal(protectedPreview.isError, undefined, JSON.stringify(protectedPreview));
+  const protectedResult = protectedPreview.structuredContent.result;
+  assert.equal(protectedResult.status, 'unchanged');
+  assert.deepEqual(protectedResult.document, legacyFlow);
+  assert.deepEqual(protectedResult.changes.nodeIds, []);
+  assert.ok(protectedResult.protection.some((element) => element.kind === 'node'));
+  const blockedPreview = await callTool(rpc, 'flow_layout', {
+    document: legacyFlow,
+    operation: 'rearrange',
+    scope: { type: 'selection', nodeIds: ['missing'] },
+  });
+  assert.equal(blockedPreview.structuredContent.result.status, 'blocked');
+  assert.deepEqual(blockedPreview.structuredContent.result.document, legacyFlow);
   const geometryCheck = await callTool(rpc, toolNames.validate, {
     applicationId: 'app-built-stdio',
     artifacts: [{ fileType: 'flow', content: sourceFlow }],

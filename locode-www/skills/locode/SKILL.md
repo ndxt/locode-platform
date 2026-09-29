@@ -74,9 +74,12 @@ authorization, receipts and recovery. For multi-file creation, commit the capabi
 form/detail pages, list page and menu in dependency order, one file per successful checkpoint.
 
 Each file follows `artifact_validate` → `artifact_diff` → `artifact_stage` → `artifact_commit`.
-For a new standalone workflow, first use `locode-flow` and `flow_layout` on its completed
+For a new standalone workflow, first use `locode-flow` and `flow_layout` with explicit full
+`rearrange` on its completed
 topology; submit the returned complete document. Hand-written placeholder coordinates are not a
-finished layout. Existing flows retain manual geometry unless relayout was requested.
+finished layout. Existing flows use protected optimization previews; inspect scope, changes and
+protection reasons before applying an authorized candidate. Ordinary edits retain manual geometry
+and fixed markers. A layout engine upgrade does not authorize batch rewriting existing flows.
 Verify the completed receipt, revision, tree identity and authoritative `file_read` content.
 A saved draft (`published: false`) is not a release or runtime acceptance. Scope-authorized new
 creation has standing authorization; do not repeatedly ask for the same permission. Existing-target

@@ -12,11 +12,15 @@
     {
       "id": "node-start",
       "type": "start",
-      "x": 298,
-      "y": 54,
+      "x": 36.879999999999995,
+      "y": 0,
       "properties": {
         "nodeName": "开始",
         "nodeType": "A"
+      },
+      "layout": {
+        "version": 1,
+        "mode": "auto"
       },
       "ports": [
         {
@@ -31,8 +35,8 @@
     {
       "id": "node-sign-expand",
       "type": "instance",
-      "x": 298,
-      "y": 134,
+      "x": 36.879999999999995,
+      "y": 80,
       "properties": {
         "nodeName": "会签人展开",
         "nodeType": "R",
@@ -41,6 +45,10 @@
         "unitExp": "initiatorUnit",
         "roleType": "R",
         "roleCode": "attendance-approver"
+      },
+      "layout": {
+        "version": 1,
+        "mode": "auto"
       },
       "ports": [
         {
@@ -62,8 +70,8 @@
     {
       "id": "node-sign",
       "type": "commonly",
-      "x": 246,
-      "y": 214,
+      "x": -15.120000000000005,
+      "y": 160,
       "properties": {
         "nodeName": "部门会签",
         "nodeType": "C",
@@ -77,6 +85,10 @@
         "powerExp": "hasRole('attendance-approver')",
         "optParam": "{\"mode\":\"form\",\"approve\":{\"mode\":\"S\",\"reject\":\"route\"}}",
         "nodeCode": "SIGN"
+      },
+      "layout": {
+        "version": 1,
+        "mode": "auto"
       },
       "ports": [
         {
@@ -98,8 +110,8 @@
     {
       "id": "node-layer",
       "type": "commonly",
-      "x": 64.88,
-      "y": 400,
+      "x": -111.12,
+      "y": 346,
       "properties": {
         "nodeName": "逐层审批",
         "nodeType": "C",
@@ -113,6 +125,10 @@
         "powerExp": "hasRole('attendance-manager')",
         "optParam": "{\"mode\":\"form\",\"approve\":{\"mode\":\"L\",\"param\":\"approverList\",\"reject\":\"route\",\"urge\":{\"dailyLimit\":2}}}",
         "nodeCode": "LAYER"
+      },
+      "layout": {
+        "version": 1,
+        "mode": "auto"
       },
       "ports": [
         {
@@ -134,8 +150,8 @@
     {
       "id": "node-free",
       "type": "commonly",
-      "x": 54,
-      "y": 586,
+      "x": -122,
+      "y": 532,
       "properties": {
         "nodeName": "自由链审批",
         "nodeType": "C",
@@ -149,6 +165,10 @@
         "powerExp": "hasRole('attendance-final-approver')",
         "optParam": "{\"mode\":\"form\",\"approve\":{\"mode\":\"F\",\"param\":\"firstApprover\",\"reject\":\"toStart\",\"maxChainLength\":10}}",
         "nodeCode": "FREE_CHAIN"
+      },
+      "layout": {
+        "version": 1,
+        "mode": "auto"
       },
       "ports": [
         {
@@ -170,11 +190,15 @@
     {
       "id": "node-end",
       "type": "end",
-      "x": 106,
-      "y": 692,
+      "x": -70,
+      "y": 638,
       "properties": {
         "nodeName": "结束",
         "nodeType": "F"
+      },
+      "layout": {
+        "version": 1,
+        "mode": "auto"
       },
       "ports": [
         {
@@ -189,11 +213,15 @@
     {
       "id": "node-rejected",
       "type": "end",
-      "x": 298,
-      "y": 586,
+      "x": 122,
+      "y": 532,
       "properties": {
         "nodeName": "审批否决结束",
         "nodeType": "F"
+      },
+      "layout": {
+        "version": 1,
+        "mode": "auto"
       },
       "ports": [
         {
@@ -215,14 +243,18 @@
     {
       "id": "node-sign-result",
       "type": "branch",
-      "x": 298,
-      "y": 320,
+      "x": 36.879999999999995,
+      "y": 266,
       "properties": {
         "nodeName": "部门会签结果",
         "nodeCode": "SIGN_RESULT",
         "nodeType": "R",
         "type": "branch",
         "routerType": "D"
+      },
+      "layout": {
+        "version": 1,
+        "mode": "auto"
       },
       "ports": [
         {
@@ -251,14 +283,18 @@
     {
       "id": "node-layer-result",
       "type": "branch",
-      "x": 116.88,
-      "y": 506,
+      "x": -59.120000000000005,
+      "y": 452,
       "properties": {
         "nodeName": "逐层审批结果",
         "nodeCode": "LAYER_RESULT",
         "nodeType": "R",
         "type": "branch",
         "routerType": "D"
+      },
+      "layout": {
+        "version": 1,
+        "mode": "auto"
       },
       "ports": [
         {
@@ -299,12 +335,12 @@
         "mode": "auto",
         "points": [
           {
-            "x": 314,
-            "y": 86
+            "x": 52.879999999999995,
+            "y": 32
           },
           {
-            "x": 314,
-            "y": 134
+            "x": 52.879999999999995,
+            "y": 80
           }
         ],
         "sourcePort": {
@@ -318,8 +354,8 @@
           "mode": "auto"
         },
         "labelPoint": {
-          "x": 314,
-          "y": 110
+          "x": 52.879999999999995,
+          "y": 56
         }
       },
       "sourceHandle": "source:edge-start-expand",
@@ -338,12 +374,12 @@
         "mode": "auto",
         "points": [
           {
-            "x": 314,
-            "y": 166
+            "x": 52.879999999999995,
+            "y": 112
           },
           {
-            "x": 314,
-            "y": 214
+            "x": 52.879999999999995,
+            "y": 160
           }
         ],
         "sourcePort": {
@@ -357,8 +393,8 @@
           "mode": "auto"
         },
         "labelPoint": {
-          "x": 314,
-          "y": 190
+          "x": 52.879999999999995,
+          "y": 136
         }
       },
       "sourceHandle": "source:edge-expand-sign",
@@ -378,20 +414,20 @@
         "mode": "auto",
         "points": [
           {
-            "x": 303.12,
-            "y": 347.73139377908694
+            "x": 42,
+            "y": 293.73139377908694
           },
           {
-            "x": 303.12,
-            "y": 384
+            "x": 42,
+            "y": 330
           },
           {
-            "x": 132.88,
-            "y": 384
+            "x": -43.120000000000005,
+            "y": 330
           },
           {
-            "x": 132.88,
-            "y": 400
+            "x": -43.120000000000005,
+            "y": 346
           }
         ],
         "sourcePort": {
@@ -405,8 +441,8 @@
           "mode": "auto"
         },
         "labelPoint": {
-          "x": 218,
-          "y": 363
+          "x": -17.583999999999996,
+          "y": 309
         }
       },
       "sourceHandle": "source:edge-sign-pass",
@@ -426,12 +462,20 @@
         "mode": "auto",
         "points": [
           {
-            "x": 324.88,
-            "y": 347.73139377908694
+            "x": 63.75999999999999,
+            "y": 293.73139377908694
           },
           {
-            "x": 324.88,
-            "y": 590.2686062209131
+            "x": 63.75999999999999,
+            "y": 309.73139377908694
+          },
+          {
+            "x": 148.88,
+            "y": 309.73139377908694
+          },
+          {
+            "x": 148.88,
+            "y": 536.2686062209131
           }
         ],
         "sourcePort": {
@@ -445,8 +489,8 @@
           "mode": "auto"
         },
         "labelPoint": {
-          "x": 324.88,
-          "y": 469
+          "x": 148.88,
+          "y": 423
         }
       },
       "sourceHandle": "source:edge-sign-reject",
@@ -466,12 +510,12 @@
         "mode": "auto",
         "points": [
           {
-            "x": 122,
-            "y": 533.7313937790869
+            "x": -54,
+            "y": 479.73139377908694
           },
           {
-            "x": 122,
-            "y": 586
+            "x": -54,
+            "y": 532
           }
         ],
         "sourcePort": {
@@ -485,8 +529,8 @@
           "mode": "auto"
         },
         "labelPoint": {
-          "x": 82,
-          "y": 559.8656968895434
+          "x": -94,
+          "y": 505.86569688954347
         }
       },
       "sourceHandle": "source:edge-layer-pass",
@@ -506,20 +550,20 @@
         "mode": "auto",
         "points": [
           {
-            "x": 143.76,
-            "y": 533.7313937790869
+            "x": -32.24000000000001,
+            "y": 479.73139377908694
           },
           {
-            "x": 143.76,
-            "y": 560
+            "x": -32.24000000000001,
+            "y": 520.2686062209131
           },
           {
-            "x": 303.12,
-            "y": 560
+            "x": 127.12,
+            "y": 520.2686062209131
           },
           {
-            "x": 303.12,
-            "y": 590.2686062209131
+            "x": 127.12,
+            "y": 536.2686062209131
           }
         ],
         "sourcePort": {
@@ -533,8 +577,8 @@
           "mode": "auto"
         },
         "labelPoint": {
-          "x": 223.44,
-          "y": 560
+          "x": 79.312,
+          "y": 520.2686062209131
         }
       },
       "sourceHandle": "source:edge-layer-reject",
@@ -554,12 +598,12 @@
         "mode": "auto",
         "points": [
           {
-            "x": 122,
-            "y": 644
+            "x": -54,
+            "y": 590
           },
           {
-            "x": 122,
-            "y": 692
+            "x": -54,
+            "y": 638
           }
         ],
         "sourcePort": {
@@ -573,8 +617,8 @@
           "mode": "auto"
         },
         "labelPoint": {
-          "x": 122,
-          "y": 668
+          "x": -54,
+          "y": 614
         }
       },
       "sourceHandle": "source:edge-free-pass",
@@ -592,12 +636,12 @@
         "mode": "auto",
         "points": [
           {
-            "x": 314,
-            "y": 272
+            "x": 52.879999999999995,
+            "y": 218
           },
           {
-            "x": 314,
-            "y": 320
+            "x": 52.879999999999995,
+            "y": 266
           }
         ],
         "sourcePort": {
@@ -626,12 +670,12 @@
         "mode": "auto",
         "points": [
           {
-            "x": 132.88,
-            "y": 458
+            "x": -43.120000000000005,
+            "y": 404
           },
           {
-            "x": 132.88,
-            "y": 506
+            "x": -43.120000000000005,
+            "y": 452
           }
         ],
         "sourcePort": {
@@ -661,6 +705,6 @@
   "layout": {
     "version": 1,
     "direction": "vertical",
-    "engineVersion": "1.0.0"
+    "engineVersion": "1.1.0"
   }
 }

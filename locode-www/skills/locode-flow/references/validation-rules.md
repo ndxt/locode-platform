@@ -37,10 +37,18 @@ Use these rules to interpret bundled validator output or to manually validate fi
 
 Standalone workflow geometry uses the same checker as the editor/MCP. New definitions reject
 `FLOW_LAYOUT_NODE_OVERLAP`, `FLOW_LAYOUT_EDGE_NODE_HIT`, and missing routes
-(`FLOW_LAYOUT_UNROUTED_EDGE`) or detached/non-orthogonal routes (`FLOW_LAYOUT_INVALID_ROUTE`);
+(`FLOW_LAYOUT_UNROUTED_EDGE`) or detached/non-orthogonal routes (`FLOW_LAYOUT_INVALID_ROUTE`),
+and malformed explicit node/group/stage ownership (`FLOW_LAYOUT_INVALID_ELEMENT_METADATA`);
 crossings and label collisions are diagnostics to review. Existing definitions (`--existing` offline, backend-resolved
 updates in MCP) retain geometry and report these issues as warnings. Layout validation never
 rewrites business content or implicitly runs auto-layout.
+
+Candidate layout adds operation/scope protection checks. `blocked` preserves the source document;
+do not clear fixed/manual flags or enlarge a selection to force success. Compare the reported
+changed IDs and before/after metrics, and verify untouched elements plus node/group/stage
+`editorLayout` after an authorized save. Ordinary read/validation never infers new ownership.
+Omitted ownership remains compatible. Explicit metadata must contain only `version: 1`,
+`mode: "auto" | "manual"`, and optional Boolean `fixed`; the layout tool rejects malformed inputs.
 
 The validator checks structure and common workflow conventions. It does not prove visual behavior, real Gateway availability, backend persistence, workflow instance runtime behavior, or business authorization.
 

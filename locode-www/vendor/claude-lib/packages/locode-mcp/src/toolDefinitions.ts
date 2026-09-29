@@ -80,6 +80,17 @@ type ToolInputSchema = {
   [key: string]: unknown;
 };
 
+const workflowElementLayoutInputSchema = {
+  type: 'object',
+  properties: {
+    version: { const: 1 },
+    mode: { type: 'string', enum: ['auto', 'manual'] },
+    fixed: { type: 'boolean' },
+  },
+  required: ['version', 'mode'],
+  additionalProperties: false,
+};
+
 const LOCODE_BASE_TOOLS: Array<{
   name: string;
   description: string;
@@ -88,7 +99,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_FLOW_LAYOUT_TOOL_NAME,
     description:
-      'Lay out a standalone workflow-flow document using the same engine as the editor. Returns the complete document, layout version and geometry diagnostics without saving or publishing. Run after creating topology and before artifact_validate/diff/stage/commit; business IDs, order and conditions are preserved. Explicit relayout replaces manual routes.',
+      'Preview a standalone workflow layout using the same engine as the editor. Defaults to optimize/all/preserve: protects fixed/manual elements and legacy positions. Use rearrange with scope all for a new graph, route to change paths without moving nodes, or selection for a bounded edit. Returns the complete candidate document, status, changed IDs, protection reasons and before/after quality metrics; never saves or publishes. Resetting manual routes requires manualRoutes: reset and never unlocks fixed elements. Business IDs, order and conditions are preserved.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -105,6 +116,7 @@ const LOCODE_BASE_TOOLS: Array<{
                   type: { type: 'string', minLength: 1 },
                   x: { type: 'number' },
                   y: { type: 'number' },
+                  layout: workflowElementLayoutInputSchema,
                 },
                 required: ['id', 'type', 'x', 'y'],
                 additionalProperties: true,
@@ -123,12 +135,72 @@ const LOCODE_BASE_TOOLS: Array<{
                 additionalProperties: true,
               },
             },
+            groups: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  id: { type: 'string', minLength: 1 },
+                  layout: workflowElementLayoutInputSchema,
+                },
+                required: ['id'],
+                additionalProperties: true,
+              },
+            },
+            stages: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  stageCode: { type: 'string', minLength: 1 },
+                  layout: workflowElementLayoutInputSchema,
+                },
+                required: ['stageCode'],
+                additionalProperties: true,
+              },
+            },
           },
           required: ['type', 'nodes', 'edges'],
           additionalProperties: true,
         },
         direction: { type: 'string', enum: ['vertical', 'horizontal'] },
         mainPathEdgeIds: { type: 'array', items: { type: 'string' }, uniqueItems: true },
+        operation: { type: 'string', enum: ['optimize', 'rearrange', 'route'] },
+        scope: {
+          oneOf: [
+            {
+              type: 'object',
+              properties: { type: { const: 'all' } },
+              required: ['type'],
+              additionalProperties: false,
+            },
+            {
+              type: 'object',
+              properties: {
+                type: { const: 'selection' },
+                nodeIds: {
+                  type: 'array',
+                  items: { type: 'string', minLength: 1 },
+                  uniqueItems: true,
+                },
+                groupIds: {
+                  type: 'array',
+                  items: { type: 'string', minLength: 1 },
+                  uniqueItems: true,
+                },
+                stageIds: {
+                  type: 'array',
+                  items: { type: 'string', minLength: 1 },
+                  uniqueItems: true,
+                  description: 'Stage identifiers are stageCode values.',
+                },
+              },
+              required: ['type'],
+              additionalProperties: false,
+            },
+          ],
+        },
+        manualRoutes: { type: 'string', enum: ['preserve', 'reset'] },
       },
       required: ['document'],
       additionalProperties: false,

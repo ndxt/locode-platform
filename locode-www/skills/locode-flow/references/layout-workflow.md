@@ -1,47 +1,88 @@
 # Standalone workflow layout
 
-Use only for `workflow-flow` definitions, never PageSchema ActionChains. Layout changes node
-coordinates and editor metadata; node/edge IDs, order, endpoints, names, operation bindings and
-condition expressions remain business data and must stay unchanged during relayout.
+Use only for `workflow-flow` definitions, never PageSchema ActionChains or instance data.
+Layout may change coordinates and editor metadata. Preserve node/edge IDs, order, endpoints,
+names, operation bindings, conditions and workflow declarations.
 
-## New definition or requested relayout
+## Tool contract
 
-1. Build the actual topology and allocate stable IDs. Temporary numeric positions may all be
-   zero before layout; do not stage that intermediate graph.
-2. Call `flow_layout` with `{ document, direction?: "vertical" | "horizontal",
-mainPathEdgeIds?: [...] }`. It returns `{ document, quality, version }` and performs no project
-   write. Pass the full workflow document, including existing groups/stages when applicable.
-3. Use the complete returned document. Resolve node overlap and edges crossing node bodies
-   before staging. Review crossing/label warnings; zero crossings are not possible for every
-   graph. Do not silence a diagnostic by deleting a condition or business path.
-4. Run `artifact_validate` → `artifact_diff` → `artifact_stage` → authorized `artifact_commit`.
-   Read the saved definition independently and compare business invariants plus layout metadata.
-   A successful layout call is not a saved draft or a published version.
+`flow_layout` is a pure candidate generator shared by the editor and external/embedded agents:
 
-The engine keeps a clear main path, separate branch regions and outer return channels. Prefer
-readable scrolling over forcing a large graph into one tiny overview. Choose direction from the
-existing document or user request. `mainPathEdgeIds` is an optional presentation hint identifying
-connected edges; it does not choose ELSE or change runtime routing. Do not guess the main business
-outcome by reading an expression's truth value.
+```js
+flow_layout({
+  document, // The complete workflow JSON object already read or generated.
+  operation: 'optimize',
+  scope: { type: 'all' },
+  manualRoutes: 'preserve',
+});
+```
 
-## Existing drawings and manual adjustments
+`document` is the actual JSON object, not a string or a file path. Optional `direction` is
+`vertical` or `horizontal`. `mainPathEdgeIds` is a presentation hint, never an ELSE/business
+default. Do not infer business routing from a condition's truth value.
 
-Retain saved positions, ports, edge layout and viewport for ordinary property/condition edits.
-Only an explicit relayout resets manual geometry. Endpoints stay attached to nodes; orthogonal
-segment drags move a horizontal segment vertically or a vertical segment horizontally. The editor
-supports undo and restoring an individual edge to automatic routing.
+- `optimize` (default) protects fixed/manual elements and existing coordinates without layout
+  ownership metadata. It seeks a better candidate among elements eligible for automatic layout.
+- `rearrange` requests fresh positioning within the scope. Fixed elements stay fixed. Use it
+  explicitly for new graphs whose placeholder coordinates are not a finished drawing.
+- `route` keeps node positions and adjusts eligible edge paths.
+- `scope` defaults to `{ "type": "all" }`. A selection is
+  `{ "type": "selection", "nodeIds": [...], "groupIds": [...], "stageIds": [...] }`;
+  omit unused lists. `stageIds` contains `stageCode` values. Pass the complete graph so the
+  engine can retain outside nodes, boundary connections, containers and obstacles.
+- `manualRoutes` defaults to `preserve`. Use `reset` only when the requested change includes
+  replacing manual routing in this scope. It never unlocks fixed elements. Preserving a manual
+  route keeps its interior shape; moving an eligible endpoint node may adapt only that end's
+  connector segments. It does not implicitly fix endpoint nodes. If safe adaptation fails, retain
+  the original document and report the conflict instead of silently switching the route to auto.
 
-Store geometry in optional root `layout` and edge `layout`, not in node/edge business properties.
-The backend codec stores root and per-transition `editorLayout`; per-edge anchors contain no
-embedded node or edge IDs, so publication may remap IDs safely. See `flow-document-schema.md`.
+The result includes `document`, `quality`, `version`, `status` (`candidate`, `unchanged` or
+`blocked`), `changes` (node/edge/group/stage IDs), `protection` (element ID/kind/reason), and
+`metrics.before/after` (area, width, height, crossings, bends, length, local balance, displacement
+and score). Report actual changes and remaining constraints; compactness and symmetry cannot
+override fixed positions, readability or business invariants. A blocked result is not permission
+to clear fixed/manual markers or expand the scope.
 
-## Local/offline checks
+## New definitions
 
-With a real filesystem, `node scripts/validate-flow-json.mjs <path>` runs the bundled shared
-geometry checker as well as topology checks. For an existing document audit use `--existing` to
-report geometry as warnings while still enforcing topology. Web/IndexedDB agents use `flow_layout`
-and artifact validation; they do not run filesystem scripts against virtual `/workspace`.
+1. Build topology and allocate stable IDs. Placeholder coordinates may be zero; do not stage
+   that intermediate graph.
+2. Call `flow_layout` with `operation: "rearrange"` and `scope: { "type": "all" }`.
+3. Use the complete returned document. Resolve blocking diagnostics before staging and review
+   crossing/label warnings. Do not remove a business branch to silence a layout issue.
+4. Within the authorized creation task, run validate → diff → stage → commit, then independently
+   read back and compare business content, element protection metadata and edge geometry.
 
-If `flow_layout` is unavailable, report the tool/version mismatch and leave generation unsubmitted
-until the matching local MCP/Skill bundle is connected. Do not replace the shared engine with
-manually guessed coordinates or claim visual acceptance from structural validation alone.
+A candidate is neither a saved draft nor a published version. Readable scrolling is preferable
+to a tiny whole-graph overview.
+
+## Existing drawings
+
+For analysis or visual improvement, read the latest complete definition and start with the
+default protected optimization. Return a preview with the scope, changed/protected elements and
+before/after metrics. Do not automatically commit a candidate or batch-rewrite other drawings
+because the engine was upgraded. Apply it only when the user's instructions authorize applying
+that layout scope; keep prior authorization and restrictions in force.
+
+Ordinary name/condition/configuration edits preserve positions, manual ports, routes and viewport.
+Missing node/group/stage layout metadata is treated as manual for optimization, without adding
+markers on read. Never relabel old elements `auto` merely to make optimization move them.
+Selection layout leaves unrelated elements and the viewport unchanged. It inherits the document
+direction; request a whole-graph rearrangement for a direction change. Inspect diagnostics for
+empty/unknown selections, partially selected containers or incompatible fixed constraints.
+
+## Persistence and checks
+
+Element metadata is optional node/group/stage `layout`:
+`{ "version": 1, "mode": "auto" | "manual", "fixed": true | false }` (`fixed` is optional).
+The backend stores it as `editorLayout` on the corresponding node/group/stage record. Root and
+edge geometry use their existing `layout`/`editorLayout` contract. Keep IDs out of layout values
+so publishing can remap record identities. See `flow-document-schema.md`.
+
+With a real filesystem, `node scripts/validate-flow-json.mjs <path>` checks shared geometry and
+topology; use `--existing` for geometry warnings on an existing definition. Browser/IndexedDB
+agents use tool validation instead of scripts against virtual `/workspace`. Structural success
+does not prove visual acceptance or successful backend persistence.
+
+If the tool rejects these options or returns the old result shape, report a connected MCP/Skill
+version mismatch. Do not retry with a destructive legacy full-layout call or invent coordinates.

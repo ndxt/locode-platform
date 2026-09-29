@@ -15,7 +15,9 @@ After saving, verify IDs, page/action references and all required branches again
 
 Ordinary operation nodes have at most one outgoing edge. Preserve operation bindings and add a routing node for conditional outcomes; see `workflow-nodes/route.md`. Start and end follow their entry/exit restrictions.
 
-Before submitting a new definition, read `layout-workflow.md` and run `flow_layout` on the
-completed topology. Numeric x/y values alone do not establish a usable layout. Preserve the
-returned root/edge layout metadata, inspect quality diagnostics, then validate/diff/stage/commit
-and independently read back. An ordinary edit to an existing flow retains its saved geometry.
+Before submitting a new definition, read `layout-workflow.md` and run `flow_layout` with explicit
+`operation: "rearrange"`, `scope: { "type": "all" }` on the completed topology. Numeric x/y values
+alone do not establish a usable layout. Preserve returned layout and protection metadata, inspect
+quality diagnostics, then validate/diff/stage/commit within the creation task and independently
+read back. Existing flow improvements default to protected candidate previews, with application
+only in the user's authorized scope. Ordinary property edits retain saved geometry.

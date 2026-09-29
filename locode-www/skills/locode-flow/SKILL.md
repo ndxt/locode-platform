@@ -37,8 +37,10 @@ Branch conditions must be non-empty; ELSE is optional and unique. Preserve exist
 
 ## Standalone workflow layout
 
-For a new definition or explicitly requested relayout, read `references/layout-workflow.md`.
-Create topology → call the read-only `flow_layout` tool → use its complete returned document →
-validate/diff/stage/commit → independently read back. The editor and MCP share the layout engine;
-do not invent final coordinates or reset existing manual routes during unrelated edits. These
-layout rules do not apply to page ActionChains or runtime instance data.
+For new definitions or layout work, read `references/layout-workflow.md`. New graphs explicitly
+use `flow_layout(operation: "rearrange", scope: {type: "all"})` before validate/diff/stage/commit
+and independent readback. Existing drawings default to protected `optimize` previews; inspect
+changed/protected elements and quality before applying an authorized scope. Missing ownership
+metadata is manual; do not overwrite it to bypass protection. Fixed elements stay fixed and
+manual routes are preserved unless their reset was requested. The editor and MCP share these
+rules. Do not invent coordinates or apply these rules to ActionChains/runtime instance data.

@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
-import ts from 'typescript';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
 import prettier from 'prettier';
 
 /** Portable checker is generated from the same pure source used by the editor and MCP. */
@@ -9,13 +10,33 @@ export async function workflowLayoutContract({ check = true } = {}) {
     '../../../skills/locode-flow/scripts/workflow-layout.mjs',
     import.meta.url,
   );
-  const compiled = ts.transpileModule(readFileSync(source, 'utf8'), {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
-  }).outputText;
+  const bundle = await build({
+    absWorkingDir: fileURLToPath(new URL('../../../', import.meta.url)),
+    entryPoints: [fileURLToPath(source)],
+    bundle: true,
+    write: false,
+    format: 'esm',
+    platform: 'neutral',
+    target: 'es2022',
+    legalComments: 'none',
+    plugins: [
+      {
+        name: 'pure-workflow-schema',
+        setup(builder) {
+          // Only workflow layout contracts are needed; never pull in schema's full barrel.
+          builder.onResolve({ filter: /^@shenbi\/schema$/ }, () => ({
+            path: fileURLToPath(new URL('../../schema/types/workflow-layout.ts', import.meta.url)),
+          }));
+        },
+      },
+    ],
+  });
+  const compiled = bundle.outputFiles[0].text;
   if (/^import\s/m.test(compiled))
     throw new Error('Portable geometry checker must not have runtime imports.');
   const output = await prettier.format(
-    '// Generated from packages/workflow-layout/src/geometry.ts. Do not edit by hand.\n' + compiled,
+    '// Generated from shared workflow geometry and schema layout contracts. Do not edit by hand.\n' +
+      compiled,
     { parser: 'babel', singleQuote: true, printWidth: 100 },
   );
   if (check) {

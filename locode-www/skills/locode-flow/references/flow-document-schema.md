@@ -119,8 +119,22 @@ Each edge may carry `layout` with `version: 1`, `mode: "auto" | "manual"`, `poin
 mode: "auto"|"manual"}`), and optional `labelPoint: {x,y}`. Preserve values returned by the
 engine/editor; do not add IDs inside this metadata. A legacy document may omit layout entirely.
 
-Manual geometry survives save/readback. A complete relayout deliberately replaces it, whereas
-reading a definition or changing unrelated business properties must not move the drawing.
+Nodes, groups and stages may also carry element `layout`:
+`{ "version": 1, "mode": "auto" | "manual", "fixed": true | false }`.
+`fixed` is optional. Missing element metadata is treated as manual during optimization; reading
+old files must not add ownership markers or mark them dirty. These flags belong outside business
+`properties`. The codec stores them as `editorLayout` on each corresponding node/group/stage
+record and restores them on read, without embedded IDs.
+
+Manual geometry and fixed markers survive save/readback. `flow_layout` defaults to protected
+optimization; new graphs explicitly request full `rearrange`. Resetting manual edge geometry
+requires `manualRoutes: "reset"` and cannot unlock fixed elements. Reading a definition or
+changing unrelated business properties must not move the drawing. See `layout-workflow.md` for
+operations, bounded selections and candidate review.
+
+When an eligible endpoint node moves, preserving a manual route retains its interior and adapts
+only its endpoint connector segments. An unsafe adaptation returns the original graph with a
+diagnostic; it must not silently reset the manual route to automatic routing.
 
 ## Minimal Approval Flow
 

@@ -94,14 +94,22 @@ LOCODE_MCP_LOCAL_ARTIFACT_ROOT=/absolute/project/root npx --yes @locode2/mcp@2.0
 ## Portable skills
 
 `flow_layout` is a read-only, application-independent tool backed by the editor's shared workflow
-layout engine. It accepts a complete `workflow-flow` document, optional `direction` and optional
-`mainPathEdgeIds`, and returns the complete laid-out document, quality diagnostics and engine
-version. Generate topology, call this tool, then validate/diff/stage/commit and independently read
-back. New flows with overlapping nodes or lines through nodes are rejected before writes; existing
-drafts receive geometry warnings without implicit relayout. Root/per-transition `editorLayout`
-preserves ports and manual orthogonal routes through backend roundtrips. Page ActionChains are
-unaffected. Reconnect local clients after a rebuild and verify Skill digests and this tool, not only
-the unchanged package version; local candidate builds are not npm releases.
+layout engine. It accepts a complete `workflow-flow` document, optional `direction` and
+`mainPathEdgeIds`, plus `operation` (`optimize` default / `rearrange` / `route`), `scope`
+(`{type: "all"}` default or `{type: "selection", nodeIds?, groupIds?, stageIds?}`), and
+`manualRoutes` (`preserve` default / `reset`). Stage IDs are `stageCode` values. The result includes
+the complete document, quality/version, candidate status, changed element IDs, protection reasons
+and before/after metrics. Fixed elements remain fixed; old elements without ownership metadata
+are treated as manual during optimization without a migration write.
+
+New graphs explicitly use full `rearrange` after topology generation, then validate/diff/stage/
+commit and independently read back. Existing drawings default to protected previews; a candidate
+does not authorize a save or batch rewrite. Root/per-transition `editorLayout` preserves ports
+and routes, while per-node/group/stage `editorLayout` preserves ownership and fixed markers.
+New overlapping or unrouted graphs are rejected before writes; existing drafts receive geometry
+warnings without implicit relayout. Page ActionChains are unaffected. Reconnect local clients
+after rebuilding and verify Skill digests, tool options and result shape, not only the unchanged
+package version; local candidate builds are not npm releases.
 
 The 10 Locode Skills are published independently as `@locode2/skills@2.0.1`.
 The MCP server exposes the same bundle as MCP resources, prompts, and the

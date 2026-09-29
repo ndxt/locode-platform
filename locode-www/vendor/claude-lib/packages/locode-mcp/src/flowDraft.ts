@@ -2,6 +2,7 @@ import {
   resolveFlowTopologyEdges,
   normalizeWorkflowEdgeLayout,
   normalizeWorkflowDocumentLayout,
+  normalizeWorkflowElementLayout,
 } from '@shenbi/schema';
 import { firstString, isRecord } from './utils.js';
 
@@ -79,10 +80,34 @@ const NODE_PROPERTY_KEYS = [
 // containers and workflow declarations for a lossless draft read/edit/save cycle.
 const DOCUMENT_COLLECTION_KEYS = ['groups', 'stages', 'variables', 'roles', 'organizes'] as const;
 
-function documentCollections(document: Record<string, unknown>): Record<string, unknown[]> {
+function containerLayout(value: unknown, direction: 'read' | 'write'): unknown {
+  if (!isRecord(value)) return value;
+  const layout = normalizeWorkflowElementLayout(
+    direction === 'write' ? value.layout : (value.editorLayout ?? value.layout),
+  );
+  const result = { ...value };
+  delete result.layout;
+  delete result.editorLayout;
+  if (layout) result[direction === 'write' ? 'editorLayout' : 'layout'] = layout;
+  return result;
+}
+
+function documentCollections(
+  document: Record<string, unknown>,
+  direction: 'read' | 'write',
+): Record<string, unknown[]> {
   return Object.fromEntries(
     DOCUMENT_COLLECTION_KEYS.flatMap((key) =>
-      Array.isArray(document[key]) ? [[key, document[key]]] : [],
+      Array.isArray(document[key])
+        ? [
+            [
+              key,
+              key === 'groups' || key === 'stages'
+                ? document[key].map((item) => containerLayout(item, direction))
+                : document[key],
+            ],
+          ]
+        : [],
     ),
   );
 }
@@ -118,7 +143,7 @@ export function backendFormatToFlowDocument(
     [];
 
   return {
-    ...documentCollections(raw),
+    ...documentCollections(raw, 'read'),
     ...fullDocument,
     id: firstString(fullDocument, ['id']) ?? flowCode,
     name: firstString(fullDocument, ['name']) ?? flowName,
@@ -141,7 +166,7 @@ export function backendFormatToFlowDocument(
 export function flowDocumentToBackendFormat(document: LocodeFlowDocument): Record<string, unknown> {
   const layout = normalizeWorkflowDocumentLayout(document.layout);
   return {
-    ...documentCollections(document),
+    ...documentCollections(document, 'write'),
     nodeList: (document.nodes ?? []).filter(isRecord).map(frontendNodeToBackend),
     transList: resolveFlowTopologyEdges(document).map(frontendTransToBackend),
     ...(layout ? { editorLayout: layout } : {}),
@@ -221,6 +246,8 @@ function frontendNodeToBackend(node: Record<string, unknown>): Record<string, un
   const routerType = ROUTER_TYPE_BY_FRONTEND[frontendType];
   const ports = normalizeFlowPorts(node.ports);
   if (ports) backend.ports = ports;
+  const layout = normalizeWorkflowElementLayout(node.layout);
+  if (layout) backend.editorLayout = layout;
   if (routerType) backend.optType = routerType;
   if (typeof properties.optType === 'string') backend.optType = properties.optType;
   for (const key of NODE_PROPERTY_KEYS) {
@@ -277,6 +304,7 @@ function backendNodeToFrontend(node: Record<string, unknown>): Record<string, un
   }
   const iconPos = isRecord(node.iconPos) ? node.iconPos : {};
   const ports = normalizeFlowPorts(node.ports);
+  const layout = normalizeWorkflowElementLayout(node.editorLayout);
   return {
     id: typeof node.nodeId === 'string' ? node.nodeId : '',
     type: frontendType,
@@ -284,6 +312,7 @@ function backendNodeToFrontend(node: Record<string, unknown>): Record<string, un
     y: finiteNumber(iconPos.y, 160),
     properties,
     ...(ports ? { ports } : {}),
+    ...(layout ? { layout } : {}),
   };
 }
 

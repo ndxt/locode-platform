@@ -596,6 +596,7 @@ function validateFlowDocument(filePath, doc) {
         'FLOW_LAYOUT_EDGE_NODE_HIT',
         'FLOW_LAYOUT_UNROUTED_EDGE',
         'FLOW_LAYOUT_INVALID_ROUTE',
+        'FLOW_LAYOUT_INVALID_ELEMENT_METADATA',
       ].includes(issue.code);
     (fatal ? errors : warnings).push(`${filePath}: ${issue.code} ${issue.message}`);
   }

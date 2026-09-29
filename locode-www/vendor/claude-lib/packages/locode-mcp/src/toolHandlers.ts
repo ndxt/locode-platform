@@ -180,6 +180,17 @@ async function executeLocodeArtifactToolInternal(
     const parsed = validateLocodeToolInput(name, input);
     const { layoutWorkflow } = await import('@shenbi/workflow-layout');
     return await layoutWorkflow(parsed.document as Parameters<typeof layoutWorkflow>[0], {
+      ...(parsed.operation === 'optimize' ||
+      parsed.operation === 'rearrange' ||
+      parsed.operation === 'route'
+        ? { operation: parsed.operation }
+        : {}),
+      ...(isRecord(parsed.scope)
+        ? { scope: parsed.scope as NonNullable<Parameters<typeof layoutWorkflow>[1]>['scope'] }
+        : {}),
+      ...(parsed.manualRoutes === 'preserve' || parsed.manualRoutes === 'reset'
+        ? { manualRoutes: parsed.manualRoutes }
+        : {}),
       ...(parsed.direction === 'vertical' || parsed.direction === 'horizontal'
         ? { direction: parsed.direction }
         : {}),
