@@ -588,6 +588,50 @@ describe('createEditor', () => {
     expect(editor.sessions.getSession('demo')?.dirty).toBe(false);
     expect(tabManager.getTab('demo')?.isDirty).toBe(false);
   });
+  it('stays clean across save, server-side version rewrite reload, and renderer echoes', async () => {
+    const vfs = createVersionedMemoryVFS(createGatewaySchema('base'));
+    const tabManager = new TabManager();
+    const editor = createEditor({ tabManager, vfs, projectId: 'p' });
+    await editor.commands.execute('tab.open', { fileId: 'demo', preview: false });
+    await editor.commands.execute('tab.syncState', {
+      fileId: 'demo',
+      schema: createGatewaySchema('edited'),
+      isDirty: true,
+    });
+    await editor.commands.execute('tab.saveFile', { fileId: 'demo', source: 'manual' });
+    expect(editor.sessions.getSession('demo')?.dirty).toBe(false);
+    expect(tabManager.getTab('demo')?.isDirty).toBe(false);
+    // The host EditorState mirrors the active renderer tab's dirty flag; a
+    // stale `true` would re-flag the saved file via the state subscription.
+    expect(editor.state.getIsDirty()).toBe(false);
+
+    // The backend save guard bumps version keys and strips review receipts;
+    // the push/pull sync lands that rewritten body in the local VFS cache and
+    // the host workspace subscription reloads the (clean) open tab.
+    const serverRewrite = { ...createGatewaySchema('edited'), version: { number: 2 } };
+    await vfs.writeFile('p', 'demo', serverRewrite);
+    await editor.commands.execute('tab.reloadFromVfs', { fileId: 'demo', source: 'external' });
+    expect(editor.sessions.getSession('demo')?.dirty).toBe(false);
+    expect(tabManager.getTab('demo')?.isDirty).toBe(false);
+
+    // The renderer picks up the reloaded body and the bridge re-reports it.
+    await editor.commands.execute('tab.syncState', {
+      fileId: 'demo',
+      schema: serverRewrite,
+    });
+    expect(editor.sessions.getSession('demo')?.dirty).toBe(false);
+    expect(tabManager.getTab('demo')?.isDirty).toBe(false);
+
+    // A second edit/save cycle after the rewrite must stay conflict-free.
+    await editor.commands.execute('tab.syncState', {
+      fileId: 'demo',
+      schema: { ...serverRewrite, name: 'edited-2' },
+      isDirty: true,
+    });
+    await editor.commands.execute('tab.saveFile', { fileId: 'demo', source: 'manual' });
+    expect(editor.sessions.getSession('demo')?.dirty).toBe(false);
+    expect(tabManager.getTab('demo')?.isDirty).toBe(false);
+  });
   it.each([createSchema, createGatewaySchema])(
     'rejects a stale session save even when the other-tab broadcast was missed (%#)',
     async (schema) => {
