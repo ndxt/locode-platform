@@ -195,6 +195,52 @@ describe('locode workspace adapter hidden DB context files', () => {
     expect(readBack.contentHash).toBe(written.contentHash);
   });
 
+  it.each(['ontology', 'document'] as const)(
+    'creates, reads and renames %s JSON with its allocated identity',
+    async (fileType) => {
+      const { adapter, vfs } = createAdapter();
+      const path = `/workspace/model.${fileType}.json`;
+      const content = { id: 'allocated-document-id', definition: { ontologyId: 'example' } };
+      await adapter.writeTextAtomic(path, JSON.stringify(content), { createDirs: true });
+      expect(vfs.createFile).toHaveBeenCalledWith('app-1', null, 'model', fileType, content, {
+        id: 'allocated-document-id',
+        expectedPathAbsent: false,
+      });
+      expect(JSON.parse((await adapter.readTextWithMetadata(path)).content)).toEqual(content);
+      expect(await adapter.fileIdForPath(path)).toBe('allocated-document-id');
+      expect(await adapter.pathForFileId('allocated-document-id')).toBe(path);
+      expect(await adapter.listFiles()).toEqual(
+        expect.arrayContaining([expect.objectContaining({ path, name: `model.${fileType}.json` })]),
+      );
+      await adapter.movePath!(path, `/workspace/renamed.${fileType}.json`);
+      expect(await adapter.fileIdForPath(`/workspace/renamed.${fileType}.json`)).toBe(
+        'allocated-document-id',
+      );
+      await expect(
+        adapter.movePath!(`/workspace/renamed.${fileType}.json`, '/workspace/model.md'),
+      ).rejects.toThrow(/file type changes/);
+    },
+  );
+
+  it('rejects malformed ontology JSON before creating a file', async () => {
+    const { adapter, vfs } = createAdapter();
+    await expect(
+      adapter.writeTextAtomic('/workspace/model.ontology.json', '{broken', {}),
+    ).rejects.toThrow(/valid JSON/);
+    expect(vfs.createFile).not.toHaveBeenCalled();
+  });
+
+  it.each(['.page.tsx', '.tsx'])(
+    'keeps unsupported source files %s outside this JSON VFS',
+    async (suffix) => {
+      const { adapter, vfs } = createAdapter();
+      await expect(adapter.writeTextAtomic(`/workspace/model${suffix}`, '{}', {})).rejects.toThrow(
+        /Unsupported Locode file path/,
+      );
+      expect(vfs.createFile).not.toHaveBeenCalled();
+    },
+  );
+
   it('renames files through the VFS rename operation', async () => {
     const { adapter, vfs, visibleNode } = createAdapter();
 
@@ -405,9 +451,7 @@ function createAdapter(options?: {
     else visibleNodes.push(node);
   };
   const fileDisplayName = (node: { name: string; fileType?: string }) => {
-    if (node.fileType === 'page') return `${node.name}.page.json`;
-    if (node.fileType === 'db') return `${node.name}.db.json`;
-    return `${node.name}.${node.fileType}`;
+    return `${node.name}${node.fileType === 'md' ? '.md' : `.${node.fileType}.json`}`;
   };
   const vfs = {
     capabilities: options?.directoryCas ? { atomicCreateDirectoryCas: true } : undefined,
@@ -425,19 +469,22 @@ function createAdapter(options?: {
         name: string,
         fileType: string,
         content: Record<string, unknown> | string,
+        createOptions?: { id?: string },
       ) => {
-        const node = {
-          id: `${name}-id`,
+        const parent = parentId ? nodesById.get(parentId) : undefined;
+        const node: TestNode = {
+          id: createOptions?.id ?? `${name}-id`,
           name,
           type: 'file',
           fileType,
           parentId,
-          path: `/${name}.md`,
+          path: `${parent?.path ?? ''}/${fileDisplayName({ name, fileType })}`,
           createdAt: 7,
           updatedAt: 8,
           size: typeof content === 'string' ? content.length : JSON.stringify(content).length,
         };
         contentById.set(node.id, content);
+        updateNode(node);
         return node;
       },
     ),

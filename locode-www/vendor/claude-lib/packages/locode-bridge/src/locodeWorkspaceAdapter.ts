@@ -13,6 +13,7 @@ import type {
   FSNodeMetadata,
   VirtualFileSystemAdapter,
 } from '@shenbi/editor-core';
+import { FILE_TYPE_EXTENSIONS } from '@shenbi/editor-core';
 import { resolveAgentApiPath } from './agentApi.js';
 import { workspaceDirectoryId } from '@local/claude-code-agent-locode-mcp/browser';
 
@@ -22,16 +23,10 @@ const SKILL_RESOURCE_PREFIX = 'skill://';
 const SKILL_RESOURCE_SERVER = 'locode-skills';
 const LOCODE_DATABASE_SNAPSHOT_PREFIX = '__db_resource__';
 
-const FILE_SUFFIXES: Array<{ suffix: string; fileType: FileType }> = [
-  { suffix: '.page.json', fileType: 'page' },
-  { suffix: '.mobile.json', fileType: 'mobile' },
-  { suffix: '.api.json', fileType: 'api' },
-  { suffix: '.flow.json', fileType: 'flow' },
-  { suffix: '.db.json', fileType: 'db' },
-  { suffix: '.dict.json', fileType: 'dict' },
-  { suffix: '.menu.json', fileType: 'menu' },
-  { suffix: '.md', fileType: 'md' },
-];
+// This host stores JSON/Markdown; TSX requires a different storage capability.
+const FILE_SUFFIXES = (Object.entries(FILE_TYPE_EXTENSIONS) as Array<[FileType, string]>)
+  .filter(([, suffix]) => suffix.endsWith('.json') || suffix === '.md')
+  .map(([fileType, suffix]) => ({ suffix, fileType }));
 
 export interface LocodeWorkspaceAdapterOptions {
   projectId: string;

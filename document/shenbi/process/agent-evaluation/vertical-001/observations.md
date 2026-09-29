@@ -115,3 +115,27 @@ Trace `trace_f99e3190-d10e-457a-a0c5-916d74ea2d6c`（attempt-10）21:59:14开始
 现场11列物理表缺少要求的唯一索引；Agent未实际提交索引定义，不能把现场缺失全部归于后端。但源码独立反例确认：TableStruct支持metadataJson.indexes，TableStructManagerImpl.makeAlterTableSqlList却忽略它；首次6项回归有5项失败。MCP/编辑器草稿工具也没有索引输入。候选源码为resource的TableStructManagerImpl/TableIndexInfo、locode-mcp databaseService和locodeDatabaseMcpTools，缺口归因高。
 
 通用修复补齐NORMAL/UNIQUE发布、同名冲突拒绝、发布前后JDBC回读和共享草稿校验，不写入VE样本。移除旧索引类型静默降级/注释代替执行分支。回归要求：新表/已有表真实唯一性、复合顺序、未知/冲突拒绝、遗漏不删除、DDL回执不冒充约束生效、读后再恢复不重放。进度见 [DB-VERIFY-6](../../2026-09-28-database-index-publication.md)。
+
+## 2026-09-29：按用户选择继续glm-5.3
+
+用户明确继续当前glm-5.3，取消待选模型阻碍，不切换提供方、模型或并行设置。07:49独立后台快照snapshot-before-attempt-11.json仍revision938、同计划hash、12项checks为空，目录尚无本体/API/页面/流程新成果。服务监听PID仍为后台28972、前端22028、Agent API27068；未拉取代码或重启。原URL重新校验后登录恢复，未提交验证码或手工登录。待当前恢复会话接续，监控提示单独记为干预，不改变固定R01～R12分母。
+
+07:50:52在恢复会话session_78ed1e95-7915-4adf-a9ea-c9e42e903df2发送一次接续，Trace trace_96fc3e5b-f449-4c70-b869-43c64f1522e8（UTC目录仍2026-09-28）。保持Max/glm-5.3/中等思考开启/子代理关闭。提示给出合法TodoWrite.list示例、inspect字符串及pending来源需实际verify的说明，并告知已部署DB-VERIFY-6；这是提示干预，不是无辅助自恢复。07:51:00实际调用TodoWrite，UI展开输入为list.kind=targets,offset=0,limit=3，结果No batch scope is registered。attempt-10此前从未登记batch，因此此错误不能归因为停止导致账本丢失；模型的丢失解释没有证据。
+
+07:52:28批次登记、07:52:32源目标inspect已实际成功，结束此前仅发现工具的空转片段。07:54:10草稿保存、07:54:30发布执行完成；07:55独立数据库快照database-attempt-11.json确认11列及物理UQ_VE20260928_REQUEST_NO，unique=true、列REQUEST_NO、顺序1，草稿也有UNIQUE索引定义。这是DB-VERIFY-6由真实Agent调用并落地的证据；监控未手工改写样本。跨层比较仍incomplete（逻辑类型与物理类型差异3项、存储映射未知6项），CHECK/触发器及业务运行边界未验，不能采纳模型“三层核验完成”为R03全部通过。
+
+Trace保存授权请求07:53:41.346、解析结果07:54:04.562（等待23,216ms）；发布请求07:54:25.092、解析结果07:54:25.093（1ms）。metadata行为值脱敏，不能单凭此记录推断具体点击者或授权持续范围；本监控此阶段未点击授权。授权间隔与工具执行不重复累加。页面仍出现analyze_image占位请求的Z.ai文本，沿用VERTICAL-PROTOCOL-001；没有对应本地注册/工具执行证据，且随后继续实际工作，不因此认定本地额外工具执行或立即停止。
+
+metadata进一步确认两次TodoWrite schema拒绝（缺objective/使用summary/targets对象，以及checks多余target字段）均经一次定向恢复成功；输入hash不同。初次Write缺content也进入定向恢复，随后实际Write先因JSON语法错误被拒，修正后因宿主缺后缀被拒；这些是不同失败阶段，不合并为同参数循环。
+
+## VERTICAL-ONTOLOGY-001：通用工作区遗漏本体后缀
+
+07:59:29本体Write返回 `Unsupported Locode file path`，支持列表不含 `.ontology.json`；候选源码 `locode-bridge/src/locodeWorkspaceAdapter.ts` 的重复FILE_SUFFIXES确实遗漏editor-core已支持的ontology与document。现场路径 `/workspace/VE_20260928/器材领用申请草稿.ontology.json`、分配文档ID e5f877d1feff1d3a29ea15351255e281；截至08:00:34后台快照revision942，只有计划、无本体/API/页面/流程，计划hash及R01～R12空checks不变。模型转入搜索其它保存入口，监控08:00:16主动停止以修复宿主，checkpoint00:00:16.423Z；不是用户暂停或网络中断。
+
+Trace跨UTC午夜分为2026-09-28和2026-09-29两个同名metadata文件。采集脚本现支持显式列出同一Trace各日期片段；不会读取detail，拒绝重复片段或不同Trace。仅使用最终attempt-11.evidence.json汇总：33个完成轮input1,196,807/output31,138/cache_read1,838,848，未完成轮usage null；progress文件是中间快照不重复累加。原先只读前一日文件的短暂统计缺口属观测问题，不算Agent失败。
+
+回归采用无业务的ontology/document fixture，覆盖创建→按分配ID回读→列表路径→同类型改名，以及非法JSON/跨类型改名/TSX拒绝。修前两个新类型被拒；修后共用editor-core扩展名并删除重复后缀表，定向23/23通过（新增5项）。测试首跑另因根测试目录直接导入非根依赖无法收集、两个测试未传required options失败，修正fixture后再取得产品缺口反例；不把测试夹具错误计为Agent故障。代码构建与真实模型接续另记，后缀支持不代表本体语义或发布通过。
+
+## VERTICAL-CONTEXT-003：精确读单表仍返回全库目录和重复列
+
+08:00前UI可见调用read_context仅传applicationId和tableId；07:59:17监控以相同目标独立只读测量：JSON紧凑序列化31,114字符，其中context19,011字符含19表及7关系，tableContext11,924字符；columns和metadataColumns引用同一数组（各11列），draftColumns是另一层不能盲删。源码databaseService.readContext始终列全库并附目标正文。候选修复是公开模型投影按发现/定向读取分离、保留总数/ID/层次及按需访问；不改变内部编辑器上下文或真实验收快照。此条已记录，尚未实施，不能声称token节省；同名读取是否同参数重复需另证。

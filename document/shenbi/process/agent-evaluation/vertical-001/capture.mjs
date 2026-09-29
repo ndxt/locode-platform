@@ -1,11 +1,19 @@
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
+import { basename } from 'node:path';
 
-const [tracePath, outputPath] = process.argv.slice(2);
-assert.ok(/(?:^|[\\/])trace_[^\\/]+\.jsonl$/.test(tracePath ?? '') && !/detail/i.test(tracePath), 'Explicit metadata Trace path required');
+const [tracePath, outputPath, ...continuationPaths] = process.argv.slice(2);
+const tracePaths = [tracePath, ...continuationPaths];
+for (const path of tracePaths) {
+  assert.ok(/(?:^|[\\/])trace_[^\\/]+\.jsonl$/.test(path ?? '') && !/detail/i.test(path), 'Explicit metadata Trace path required');
+  assert.equal(basename(path), basename(tracePath), 'Date shards must belong to the same Trace');
+}
 assert.ok(outputPath, 'Output path required');
-const rows = (await readFile(tracePath, 'utf8')).trim().split(/\r?\n/).map(JSON.parse);
+assert.equal(new Set(tracePaths).size, tracePaths.length, 'Do not repeat a metadata shard');
+const rows = (await Promise.all(tracePaths.map(path => readFile(path, 'utf8'))))
+  .flatMap(text => text.trim().split(/\r?\n/).map(JSON.parse))
+  .sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
 const completed = rows.filter(r => r.name === 'model.turn.completed');
 const completedRequests = new Set(completed.map(r => r.context?.modelRequestId));
 const openTurns = rows.filter(r => r.name === 'model.turn.started' && !completedRequests.has(r.context?.modelRequestId));
@@ -15,6 +23,7 @@ const events = names => rows.filter(r => names.includes(r.name));
 const safeContext = ({ timestamp, data }) => ({ timestamp, inputTokensEstimate: data?.inputTokensEstimate, sourceBreakdown: data?.sourceBreakdown, breakdown: data?.breakdown });
 const report = {
   caseId: 'VERTICAL-001', capturedAt: new Date().toISOString(),
+  metadataShards: tracePaths.map(path => path.replaceAll('\\', '/').split('/').slice(-2).join('/')),
   promptSha256: createHash('sha256').update((await readFile(new URL('./prompt.md', import.meta.url), 'utf8')).trim()).digest('hex'),
   traceId: start?.context?.traceId, sessionId: start?.context?.sessionId,
   runId: start?.context?.runId, provider: start?.data?.provider, model: start?.data?.model,

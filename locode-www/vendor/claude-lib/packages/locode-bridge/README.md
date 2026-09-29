@@ -24,6 +24,9 @@ Trace 采集或清理历史。有限 Trace 查询按索引逐条读取，只保�
 当前 Locode VFS 存储 JSON/Markdown，不存储 React TSX 文件，因此内置宿主明确关闭
 `allowReactPageFiles`。自定义宿主必须具备实际文件存储能力才能显式开启；
 `codePageUseCase` 仅代表用户意图，不能代替宿主能力。
+工作区路径、创建和改名共用 editor-core 的 `FILE_TYPE_EXTENSIONS` 中 JSON/Markdown
+类型，包括 `.ontology.json` 和 `.document.json`，不维护第二份后缀表。新文件保持调用方
+分配的文档 ID；路径支持本身不代表本体语义审阅、后台同步或发布成功。
 
 文件操作和菜单提交与工件提交一样使用现有会话权限通道。拒绝时不得执行后端操作。
 
