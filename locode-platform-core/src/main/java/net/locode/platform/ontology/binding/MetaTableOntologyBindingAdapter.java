@@ -131,6 +131,12 @@ public class MetaTableOntologyBindingAdapter {
             JSONObject tableJson = tables.getJSONObject(i);
             String tableId = TableDesignJsonUtils.extraUnifiedTableReferenceId(tableJson, "metadata");
             JSONObject source = TableDesignJsonUtils.extraUnifiedTableSource(tableJson, "metadata");
+            if (StringUtils.isBlank(tableId) || source == null) {
+                // 数据库资源文档内嵌物理快照时无须先发布元数据：没有 metadata
+                // 来源的表回退 physical 快照生成候选（保持统一多库重构前的回退语义）。
+                tableId = TableDesignJsonUtils.extraUnifiedTableReferenceId(tableJson, "physical");
+                source = TableDesignJsonUtils.extraUnifiedTableSource(tableJson, "physical");
+            }
             if (StringUtils.isBlank(tableId) || source == null || !seenTableIds.add(tableId)) {
                 continue;
             }

@@ -53,7 +53,7 @@ class OntologyStage5IntegrationTest {
         try (var input = getClass().getResourceAsStream("/ontology/stage5-integration-pilot.json")) {
             fixture = JSONObject.parseObject(new String(Objects.requireNonNull(input).readAllBytes(), StandardCharsets.UTF_8));
         }
-        Path stage5 = Path.of("../document/dde/BestPractice/阶段5-流程业务集成");
+        Path stage5 = Path.of("../document/workflow/Description/最佳实践");
         for (JSONObject source : fixture.getJSONArray("sourceManifest").toJavaList(JSONObject.class)) {
             byte[] bytes = Files.readAllBytes(stage5.resolve(source.getString("path")));
             String hash = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));
@@ -164,9 +164,8 @@ class OntologyStage5IntegrationTest {
                         stage.getString("contentHash"), "Integration fixture design reviewed; not a business sign-off"));
                 ObjectException warning = Assertions.assertThrows(ObjectException.class,
                         () -> tx.execute(s -> manager.publishOntology(appId, module, user)));
-                JSONObject receipt = (JSONObject) warning.getObjectData();
-                String token = receipt.getString("confirmationToken"); Assertions.assertNotNull(token);
-                var published = tx.execute(s -> manager.publishOntology(appId, module, user, token));
+                Assertions.assertTrue(warning.getMessage().startsWith("ONT-PUB-602"));
+                var published = tx.execute(s -> manager.publishOntology(appId, module, user, true));
                 Assertions.assertEquals(1, published.getVersion());
                 var impact = new OntologyImpactService(); wire(impact, "ontologyDefineDao", definitions);
                 wire(impact, "dependencyDao", dependencies); wire(impact, "access", access);

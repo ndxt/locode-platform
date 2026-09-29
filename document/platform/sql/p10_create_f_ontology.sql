@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS F_ONTOLOGY_DEFINE (
 -- 2. 依赖索引：本体元素 ↔ 来源工件双向查询（影响分析、漂移检测）
 CREATE TABLE IF NOT EXISTS F_ONTOLOGY_DEPENDENCY (
   ONTOLOGY_ID        varchar(64)  NOT NULL COMMENT '本体ID',
-  VERSION            int          NOT NULL COMMENT '发布版本号',
+  VERSION            int          NOT NULL COMMENT '发布版本号（索引仅保留最新版本，发布时全量重建，历史版本行随发布清除）',
   FROM_TYPE          varchar(16)  NOT NULL COMMENT '依赖方类型: object/property/link/action/lifecycle/policy/projection',
   FROM_ID            varchar(192) NOT NULL COMMENT '依赖方ID（属性用 objectId.propertyId）',
   TO_TYPE            varchar(16)  NOT NULL COMMENT '被依赖方类型: table/column/relation/dde-api/workflow/page/valueType/object/action/function/check-rule/requirement',

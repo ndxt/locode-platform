@@ -4212,17 +4212,24 @@ describe('AppShell', () => {
   });
 
   it('rendererContentVersion overrides stale provider content after renderer-local updates', async () => {
+    const onCanvasDocumentDirtyChange = vi.fn();
     const localDocument = { id: 'doc-api-1-local', type: 'api-gateway' };
     function RendererProbe({ context }: { context: CanvasRendererRenderContext }) {
       const contentId = String((context.content as { id?: string } | undefined)?.id ?? 'none');
 
       React.useEffect(() => {
         if (contentId === 'doc-api-1') {
+          context.document?.markDirty(true);
           context.document?.replaceDocument?.(localDocument);
         }
       }, [contentId, context.document]);
 
-      return <div data-testid="renderer-external-content">{contentId}</div>;
+      return (
+        <>
+          <div data-testid="renderer-external-content">{contentId}</div>
+          <button onClick={() => context.document?.markDirty(true)}>继续编辑已恢复文件</button>
+        </>
+      );
     }
 
     const plugins = [
@@ -4251,6 +4258,7 @@ describe('AppShell', () => {
         tabs={tabs}
         activeTabId="api-1"
         plugins={plugins}
+        onCanvasDocumentDirtyChange={onCanvasDocumentDirtyChange}
         getRendererContent={getRendererContent}
         rendererContentVersion={0}
       >
@@ -4263,6 +4271,7 @@ describe('AppShell', () => {
       expect(screen.getByTestId('renderer-external-content')).toHaveTextContent('doc-api-1-local');
     });
 
+    expect(onCanvasDocumentDirtyChange).toHaveBeenCalledTimes(1);
     rendererContentByFileId['api-1'] = { id: 'doc-api-1-agent', type: 'api-gateway' };
 
     rerender(
@@ -4270,6 +4279,7 @@ describe('AppShell', () => {
         tabs={tabs}
         activeTabId="api-1"
         plugins={plugins}
+        onCanvasDocumentDirtyChange={onCanvasDocumentDirtyChange}
         getRendererContent={getRendererContent}
         rendererContentVersion={1}
       >
@@ -4280,7 +4290,54 @@ describe('AppShell', () => {
     await waitFor(() => {
       expect(screen.getByTestId('renderer-external-content')).toHaveTextContent('doc-api-1-agent');
     });
+    expect(onCanvasDocumentDirtyChange).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: '继续编辑已恢复文件' }));
+    expect(onCanvasDocumentDirtyChange).toHaveBeenCalledTimes(2);
+    expect(onCanvasDocumentDirtyChange).toHaveBeenLastCalledWith('api-1', true);
   });
+
+  it.each([false, true])(
+    'rendererContentVersion acknowledges identical content only when the host is clean (dirty=%s)',
+    (isDirty) => {
+      const onCanvasDocumentDirtyChange = vi.fn();
+      const unchangedContent = { id: 'same-document', type: 'api-gateway' };
+      const plugins = [
+        defineEditorPlugin({
+          id: 'plugin.renderer-identical-recovery',
+          name: 'Identical recovery',
+          contributes: {
+            canvasRenderers: [
+              {
+                id: 'renderer-identical-recovery',
+                fileTypes: ['api'],
+                render: (context) => (
+                  <button onClick={() => context.document?.markDirty(true)}>编辑相同正文</button>
+                ),
+              },
+            ],
+          },
+        }),
+      ];
+      const renderShell = (version: number) => (
+        <AppShell
+          tabs={[{ ...createApiTab(), isDirty }]}
+          activeTabId="api-1"
+          plugins={plugins}
+          getRendererContent={() => unchangedContent}
+          rendererContentVersion={version}
+          onCanvasDocumentDirtyChange={onCanvasDocumentDirtyChange}
+        >
+          <div>Content</div>
+        </AppShell>
+      );
+      const app = render(renderShell(0));
+      fireEvent.click(screen.getByRole('button', { name: '编辑相同正文' }));
+      expect(onCanvasDocumentDirtyChange).toHaveBeenCalledTimes(1);
+      app.rerender(renderShell(1));
+      fireEvent.click(screen.getByRole('button', { name: '编辑相同正文' }));
+      expect(onCanvasDocumentDirtyChange).toHaveBeenCalledTimes(isDirty ? 1 : 2);
+    },
+  );
 
   it('renderer 通过 documentContext.replaceDocument 更新同文件内容后会刷新宿主可见内容', async () => {
     function RendererProbe({ context }: { context: CanvasRendererRenderContext }) {

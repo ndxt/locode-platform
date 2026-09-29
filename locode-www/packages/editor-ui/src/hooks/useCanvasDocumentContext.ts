@@ -56,13 +56,43 @@ export function useCanvasDocumentContext(options: {
   const onUndoRedoStateChangeRef = useRef(options.onUndoRedoStateChange);
   onUndoRedoStateChangeRef.current = options.onUndoRedoStateChange;
 
-  // Subscribe to provider state changes and forward to host callbacks
+  // Forward only undo/redo changes through the state subscription. Dirty
+  // changes are dispatched from the markDirty wrapper below: provider.notify()
+  // also fires for unrelated reasons (reportUndoRedoState), and re-reading
+  // state.isDirty there would re-broadcast a stale mirror value — the "saved
+  // file flips back to unsaved the moment the renderer reports anything"
+  // loop.
   useEffect(() => {
     return provider.subscribe((state) => {
-      onDirtyChangeRef.current(state.isDirty);
       onUndoRedoStateChangeRef.current({ canUndo: state.canUndo, canRedo: state.canRedo });
     });
   }, [provider]);
+
+  // Dispatch onDirtyChange per markDirty intent (deduplicated), not per
+  // provider-internal state. Same-value calls stay silent.
+  // Intent deduplication belongs to a document provider, not this hook's
+  // lifetime: switching files (or a late save from the previous file) must not
+  // suppress the next file's first edit.
+  const dirtyIntent = useMemo(() => ({ value: false }), [provider]);
+  useLayoutEffect(() => {
+    const markDirty = provider.markDirty.bind(provider);
+    const markClean = provider.markClean.bind(provider);
+    provider.markDirty = (dirty: boolean) => {
+      markDirty(dirty);
+      if (dirtyIntent.value !== dirty) {
+        dirtyIntent.value = dirty;
+        onDirtyChangeRef.current(dirty);
+      }
+    };
+    provider.markClean = () => {
+      markClean();
+      dirtyIntent.value = false;
+    };
+    return () => {
+      provider.markDirty = markDirty;
+      provider.markClean = markClean;
+    };
+  }, [dirtyIntent, provider]);
 
   useEffect(
     () => () => {
@@ -101,7 +131,19 @@ export function useCanvasDocumentContext(options: {
 
   const dispatch = useMemo(
     () => ({
-      save: () => provider.save(),
+      save: async () => {
+        try {
+          await provider.save();
+        } finally {
+          // A save dispatch runs when the host takes the renderer's content
+          // (pre-persist flush) or after it acknowledged the save. Either way
+          // the renderer-side dirty mirror must not stay ahead of the host
+          // truth; clearing it silently (no broadcast) keeps the next genuine
+          // markDirty(true) deliverable instead of swallowed by the
+          // same-value guard.
+          provider.markClean();
+        }
+      },
       undo: () => provider.undo(),
       redo: () => provider.redo(),
     }),

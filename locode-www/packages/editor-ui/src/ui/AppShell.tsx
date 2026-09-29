@@ -3890,6 +3890,9 @@ export function AppShell({
 
     if (hasExternalRendererContentUpdate) {
       lastAppliedRendererContentVersionRef.current = rendererContentVersionValue;
+      // External recovery has already cleaned the host session, even when its
+      // content equals the old body. Imports reuse this signal but remain dirty.
+      if (!activeFileTab.isDirty) provider.markClean();
       if (sessionDoc !== undefined && sessionDoc !== providerDoc) {
         provider.replaceDocument(sessionDoc as import('@shenbi/editor-core').FileContent);
         return sessionDoc;

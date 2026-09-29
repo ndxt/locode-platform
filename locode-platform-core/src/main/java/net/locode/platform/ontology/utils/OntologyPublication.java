@@ -10,44 +10,13 @@ import java.util.*;
 public final class OntologyPublication {
     private OntologyPublication() { }
 
-    /** Technical publication precheck only; never records semantic approval or changes the input. */
-    public static JSONObject preview(JSONObject definition, List<OntologyDiagnostic> diagnostics, String user) {
-        JSONObject copy = JSONObject.parseObject(definition.toJSONString());
-        List<OntologyDiagnostic> checks = new ArrayList<>(diagnostics);
-        JSONObject result = new JSONObject().fluentPut("kind", "publication-precheck")
-                .fluentPut("scope", copy.getJSONObject("scope"))
-                .fluentPut("draftRevisions", copy.getJSONObject("x-draft-revisions"))
-                .fluentPut("reviewer", user).fluentPut("diagnostics", checks);
-        JSONObject content = JSONObject.parseObject(copy.toJSONString());
-        content.remove("x-publish-review");
-        try {
-            byte[] bytes = JSONObject.toJSONString(canonical(content)).getBytes(java.nio.charset.StandardCharsets.UTF_8);
-            result.put("contentHash", java.util.HexFormat.of().formatHex(
-                    java.security.MessageDigest.getInstance("SHA-256").digest(bytes)));
-        } catch (java.security.NoSuchAlgorithmException error) {
-            throw new IllegalStateException("SHA-256 unavailable", error);
-        }
-        try {
-            enforce(copy, checks, null, user);
-            result.put("status", "ready");
-            result.put("requiresWarningConfirmation", false);
-        } catch (ObjectException error) {
-            if (error.getMessage().startsWith("ONT-PUB-601")) {
-                result.put("status", "blocked");
-                result.put("requiresWarningConfirmation", false);
-            } else if (error.getMessage().startsWith("ONT-PUB-602")) {
-                result.put("status", "confirmation-required");
-                result.put("requiresWarningConfirmation", true);
-                result.put("confirmationToken", ((JSONObject) error.getObjectData()).getString("confirmationToken"));
-            } else {
-                throw error;
-            }
-        }
-        return result;
-    }
-
+    /**
+     * Publish gate: error diagnostics (including unconfirmed inferred elements) block the
+     * publication; remaining warnings require an explicit acknowledgement flag in the publish
+     * request. The caller's diagnostic list is appended to, never replaced.
+     */
     public static void enforce(JSONObject definition, List<OntologyDiagnostic> diagnostics,
-                               String confirmedToken, String user) {
+                               boolean warningsConfirmed, String user) {
         JSONObject provenance = definition.getJSONObject("provenance");
         if (provenance != null) {
             for (String category : provenance.keySet()) {
@@ -73,32 +42,13 @@ public final class OntologyPublication {
                 .filter(d -> "warning".equals(d.getSeverity()) && !"ONT-BIND-121".equals(d.getCode()))
                 .map(d -> d.getCode() + ":" + d.getPath() + ":" + d.getMessage()).sorted().toList();
         if (warnings.isEmpty()) { return; }
-        JSONObject content = JSONObject.parseObject(definition.toJSONString());
-        content.remove("x-publish-review");
-        String token = OntologyIdentity.storageId("publication", user,
-                JSONObject.toJSONString(canonical(content)), String.join("\n", warnings));
-        if (!token.equals(confirmedToken)) {
+        if (!warningsConfirmed) {
             ObjectException error = new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "ONT-PUB-602 请复核当前版本的 warning 后提交 confirmationToken");
-            error.setObjectData(new JSONObject().fluentPut("confirmationToken", token)
-                    .fluentPut("diagnostics", diagnostics));
+                    "ONT-PUB-602 存在 warning，请复核确认后再发布");
+            error.setObjectData(diagnostics);
             throw error;
         }
         definition.put("x-publish-review", new JSONObject().fluentPut("user", user)
-                .fluentPut("time", new Date()).fluentPut("token", token).fluentPut("warnings", warnings));
-    }
-
-    static Object canonical(Object value) {
-        if (value instanceof Map<?, ?> map) {
-            Map<String, Object> sorted = new TreeMap<>();
-            map.forEach((key, item) -> sorted.put(key.toString(), canonical(item)));
-            return sorted;
-        }
-        if (value instanceof List<?> list) {
-            List<Object> result = new ArrayList<>();
-            list.forEach(item -> result.add(canonical(item)));
-            return result;
-        }
-        return value;
+                .fluentPut("time", new Date()).fluentPut("warnings", warnings));
     }
 }

@@ -2,6 +2,7 @@ package net.locode.platform.ontology.validation;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.common.ObjectException;
 import net.locode.platform.ontology.utils.OntologyPublication;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -28,10 +29,10 @@ class OntologyUnboundActionTest {
         Assertions.assertEquals(1, diagnostics.size());
         Assertions.assertEquals("warning", diagnostics.get(0).getSeverity());
         Assertions.assertEquals("ONT-IMPL-407", diagnostics.get(0).getCode());
-        var preview = OntologyPublication.preview(model, diagnostics, "designer");
-        Assertions.assertEquals("confirmation-required", preview.getString("status"));
+        Assertions.assertThrows(ObjectException.class, () -> OntologyPublication.enforce(model,
+                new ArrayList<>(diagnostics), false, "designer"));
         Assertions.assertDoesNotThrow(() -> OntologyPublication.enforce(model,
-                new ArrayList<>(diagnostics), preview.getString("confirmationToken"), "designer"));
+                new ArrayList<>(diagnostics), true, "designer"));
         Assertions.assertFalse(model.getJSONArray("actions").getJSONObject(0).containsKey("implementation"));
     }
 

@@ -61,10 +61,10 @@ GET /app/ontology/draft/revisions/{applicationId}/{moduleId}
 
 ```text
 POST /app/ontology/publish/{applicationId}/{moduleId}
-body（可省略）: { "confirmationToken": "..." }
+body（可省略）: { "confirmWarnings": true }
 ```
 
-存在需确认的 warning 时，错误 `ONT-PUB-602` 的 objectData 包含 diagnostics 与 confirmationToken。用户复核后再次提交该 token；token 绑定用户、内容、文档修订集合和 warning 集合，内容或诊断改变即失效。确认记录写入快照的 `x-publish-review`（用户、时间、token、warning）。这只是定义发布的审查回执，不是 M5 动作执行授权令牌，不能用于 execute。
+存在需确认的 warning 时，未携带确认位的请求被错误 `ONT-PUB-602` 拒绝，objectData 包含 diagnostics；用户复核后携带 `confirmWarnings: true` 重发。确认记录写入快照的 `x-publish-review`（用户、时间、warning）。这只是定义发布的审查回执，不是 M5 动作执行授权令牌，不能用于 execute。（2026-09-29 更新：原 confirmationToken 令牌协议已删除——令牌防"确认与发布间内容变化"的职责由评审回执 contentHash + draftRevisions 覆盖，服务端两段式强制即可；独立的 publication-preview 预检端点同步删除。）
 
 ## 3. Schema 和定义上下文
 

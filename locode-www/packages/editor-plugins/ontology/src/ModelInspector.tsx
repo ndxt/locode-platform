@@ -1,5 +1,5 @@
 import React from 'react';
-import { Button, Collapse, Input, Select, Tag } from 'antd';
+import { Alert, Button, Collapse, Input, Select, Tag } from 'antd';
 import { Database, TableProperties, Plus, Trash2, Pencil } from 'lucide-react';
 import {
   cardinalities,
@@ -16,6 +16,7 @@ import { missingDefinitionFields } from './model-creation';
 import { patchEntry } from './model-edit';
 import { ModelEvidence, ActionDetails, PolicyDetails } from './SemanticDetails';
 import { SemanticRuleForm } from './SemanticRuleForm';
+import { FreeInput, FreeTextArea } from './free-text';
 import type { ModelDialog } from './ModelDialogs';
 
 export interface ModelInspectorProps {
@@ -55,24 +56,26 @@ export function ModelInspector({
     if (!readOnly)
       onChange(entry && selected ? patchEntry(model, selected, patch) : { ...model, ...patch });
   };
+  // Uncontrolled inputs (free-text.tsx): this panel is rendered by the host
+  // tree via store.setInspector, so controlled values would abort Chinese IME.
   const field = (name: string, key: string, multiline = false) => (
     <label className="ontology-control" key={key}>
       <span>{name}</span>
       {multiline ? (
-        <Input.TextArea
+        <FreeTextArea
           aria-label={name}
           autoSize={{ minRows: 2, maxRows: 6 }}
           disabled={readOnly}
           value={label((entry ?? model)[key])}
-          onChange={(event) => update({ [key]: event.target.value })}
+          onChange={(value) => update({ [key]: value })}
         />
       ) : (
-        <Input
+        <FreeInput
           aria-label={name}
           data-primary-input={key === 'displayName' ? true : undefined}
           disabled={readOnly}
           value={label((entry ?? model)[key])}
-          onChange={(event) => update({ [key]: event.target.value })}
+          onChange={(value) => update({ [key]: value })}
         />
       )}
     </label>
@@ -105,6 +108,12 @@ export function ModelInspector({
             : '模型概况'}
         </strong>
         {readOnly && <Tag>只读</Tag>}
+        {/* Mirrors ONT-IMPL-407: the backend flags actions whose implementation
+            node is missing; make the same fact visible where the user lands
+            after clicking the diagnostic's 定位 button. */}
+        {collection === 'actions' && entry && !record(entry.implementation) && (
+          <Tag color="error">未绑定实现</Tag>
+        )}
       </div>
       {!entry && (
         <div className="ontology-summary">
@@ -332,6 +341,13 @@ export function ModelInspector({
       )}
       {(collection === 'actions' || collection === 'policies') && entry && (
         <>
+          {collection === 'actions' && !record(entry.implementation) && (
+            <Alert
+              type="warning"
+              showIcon
+              title="该动作尚未绑定实现（ONT-IMPL-407）：待生成或绑定；模型发布不表示业务可执行"
+            />
+          )}
           <SemanticRuleForm
             commands={commands}
             model={model}

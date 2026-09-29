@@ -43,11 +43,11 @@ class OntologyDesignReviewTest {
         Assertions.assertThrows(ObjectException.class, () -> manager.publishOntology("a", "m", "u"));
         JSONObject stage = OntologyDesignReview.stage(model, revisions, "u");
         model.put(OntologyDesignReview.FIELD, stage);
-        Assertions.assertThrows(ObjectException.class, () -> manager.publishOntology("a", "m", "u", "warning-token"));
+        Assertions.assertThrows(ObjectException.class, () -> manager.publishOntology("a", "m", "u", true));
         model.put(OntologyDesignReview.FIELD, OntologyDesignReview.approve(model, revisions,
                 stage.getString("reviewId"), stage.getString("contentHash"), "u", "checked"));
         model.put("displayName", "changed after review");
-        Assertions.assertThrows(ObjectException.class, () -> manager.publishOntology("a", "m", "u", "warning-token"));
+        Assertions.assertThrows(ObjectException.class, () -> manager.publishOntology("a", "m", "u", true));
         model.remove("displayName");
         Mockito.when(store.getRevisions("a", "m")).thenReturn(JSONObject.of("", 1, "group", 1));
         Assertions.assertThrows(ObjectException.class, () -> manager.publishOntology("a", "m", "u"));

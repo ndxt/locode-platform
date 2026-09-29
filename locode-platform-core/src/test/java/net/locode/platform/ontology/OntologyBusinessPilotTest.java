@@ -161,9 +161,8 @@ class OntologyBusinessPilotTest {
                         stage.getString("contentHash"), "Integration fixture design reviewed; not a business sign-off"));
                 ObjectException warning = Assertions.assertThrows(ObjectException.class,
                         () -> tx.execute(s -> manager.publishOntology(appId, module, user)));
-                JSONObject receipt = (JSONObject) warning.getObjectData();
-                String token = receipt.getString("confirmationToken"); Assertions.assertNotNull(token);
-                var published = tx.execute(s -> manager.publishOntology(appId, module, user, token));
+                Assertions.assertTrue(warning.getMessage().startsWith("ONT-PUB-602"));
+                var published = tx.execute(s -> manager.publishOntology(appId, module, user, true));
                 Assertions.assertEquals(1, published.getVersion());
                 var impact = new OntologyImpactService(); wire(impact, "ontologyDefineDao", definitions);
                 wire(impact, "dependencyDao", dependencies); wire(impact, "access", access);

@@ -94,6 +94,18 @@ export class RendererDocumentProvider implements DocumentProvider {
     this.notify();
   }
 
+  /**
+   * Clear the dirty mirror without broadcasting. The host has already
+   * acknowledged the save (its session/tab/state flags are clean), so this
+   * side must not lag behind: a stale `true` would be re-broadcast with the
+   * next unrelated notify (e.g. an undo/redo state change) and re-flag the
+   * saved file as dirty, and the markDirty same-value guard would then also
+   * swallow the next genuine edit's dirty notification.
+   */
+  markClean(): void {
+    this.isDirty = false;
+  }
+
   /** Replace the host-visible working document (matches CRDC.replaceDocument). */
   replaceDocument(content: FileContent): void {
     this.document = content;

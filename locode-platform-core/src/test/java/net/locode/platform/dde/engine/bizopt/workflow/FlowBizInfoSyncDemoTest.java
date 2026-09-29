@@ -29,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /**
- * 流程业务档同步模板（document/dde/BestPractice/阶段5-流程业务集成/flows/flow-info-sync-demo.json）
+ * 流程业务档同步模板（document/workflow/Description/最佳实践/flows/flow-info-sync-demo.json）
  * 的流程级集成测试。
  *
  * <p>加载 demo flow JSON（defineData 模拟 createFlow 输出 → sqlWrite(merge upsert 到
@@ -46,9 +46,9 @@ class FlowBizInfoSyncDemoTest extends DdeMysqlIntegrationTestBase {
     private static final String FLOW_INST_ID = "FI-INFO-001";
 
     private static final String[] FLOW_ROOTS = {
-        "document/dde/BestPractice/阶段5-流程业务集成/flows/",
-        "../document/dde/BestPractice/阶段5-流程业务集成/flows/",
-        "../../document/dde/BestPractice/阶段5-流程业务集成/flows/"
+        "document/workflow/Description/最佳实践/flows/",
+        "../document/workflow/Description/最佳实践/flows/",
+        "../../document/workflow/Description/最佳实践/flows/"
     };
 
     private BizOptFlowImpl bizOptFlow;

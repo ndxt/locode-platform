@@ -6,7 +6,6 @@ import com.centit.support.common.ObjectException;
 import net.locode.platform.ontology.utils.OntologyIdentity;
 import net.locode.platform.ontology.utils.OntologyPublication;
 import net.locode.platform.ontology.validation.DefinitionSchemaValidator;
-import net.locode.platform.ontology.validation.OntologyDiagnostic;
 import net.locode.platform.ontology.validation.OntologyJsonSchema;
 import net.locode.platform.ontology.validation.PolicyValidator;
 import org.junit.jupiter.api.Test;
@@ -63,24 +62,11 @@ class OntologyCloseoutTest {
         assertTrue(OntologyJsonSchema.validate(doc).isEmpty());
     }
 
-    @Test void inferredNeverPublishesEvenWithNoOtherErrors() throws Exception {
+    @Test void inferredNeverPublishesEvenWithWarningsConfirmed() throws Exception {
         JSONObject doc = minimal();
         doc.put("provenance", new JSONObject().fluentPut("objects", new JSONObject()
                 .fluentPut("order", new JSONObject().fluentPut("status", "inferred"))));
-        assertThrows(ObjectException.class, () -> OntologyPublication.enforce(doc, new ArrayList<>(), null, "u"));
-    }
-
-    @Test void confirmationBindsContentWarningsAndUser() throws Exception {
-        JSONObject doc = minimal();
-        List<OntologyDiagnostic> warnings = new ArrayList<>(List.of(new OntologyDiagnostic("warning", "W", "objects", "review", "test")));
-        ObjectException challenge = assertThrows(ObjectException.class, () -> OntologyPublication.enforce(doc, warnings, null, "u"));
-        String token = ((JSONObject) challenge.getObjectData()).getString("confirmationToken");
-        assertThrows(ObjectException.class, () -> OntologyPublication.enforce(doc, warnings, token, "other"));
-        JSONObject changed = JSONObject.parseObject(doc.toJSONString());
-        changed.put("displayName", "changed");
-        assertThrows(ObjectException.class, () -> OntologyPublication.enforce(changed, warnings, token, "u"));
-        OntologyPublication.enforce(doc, warnings, token, "u");
-        assertEquals("u", doc.getJSONObject("x-publish-review").getString("user"));
+        assertThrows(ObjectException.class, () -> OntologyPublication.enforce(doc, new ArrayList<>(), true, "u"));
     }
 
     @Test void noConfirmationIsAnErrorForWriteActions() {

@@ -7,9 +7,7 @@ import org.apache.commons.lang3.StringUtils;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.Date;
-import java.util.HexFormat;
-import java.util.UUID;
+import java.util.*;
 
 /** Design approval binds content, not inferred business facts or permission to execute actions. */
 public final class OntologyDesignReview {
@@ -24,7 +22,7 @@ public final class OntologyDesignReview {
         if (content.getJSONObject("version") != null) content.getJSONObject("version").remove("state");
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(
-                    JSONObject.toJSONString(OntologyPublication.canonical(content)).getBytes(StandardCharsets.UTF_8)));
+                    JSONObject.toJSONString(canonical(content)).getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException error) {
             throw new IllegalStateException(error);
         }
@@ -68,7 +66,22 @@ public final class OntologyDesignReview {
     /** JSON round trips may turn small Long revisions into Integer values. */
     public static boolean sameRevisions(JSONObject expected, JSONObject actual) {
         return expected != null && actual != null
-                && JSONObject.toJSONString(OntologyPublication.canonical(expected))
-                .equals(JSONObject.toJSONString(OntologyPublication.canonical(actual)));
+                && JSONObject.toJSONString(canonical(expected))
+                .equals(JSONObject.toJSONString(canonical(actual)));
+    }
+
+    /** Deterministic serialization: sort map keys recursively so hashes survive key-order reshuffles. */
+    private static Object canonical(Object value) {
+        if (value instanceof Map<?, ?> map) {
+            Map<String, Object> sorted = new TreeMap<>();
+            map.forEach((key, item) -> sorted.put(key.toString(), canonical(item)));
+            return sorted;
+        }
+        if (value instanceof List<?> list) {
+            List<Object> result = new ArrayList<>();
+            list.forEach(item -> result.add(canonical(item)));
+            return result;
+        }
+        return value;
     }
 }

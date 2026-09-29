@@ -107,6 +107,13 @@ public abstract class TableDesignJsonUtils {
             String tableId = extraUnifiedTableReferenceId(tableMap, "metadata");
             JSONObject source = extraUnifiedTableSource(tableMap, "metadata");
             if (StringUtils.isBlank(tableId) || source == null) {
+                // 未发布元数据的物理快照表以物理标识为快照键，与建模候选
+                // （MetaTableOntologyBindingAdapter 的 physical 回退）同一口径，
+                // 保证授权校验与漂移检测能对上这类表。
+                tableId = extraUnifiedTableReferenceId(tableMap, "physical");
+                source = extraUnifiedTableSource(tableMap, "physical");
+            }
+            if (StringUtils.isBlank(tableId) || source == null) {
                 continue;
             }
             Map<String, String> columnHashes = new HashMap<>();

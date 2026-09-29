@@ -1,4 +1,4 @@
-import { Bar, Line } from '@ant-design/charts';
+import { Bar, Column, Line } from '@ant-design/charts';
 import type { ApiTrendPoint, IssueStats, TopApiItem } from './types';
 import { formatTrendBucket } from './stats-format';
 import { buildTopApiData } from './top-api-data';
@@ -63,6 +63,7 @@ export function ApiTrendChart({ trend }: { trend: ApiTrendPoint[] }) {
       point={trendPoint}
       style={{ lineWidth: 2 }}
       legend={{ color: { position: 'top' } }}
+      paddingTop={30}
       autoFit
       containerStyle={{ position: 'absolute', inset: 0 }}
       axis={{ x: { labelAutoRotate: false } }}
@@ -70,12 +71,12 @@ export function ApiTrendChart({ trend }: { trend: ApiTrendPoint[] }) {
   );
 }
 
-/** 同一接口的调用与失败次数分组并排，以细圆角条形对比。 */
+/** 同一接口的调用与失败次数分组并排，以细圆角纵向柱对比。 */
 export function TopApiBarChart({ active, failed }: { active: TopApiItem[]; failed: TopApiItem[] }) {
   const data = buildTopApiData(active, failed);
   const names = new Map(data.map((item) => [item.apiId, item.name]));
   return (
-    <Bar
+    <Column
       data={data}
       xField="apiId"
       yField="value"
@@ -92,8 +93,8 @@ export function TopApiBarChart({ active, failed }: { active: TopApiItem[]; faile
         y: { domainMin: 0, nice: true },
       }}
       legend={{ color: { position: 'top' } }}
-      label={{ text: 'value', position: 'right', textAlign: 'left', dx: 12 }}
-      paddingRight={48}
+      label={{ text: 'value', position: 'top', textAlign: 'center', dy: -20 }}
+      paddingTop={30}
       tooltip={{
         title: 'name',
         items: [
@@ -103,14 +104,18 @@ export function TopApiBarChart({ active, failed }: { active: TopApiItem[]; faile
           { field: 'rank', name: '榜内排名' },
         ],
       }}
-      height={Math.max(260, names.size * 64 + 80)}
       axis={{
         x: {
-          labelAutoRotate: false,
+          // 45° 倾斜作用于标签文本节点本身，走组件的方向纠错路径，不会出现文字倒置。
+          labelTransform: 'rotate(45deg)',
+          labelTransformOrigin: 'center',
           title: false,
-          labelFormatter: (id: string) => names.get(id) ?? id,
+          labelFormatter: (id: string) => {
+            const name = names.get(id) ?? id;
+            return name.length > 8 ? `${name.slice(0, 8)}…` : name;
+          },
         },
-        y: { title: '次数', grid: true },
+        y: { title: '次数' },
       }}
     />
   );
@@ -137,6 +142,7 @@ export function IssueTrendChart({ stats }: { stats: IssueStats }) {
         y: { domainMin: 0 },
       }}
       autoFit
+      paddingTop={30}
       containerStyle={{ position: 'absolute', inset: 0 }}
       axis={{ x: { labelAutoRotate: false } }}
     />
@@ -175,6 +181,7 @@ export function IssueDistributionChart({
       label={{ text: 'value', position: 'right' }}
       tooltip={{ title: 'label', items: [{ field: 'value', name: '任务数' }] }}
       height={Math.max(240, rows.length * 32 + 60)}
+      paddingTop={30}
       axis={{
         x: {
           title: false,

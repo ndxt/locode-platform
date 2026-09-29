@@ -61,3 +61,61 @@ it('keeps duplicate IDs attributable by the checked merge order and does not gue
   expect(diagnosticSource('$.policies[1].object', merged, sources)?.source.fileId).toBe('group');
   expect(diagnosticSource('policies.shared.object', merged, sources)).toBeUndefined();
 });
+it('attributes lifecycle transition diagnostics to the file that owns the lifecycle', () => {
+  const localDefinition = {
+    scope,
+    lifecycles: [{ id: 'localLifecycle', object: 'order' }],
+  };
+  const groupDefinition = {
+    scope,
+    'x-ontology-group': 'sales',
+    lifecycles: [{ id: 'transferLifecycle', object: 'order' }],
+  };
+  const sources = [
+    { fileId: 'local', name: '当前文件', group: '', definition: localDefinition },
+    { fileId: 'group', name: '销售模型', group: 'sales', definition: groupDefinition },
+  ];
+  const merged = {
+    scope,
+    lifecycles: [...groupDefinition.lifecycles, ...localDefinition.lifecycles],
+  };
+  // ONT-REF-202 (transition id) and ONT-SEM-107 (index) path shapes.
+  const attribution = diagnosticSource(
+    'lifecycles.transferLifecycle.transitions.transferCancel.action',
+    merged,
+    sources,
+  );
+  expect(attribution?.source.fileId).toBe('group');
+  expect(
+    diagnosticSource('lifecycles.transferLifecycle.transitions[0].action', merged, sources)?.source
+      .fileId,
+  ).toBe('group');
+  expect(diagnosticSource('lifecycles.localLifecycle.object', merged, sources)?.source.fileId).toBe(
+    'local',
+  );
+  expect(diagnosticSource('lifecycles.unknownLifecycle.object', merged, sources)).toBeUndefined();
+});
+it('attributes provenance diagnostics to the file that owns the element', () => {
+  const localDefinition = { scope, objects: [{ id: 'order', properties: [{ id: 'amount' }] }] };
+  const groupDefinition = {
+    scope,
+    'x-ontology-group': 'sales',
+    objects: [{ id: 'asset' }],
+  };
+  const sources = [
+    { fileId: 'local', name: '当前文件', group: '', definition: localDefinition },
+    { fileId: 'group', name: '销售模型', group: 'sales', definition: groupDefinition },
+  ];
+  const merged = { scope, objects: [...localDefinition.objects, ...groupDefinition.objects] };
+  expect(
+    diagnosticSource('$.provenance.objects.asset.status', merged, sources)?.source.fileId,
+  ).toBe('group');
+  expect(
+    diagnosticSource('$.provenance.objects.order.status', merged, sources)?.source.fileId,
+  ).toBe('local');
+  // Compound `object.property` provenance keys follow the owning object.
+  expect(
+    diagnosticSource('$.provenance.properties.order.amount.status', merged, sources)?.source.fileId,
+  ).toBe('local');
+  expect(diagnosticSource('$.provenance.objects.missing.status', merged, sources)).toBeUndefined();
+});

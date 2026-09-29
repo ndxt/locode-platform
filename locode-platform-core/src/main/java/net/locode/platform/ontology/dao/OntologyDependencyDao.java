@@ -36,4 +36,13 @@ public class OntologyDependencyDao extends BaseDaoImpl<OntologyDependency, JSONO
         }
     }
 
+    /**
+     * 发布重建前清理：依赖索引仅服务最新版本检索（读取一律经 getLatestPublished
+     * 取版本号），历史版本行无读取者，且可从 F_ONTOLOGY_DEFINE 快照重新发布再生成。
+     * 只保留当前版本可减小索引规模、提升检索效率。
+     */
+    public void deleteByOntology(String ontologyId) {
+        this.deleteObjectsByProperties(CollectionsOpt.createHashMap("ontologyId", ontologyId));
+    }
+
 }

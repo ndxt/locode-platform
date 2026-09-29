@@ -414,6 +414,32 @@ export function TitleBar({
   const maximizeLabel = isMaximized
     ? t('titleBar.restoreLayout')
     : t('titleBar.maximizeCenterArea');
+  // 租户标识前置于应用切换器（Logo 之后）；分支选择模式下仍保持原有位置语义。
+  const showTenantChipLeading =
+    showContextInfo &&
+    !isTenantSwitcher &&
+    Boolean(tenantLabel) &&
+    !(branches && branches.length > 0 && onBranchChange);
+  const tenantChip = tenantLabel ? (
+    onOpenTenantWorkbench && topUnit?.trim() ? (
+      <TooltipButton
+        label="返回租户工作台"
+        onClick={onOpenTenantWorkbench}
+        className="max-w-[220px] px-2 py-1.5 rounded border-0 bg-transparent text-[13px] font-medium text-text-secondary flex items-center gap-1.5 hover:bg-bg-activity-bar hover:text-text-primary transition-colors cursor-pointer"
+      >
+        <Building2 size={16} className="opacity-70 stroke-[1.5] shrink-0" />
+        <b className="leading-none mt-[1px] truncate">{tenantLabel}</b>
+      </TooltipButton>
+    ) : (
+      <div
+        className="max-w-[220px] px-2 py-1.5 rounded text-[13px] font-medium text-text-secondary flex items-center gap-1.5 cursor-default"
+        title={tenantLabel}
+      >
+        <Building2 size={16} className="opacity-70 stroke-[1.5] shrink-0" />
+        <b className="leading-none mt-[1px] truncate">{tenantLabel}</b>
+      </div>
+    )
+  ) : null;
   return (
     <div className="relative z-[100] h-8 bg-bg-activity-bar border-b border-border-ide flex items-center justify-between pr-4 shrink-0 select-none">
       <div className="flex items-center h-full">
@@ -421,6 +447,9 @@ export function TitleBar({
         <div className="w-12 h-full flex items-center justify-center shrink-0">
           <img src={locodeLogoUrl} alt="Locode" className="w-[28px] h-[28px] object-contain" />
         </div>
+
+        {/* Leading Tenant Chip */}
+        {showTenantChipLeading ? tenantChip : null}
 
         {/* Project Switcher Dropdown */}
         <div className="flex items-center h-full gap-2 pl-2" ref={projectDropdownRef}>
@@ -737,26 +766,7 @@ export function TitleBar({
                     className="opacity-50 stroke-[1.5] -ml-1 z-0 pointer-events-none"
                   />
                 </div>
-              ) : !isTenantSwitcher && tenantLabel ? (
-                onOpenTenantWorkbench && topUnit?.trim() ? (
-                  <TooltipButton
-                    label="返回租户工作台"
-                    onClick={onOpenTenantWorkbench}
-                    className="max-w-[220px] px-2 py-1.5 rounded border-0 bg-transparent text-[13px] font-medium text-text-secondary flex items-center gap-1.5 hover:bg-bg-activity-bar hover:text-text-primary transition-colors cursor-pointer"
-                  >
-                    <Building2 size={14} className="opacity-70 stroke-[1.5] shrink-0" />
-                    <span className="leading-none mt-[1px] truncate">{tenantLabel}</span>
-                  </TooltipButton>
-                ) : (
-                  <div
-                    className="max-w-[220px] px-2 py-1.5 rounded text-[13px] font-medium text-text-secondary flex items-center gap-1.5 cursor-default"
-                    title={tenantLabel}
-                  >
-                    <Building2 size={14} className="opacity-70 stroke-[1.5] shrink-0" />
-                    <span className="leading-none mt-[1px] truncate">{tenantLabel}</span>
-                  </div>
-                )
-              ) : subtitle ? (
+              ) : showTenantChipLeading ? null : subtitle ? (
                 <div className="px-2 py-1.5 rounded text-[13px] font-medium text-text-secondary flex items-center gap-1.5 hover:bg-[rgba(255,255,255,0.08)] transition-colors cursor-default">
                   <GitBranch size={14} className="opacity-70 stroke-[1.5]" />
                   <span className="leading-none mt-[1px]">{subtitle}</span>
