@@ -1,3 +1,4 @@
+import { collectFlowTopologyIssues } from '@shenbi/schema';
 import type { FlowDocumentSchema } from './types';
 import { collectFlowBranchRouteIssues, normalizeFlowBranchRoutes } from './flow-branch-routes';
 import { collectFlowGroupRouteIssues } from './flow-groups';
@@ -27,6 +28,8 @@ export function getFlowSaveBlockReason(
     if (groupIssues.length > 0) {
       return groupIssues[0]!.message;
     }
+    const topologyIssues = collectFlowTopologyIssues(document);
+    if (topologyIssues.length > 0) return topologyIssues[0]!.message;
     const branchIssues = collectFlowBranchRouteIssues(normalizeFlowBranchRoutes(document));
     if (branchIssues.length > 0) {
       return branchIssues[0]!.message;

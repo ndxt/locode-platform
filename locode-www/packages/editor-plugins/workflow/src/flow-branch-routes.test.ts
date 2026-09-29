@@ -63,27 +63,39 @@ function createBranchDocument(edges: FlowDocumentSchema['edges']): FlowDocumentS
 }
 
 describe('flow branch route helpers', () => {
-  it('normalizes a single branch outlet to ELSE before backend conversion', () => {
+  it('preserves a single explicit condition during read and backend conversion', () => {
     const document = createBranchDocument([
       {
         id: 'edge-1',
         startNodeId: 'branch-1',
         endNodeId: 'target-a',
-        properties: {},
+        properties: { transName: '通过', transCondition: "idea='T'" },
       },
     ]);
-
-    const normalizedDocument = normalizeFlowBranchRoutes(document);
-    expect(normalizedDocument.edges[0]?.properties).toMatchObject({
-      transName: FLOW_BRANCH_ELSE_LABEL,
-      transCondition: FLOW_BRANCH_ELSE_CONDITION,
+    expect(normalizeFlowBranchRoutes(document)).toBe(document);
+    expect(flowDocumentToBackendFormat(document).transList[0]).toMatchObject({
+      transName: '通过',
+      transCondition: "idea='T'",
     });
+  });
 
-    const backend = flowDocumentToBackendFormat(document);
-    expect(backend.transList[0]).toMatchObject({
-      transName: FLOW_BRANCH_ELSE_LABEL,
-      transCondition: FLOW_BRANCH_ELSE_CONDITION,
-    });
+  it('allows conditional branches without ELSE', () => {
+    const document = createBranchDocument([
+      {
+        id: 'a',
+        startNodeId: 'branch-1',
+        endNodeId: 'target-a',
+        properties: { transCondition: "idea='T'" },
+      },
+      {
+        id: 'b',
+        startNodeId: 'branch-1',
+        endNodeId: 'target-b',
+        properties: { transCondition: "idea='F'" },
+      },
+    ]);
+    expect(collectFlowBranchRouteIssues(document)).toEqual([]);
+    expect(prepareFlowBranchRoutesForPersist(document)).toBe(document);
   });
 
   it('keeps a valid multi-outlet branch with one ELSE and one expression', () => {

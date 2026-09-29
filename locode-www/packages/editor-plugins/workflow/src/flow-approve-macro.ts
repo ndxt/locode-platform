@@ -6,9 +6,9 @@ import type { FlowCanvasNode, FlowCanvasEdge, FlowDocumentSchema } from './types
 /**
  * 审批环节宏（A3-1，workflow-approve-mode-plan §4.5）：
  * "审批环节"对配置者像一个节点，落画布时展开为真实节点组合——
- * 并行模式（S 会签/O 或签/W 票决）生成 G(多实例 U) + C(带 approve)；
- * 逐层（L）/自由链（F）生成单个 C。宏出口不生成汇聚节点（§4.3 声明式收敛），
- * 从审批 C 连出的前两条流转线自动预填通过/否决条件。
+ * 并行模式（S 会签/O 或签/W 票决）生成 G(多实例 U) → C(带 approve) → 结果分支；
+ * 逐层（L）/自由链（F）生成 C → 结果分支。宏出口不生成汇聚节点（§4.3 声明式收敛），
+ * C 只连结果分支，从结果分支连出的前两条流转线预填通过/否决条件。
  */
 
 /** 审批规则模式（与后端 ApproveRule.MODE_* 对齐） */
@@ -41,7 +41,7 @@ export function isParallelApproveMode(mode: ApproveMacroMode): boolean {
   return mode === 'S' || mode === 'O' || mode === 'W';
 }
 
-/** 宏落点组合产物：节点 + 内部连线（G→C）；出线由用户连接时预填条件 */
+/** 宏落点组合产物：节点 + 内部连线（可选 G→C→结果分支）；分支出线预填条件 */
 export interface ApproveMacroGraph {
   nodes: FlowCanvasNode[];
   edges: FlowCanvasEdge[];
@@ -128,7 +128,7 @@ export function buildApproveMacroGraph(args: {
         nodeCode: approveNodeCode,
       },
     });
-    return { nodes: [approveNode], edges: [], approveNodeId };
+    return withResultBranch({ nodes: [approveNode], edges: [], approveNodeId }, idFactory);
   }
 
   // S/O/W：G(多实例 U) + C(带 approve) 组合——G 按审批人逐人展开后续 C
@@ -154,11 +154,46 @@ export function buildApproveMacroGraph(args: {
     },
   });
   const routerToApproveEdge = buildMacroEdge(idFactory.edgeId(), routerNodeId, approveNodeId);
+  return withResultBranch(
+    {
+      nodes: [routerNode, approveNode],
+      edges: [routerToApproveEdge],
+      approveNodeId,
+    },
+    idFactory,
+  );
+}
+
+/** 审批 C 的唯一出口通向结果分支，保留审批节点编号作为条件变量来源。 */
+function withResultBranch(
+  graph: ApproveMacroGraph,
+  factory: ApproveMacroIdFactory,
+): ApproveMacroGraph {
+  const approve = graph.nodes.find((node) => node.id === graph.approveNodeId)!;
+  const branch = createFlowCanvasNode({
+    id: factory.nodeId('branch'),
+    type: 'branch',
+    position: { x: approve.position.x + 52, y: approve.position.y + 110 },
+    properties: { nodeName: '审批结果', nodeCode: `${approve.data.properties.nodeCode}_RESULT` },
+  });
   return {
-    nodes: [routerNode, approveNode],
-    edges: [routerToApproveEdge],
-    approveNodeId,
+    ...graph,
+    nodes: [...graph.nodes, branch],
+    edges: [...graph.edges, buildMacroEdge(factory.edgeId(), approve.id, branch.id)],
   };
+}
+
+/** 仅直接承接一个审批节点的结果分支能推导审批条件，其他路由由用户配置。 */
+export function getApproveResultSource(
+  node: FlowCanvasNode | undefined,
+  nodes: FlowCanvasNode[],
+  edges: FlowCanvasEdge[],
+): FlowCanvasNode | undefined {
+  if (node?.data.nodeType !== 'branch') return undefined;
+  const incoming = edges.filter((edge) => edge.target === node.id);
+  if (incoming.length !== 1) return undefined;
+  const source = nodes.find((item) => item.id === incoming[0]!.source);
+  return nodeHasApproveRule(source) ? source : undefined;
 }
 
 /**
@@ -196,7 +231,7 @@ function buildMacroEdge(edgeId: string, source: string, target: string): FlowCan
 }
 
 /**
- * 从审批 C 节点连出线时的条件预填（§4.3 出口选择机制）：
+ * 从审批结果分支连出线时的条件预填（§4.3 出口选择机制）：
  * 第 1 条出线 = 通过线（增强批 E-4 起 `_approveResult_<环节代码> == 'agree'`，
  * 与下游消费同一写法）；已有通过线时第 2 条 = 否决线（else）；
  * 已有否决线（或用户已手填条件）不再预填——线条件可读可改，不隐藏通用能力。
@@ -217,7 +252,7 @@ export function buildApproveEdgeDefaults(
     // 已有通过线、尚无否决线 → 第 2 条预填 else
     return { transName: '审批否决', transCondition: FLOW_APPROVE_REJECT_CONDITION };
   }
-  if (conditions.length === 0) {
+  if (conditions.length === 0 && nodeCode?.trim()) {
     return { transName: '审批通过', transCondition: buildApprovePassCondition(nodeCode) };
   }
   // 用户已手填自定义条件——不覆盖通用能力
@@ -382,8 +417,16 @@ export function collectApproveExitCodeIssues(
     if (!nodeCode) {
       continue;
     }
+    const exits = document.edges.filter((edge) => edge.startNodeId === node.id);
+    const next =
+      exits.length === 1
+        ? document.nodes.find((item) => item.id === exits[0]!.endNodeId)
+        : undefined;
     for (const edge of document.edges) {
-      if (edge.startNodeId !== node.id) {
+      if (
+        edge.startNodeId !== node.id &&
+        !(next?.type === 'branch' && edge.startNodeId === next.id)
+      ) {
         continue;
       }
       const condition = String(edge.properties?.transCondition ?? '').trim();

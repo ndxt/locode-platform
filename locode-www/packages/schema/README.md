@@ -155,3 +155,7 @@ propEntry(
 - 页面 / 接口上下文 Schema 设计：[`document/frontpage/Description/context-value-schema-design.md`](../../../document/frontpage/Description/context-value-schema-design.md)
 - Setter 条件依赖与默认值规范：[`document/frontpage/Description/setter-conditional-dependency-spec.md`](../../../document/frontpage/Description/setter-conditional-dependency-spec.md)
 - 旧的引擎/Schema 冻结说明：[`document/frontpage/Description/architecture-contract-freeze-v1.md`](../../../document/frontpage/Description/architecture-contract-freeze-v1.md)
+
+## 独立工作流拓扑
+
+`collectFlowTopologyIssues` 和 `getFlowNodeMaxOutgoing` 是工作流画布与 Locode MCP 共用的纯校验入口。普通节点最多一条出线，结束无出线、开始无入线；分支条件非空，ELSE 可选且最多一条。校验展开分组边界，但不修改输入或条件；不适用于页面 ActionChain。审批跨节点分流使用持久化的 `_approveResult_<nodeCode>`。

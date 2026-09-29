@@ -59,7 +59,7 @@ describe('buildApproveMacroGraph', () => {
         existingIds: new Set<string>(),
         idFactory: factory,
       });
-      expect(graph.nodes).toHaveLength(2);
+      expect(graph.nodes).toHaveLength(3);
       const [router, approve] = graph.nodes;
       expect(router.data.nodeType).toBe('instance');
       expect(router.data.properties.multiInstType).toBe('U');
@@ -71,16 +71,18 @@ describe('buildApproveMacroGraph', () => {
       >;
       expect(optParam.approve).toEqual(buildDefaultApproveRule(mode));
       // 内部连线 G→C
-      expect(graph.edges).toHaveLength(1);
+      expect(graph.edges).toHaveLength(2);
       expect(graph.edges[0]?.source).toBe(router.id);
       expect(graph.edges[0]?.target).toBe(approve.id);
       expect(graph.approveNodeId).toBe(approve.id);
+      expect(graph.nodes[2]?.data.nodeType).toBe('branch');
+      expect(graph.edges[1]).toMatchObject({ source: approve.id, target: graph.nodes[2]?.id });
       // C 在 G 下方（纵向布局）
       expect(approve.position.y).toBeGreaterThan(router.position.y);
     }
   });
 
-  it('串行模式（L/F）生成单个审批 C，无内部连线', () => {
+  it('串行模式（L/F）生成审批 C 和结果分支，C 仅一条出线', () => {
     for (const mode of ['L', 'F'] as const) {
       const graph = buildApproveMacroGraph({
         mode,
@@ -88,9 +90,9 @@ describe('buildApproveMacroGraph', () => {
         existingIds: new Set<string>(),
         idFactory: createSequentialIdFactory(),
       });
-      expect(graph.nodes).toHaveLength(1);
+      expect(graph.nodes).toHaveLength(2);
       expect(graph.nodes[0]?.data.nodeType).toBe('commonly');
-      expect(graph.edges).toHaveLength(0);
+      expect(graph.edges).toHaveLength(1);
       expect(graph.approveNodeId).toBe(graph.nodes[0]?.id);
     }
   });
@@ -147,9 +149,10 @@ describe('buildApproveMacroGraph', () => {
 
 describe('buildApproveEdgeDefaults（出线条件预填）', () => {
   it('首条出线预填通过线条件', () => {
-    expect(buildApproveEdgeDefaults([])).toEqual({
+    expect(buildApproveEdgeDefaults([])).toEqual({});
+    expect(buildApproveEdgeDefaults([], 'SIGN')).toEqual({
       transName: '审批通过',
-      transCondition: FLOW_APPROVE_PASS_CONDITION,
+      transCondition: "_approveResult_SIGN == 'agree'",
     });
     expect(FLOW_APPROVE_PASS_CONDITION).toBe("_approveResult == 'agree'");
   });

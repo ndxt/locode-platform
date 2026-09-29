@@ -110,7 +110,7 @@ export function collectFlowBranchRouteIssues(
       continue;
     }
     const outgoingEdges = document.edges.filter((edge) => edge.startNodeId === node.id);
-    if (outgoingEdges.length <= 1) {
+    if (outgoingEdges.length === 0) {
       continue;
     }
 
@@ -118,13 +118,7 @@ export function collectFlowBranchRouteIssues(
     const elseEdges = outgoingEdges.filter((edge) =>
       isFlowBranchElseCondition(edge.properties.transCondition),
     );
-    if (elseEdges.length === 0) {
-      issues.push({
-        branchNodeId: node.id,
-        field: 'transCondition',
-        message: `分支节点“${branchLabel}”需要一个 ELSE 默认出口`,
-      });
-    } else if (elseEdges.length > 1) {
+    if (elseEdges.length > 1) {
       for (const edge of elseEdges) {
         issues.push({
           branchNodeId: node.id,
@@ -167,25 +161,6 @@ export function normalizeFlowBranchRoutes<
       .map((edge, index) => ({ edge, index }))
       .filter(({ edge }) => edge.startNodeId === node.id);
     if (outgoingEdgeIndexes.length === 0) {
-      continue;
-    }
-
-    if (outgoingEdgeIndexes.length === 1) {
-      const { edge, index } = outgoingEdgeIndexes[0]!;
-      if (
-        !isFlowBranchElseCondition(edge.properties.transCondition) ||
-        !normalizeText(edge.properties.transName)
-      ) {
-        nextEdges[index] = {
-          ...edge,
-          properties: {
-            ...edge.properties,
-            transName: normalizeText(edge.properties.transName) || FLOW_BRANCH_ELSE_LABEL,
-            transCondition: FLOW_BRANCH_ELSE_CONDITION,
-          },
-        };
-        changed = true;
-      }
       continue;
     }
 

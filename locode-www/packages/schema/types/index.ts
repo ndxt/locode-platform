@@ -25,3 +25,4 @@ export {
 } from '../contracts/action-contracts';
 
 export * from './database-draft-readback';
+export * from './workflow-topology';

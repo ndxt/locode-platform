@@ -1,3 +1,5 @@
+import { getFlowNodeMaxOutgoing, resolveFlowTopologyEdges } from '@shenbi/schema';
+import { message } from 'antd';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   MarkerType,
@@ -42,7 +44,7 @@ import {
 import {
   buildApproveEdgeDefaults,
   buildApproveMacroGraph,
-  nodeHasApproveRule,
+  getApproveResultSource,
 } from '../flow-approve-macro';
 import { FLOW_GROUP_ENTRY_HANDLE_ID, buildFlowGroupExitHandleId } from '../flow-groups';
 import {
@@ -190,29 +192,47 @@ function isOnlyPositionChanges(changes: readonly NodeChange<FlowCanvasNode>[]) {
   );
 }
 
-function canConnect(
-  connection: { source?: string | null; target?: string | null },
+export function canConnect(
+  connection: {
+    source?: string | null;
+    target?: string | null;
+    sourceHandle?: string | null;
+  },
   nodes: FlowCanvasNode[],
   edges: FlowCanvasEdge[],
 ) {
   if (!connection.source || !connection.target || connection.source === connection.target) {
     return false;
   }
-  const sourceNode = nodes.find((node) => node.id === connection.source);
-  const targetNode = nodes.find((node) => node.id === connection.target);
+  const resolved = resolveFlowTopologyEdges({
+    groups: nodes
+      .filter((node) => node.data.nodeType === 'group')
+      .map((node) => ({ ...node.data.properties, id: node.id })),
+    edges: [...edges, connection].map((edge) => ({
+      startNodeId: edge.source,
+      endNodeId: edge.target,
+      sourceHandle: edge.sourceHandle,
+    })),
+  });
+  const candidate = resolved.pop()!;
+  const sourceNode = nodes.find((node) => node.id === candidate.startNodeId);
+  const targetNode = nodes.find((node) => node.id === candidate.endNodeId);
   if (
     !sourceNode ||
     !targetNode ||
+    sourceNode.id === targetNode.id ||
     sourceNode.data.nodeType === 'end' ||
     targetNode.data.nodeType === 'start'
   ) {
     return false;
   }
-  if (sourceNode.data.nodeType === 'group' || targetNode.data.nodeType === 'group') {
-    return true;
-  }
-  return !edges.some(
-    (edge) => edge.source === connection.source && edge.target === connection.target,
+  if (
+    resolved.filter((edge) => edge.startNodeId === sourceNode.id).length >=
+    getFlowNodeMaxOutgoing(sourceNode.data.nodeType)
+  )
+    return false;
+  return !resolved.some(
+    (edge) => edge.startNodeId === sourceNode.id && edge.endNodeId === targetNode.id,
   );
 }
 
@@ -814,6 +834,7 @@ function FlowCanvasInner({
       const sourceNode = nodesRef.current.find((node) => node.id === connection.source);
       const targetNode = nodesRef.current.find((node) => node.id === connection.target);
       const sourceEdges = edgesRef.current.filter((edge) => edge.source === connection.source);
+      const approveSource = getApproveResultSource(sourceNode, nodesRef.current, edgesRef.current);
       const nextEdges = addEdge(
         createFlowEdge({
           id: edgeId,
@@ -834,12 +855,10 @@ function FlowCanvasInner({
               sourceNode?.data.nodeType === 'branch' ? 'branch' : undefined,
               sourceEdges,
             ),
-            // 审批 C 节点出线预填（A3-1/E-4）：第 1 条 = 通过线（_approveResult_<环节代码>
-            // == 'agree'，与下游消费同一写法），第 2 条 = 否决线（else）——线条件可读可改
-            ...(sourceNode?.data.nodeType === 'commonly' && nodeHasApproveRule(sourceNode)
+            ...(approveSource
               ? buildApproveEdgeDefaults(
                   sourceEdges,
-                  String(sourceNode.data.properties.nodeCode ?? '').trim() || undefined,
+                  String(approveSource.data.properties.nodeCode ?? '').trim(),
                 )
               : {}),
           },
@@ -2041,6 +2060,18 @@ function FlowCanvasInner({
             onSelectElement({ kind: 'document' });
           }}
           onNodeDragStop={commitNodeLayoutInteractions}
+          onConnectEnd={(_event, state) => {
+            if (state.isValid || !state.fromNode || state.fromHandle?.type !== 'source') return;
+            const source = nodesRef.current.find((node) => node.id === state.fromNode?.id);
+            if (
+              source &&
+              source.data.nodeType !== 'group' &&
+              getFlowNodeMaxOutgoing(source.data.nodeType) === 1 &&
+              edgesRef.current.some((edge) => edge.source === source.id)
+            ) {
+              void message.warning('普通节点最多只能有一条出线，请在节点后添加路由节点进行分流。');
+            }
+          }}
           isValidConnection={(connection) =>
             canConnect(connection, nodesRef.current, edgesRef.current)
           }
