@@ -39,6 +39,7 @@
     "@modelcontextprotocol/sdk": "^1.29.0",
     "@shenbi/locode-mcp-activity": "workspace:*",
     "@shenbi/schema": "workspace:*",
+    "@shenbi/workflow-layout": "workspace:*",
     "ajv": "^8.20.0"
   },
   "devDependencies": {

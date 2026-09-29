@@ -26,3 +26,4 @@ export {
 
 export * from './database-draft-readback';
 export * from './workflow-topology';
+export * from './workflow-layout';
