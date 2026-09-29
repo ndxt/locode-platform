@@ -9,6 +9,25 @@ describe('ontology studio plugin', () => {
     'checks the host acknowledgement of remote refresh: %j',
     async (result) => {
       const execute = vi.fn(async () => result);
+      const remoteBody = {
+        $schema: 'locode.business-ontology/v1',
+        displayName: '远端新',
+        objects: [],
+        scope: { applicationId: 'app', moduleId: 'module', topUnit: 'unit' },
+      };
+      const request = vi.fn(async (path: string) => {
+        if (path.includes('/revisions/')) return { '': 1 };
+        if (path.includes('/snapshot'))
+          return {
+            applicationId: 'app',
+            revision: 'r1',
+            fileTree: { nodes: [{ id: 'model', remoteId: 'doc-1', fileType: 'ontology' }] },
+          };
+        if (path.includes('/document/') || path === '/app/ontology/draft/app/module')
+          return remoteBody;
+        if (path.includes('/validate/')) return [];
+        throw new Error(`Unexpected request: ${path}`);
+      });
       const plugin = createOntologyStudioPlugin();
       const renderer = plugin.contributes!.canvasRenderers![0]!;
       render(
@@ -27,17 +46,20 @@ describe('ontology studio plugin', () => {
             environment: {
               pluginContext: {
                 commands: { execute },
-                backend: { applicationId: 'app', topUnit: 'unit', request: vi.fn() },
+                backend: { applicationId: 'app', topUnit: 'unit', request },
               },
             },
           } as unknown as CanvasRendererRenderContext)}
         </>,
       );
-      fireEvent.click(screen.getByRole('button', { name: '同步远端模型' }));
-      expect(execute).toHaveBeenCalledWith('workspace.refreshRemote');
-      if (result) await screen.findByText(/远端同步已完成/);
+      // The saved file diverges from the backend body, so clicking the
+      // technical check resolves it through the host refresh bridge instead
+      // of failing outright.
+      fireEvent.click(screen.getByRole('button', { name: '技术检查' }));
+      if (result) await screen.findByText(/正在自动同步/);
       else
         expect((await screen.findByRole('alert')).textContent).toContain('当前宿主未完成远端同步');
+      expect(execute).toHaveBeenCalledWith('workspace.refreshRemote');
     },
   );
   it('edits model files without a separate navigation entry', () => {

@@ -133,17 +133,6 @@ public class OntologyDefineController extends BaseController {
         return ontologyManager.getGenerationContext(applicationId, moduleId);
     }
 
-    @Operation(summary = "发布前技术检查", description = "开发者查看阻断诊断、分组修订和 warning 确认信息；"
-            + "不修改草稿、不代表业务批准，发布时仍重新校验")
-    @PostMapping("/draft/publication-preview/{applicationId}/{moduleId}")
-    @WrapUpResponseBody
-    public JSONObject previewPublication(@PathVariable String applicationId, @PathVariable String moduleId,
-                                        HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        checkModulePower(applicationId, moduleId, currentUser, true);
-        return ontologyManager.previewPublication(applicationId, moduleId);
-    }
-
     @Operation(summary = "逆向建模向导预览", description = "表结构候选 + 生命周期骨架 + 编译检查 + "
             + "API/页面存量清单（全部 inferred 候选，不写草稿）")
     @PostMapping("/reverse/preview/{applicationId}/{moduleId}")
@@ -328,7 +317,8 @@ public class OntologyDefineController extends BaseController {
         return ontologyManager.getMergedDraft(applicationId, moduleId);
     }
 
-    @Operation(summary = "发布本体", description = "合并草稿快照为新版本（不可变）并重建索引，同事务")
+    @Operation(summary = "发布本体", description = "合并草稿快照为新版本（不可变）并重建索引，同事务；"
+            + "存在 warning 时须确认后提交（confirmWarnings=true），error 级诊断始终阻断")
     @PostMapping("/publish/{applicationId}/{moduleId}")
     @WrapUpResponseBody
     public OntologyDefine publishOntology(
@@ -340,7 +330,7 @@ public class OntologyDefineController extends BaseController {
         checkModulePower(applicationId, moduleId, currentUser, true);
         OntologyDefine define = ontologyManager.publishOntology(
                 applicationId, moduleId, currentUser.getUserCode(),
-                review == null ? null : review.getString("confirmationToken"));
+                review != null && review.getBooleanValue("confirmWarnings"));
         logOperation(applicationId, "publish",
                 "发布本体：" + define.getOntologyId() + " v" + define.getVersion(), currentUser, request);
         return define;

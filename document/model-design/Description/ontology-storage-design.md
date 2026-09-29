@@ -38,7 +38,7 @@ F_ONTOLOGY_DEFINE 的主键为 ONTOLOGY_ID、VERSION。存储 ID 由租户、应
 
 发布触发与历史版本（2026-09-29 核实，同日接入前端）：
 
-- 发布入口：编辑器"模型校验与评审"面板在评审确认后提供"发布预检 → 发布"操作（blocked 展示阻断诊断；confirmation-required 需勾选 warning 复核后携带 confirmationToken 发布，Token 绑定已评审内容，评审状态变化即失效）；REST `POST /app/ontology/publish/{applicationId}/{moduleId}` 仍可直接调用（Swagger/脚本/测试）；MCP 发布工具为下一步待办。门禁链：stage → approve（评审回执）→ publication-preview（ready / blocked / confirmation-required）→ publish（携带 confirmationToken 复核 warning；ONT-PUB-601 error 阻断，ONT-PUB-602 warning 需令牌，见 OntologyPublication）。
+- 发布入口：编辑器"模型校验与评审"面板在评审确认后提供单按钮"发布新版本"操作——校验结果中的 warning（排除 ONT-BIND-121）内联列出，勾选"我已复核上述 warning"后携带 `confirmWarnings: true` 发布；REST `POST /app/ontology/publish/{applicationId}/{moduleId}` 仍可直接调用（Swagger/脚本/测试）；MCP 发布工具为下一步待办。门禁链：stage → approve（评审回执，绑定精确内容与分组修订）→ publish（服务端在发布动作内部强制：ONT-PUB-601 error 阻断，ONT-PUB-602 warning 需确认位，未带确认位被拒并返回诊断清单，确认后重发；见 OntologyPublication）。独立的 publication-preview 预检端点与 confirmationToken 令牌已于 2026-09-29 删除——令牌的防内容变化职责由评审回执覆盖。
 - 历史版本目前无生产读取者：`listVersions` 仅 REST 暴露，编辑器插件与 MCP 工具均未调用；运行时消费（Agent 上下文、影响分析作用域）一律取最新 published 版本。历史行的价值是审计与证据——发布人、时间、来源草稿、依赖 hash 与 `x-publish-review` 回执冻结在版本行上，不可变性保证这些证据可信；重新发布总是从草稿进行，不从旧快照恢复。
 - 若历史版本要服务 AI/Agent（如两次发布间的演进对比上下文），需先设计对应消费端；不为此预建能力。
 

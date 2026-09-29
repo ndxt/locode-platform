@@ -17,6 +17,12 @@ const snapshot = {
   revision: '12',
   fileTree: { nodes: [{ id: 'local-file', remoteId: 'server-doc', fileType: 'ontology' }] },
 };
+const stagedReceipt = {
+  reviewId: 'saved-review',
+  contentHash: 'saved-hash',
+  status: 'staged',
+  draftRevisions: revisions,
+};
 function backendWith(overrides: Record<string, unknown> = {}) {
   const values: Record<string, unknown> = {
     '/app/ontology/draft/revisions/app/sales': revisions,
@@ -25,9 +31,9 @@ function backendWith(overrides: Record<string, unknown> = {}) {
     '/app/ontology/draft/app/sales': { ...content, objects: [{ id: 'fromAnotherGroup' }] },
     '/app/ontology/draft/validate/app/sales': [],
     '/app/ontology/draft/stage/app/sales': {
-      reviewId: 'review-1',
+      reviewId: 'saved-review',
       status: 'staged',
-      contentHash: 'checked-content',
+      contentHash: 'saved-hash',
       draftRevisions: revisions,
     },
     ...overrides,
@@ -55,18 +61,26 @@ function setup(
   };
   return { ...render(<ModelReview {...props} />), props, backend };
 }
-const check = () => fireEvent.click(screen.getByRole('button', { name: '校验已保存草稿' }));
-const stageButton = () => screen.getByRole('button', { name: '暂存设计评审' }) as HTMLButtonElement;
+// The technical check is click-driven; saving alone checks nothing.
+const check = () => fireEvent.click(screen.getByRole('button', { name: '技术检查' }));
+const submitButton = () =>
+  screen.getByRole('button', { name: '提交设计评审' }) as HTMLButtonElement;
+// The submit button itself is gated by the acknowledgement checkbox; the
+// surrounding fieldset carries the readiness (fresh/error/readonly) state.
+const submitFieldset = () => submitButton().closest('fieldset') as HTMLFieldSetElement;
+async function fillReview(comment = '已核对') {
+  fireEvent.change(await screen.findByLabelText('评审说明'), {
+    target: { value: comment },
+  });
+  fireEvent.click(screen.getByRole('checkbox'));
+}
 
 describe('model review checkpoint', () => {
-  const staged = {
-    reviewId: 'saved-review',
-    contentHash: 'saved-hash',
-    status: 'staged',
-    draftRevisions: revisions,
-  };
-  function approvalSetup(response: unknown = { ...staged, status: 'approved' }, readOnly = false) {
-    const saved = { ...content, 'x-design-review': staged };
+  function approvalSetup(
+    response: unknown = { ...stagedReceipt, status: 'approved' },
+    readOnly = false,
+  ) {
+    const saved = { ...content, 'x-design-review': stagedReceipt };
     return setup(
       backendWith({
         '/app/document/server-doc': saved,
@@ -76,10 +90,30 @@ describe('model review checkpoint', () => {
       { content: saved, readOnly },
     );
   }
+  it('checks nothing automatically after a save; the technical check is a click', async () => {
+    const app = setup();
+    // Clean, connected, ready — and still no request until the user clicks.
+    await waitFor(() => expect(screen.getByRole('button', { name: '技术检查' })).toBeTruthy());
+    expect(app.backend.request).not.toHaveBeenCalled();
+    check();
+    await screen.findByText(/此修订没有诊断/);
+    // revisions → workspace → document → draft → validate → revisions → workspace
+    expect(app.backend.request.mock.calls.map((call) => call[0])).toEqual([
+      '/app/ontology/draft/revisions/app/sales',
+      '/app/workspace/app/snapshot',
+      '/app/document/server-doc',
+      '/app/ontology/draft/app/sales',
+      '/app/ontology/draft/validate/app/sales',
+      '/app/ontology/draft/revisions/app/sales',
+      '/app/workspace/app/snapshot',
+    ]);
+    expect(screen.getByText(/"fromAnotherGroup"/).textContent).toContain('fromAnotherGroup');
+    expect(screen.getByText(/此修订没有诊断/).textContent).toContain('仍需业务确认');
+  });
   it('requires an explicit explanation and acknowledgement and approves only the saved receipt', async () => {
     const app = approvalSetup();
     check();
-    const button = await screen.findByRole('button', { name: '确认设计评审' });
+    const button = await screen.findByRole('button', { name: '提交设计评审' });
     expect(button.matches(':disabled')).toBe(true);
     fireEvent.change(screen.getByLabelText('评审说明'), {
       target: { value: '  已核对需求和模型  ' },
@@ -88,41 +122,116 @@ describe('model review checkpoint', () => {
     fireEvent.click(screen.getByRole('checkbox'));
     fireEvent.click(button);
     await screen.findByText(/评审已确认：/);
+    // The stored stage is resumed: approve only, no fresh stage call.
+    expect(
+      app.backend.request.mock.calls.filter(([path]) => path.includes('/stage/')),
+    ).toHaveLength(0);
     expect(app.backend.request).toHaveBeenLastCalledWith('/app/ontology/draft/approve/app/sales', {
       method: 'POST',
       body: { reviewId: 'saved-review', contentHash: 'saved-hash', comment: '已核对需求和模型' },
     });
     expect(app.backend.request.mock.calls.some(([path]) => path.includes('/publish'))).toBe(false);
   });
-  it.each([new Error('修订已变化'), { ...staged, status: 'approved', contentHash: 'other' }])(
-    'does not report approval for a failed or mismatched receipt',
-    async (response) => {
-      approvalSetup(response);
-      check();
-      await screen.findByRole('button', { name: '确认设计评审' });
-      fireEvent.change(screen.getByLabelText('评审说明'), { target: { value: '已核对' } });
-      fireEvent.click(screen.getByRole('checkbox'));
-      fireEvent.click(screen.getByRole('button', { name: '确认设计评审' }));
-      expect((await screen.findByRole('alert')).textContent).toContain('评审提交未确认');
-      expect(screen.queryByText(/评审已确认：/)).toBeNull();
-      expect(screen.queryByRole('button', { name: '确认设计评审' })).toBeNull();
-    },
-  );
+  it('submits a review in one action by staging and then approving that stage', async () => {
+    const onRefresh = vi.fn(async () => {});
+    const app = setup(
+      backendWith({
+        '/app/ontology/draft/approve/app/sales': { ...stagedReceipt, status: 'approved' },
+      }),
+      { onRefresh },
+    );
+    check();
+    await screen.findByText(/此修订没有诊断/);
+    await fillReview('首次提交');
+    fireEvent.click(submitButton());
+    await screen.findByText(/评审已确认：/);
+    const calls = app.backend.request.mock.calls.map((call) => call[0]);
+    const stageAt = calls.indexOf('/app/ontology/draft/stage/app/sales');
+    const approveAt = calls.indexOf('/app/ontology/draft/approve/app/sales');
+    expect(stageAt).toBeGreaterThan(-1);
+    expect(approveAt).toBe(stageAt + 1);
+    expect(app.backend.request).toHaveBeenNthCalledWith(
+      stageAt + 1,
+      '/app/ontology/draft/stage/app/sales',
+      {
+        method: 'POST',
+        body: { expectedRevisions: revisions },
+      },
+    );
+    expect(app.backend.request).toHaveBeenNthCalledWith(
+      approveAt + 1,
+      '/app/ontology/draft/approve/app/sales',
+      {
+        method: 'POST',
+        body: { reviewId: 'saved-review', contentHash: 'saved-hash', comment: '首次提交' },
+      },
+    );
+    // The submit itself pulls the reviewed backend body back into the editor.
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+  });
+  it('resumes an interrupted submit by approving the stored stage only', async () => {
+    let approveFails = true;
+    let savedWithStage = false;
+    const withStage = { ...content, 'x-design-review': stagedReceipt };
+    const app = setup(
+      backendWith({
+        '/app/document/server-doc': () => (savedWithStage ? withStage : content),
+        '/app/ontology/draft/app/sales': () => (savedWithStage ? withStage : content),
+        '/app/ontology/draft/approve/app/sales': () => {
+          if (approveFails) throw new Error('网络中断');
+          return { ...stagedReceipt, status: 'approved' };
+        },
+      }),
+    );
+    check();
+    await screen.findByText(/此修订没有诊断/);
+    // The comment survives the failed submit through the draft ref.
+    fireEvent.change(screen.getByLabelText('评审说明'), {
+      target: { value: '继续确认' },
+    });
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(submitButton());
+    expect((await screen.findByRole('alert')).textContent).toContain('评审提交未确认');
+    // The stage did land server-side; a re-check must resume it, not restage.
+    savedWithStage = true;
+    approveFails = false;
+    check();
+    await fillReview('继续确认');
+    fireEvent.click(submitButton());
+    await screen.findByText(/评审已确认：/);
+    expect(
+      app.backend.request.mock.calls.filter(([path]) => path.includes('/stage/')),
+    ).toHaveLength(1);
+  });
+  it.each([
+    new Error('修订已变化'),
+    { ...stagedReceipt, status: 'approved', contentHash: 'other' },
+  ])('does not report approval for a failed or mismatched receipt', async (response) => {
+    approvalSetup(response);
+    check();
+    await screen.findByRole('button', { name: '提交设计评审' });
+    await fillReview('已核对');
+    fireEvent.click(submitButton());
+    expect((await screen.findByRole('alert')).textContent).toContain('评审提交未确认');
+    expect(screen.queryByText(/评审已确认：/)).toBeNull();
+  });
   it('disables approval in readonly mode and invalidates it after a local edit', async () => {
     const app = approvalSetup(undefined, true);
     check();
+    await screen.findByText(/此修订没有诊断/);
     expect((await screen.findByLabelText('评审说明')).matches(':disabled')).toBe(true);
     app.rerender(<ModelReview {...app.props} isDirty />);
-    expect(screen.queryByRole('button', { name: '确认设计评审' })).toBeNull();
+    // The form (and the drafted comment) stays mounted; only the gate closes.
+    expect(submitFieldset().matches(':disabled')).toBe(true);
   });
   it('asks for an explanation when the acknowledged approval has no comment', async () => {
     const app = approvalSetup();
     check();
+    await screen.findByRole('button', { name: '提交设计评审' });
     // The uncontrolled box is only read at submit time; an empty explanation
     // must surface explicit feedback instead of a silent no-op.
-    await screen.findByRole('button', { name: '确认设计评审' });
     fireEvent.click(screen.getByRole('checkbox'));
-    fireEvent.click(screen.getByRole('button', { name: '确认设计评审' }));
+    fireEvent.click(submitButton());
     expect((await screen.findByRole('alert')).textContent).toContain('请填写评审说明');
     expect(app.backend.request.mock.calls.some(([path]) => path.includes('/approve'))).toBe(false);
   });
@@ -138,31 +247,35 @@ describe('model review checkpoint', () => {
     expect((screen.getByLabelText('评审说明') as HTMLTextAreaElement).value).toBe(
       '已核对需求和模型',
     );
-    expect(screen.queryByRole('button', { name: '确认设计评审' })).not.toBeNull();
+    expect(screen.queryByRole('button', { name: '提交设计评审' })).not.toBeNull();
   });
-  it.each([false, true])(
-    'requires successful host refresh after staging, failure=%s',
-    async (fail) => {
-      const onRefresh = vi.fn(async () => {
-        if (fail) throw new Error('同步失败');
-      });
-      setup(backendWith(), { onRefresh });
-      check();
-      await waitFor(() => expect(stageButton().disabled).toBe(false));
-      fireEvent.click(stageButton());
-      await screen.findByText(/评审已暂存/);
-      fireEvent.click(screen.getByRole('button', { name: '同步远端模型' }));
-      if (fail) {
-        expect((await screen.findByRole('alert')).textContent).toContain('同步失败');
-        expect(screen.queryByText(/评审已暂存/)).not.toBeNull();
-      } else {
-        await screen.findByText(/远端同步已完成/);
-        expect(screen.queryByText(/评审已暂存/)).toBeNull();
-      }
-      expect(onRefresh).toHaveBeenCalledTimes(1);
-      expect(stageButton().disabled).toBe(true);
-    },
-  );
+  it('keeps the comment draft across edit loops that re-check the model', async () => {
+    let body: Record<string, unknown> = content;
+    const app = setup(
+      backendWith({
+        '/app/document/server-doc': () => body,
+        '/app/ontology/draft/app/sales': () => body,
+      }),
+    );
+    check();
+    const box = (await screen.findByLabelText('评审说明')) as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: '已核对需求和模型' } });
+    // A save produces a new body stamp (no auto-check anymore — only the click
+    // re-checks); the drafted explanation must survive the edit loop.
+    body = { ...content, displayName: '本地编辑' };
+    app.rerender(<ModelReview {...app.props} content={body} />);
+    expect((screen.getByLabelText('评审说明') as HTMLTextAreaElement).value).toBe(
+      '已核对需求和模型',
+    );
+    // Re-checking on the new stamp keeps the draft too (the uncontrolled box
+    // reseeds from the ref when the form remounts).
+    check();
+    await waitFor(() =>
+      expect((screen.getByLabelText('评审说明') as HTMLTextAreaElement).value).toBe(
+        '已核对需求和模型',
+      ),
+    );
+  });
   it('navigates only diagnostics that have a unique local form target', async () => {
     const saved = { ...content, objects: [{ id: 'local' }] };
     const onReveal = vi.fn();
@@ -189,40 +302,6 @@ describe('model review checkpoint', () => {
     fireEvent.click(buttons[1]!);
     expect(onReveal).toHaveBeenCalledWith('objects:0');
   });
-  it('resolves the remote document through workspace, checks all group revisions and stages exactly that checkpoint', async () => {
-    const app = setup(
-      backendWith({
-        '/app/document/server-doc': {
-          version: content.version,
-          objects: [],
-          scope: content.scope,
-          ontologyId: 'orders',
-          $schema: content.$schema,
-        },
-      }),
-    );
-    check();
-    await waitFor(() => expect(stageButton().disabled).toBe(false));
-    expect(app.backend.request.mock.calls.map((call) => call[0])).toEqual([
-      '/app/ontology/draft/revisions/app/sales',
-      '/app/workspace/app/snapshot',
-      '/app/document/server-doc',
-      '/app/ontology/draft/app/sales',
-      '/app/ontology/draft/validate/app/sales',
-      '/app/ontology/draft/revisions/app/sales',
-      '/app/workspace/app/snapshot',
-    ]);
-    expect(screen.getByText(/此修订没有诊断/).textContent).toContain('仍需业务确认');
-    expect(screen.getByText(/"fromAnotherGroup"/).textContent).toContain('fromAnotherGroup');
-    fireEvent.click(stageButton());
-    await screen.findByText(/评审已暂存/);
-    expect(app.backend.request).toHaveBeenLastCalledWith('/app/ontology/draft/stage/app/sales', {
-      method: 'POST',
-      body: { expectedRevisions: revisions },
-    });
-    expect(stageButton().disabled).toBe(true);
-    expect(app.props.onBusy).toHaveBeenLastCalledWith(false);
-  });
 
   it.each([
     ['dirty', { isDirty: true }],
@@ -232,11 +311,12 @@ describe('model review checkpoint', () => {
       { content: { ...content, scope: { ...content.scope, applicationId: 'other' } } },
     ],
     ['foreign tenant', { content: { ...content, scope: { ...content.scope, topUnit: 'other' } } }],
-  ])('does not query or stage with %s', async (_label, overrides) => {
+  ])('does not query or submit with %s', async (_label, overrides) => {
     const app = setup(backendWith(), overrides);
-    check();
+    // Give the auto-check a tick to (not) fire.
+    await waitFor(() => expect(screen.getByRole('button', { name: '技术检查' })).toBeTruthy());
     expect(app.backend.request).not.toHaveBeenCalled();
-    expect(stageButton().disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: '提交设计评审' })).toBeNull();
   });
 
   it.each([
@@ -248,7 +328,36 @@ describe('model review checkpoint', () => {
     setup(backendWith({ [path]: value }));
     check();
     expect((await screen.findByRole('alert')).textContent).toContain(message);
-    expect(stageButton().disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: '提交设计评审' })).toBeNull();
+  });
+
+  it('syncs a diverged backend body on the technical check and continues once', async () => {
+    const remote = { ...content, displayName: '远端新' };
+    const onRefresh = vi.fn(async () => {
+      app.rerender(<ModelReview {...app.props} content={remote} />);
+    });
+    const app = setup(
+      backendWith({
+        '/app/document/server-doc': remote,
+        '/app/ontology/draft/app/sales': remote,
+      }),
+      { onRefresh },
+    );
+    check();
+    // The diverged round syncs; the re-run continues automatically and lands.
+    await screen.findByText(/此修订没有诊断/);
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports a refresh that did not land locally instead of looping', async () => {
+    const onRefresh = vi.fn(async () => {});
+    setup(backendWith({ '/app/document/server-doc': { ...content, displayName: '服务端新' } }), {
+      onRefresh,
+    });
+    check();
+    expect((await screen.findByRole('alert')).textContent).toContain('同步后本地文件未变化');
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/此修订没有诊断/)).toBeNull();
   });
 
   it('accepts the saved draft when the server advanced the revision metadata', async () => {
@@ -262,7 +371,7 @@ describe('model review checkpoint', () => {
     );
     check();
     await screen.findByText(/此修订没有诊断/);
-    expect(stageButton().disabled).toBe(false);
+    expect(submitFieldset().matches(':disabled')).toBe(false);
   });
 
   it('accepts the saved draft when the server stripped a stale review receipt', async () => {
@@ -271,7 +380,7 @@ describe('model review checkpoint', () => {
     });
     check();
     await screen.findByText(/此修订没有诊断/);
-    expect(stageButton().disabled).toBe(false);
+    expect(submitFieldset().matches(':disabled')).toBe(false);
   });
 
   it('rejects changed revisions and invalidates checked content after an edit', async () => {
@@ -285,14 +394,14 @@ describe('model review checkpoint', () => {
     check();
     expect((await screen.findByRole('alert')).textContent).toContain('校验期间模块草稿已变化');
     check();
-    await waitFor(() => expect(stageButton().disabled).toBe(false));
+    await waitFor(() => expect(submitFieldset().matches(':disabled')).toBe(false));
     app.rerender(
       <ModelReview {...app.props} content={{ ...content, displayName: '本地编辑' }} isDirty />,
     );
-    expect(stageButton().disabled).toBe(true);
+    expect(submitFieldset().matches(':disabled')).toBe(true);
     // The checked list survives the edit (annotated as stale) instead of being
     // wiped, so the user can keep working through the remaining diagnostics.
-    expect(screen.getByText(/本地正文相对上次校验已有修改/)).toBeTruthy();
+    expect(screen.getByText(/本地正文相对上次技术检查已有修改/)).toBeTruthy();
     expect(screen.getByText(/此修订没有诊断/)).toBeTruthy();
   });
 
@@ -321,7 +430,7 @@ describe('model review checkpoint', () => {
     expect(screen.getAllByText('已修改 · 待复检')).toHaveLength(1);
     expect(screen.queryByText('元素已移除')).toBeNull();
     expect(screen.getByText(/共有 2 条诊断/)).toBeTruthy();
-    expect(stageButton().disabled).toBe(true);
+    expect(submitButton().matches(':disabled')).toBe(true);
     // Removing the element is also reflected per-entry, still without wiping the list.
     app.rerender(<ModelReview {...app.props} content={pruned} isDirty />);
     expect(screen.getByText('元素已移除')).toBeTruthy();
@@ -340,8 +449,10 @@ describe('model review checkpoint', () => {
     await act(async () => {
       finish(revisions);
     });
+    // The stalled check is discarded after the switch and nothing re-checks
+    // the new file automatically; the late result builds no checkpoint.
     expect(app.backend.request).toHaveBeenCalledTimes(1);
-    expect(stageButton().disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: '提交设计评审' })).toBeNull();
     expect(app.props.onBusy).toHaveBeenLastCalledWith(false);
   });
 
@@ -354,20 +465,20 @@ describe('model review checkpoint', () => {
     );
     check();
     expect((await screen.findByRole('alert')).textContent).toContain('workspace 已变化');
-    expect(stageButton().disabled).toBe(true);
   });
 
-  it('keeps an uncertain stage failure from being blindly retried', async () => {
+  it('keeps an uncertain submit failure from being blindly retried', async () => {
     const app = setup(
-      backendWith({ '/app/ontology/draft/stage/app/sales': new Error('网络中断') }),
+      backendWith({ '/app/ontology/draft/approve/app/sales': new Error('网络中断') }),
     );
     check();
-    await waitFor(() => expect(stageButton().disabled).toBe(false));
-    fireEvent.click(stageButton());
+    await screen.findByText(/此修订没有诊断/);
+    await fillReview('已核对');
+    fireEvent.click(submitButton());
     expect((await screen.findByRole('alert')).textContent).toContain('评审提交未确认');
-    expect(stageButton().disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: '提交设计评审' })).toBeNull();
     expect(
-      app.backend.request.mock.calls.filter((call) => call[0].includes('/stage/')),
+      app.backend.request.mock.calls.filter((call) => call[0].includes('/approve/')),
     ).toHaveLength(1);
   });
 
@@ -387,15 +498,15 @@ describe('model review checkpoint', () => {
     );
     check();
     await screen.findByText(/目标对象不存在/);
-    expect(stageButton().disabled).toBe(true);
+    expect(submitButton().matches(':disabled')).toBe(true);
     expect(screen.getByText('links[0].to').tagName).toBe('CODE');
   });
 
-  it('permits read-only diagnosis but never stages it, even without errors', async () => {
+  it('permits read-only diagnosis but never submits it, even without errors', async () => {
     setup(backendWith(), { readOnly: true });
     check();
     await screen.findByText(/此修订没有诊断/);
-    expect(stageButton().disabled).toBe(true);
+    expect(submitButton().matches(':disabled')).toBe(true);
   });
 
   it('clears broken source bindings of the current file in one batch', async () => {
@@ -669,170 +780,137 @@ describe('model review checkpoint', () => {
 });
 
 describe('model publication', () => {
-  const stagedReview = {
-    reviewId: 'saved-review',
-    contentHash: 'saved-hash',
-    status: 'staged',
-    draftRevisions: revisions,
-  };
-  const publishable = {
-    '/app/ontology/draft/publication-preview/app/sales': {
-      kind: 'publication-precheck',
-      status: 'ready',
-      requiresWarningConfirmation: false,
-      contentHash: 'checked-content',
-      diagnostics: [],
-    },
-    '/app/ontology/publish/app/sales': {
-      ontologyId: 'ont-orders',
-      version: 3,
-      publishState: 'published',
-    },
+  const publishResult = {
+    ontologyId: 'ont-orders',
+    version: 3,
+    publishState: 'published',
   };
   function approvedSetup(overrides: Record<string, unknown> = {}, readOnly = false) {
-    const saved = { ...content, 'x-design-review': stagedReview };
+    const saved = { ...content, 'x-design-review': stagedReceipt };
     return setup(
       backendWith({
         '/app/document/server-doc': saved,
         '/app/ontology/draft/app/sales': saved,
-        '/app/ontology/draft/approve/app/sales': { ...stagedReview, status: 'approved' },
+        '/app/ontology/draft/approve/app/sales': { ...stagedReceipt, status: 'approved' },
         ...overrides,
       }),
       { content: saved, readOnly },
     );
   }
   async function confirmReview() {
-    fireEvent.change(await screen.findByLabelText('评审说明'), {
-      target: { value: '已核对' },
-    });
-    fireEvent.click(screen.getByRole('checkbox'));
-    fireEvent.click(screen.getByRole('button', { name: '确认设计评审' }));
+    await fillReview('已核对');
+    fireEvent.click(submitButton());
     await screen.findByText(/评审已确认：/);
   }
-  const previewButton = () => screen.getByRole('button', { name: '发布预检' }) as HTMLButtonElement;
+  const publishButton = () =>
+    screen.getByRole('button', { name: '发布新版本' }) as HTMLButtonElement;
 
-  it('previews and publishes right after an approved review without a token', async () => {
-    const app = approvedSetup(publishable);
+  it('publishes right after an approved review with confirmWarnings', async () => {
+    const onRefresh = vi.fn(async () => {});
+    const app = approvedSetup({ '/app/ontology/publish/app/sales': publishResult }, false);
+    app.rerender(<ModelReview {...app.props} onRefresh={onRefresh} />);
     check();
     await confirmReview();
-    expect(previewButton().matches(':disabled')).toBe(false);
-    fireEvent.click(previewButton());
-    await screen.findByText(/预检通过/);
-    fireEvent.click(screen.getByRole('button', { name: '发布新版本' }));
+    expect(publishButton().matches(':disabled')).toBe(false);
+    fireEvent.click(publishButton());
     expect(await screen.findByText(/已发布 ont-orders v3/)).toBeTruthy();
     expect(app.backend.request).toHaveBeenLastCalledWith('/app/ontology/publish/app/sales', {
       method: 'POST',
-      body: {},
+      body: { confirmWarnings: true },
     });
-    expect(screen.queryByRole('button', { name: '发布预检' })).toBeNull();
+    // Both the review submit and the publication sync the backend body.
+    expect(onRefresh).toHaveBeenCalledTimes(2);
   });
 
-  it('requires warning acknowledgement and submits the confirmationToken', async () => {
+  it('requires warning acknowledgement from the checked list before publishing', async () => {
     const app = approvedSetup({
-      '/app/ontology/draft/publication-preview/app/sales': {
-        status: 'confirmation-required',
-        requiresWarningConfirmation: true,
-        confirmationToken: 'token-1',
-        diagnostics: [
-          {
-            severity: 'warning',
-            code: 'ONT-REF-002',
-            path: 'links[0].to',
-            message: '引用待核对',
-          },
-        ],
-      },
+      '/app/ontology/draft/validate/app/sales': [
+        {
+          severity: 'warning',
+          code: 'ONT-REF-002',
+          path: 'links[0].to',
+          message: '引用待核对',
+        },
+        {
+          severity: 'warning',
+          code: 'ONT-BIND-121',
+          path: 'objects[0]',
+          message: '来源版本漂移（提示性，发布无需确认）',
+        },
+      ],
       '/app/ontology/publish/app/sales': { ontologyId: 'ont-orders', version: 4 },
     });
     check();
     await confirmReview();
-    fireEvent.click(previewButton());
-    expect(await screen.findByText(/存在 warning，需复核确认后才能发布/)).toBeTruthy();
+    expect(await screen.findByText(/存在 1 条 warning，需复核确认后才能发布/)).toBeTruthy();
+    // ONT-BIND-121 drift notices are excluded, matching the server gate.
     expect(screen.getByText(/ONT-REF-002/)).toBeTruthy();
-    expect(screen.getByText('links[0].to').tagName).toBe('CODE');
-    const publish = screen.getByRole('button', { name: '确认并发布' }) as HTMLButtonElement;
-    expect(publish.disabled).toBe(true);
+    expect(screen.queryByText(/ONT-BIND-121/)).toBeNull();
+    expect(publishButton().disabled).toBe(true);
     fireEvent.click(screen.getByRole('checkbox'));
-    expect(publish.disabled).toBe(false);
-    fireEvent.click(publish);
+    expect(publishButton().disabled).toBe(false);
+    fireEvent.click(publishButton());
     expect(await screen.findByText(/已发布 ont-orders v4/)).toBeTruthy();
     expect(app.backend.request).toHaveBeenLastCalledWith('/app/ontology/publish/app/sales', {
       method: 'POST',
-      body: { confirmationToken: 'token-1' },
+      body: { confirmWarnings: true },
     });
   });
 
-  it('shows blocking diagnostics without a publish action and keeps the precheck', async () => {
-    approvedSetup({
-      '/app/ontology/draft/publication-preview/app/sales': {
-        status: 'blocked',
-        diagnostics: [
-          {
-            severity: 'error',
-            code: 'ONT-PUB-601',
-            path: 'provenance.objects.x',
-            message: '推断元素必须人工确认后发布',
-          },
-        ],
-      },
-    });
-    check();
-    await confirmReview();
-    fireEvent.click(previewButton());
-    expect(await screen.findByText(/发布被阻断/)).toBeTruthy();
-    expect(screen.getByText(/ONT-PUB-601/)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: '发布新版本' })).toBeNull();
-    expect(screen.queryByRole('button', { name: '确认并发布' })).toBeNull();
-    expect(previewButton().matches(':disabled')).toBe(false);
-  });
+  it.each(['ONT-PUB-601 本体发布校验失败', 'ONT-PUB-602 存在 warning，请复核确认后再发布'])(
+    'surfaces the server gate rejection (%s) and keeps the retry path',
+    async (serverMessage) => {
+      approvedSetup({
+        '/app/ontology/publish/app/sales': new Error(serverMessage),
+      });
+      check();
+      await confirmReview();
+      fireEvent.click(publishButton());
+      expect((await screen.findByRole('alert')).textContent).toContain('ONT-PUB-60');
+      expect(screen.queryByText(/已发布 ont-orders/)).toBeNull();
+    },
+  );
 
   it('offers publication for a synced draft whose stored review is already approved', async () => {
     const saved = {
       ...content,
-      'x-design-review': {
-        reviewId: 'saved-review',
-        contentHash: 'saved-hash',
-        status: 'approved',
-        draftRevisions: revisions,
-      },
+      'x-design-review': { ...stagedReceipt, status: 'approved' },
     };
     setup(
       backendWith({
         '/app/document/server-doc': saved,
         '/app/ontology/draft/app/sales': saved,
-        ...publishable,
+        '/app/ontology/publish/app/sales': publishResult,
       }),
       { content: saved },
     );
     check();
-    await waitFor(() => expect(previewButton().matches(':disabled')).toBe(false));
-    expect(screen.queryByRole('button', { name: '确认设计评审' })).toBeNull();
-    fireEvent.click(previewButton());
-    await screen.findByText(/预检通过/);
+    await waitFor(() => expect(publishButton().matches(':disabled')).toBe(false));
+    expect(screen.queryByRole('button', { name: '提交设计评审' })).toBeNull();
   });
 
   it('disables publication controls in readonly mode', async () => {
     const saved = {
       ...content,
-      'x-design-review': { ...stagedReview, status: 'approved' },
+      'x-design-review': { ...stagedReceipt, status: 'approved' },
     };
     setup(
       backendWith({
         '/app/document/server-doc': saved,
         '/app/ontology/draft/app/sales': saved,
-        ...publishable,
+        '/app/ontology/publish/app/sales': publishResult,
       }),
       { content: saved, readOnly: true },
     );
     check();
-    expect(await screen.findByRole('button', { name: '发布预检' })).toBeTruthy();
-    expect(previewButton().matches(':disabled')).toBe(true);
+    expect(await screen.findByRole('button', { name: '发布新版本' })).toBeTruthy();
+    expect(publishButton().matches(':disabled')).toBe(true);
   });
 
   it('hides publication before the design review is approved', async () => {
     setup(backendWith());
     check();
     await screen.findByText(/此修订没有诊断/);
-    expect(screen.queryByRole('button', { name: '发布预检' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '发布新版本' })).toBeNull();
   });
 });

@@ -19,9 +19,6 @@ public interface OntologyManager {
 
     JSONObject getDraftRevisions(String applicationId, String moduleId);
 
-    /** 发布前技术检查，不修改草稿或记录业务批准；实际发布仍重新校验。 */
-    JSONObject previewPublication(String applicationId, String moduleId);
-
     JSONObject stageDraft(String applicationId, String moduleId, JSONObject expectedRevisions);
 
     JSONObject approveDraft(String applicationId, String moduleId, String reviewId,
@@ -46,8 +43,12 @@ public interface OntologyManager {
      */
     OntologyDefine publishOntology(String applicationId, String moduleId, String userCode);
 
+    /**
+     * 发布本体（带 warning 复核确认）：存在 warning 时必须显式确认后才会发布，
+     * error 级诊断（含未确认推断元素）始终阻断。
+     */
     OntologyDefine publishOntology(String applicationId, String moduleId, String userCode,
-                                   String confirmationToken);
+                                   boolean warningsConfirmed);
 
     /**
      * 最新已发布版本，不存在返回 null

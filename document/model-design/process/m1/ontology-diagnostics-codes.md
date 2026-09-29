@@ -8,7 +8,7 @@
 | ONT-VER-303 | error | 旧身份发布历史尚未迁移，拒绝创建分叉历史（302 仍保留原含义） |
 | ONT-SEC-502 | error | 来源引用不属于当前应用/模块授权范围 |
 | ONT-PUB-601 | error | 发布门禁失败，包括未确认 inferred；诊断集合保留各项具体原因 |
-| ONT-PUB-602 | warning/阻止发布 | 当前 warning 尚未人工确认；响应含 confirmationToken 与诊断集合 |
+| ONT-PUB-602 | warning/阻止发布 | 当前 warning 尚未人工确认；响应含诊断集合，携带 confirmWarnings=true 复核确认后重发即可 |
 
 范围访问拒绝返回统一 403，不泄露目标存在性。确认回执及迁移协议见 [收尾契约](../ontology-closeout-api-and-migration.md)。
 

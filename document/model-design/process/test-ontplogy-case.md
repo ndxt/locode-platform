@@ -298,9 +298,7 @@ node document/model-design/scripts/prepare-ontology-test-roles.mjs --apply
 
 ## 16. DEV-02 发布前技术检查（开发中，未部署）
 
-新增 `POST /app/ontology/draft/publication-preview/{applicationId}/{moduleId}`，要求开发者/管理员权限。结果包含 kind=publication-precheck、status、contentHash（SHA-256）、draftRevisions、reviewer、diagnostics、requiresWarningConfirmation；warning 需确认时附 confirmationToken。返回 ready 仅表示当前技术检查无阻断，不修改草稿、不记录业务批准、不冻结远程实现。
-
-实际 publish 仍重新合并、校验和检查漂移；确认 token 绑定用户、内容及分组修订，变更后不能复用。候选独立载体、语义确认依据及 staged/approved 持久状态尚未完成。该接口未注册为新 MCP 工具，也未重启部署到现有后台。
+发布技术检查在 publish 动作内部完成（2026-09-29 起，独立预检端点 publication-preview 已删除）：服务端发布时重新合并、校验并检查漂移；error 级诊断（含未确认 inferred）始终阻断（ONT-PUB-601）；存在 warning 而请求未带 `confirmWarnings: true` 被拒（ONT-PUB-602，objectData 含诊断清单），复核后携带确认位重发。编辑器在发布区按校验结果内联列出 warning 并要求勾选确认，与服务端口径一致（排除 ONT-BIND-121 漂移提示）。
 
 ```powershell
 mvn -pl locode-platform-core test '-DskipTests=false' '-Dtest=OntologyPublicationPreviewTest,OntologyCloseoutTest,OntologyContextServiceTest,OntologySecurityTest' -B
@@ -473,7 +471,7 @@ node --import tsx test/syncOntologyAcceptanceProject.ts --apply # 写入需求�
 1. GET `/app/ontology/draft/revisions/{app}/{module}`。
 2. POST `/app/ontology/draft/stage/{app}/{module}`，body `{ "expectedRevisions": 上一步结果 }`。
 3. 核对该设计内容后，POST `/app/ontology/draft/approve/{app}/{module}`，body `{ "reviewId": stage返回值, "contentHash": stage返回值, "comment": "具体评审依据" }`。
-4. 再进行 publication-preview 和 publish；warning 确认使用评审完成后的当前 token。
+4. 再调用 publish；存在 warning 时 body 携带 `{ "confirmWarnings": true }`（首次不带确认位会被 ONT-PUB-602 拒绝并返回诊断清单，据此核对后重发）。
 
 不要让旧测试脚本把自动 stage/approve 当作业务签认。技术集成 fixture 中的批准仅用于测试状态机；真实 TestOnt01 仍按已确认需求和生成内容逐项核对。修改根草稿或任一分组后需重新评审。已有发布版本不需要回填评审回执，历史读取不受影响。
 

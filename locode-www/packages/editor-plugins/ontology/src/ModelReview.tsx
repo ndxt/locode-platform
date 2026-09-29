@@ -129,18 +129,26 @@ export function ModelReview({
   const [receipt, setReceipt] = useState<Json>();
   const [acknowledged, setAcknowledged] = useState(false);
   const [message, setMessage] = useState('');
-  const [publication, setPublication] = useState<Json>();
   const [published, setPublished] = useState<Json>();
-  const [publishAck, setPublishAck] = useState(false);
+  const [warnConfirmed, setWarnConfirmed] = useState(false);
   const requestId = useRef(0);
   const inFlight = useRef(false);
+  // Technical check flow: the user clicks 技术检查, the check syncs a diverged
+  // backend body first, and exactly one automatic re-run continues the chain
+  // on the synced stamp (spent blocks a second auto-sync loop; a refresh that
+  // fails to converge stops with an explicit error instead).
+  const recheckPending = useRef(false);
+  const recheckSpent = useRef(false);
+  // One auto-sync per stamp when the backend body differs, so a refresh that
+  // fails to converge cannot ping-pong with the re-check.
+  const syncTried = useRef('');
   // The review comment box stays uncontrolled: this panel is re-rendered into
   // the host tree (onRender → store.setPanel), so a controlled value would
   // cascade a cross-tree render on every keystroke and abort IME composition
-  // (Chinese input collapses to raw letters). Submit reads the DOM value
-  // directly instead; the box remounts empty whenever the checkpoint resets
-  // (the approval form only mounts for a fresh checkpoint).
+  // (Chinese input collapses to raw letters). The draft is kept in a ref so it
+  // survives re-checks and edit loops; submit reads the DOM value directly.
   const commentInput = useRef<HTMLTextAreaElement | null>(null);
+  const commentDraft = useRef('');
   const commentValue = () => commentInput.current?.value ?? '';
   const current = definitionOf(content);
   const scope = current && record(current.scope) ? current.scope : undefined;
@@ -168,12 +176,12 @@ export function ModelReview({
   const fresh =
     checkpoint?.stamp === stamp && checkpoint.backendKey === backendKey && ready && !receipt;
   const staged = checkpoint?.definition['x-design-review'];
-  // Publication is allowed right after an approved receipt, or after re-checking
-  // a synced draft whose stored design review is already approved.
-  const approved = Boolean(
-    (receipt && receipt.status === 'approved') ||
-    (fresh && record(staged) && staged.status === 'approved'),
-  );
+  // Publication is allowed right after an approved receipt, or for a synced
+  // draft whose stored design review is already approved.
+  const storedApproved = Boolean(fresh && record(staged) && staged.status === 'approved');
+  const approved = Boolean(receipt && receipt.status === 'approved') || storedApproved;
+  // A staged receipt left by an interrupted submit (stage succeeded, approve
+  // failed) is resumed by approving only — never by staging over it.
   const canApprove =
     fresh &&
     record(staged) &&
@@ -184,20 +192,30 @@ export function ModelReview({
     Boolean(staged.contentHash) &&
     canonical(staged.draftRevisions) === canonical(checkpoint.revisions) &&
     !checkpoint.diagnostics.some((item) => item.severity === 'error');
+  // Mirrors the server gate (OntologyPublication.enforce): ONT-BIND-121 drift
+  // notices never require confirmation. Warnings outside the checked list
+  // (e.g. drift found only at publish time) still bounce back as ONT-PUB-602.
+  const publishWarnings =
+    checkpoint?.diagnostics.filter(
+      (item) => item.severity === 'warning' && item.code !== 'ONT-BIND-121',
+    ) ?? [];
   const latest = useRef({ stamp, backendKey, isDirty });
   latest.current = { stamp, backendKey, isDirty };
   // Full reset only when the connection or the open file changes.
   useEffect(() => {
     requestId.current++;
     inFlight.current = false;
+    recheckPending.current = false;
+    recheckSpent.current = false;
+    syncTried.current = '';
+    commentDraft.current = '';
     setCheckpoint(undefined);
     setReceipt(undefined);
     setError('');
     setAcknowledged(false);
     setMessage('');
-    setPublication(undefined);
     setPublished(undefined);
-    setPublishAck(false);
+    setWarnConfirmed(false);
     setPending(false);
     onBusy(false);
     return () => {
@@ -207,15 +225,15 @@ export function ModelReview({
   // Local edits (and the server rewriting the body on save) must not wipe the
   // checked list — the user fixes diagnostics one by one and needs the rest of
   // the list to stay visible. Keep the checkpoint for per-item annotations and
-  // only drop state bound to the exact revision: the staged/approved receipt,
-  // publication precheck, and in-flight operations.
+  // only drop state bound to the exact revision: the review receipt, the
+  // published notice, the acknowledgement checkboxes and in-flight operations.
+  // The comment draft itself survives (it lives in a ref).
   useEffect(() => {
     requestId.current++;
     inFlight.current = false;
     setReceipt(undefined);
-    setPublication(undefined);
     setPublished(undefined);
-    setPublishAck(false);
+    setWarnConfirmed(false);
     setAcknowledged(false);
     setError('');
     setMessage('');
@@ -223,18 +241,16 @@ export function ModelReview({
     onBusy(false);
   }, [stamp]);
 
-  const run = async (action: 'check' | 'stage' | 'approve' | 'refresh' | 'preview' | 'publish') => {
+  const run = async (action: 'check' | 'submit' | 'publish') => {
     setExpanded(true);
-    const stage = action === 'stage';
-    const approve = action === 'approve';
     // Read the uncontrolled box before any await; the DOM still holds the
     // in-progress text even before a blur could flush.
     const comment = commentValue();
-    // The confirm button no longer tracks the comment (tracking it would need
-    // per-keystroke state and break IME), so an empty explanation gets explicit
-    // feedback here instead of a silent no-op.
-    if (approve && canApprove && !readOnly && acknowledged && !comment.trim()) {
-      setError('请填写评审说明后再确认设计评审');
+    // The submit button tracks only the acknowledgement checkbox (tracking the
+    // comment per keystroke would break IME), so an empty explanation gets
+    // explicit feedback here instead of a silent no-op.
+    if (action === 'submit' && acknowledged && !readOnly && fresh && !comment.trim()) {
+      setError('请填写评审说明后再提交设计评审');
       return;
     }
     if (
@@ -244,20 +260,15 @@ export function ModelReview({
       !moduleId ||
       !current ||
       inFlight.current ||
-      (action === 'refresh' && !onRefresh) ||
-      (approve && (!canApprove || readOnly || !acknowledged || comment.trim().length > 4000)) ||
-      (stage &&
-        (!fresh || readOnly || checkpoint.diagnostics.some((item) => item.severity === 'error'))) ||
-      // Publication reads the reviewed backend draft; the preview receipt must
-      // exist, not be blocked, and warning confirmations require an explicit ack.
-      ((action === 'preview' || action === 'publish') &&
-        (!approved ||
+      (action === 'submit' &&
+        (!fresh ||
           readOnly ||
-          (action === 'publish' && (!record(publication) || publication.status === 'blocked')))) ||
+          !checkpoint ||
+          checkpoint.diagnostics.some((item) => item.severity === 'error') ||
+          !acknowledged ||
+          comment.trim().length > 4000)) ||
       (action === 'publish' &&
-        record(publication) &&
-        publication.status === 'confirmation-required' &&
-        !publishAck)
+        (!approved || readOnly || (publishWarnings.length > 0 && !warnConfirmed)))
     )
       return;
     inFlight.current = true;
@@ -273,57 +284,68 @@ export function ModelReview({
     onBusy(true);
     setError('');
     setMessage('');
-    if (action === 'check' || action === 'refresh') {
+    if (action === 'check') {
       setCheckpoint(undefined);
       setAcknowledged(false);
     }
-    // Any review-state change invalidates a previous publication precheck:
-    // its confirmationToken is bound to the exact reviewed content.
-    if (action !== 'preview' && action !== 'publish') {
-      setPublication(undefined);
-      setPublished(undefined);
-      setPublishAck(false);
-    }
     try {
-      if (action === 'refresh') {
-        await onRefresh!();
-        if (active()) {
-          setReceipt(undefined);
-          setMessage('远端同步已完成，请重新校验当前文件。');
+      if (action === 'submit') {
+        let reviewId: string;
+        let contentHash: string;
+        if (canApprove) {
+          reviewId = String(staged.reviewId);
+          contentHash = String(staged.contentHash);
+        } else {
+          const stagedResult = await backend.request<unknown>(`${base}/stage/${suffix}`, {
+            method: 'POST',
+            body: { expectedRevisions: checkpoint!.revisions },
+          });
+          if (!active()) return;
+          if (
+            !record(stagedResult) ||
+            stagedResult.status !== 'staged' ||
+            typeof stagedResult.reviewId !== 'string' ||
+            !stagedResult.reviewId ||
+            typeof stagedResult.contentHash !== 'string' ||
+            !stagedResult.contentHash ||
+            canonical(stagedResult.draftRevisions) !== canonical(checkpoint!.revisions)
+          )
+            throw new Error('评审暂存响应不完整；请刷新后台状态核实，不要重复提交');
+          reviewId = stagedResult.reviewId;
+          contentHash = stagedResult.contentHash;
         }
-        return;
-      }
-      if (action === 'preview') {
-        const result = await backend.request<unknown>(`${base}/publication-preview/${suffix}`, {
+        const approvedResult = await backend.request<unknown>(`${base}/approve/${suffix}`, {
           method: 'POST',
+          body: { reviewId, contentHash, comment: comment.trim() },
         });
         if (!active()) return;
         if (
-          !record(result) ||
-          !['ready', 'blocked', 'confirmation-required'].includes(String(result.status)) ||
-          (result.status === 'confirmation-required' &&
-            (typeof result.confirmationToken !== 'string' || !result.confirmationToken)) ||
-          !Array.isArray(result.diagnostics) ||
-          !result.diagnostics.every(
-            (item) =>
-              record(item) &&
-              ['error', 'warning', 'info'].includes(String(item.severity)) &&
-              ['code', 'path', 'message'].every((key) => typeof item[key] === 'string'),
-          )
+          !record(approvedResult) ||
+          approvedResult.status !== 'approved' ||
+          approvedResult.reviewId !== reviewId ||
+          approvedResult.contentHash !== contentHash ||
+          canonical(approvedResult.draftRevisions) !== canonical(checkpoint!.revisions)
         )
-          throw new Error('发布预检响应格式不正确');
-        setPublished(undefined);
-        setPublishAck(false);
-        setPublication(result);
+          throw new Error('评审响应不完整；请刷新后台状态核实，不要重复提交');
+        setReceipt(approvedResult);
+        // The approval rewrites the backend body (receipt + revision state);
+        // pull it back so the next edit loop starts from the reviewed content.
+        if (onRefresh) {
+          try {
+            await onRefresh();
+          } catch {
+            if (active()) setMessage('评审已确认，但自动同步远端失败，请手动刷新后继续。');
+          }
+        }
         return;
       }
       if (action === 'publish') {
+        // The checkbox in the publish block is the explicit confirmation; the
+        // server still enforces its own two-step gate (ONT-PUB-602) for
+        // warnings the checked list could not show, e.g. publish-time drift.
         const result = await backend.request<unknown>(`/app/ontology/publish/${suffix}`, {
           method: 'POST',
-          body:
-            publication!.status === 'confirmation-required'
-              ? { confirmationToken: publication!.confirmationToken }
-              : {},
+          body: { confirmWarnings: true },
         });
         if (!active()) return;
         if (
@@ -334,34 +356,15 @@ export function ModelReview({
         )
           throw new Error('发布响应不完整；请查询已发布版本核实，不要重复提交');
         setPublished(result);
-        return;
-      }
-      if (stage || approve) {
-        const result = await backend.request<unknown>(`${base}/${action}/${suffix}`, {
-          method: 'POST',
-          body: approve
-            ? {
-                reviewId: (staged as Json).reviewId,
-                contentHash: (staged as Json).contentHash,
-                comment: comment.trim(),
-              }
-            : { expectedRevisions: checkpoint!.revisions },
-        });
-        if (!active()) return;
-        if (
-          !record(result) ||
-          result.status !== (approve ? 'approved' : 'staged') ||
-          typeof result.reviewId !== 'string' ||
-          !result.reviewId ||
-          typeof result.contentHash !== 'string' ||
-          !result.contentHash ||
-          canonical(result.draftRevisions) !== canonical(checkpoint!.revisions) ||
-          (approve &&
-            (result.reviewId !== (staged as Json).reviewId ||
-              result.contentHash !== (staged as Json).contentHash))
-        )
-          throw new Error('评审响应不完整；请刷新后台状态核实，不要重复提交');
-        setReceipt(result);
+        // Publication marks the backend draft as published and stamps the
+        // receipt into the body; sync so the local file reflects it.
+        if (onRefresh) {
+          try {
+            await onRefresh();
+          } catch {
+            if (active()) setMessage('已发布，但自动同步远端失败，请手动刷新。');
+          }
+        }
         return;
       }
       const before = revisionsOf(await backend.request(`${base}/revisions/${suffix}`));
@@ -389,8 +392,26 @@ export function ModelReview({
         `/app/document/${encodeURIComponent(node.remoteId)}`,
       );
       if (!active()) return;
-      if (comparableDefinition(saved) !== comparableDefinition(current))
-        throw new Error('当前文件与后台正文不一致，请保存同步或刷新后重新校验');
+      if (comparableDefinition(saved) !== comparableDefinition(current)) {
+        // The backend body moved (another editor or a finished review/publish
+        // server-side rewrite): pull it back automatically, then continue the
+        // check on the synced stamp — but only once per click, so a body that
+        // still diverges after the refresh surfaces a conflict error.
+        if (onRefresh && !recheckSpent.current && syncTried.current !== stamp) {
+          syncTried.current = stamp;
+          recheckSpent.current = true;
+          recheckPending.current = true;
+          setMessage('远端内容有更新，正在自动同步并继续技术检查…');
+          await onRefresh();
+          if (active()) {
+            // The stamp survived the refresh — the sync did not land locally.
+            recheckPending.current = false;
+            setError('远端内容有更新，但同步后本地文件未变化，请手动刷新后再技术检查');
+          }
+          return;
+        }
+        throw new Error('当前文件与后台正文不一致（同步后仍有冲突），请处理后重新技术检查');
+      }
       const definition = await backend.request<unknown>(`${base}/${suffix}`);
       if (!active()) return;
       if (
@@ -421,7 +442,7 @@ export function ModelReview({
       const after = revisionsOf(await backend.request(`${base}/revisions/${suffix}`));
       if (!active()) return;
       if (canonical(before) !== canonical(after))
-        throw new Error('校验期间模块草稿已变化，请重新校验');
+        throw new Error('校验期间模块草稿已变化，请重新技术检查');
       // Review metadata can change without incrementing the domain version number.
       const workspaceAfter = await backend.request<unknown>(
         `/app/workspace/${encodeURIComponent(applicationId)}/snapshot`,
@@ -432,7 +453,7 @@ export function ModelReview({
         workspaceAfter.applicationId !== applicationId ||
         workspaceAfter.revision !== workspace.revision
       )
-        throw new Error('校验期间 workspace 已变化，请重新校验');
+        throw new Error('校验期间 workspace 已变化，请重新技术检查');
       setCheckpoint({
         stamp,
         // `run` is gated on `ready`, which requires a backend connection.
@@ -447,7 +468,7 @@ export function ModelReview({
       if (active()) {
         setCheckpoint(undefined);
         setError(
-          (stage || approve
+          (action === 'submit'
             ? '评审提交未确认，请先刷新后台状态核实：'
             : action === 'publish'
               ? '发布未确认，请先查询已发布版本核实：'
@@ -463,28 +484,43 @@ export function ModelReview({
     }
   };
 
+  // The technical check is click-driven; saving alone checks nothing. The only
+  // automatic re-run continues a check that just synced a diverged backend
+  // body (recheckPending set in the diverged branch above), once per click.
+  useEffect(() => {
+    if (!recheckPending.current) return;
+    recheckPending.current = false;
+    if (ready) void run('check');
+    // `run` closes over per-render state; the stamp gate makes re-runs safe.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stamp, ready]);
+
   const unavailable = pending
-    ? '正在核对后台草稿，请稍候'
+    ? '正在技术检查后台草稿，请稍候'
     : !backend
-      ? '离线模式：请连接后台后校验'
+      ? '离线模式：请连接后台后技术检查'
       : isDirty !== false
         ? '请先保存并同步当前文件'
         : !ready
           ? '模型作用域与当前应用不匹配，或缺少模块信息'
           : receipt
-            ? receipt.status === 'approved'
-              ? '评审已确认，可在详情中发布'
-              : '评审已更新后台修订，请先同步远端模型'
+            ? '评审已确认，可发布新版本'
             : '';
-  const stageReason = readOnly
+  const submitReason = readOnly
     ? '当前模型只读'
     : unavailable ||
       (!fresh
-        ? '请先校验已保存草稿'
+        ? '请先技术检查已保存草稿'
         : checkpoint?.diagnostics.some((item) => item.severity === 'error')
-          ? '请先处理错误并重新校验'
+          ? '请先处理错误并重新技术检查'
           : '');
-  const publishReason = readOnly ? '当前模型只读' : !approved ? '请先确认设计评审' : '';
+  const publishReason = readOnly
+    ? '当前模型只读'
+    : !approved
+      ? '请先提交设计评审'
+      : publishWarnings.length > 0 && !warnConfirmed
+        ? '请先勾选确认 warning'
+        : '';
   const attribution = (path: string) => {
     const source = checkpoint?.sources
       ? diagnosticSource(path, checkpoint.definition, checkpoint.sources)
@@ -569,7 +605,7 @@ export function ModelReview({
     .filter(Boolean)
     .join('，');
   // The checked list outlives local edits: stamp equality already gates every
-  // stage/approve action, so keeping the (annotated) list visible is safe and
+  // submit/publish action, so keeping the (annotated) list visible is safe and
   // lets the user work through the remaining diagnostics.
   const stale = checkpoint ? checkpoint.stamp !== stamp : false;
   const editStateOf = (path: string) =>
@@ -586,61 +622,51 @@ export function ModelReview({
           onClick={() => setExpanded((value) => !value)}
           icon={expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
         >
-          问题与评审 · {checkpoint ? checkpoint.diagnostics.length : '未校验'}
+          问题与评审 · {checkpoint ? checkpoint.diagnostics.length : '未检查'}
         </Button>
         <span role="status">
           {unavailable ||
             (stale
               ? '草稿已修改，列表待复检'
               : fresh
-                ? '已校验，等待设计评审'
-                : '保存 → 同步 → 校验 → 评审')}
+                ? '技术检查完成，等待设计评审'
+                : '保存后点击技术检查，随后提交设计评审')}
         </span>
         <span title={unavailable}>
           <Button
-            aria-label={pending ? '处理中…' : '校验已保存草稿'}
+            aria-label={pending ? '处理中…' : '技术检查'}
             size="small"
             icon={pending ? <LoaderCircle size={13} className="animate-spin" /> : undefined}
             disabled={!ready || pending || Boolean(receipt)}
-            onClick={() => void run('check')}
+            onClick={() => {
+              // A fresh click starts a new chain, entitled to one auto re-run.
+              recheckSpent.current = false;
+              void run('check');
+            }}
           >
-            {pending ? '处理中…' : '校验已保存草稿'}
+            {pending ? '处理中…' : '技术检查'}
           </Button>
         </span>
-        <span title={stageReason}>
-          <Button
-            size="small"
-            icon={<ShieldCheck size={13} />}
-            disabled={Boolean(stageReason)}
-            onClick={() => void run('stage')}
-          >
-            暂存设计评审
-          </Button>
-        </span>
-        {onRefresh && (
-          <span title={!ready || pending ? unavailable : '重新读取后台模型及修订'}>
-            <Button size="small" disabled={!ready || pending} onClick={() => void run('refresh')}>
-              同步远端模型
-            </Button>
-          </span>
-        )}
       </div>
       {expanded && (
         <div className="ontology-review__details">
-          <p>校验后台已保存的模块合并草稿（含其他分组）。暂存评审不代表业务批准或发布。</p>
+          <p>
+            技术检查针对后台已保存的模块合并草稿（含其他分组），检查前自动同步远端、有更新则按同步后内容继续；
+            提交设计评审时依次完成暂存与确认并自动同步远端。
+          </p>
           {error && <p role="alert">{error}</p>}
           {message && <p role="status">{message}</p>}
-          {checkpoint && !receipt && (
+          {checkpoint && !receipt && !storedApproved && (
             <>
               <p role="status">
                 {checkpoint.diagnostics.length
-                  ? `共有 ${checkpoint.diagnostics.length} 条诊断，请核对后再评审。`
+                  ? `共有 ${checkpoint.diagnostics.length} 条诊断，请核对后提交设计评审。`
                   : '此修订没有诊断；仍需业务确认与工件验收。'}
               </p>
               {stale && (
                 <p role="status">
-                  本地正文相对上次校验已有修改；已改动的条目标注为「已修改 ·
-                  待复检」或「元素已移除」，其余结果仍基于修改前的校验。保存后请重新校验获取最新结果。
+                  本地正文相对上次技术检查已有修改；已改动的条目标注为「已修改 ·
+                  待复检」或「元素已移除」，其余结果仍基于修改前的检查。保存后请重新技术检查。
                 </p>
               )}
               {((onClearSources && ownBrokenSources.length > 0) ||
@@ -655,7 +681,7 @@ export function ModelReview({
                       onClick={() => {
                         onClearSources(ownBrokenSources);
                         setMessage(
-                          `已清除 ${ownBrokenSources.length} 处失效来源绑定（元素保留为纯语义定义）；请保存后重新校验。`,
+                          `已清除 ${ownBrokenSources.length} 处失效来源绑定（元素保留为纯语义定义）；请保存后重新技术检查。`,
                         );
                       }}
                     >
@@ -669,7 +695,7 @@ export function ModelReview({
                       onClick={() => {
                         onRemoveTransitions(ownTransitions);
                         setMessage(
-                          `已移除 ${ownTransitions.length} 处无效生命周期转换（悬空动作引用或动作目标与生命周期对象不一致）；请保存后重新校验。`,
+                          `已移除 ${ownTransitions.length} 处无效生命周期转换（悬空动作引用或动作目标与生命周期对象不一致）；请保存后重新技术检查。`,
                         );
                       }}
                     >
@@ -683,7 +709,7 @@ export function ModelReview({
                       onClick={() => {
                         onConfirmInferred(ownInferredKeys);
                         setMessage(
-                          `已确认 ${ownInferredKeys.length} 个推断元素（状态置为已核验 verified 并记录核验时间，不代填核验人）；请保存后重新校验。`,
+                          `已确认 ${ownInferredKeys.length} 个推断元素（状态置为已核验 verified 并记录核验时间，不代填核验人）；请保存后重新技术检查。`,
                         );
                       }}
                     >
@@ -777,55 +803,56 @@ export function ModelReview({
                   )}
                 </pre>
               </details>
-              {canApprove && (
-                <fieldset disabled={readOnly || pending} className="space-y-2">
-                  <legend>确认已暂存的设计评审</legend>
-                  <p>
-                    评审 {String(staged.reviewId)}；内容 {String(staged.contentHash)}
-                  </p>
-                  <label>
-                    评审说明
-                    <Input.TextArea
-                      defaultValue=""
-                      maxLength={4000}
-                      ref={(node) => {
-                        // antd forwards a TextAreaRef handle, not the element:
-                        // unwrap resizableTextArea.textArea (and nativeElement as
-                        // a fallback) down to the raw <textarea>.
-                        commentInput.current =
-                          node instanceof HTMLTextAreaElement
-                            ? node
-                            : record(node) &&
-                                record(node.resizableTextArea) &&
-                                node.resizableTextArea.textArea instanceof HTMLTextAreaElement
-                              ? node.resizableTextArea.textArea
-                              : record(node) && node.nativeElement instanceof HTMLTextAreaElement
-                                ? node.nativeElement
-                                : null;
-                      }}
-                    />
-                  </label>
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={acknowledged}
-                      onChange={(event) => setAcknowledged(event.target.checked)}
-                    />
-                    我已核对本次完整草稿；此操作只确认设计评审，不确认推断业务事实、不授予业务执行权限。
-                  </label>
-                  <Button size="small" disabled={!acknowledged} onClick={() => void run('approve')}>
-                    确认设计评审
-                  </Button>
-                </fieldset>
-              )}
+              <fieldset disabled={Boolean(submitReason) || pending} className="space-y-2">
+                <legend>提交设计评审</legend>
+                <p>
+                  {canApprove
+                    ? `检测到未完成确认的暂存评审 ${String(staged.reviewId)}；本次提交直接确认该暂存。`
+                    : '提交时依次完成暂存与确认，通过后自动同步远端模型；评审不代表业务批准或发布。'}
+                </p>
+                <label>
+                  评审说明
+                  <Input.TextArea
+                    defaultValue={commentDraft.current}
+                    maxLength={4000}
+                    onChange={(event) => {
+                      commentDraft.current = event.target.value;
+                    }}
+                    ref={(node) => {
+                      // antd forwards a TextAreaRef handle, not the element:
+                      // unwrap resizableTextArea.textArea (and nativeElement as
+                      // a fallback) down to the raw <textarea>.
+                      commentInput.current =
+                        node instanceof HTMLTextAreaElement
+                          ? node
+                          : record(node) &&
+                              record(node.resizableTextArea) &&
+                              node.resizableTextArea.textArea instanceof HTMLTextAreaElement
+                            ? node.resizableTextArea.textArea
+                            : record(node) && node.nativeElement instanceof HTMLTextAreaElement
+                              ? node.nativeElement
+                              : null;
+                    }}
+                  />
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={acknowledged}
+                    onChange={(event) => setAcknowledged(event.target.checked)}
+                  />
+                  我已核对本次完整草稿；此操作只确认设计评审，不确认推断业务事实、不授予业务执行权限。
+                </label>
+                <Button size="small" disabled={!acknowledged} onClick={() => void run('submit')}>
+                  提交设计评审
+                </Button>
+              </fieldset>
             </>
           )}
           {receipt && (
             <div role="status">
-              {receipt.status === 'approved' ? '评审已确认：' : '评审已暂存：'}
-              {String(receipt.reviewId)}
-              。后台修订已更新，请同步远端模型后继续；本地正文未被覆盖。
-              {receipt.status === 'approved' ? '' : '此操作未发布模型。'}
+              评审已确认：{String(receipt.reviewId)}
+              。后台修订已更新并自动同步远端模型；本地正文未被覆盖，此操作未发布模型。
               <details>
                 <summary>评审回执</summary>
                 <pre className="text-xs whitespace-pre-wrap">
@@ -841,67 +868,48 @@ export function ModelReview({
                 发布把后台合并草稿快照为不可变新版本并重建依赖索引；Agent
                 上下文与影响分析随即切换到新版本。
               </p>
-              {record(publication) && !published && (
-                <p role="status">
-                  {publication.status === 'ready'
-                    ? `预检通过（内容 ${String(publication.contentHash)}），可以发布。`
-                    : publication.status === 'blocked'
-                      ? '发布被阻断：存在 error 级诊断，请处理后重新预检。'
-                      : '存在 warning，需复核确认后才能发布：'}
-                </p>
-              )}
-              {record(publication) &&
-                !published &&
-                Array.isArray(publication.diagnostics) &&
-                publication.diagnostics.length > 0 && (
-                  <ul>
-                    {(publication.diagnostics as Diagnostic[]).map((item, index) => (
-                      <li key={index}>
-                        <strong>
-                          {item.severity} · {item.code}
-                        </strong>{' '}
-                        <code>{item.path}</code>：{item.message}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              {record(publication) &&
-                !published &&
-                publication.status === 'confirmation-required' && (
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={publishAck}
-                      onChange={(event) => setPublishAck(event.target.checked)}
-                    />
-                    我已复核上述 warning；确认按当前已评审内容发布该版本。
-                  </label>
-                )}
               {published ? (
                 <div role="status">
                   已发布 {String(published.ontologyId)} v{String(published.version)}
-                  。后台草稿已标记为已发布， 请同步远端模型；Agent 上下文与影响分析已切换到该版本。
+                  。后台草稿已标记为已发布并自动同步；Agent 上下文与影响分析已切换到该版本。
                 </div>
               ) : (
-                <span title={publishReason}>
-                  <Button
-                    size="small"
-                    disabled={Boolean(publishReason)}
-                    onClick={() => void run('preview')}
-                  >
-                    发布预检
-                  </Button>{' '}
-                  {publication?.status === 'ready' && (
-                    <Button size="small" onClick={() => void run('publish')}>
+                <>
+                  {publishWarnings.length > 0 && (
+                    <>
+                      <p role="status">
+                        存在 {publishWarnings.length} 条 warning，需复核确认后才能发布：
+                      </p>
+                      <ul>
+                        {publishWarnings.map((item, index) => (
+                          <li key={index}>
+                            <strong>
+                              {item.severity} · {item.code}
+                            </strong>{' '}
+                            <code>{item.path}</code>：{item.message}
+                          </li>
+                        ))}
+                      </ul>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={warnConfirmed}
+                          onChange={(event) => setWarnConfirmed(event.target.checked)}
+                        />
+                        我已复核上述 warning；确认按当前已评审内容发布该版本。
+                      </label>
+                    </>
+                  )}
+                  <span title={publishReason}>
+                    <Button
+                      size="small"
+                      disabled={Boolean(publishReason)}
+                      onClick={() => void run('publish')}
+                    >
                       发布新版本
                     </Button>
-                  )}
-                  {publication?.status === 'confirmation-required' && (
-                    <Button size="small" disabled={!publishAck} onClick={() => void run('publish')}>
-                      确认并发布
-                    </Button>
-                  )}
-                </span>
+                  </span>
+                </>
               )}
             </fieldset>
           )}
@@ -922,8 +930,8 @@ export function ModelReview({
             : stale
               ? '待复检'
               : fresh
-                ? '已校验'
-                : '未校验',
+                ? '已检查'
+                : '未检查',
     );
   });
   return onRender ? null : view;

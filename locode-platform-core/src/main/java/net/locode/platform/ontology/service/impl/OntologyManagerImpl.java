@@ -114,35 +114,6 @@ public class OntologyManagerImpl implements OntologyManager {
         return document;
     }
 
-    /**
-     * 发布：合并草稿 → 快照（版本递增、不可变）→ 重建三张索引，同事务
-     */
-    @Override
-    @Transactional(readOnly = true)
-    public JSONObject previewPublication(String applicationId, String moduleId) {
-        var app = access.requireModule(applicationId, moduleId, true);
-        JSONObject revisions = draftStore.getRevisions(applicationId, moduleId);
-        JSONObject draft = draftStore.getMergedDraft(applicationId, moduleId);
-        if (draft == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "未找到模块本体草稿");
-        }
-        JSONObject merged = JSONObject.parseObject(draft.toJSONString());
-        access.requireScope(merged, app, moduleId);
-        List<OntologyDiagnostic> diagnostics = new ArrayList<>(ontologyValidationService.validate(merged));
-        if (!(merged.get("objects") instanceof JSONArray objects) || objects.isEmpty()) {
-            diagnostics.add(new OntologyDiagnostic("error", "ONT-PUB-601", "objects",
-                    "本体定义缺少对象（objects 为空）", "OntologyManager"));
-        }
-        if (!ontologyValidationService.hasBlockingError(diagnostics)) {
-            diagnostics.addAll(driftDetector.detectSnapshot(applicationId, moduleId, merged));
-        }
-        if (!revisions.equals(draftStore.getRevisions(applicationId, moduleId))) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "ONT-VER-301 草稿已变化，请重新检查");
-        }
-        merged.put("x-draft-revisions", revisions);
-        return OntologyPublication.preview(merged, diagnostics, access.currentUser());
-    }
-
     @Override
     public JSONObject stageDraft(String applicationId, String moduleId, JSONObject expectedRevisions) {
         var app = access.requireModule(applicationId, moduleId, true);
@@ -221,12 +192,12 @@ public class OntologyManagerImpl implements OntologyManager {
 
     @Override
     public OntologyDefine publishOntology(String applicationId, String moduleId, String userCode) {
-        return publishOntology(applicationId, moduleId, userCode, null);
+        return publishOntology(applicationId, moduleId, userCode, false);
     }
 
     @Override
     public OntologyDefine publishOntology(String applicationId, String moduleId, String userCode,
-                                           String confirmationToken) {
+                                           boolean warningsConfirmed) {
         var app = access.requireModule(applicationId, moduleId, true);
         if (!StringUtils.equals(userCode, access.currentUser())) {
             throw OntologyAccess.denied();
@@ -258,7 +229,7 @@ public class OntologyManagerImpl implements OntologyManager {
             diagnostics.addAll(driftDetector.detectSnapshot(applicationId, moduleId, merged));
         }
         merged.put("x-draft-revisions", draftStore.getRevisions(applicationId, moduleId));
-        OntologyPublication.enforce(merged, diagnostics, confirmationToken, userCode);
+        OntologyPublication.enforce(merged, diagnostics, warningsConfirmed, userCode);
         JSONObject scope = merged.getJSONObject("scope");
         String topUnit = scope == null ? null : scope.getString("topUnit");
         if (StringUtils.isBlank(topUnit)) {
