@@ -21,7 +21,7 @@ The index may include `resourceId`, `resourceName`, `scannedAt`, and `tables[]` 
 
 The target table context may include `resourceId`, `tableName`, labels/comments, `classification`, `metadataTableId`, `physicalTableId`, `draftTableId`, `draftPublishStatus`, `columnsSource`, and `columns[]` with physical `name`, runtime `propertyName`, type, primary key, nullability, defaults, and comments.
 
-`columnsSource` plus `columns` is the runtime view for Page/Gateway/API work and intentionally prefers metadata, then physical, then draft. Target table context may also include source-specific design views: `metadataColumns`, `physicalColumns`, and `draftColumns`. Use those arrays for ER table-structure design and draft-save payloads.
+`columnsSource` plus `columns` is the runtime view for Page/Gateway/API work. The public `db_read_context` tool returns metadata columns once as `columns`, retaining distinct `draftColumns` for editing. For draft-only tables, `columnsSource=draft` and `columns` is the complete editable draft. Internal editor contexts can carry source-specific views, but do not require their duplicate arrays in public tool responses. Use native `verificationLayer` reads for independent structural evidence.
 
 Use the index only to find the target table context. Use the target table context for column facts and `metadataTableId`.
 

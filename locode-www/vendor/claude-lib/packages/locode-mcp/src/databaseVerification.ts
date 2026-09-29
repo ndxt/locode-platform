@@ -109,7 +109,7 @@ function identifiedRows(rows: Record<string, unknown>[], key: string, label: str
 }
 
 /** Bounded, complete pages only: malformed, overlapping or changing totals never become an empty list. */
-async function readAll(
+export async function readCompleteDatabaseRows(
   client: LocodeBackendClient,
   path: string,
   key: string,
@@ -185,13 +185,13 @@ export async function readDatabaseVerificationSnapshot(
     source = parseOptionalJsonObject(table.metadataJson) ?? {};
     columns = records(source.columns, 'Draft columns');
   } else if (layer === 'metadata') {
-    columns = await readAll(
+    columns = await readCompleteDatabaseRows(
       client,
       `/res/meta/columns/${encodeURIComponent(tableId)}`,
       'columnName',
       signal,
     );
-    relations = await readAll(
+    relations = await readCompleteDatabaseRows(
       client,
       `/res/meta/relations/${encodeURIComponent(tableId)}`,
       'relationId',

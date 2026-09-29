@@ -26,6 +26,17 @@ fields raise a partial-write error. Its payload is the intent, never substituted
 readback. The confirmed write is not replayed. This establishes draft persistence only, not DDL,
 physical constraints or business behavior.
 
+Ordinary `db__read_context` discovery returns only the selected table and its incident relations,
+or catalog pages sorted by tableId (offset/limit, default 50, maximum 100). Follow nextOffset for
+the full catalog; live changes require restarting enumeration. `catalogTableCount` retains the
+catalog denominator. Missing targets do not expand to the full catalog. Raw catalog/resource
+records and duplicate column views are omitted; target rawTable, complete columns and distinct
+draftColumns remain. columnsSource identifies columns; draft-only results return them once as
+columns. Internal editor reads and native verification retain their complete representations.
+Catalog and selected metadata-column reads share the bounded complete-page reader; truncated,
+malformed or overlapping pages fail rather than claim a smaller denominator. This projection
+reduces model-visible output, not backend request count or proven end-to-end token cost.
+
 `db__read_context` accepts `verificationLayer: draft | metadata | physical` with explicit
 resourceId and native tableId (draft ID for draft, metadata ID for metadata/physical). Strict
 snapshots independently read native sources, traverse bounded complete column/relation pages,

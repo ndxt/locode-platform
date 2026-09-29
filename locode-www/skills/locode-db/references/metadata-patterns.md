@@ -50,7 +50,7 @@ Read the index to locate the target table and its `tableContextFileId` / `tableC
 The target table context has two field views:
 
 - Runtime view: `columnsSource` plus `columns`. Use this for Page/Gateway/API work. It intentionally prefers metadata, then physical, then draft, because metadata nodes and physical SQL can only read published/runtime structures.
-- Design view: `metadataColumns`, `physicalColumns`, and `draftColumns`. Use this for ER table-structure design, draft-save payloads, and deciding which draft fields still need publish.
+- Design view: public `db_read_context` retains `draftColumns` alongside metadata `columns`; draft-only tables use `columnsSource=draft` and `columns`. Do not expect duplicate metadataColumns in public responses. Compare independent native layers before claiming published structure.
 
 Do not inspect ER raw graph JSON, module `table-design`, old `__db` / `__meta` sidecars, screenshots, file-search misses, or every table context file in bulk to decide metadata state.
 
@@ -81,7 +81,7 @@ For a new business table in live Locode:
 For modifying an existing table:
 
 1. Read the target table context to get `draftTableId`/state and source-specific columns.
-   Use `draftColumns` as the complete replacement baseline when present; otherwise start from runtime `columns`.
+   Use `draftColumns` as the complete replacement baseline when metadata exists; for a draft-only table require `columnsSource=draft` and use `columns`. A missing indicated draft view requires rereading, not replacing it with metadata.
 2. Build the complete replacement `columns` list, including unchanged columns.
 3. Call `db_save_draft_table_columns` with the current tool's identity fields and complete `columns`. If changing indexes, follow `index-publication.md`; omitted indexes preserve current definitions.
 4. Re-read hidden context.

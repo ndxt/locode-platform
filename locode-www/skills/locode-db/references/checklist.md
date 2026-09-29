@@ -9,7 +9,7 @@ Use this checklist before finalizing DB metadata, draft-table, or offline `.db.j
 - A bound database resource was found, or the user selected one from referenceable resources.
 - Existing metadata state was checked only through `database-er-ai-context` and the target `database-er-ai-table-context`.
 - ER raw graph JSON, module `table-design`, old sidecars, screenshots, file-search misses, and non-target table files were not used to infer metadata state.
-- Page/Gateway/API generation used runtime `columns`; ER table-structure design used `draftColumns` plus `metadataColumns` / `physicalColumns`.
+- Page/Gateway/API generation used `columns` with `columnsSource`; structure editing used complete `draftColumns` when metadata exists, otherwise `columnsSource=draft` and `columns`. Native verification independently compared draft/metadata/physical values.
 - New live tables were created with `db_create_draft_table`, not local directories or `.db.json`.
 - Existing table changes were saved with `db_save_draft_table_columns`, sending the complete replacement column list.
 - Draft save was treated as `/res/table` only, not as real physical table publish.

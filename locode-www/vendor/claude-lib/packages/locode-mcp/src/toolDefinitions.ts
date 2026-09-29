@@ -459,7 +459,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_DB_READ_CONTEXT_TOOL_NAME,
     description:
-      'Read database metadata or fresh native verificationLayer: draft (draft tableId), metadata/physical (metadata tableId), with resourceId. Register complete intended /columns, draft/metadata /tableProperties, metadata /relations or physical /primaryKeys,/indexes,/importedKeys,/exportedKeys checks against the returned native target. Physical identity preserves the driver case rule. For bounded three-layer differences and content digests, use compareLayers=true with resourceId, metadata tableId and draftTableId, without verificationLayer. Comparison is diagnostic, not completion evidence. No writes; structure does not prove business behavior.',
+      'Read selected table metadata and related references, or a compact catalog page with offset/limit (default 50, max 100; follow nextOffset). Paging cannot mix with table selectors or verification modes. columnsSource identifies columns; distinct editable draftColumns remain separate. For fresh native verificationLayer use draft (draft tableId) or metadata/physical (metadata tableId), with resourceId. Register complete intended /columns, /tableProperties, metadata /relations or physical /primaryKeys,/indexes,/importedKeys,/exportedKeys checks against the native target. For bounded three-layer differences and digests use compareLayers=true with resourceId, metadata tableId and draftTableId. Diagnostic reads do not prove publication or business behavior.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -470,6 +470,8 @@ const LOCODE_BASE_TOOLS: Array<{
         verificationLayer: { type: 'string', enum: ['draft', 'metadata', 'physical'] },
         compareLayers: { type: 'boolean' },
         draftTableId: { type: 'string' },
+        offset: { type: 'integer', minimum: 0 },
+        limit: { type: 'integer', minimum: 1, maximum: 100 },
       },
       additionalProperties: false,
     },

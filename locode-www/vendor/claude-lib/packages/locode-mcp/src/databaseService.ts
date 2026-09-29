@@ -56,6 +56,7 @@ import {
   readDatabaseVerificationSnapshot,
   parseDatabaseVerificationTarget,
   databaseVerificationTarget,
+  readCompleteDatabaseRows,
   type DatabaseVerificationTarget,
 } from './databaseVerification.js';
 
@@ -1419,17 +1420,21 @@ export class LocodeDatabaseService {
   }
 
   private async readMetadataTables(resourceId: string): Promise<LocodeDatabaseTableOption[]> {
-    const payload = await this.options.client.request<unknown>(`/res/meta/tables/${resourceId}`, {
-      query: { pageNo: 1, pageSize: 500 },
-    });
-    return extractList<unknown>(payload).flatMap(normalizeMetadataTable);
+    const rows = await readCompleteDatabaseRows(
+      this.options.client,
+      `/res/meta/tables/${encodeURIComponent(resourceId)}`,
+      'tableId',
+    );
+    return rows.flatMap(normalizeMetadataTable);
   }
 
   private async readDraftTables(resourceId: string): Promise<LocodeDatabaseDraftTableOption[]> {
-    const payload = await this.options.client.request<unknown>(`/res/table/list/${resourceId}`, {
-      query: { pageNo: 1, pageSize: 500 },
-    });
-    return extractList<unknown>(payload).flatMap(normalizeDraftTable);
+    const rows = await readCompleteDatabaseRows(
+      this.options.client,
+      `/res/table/list/${encodeURIComponent(resourceId)}`,
+      'tableId',
+    );
+    return rows.flatMap(normalizeDraftTable);
   }
 
   private async readMetadataRelations(tables: LocodeDatabaseTableOption[]): Promise<{
@@ -1477,16 +1482,15 @@ export class LocodeDatabaseService {
   private async readMetadataTableContext(
     table: LocodeDatabaseTableOption,
   ): Promise<NonNullable<LocodeDatabaseReadContextResult['tableContext']>> {
-    const [rawTablePayload, rawColumnsPayload] = await Promise.all([
+    const [rawTablePayload, columns] = await Promise.all([
       this.options.client.request<unknown>(`/res/meta/table/${table.tableId}`),
-      this.options.client.request<unknown>(`/res/meta/columns/${table.tableId}`, {
-        query: { tableId: table.tableId, pageNo: 1, pageSize: 500 },
-      }),
+      readCompleteDatabaseRows(
+        this.options.client,
+        `/res/meta/columns/${encodeURIComponent(table.tableId)}`,
+        'columnName',
+      ),
     ]);
     const rawTable = isRecord(rawTablePayload) ? rawTablePayload : table.raw;
-    const columns = extractList<unknown>(rawColumnsPayload)
-      .filter(isRecord)
-      .map((column) => ({ ...column }));
     return {
       type: 'database-er-ai-table-context',
       version: 1,

@@ -1,5 +1,6 @@
 import type { LocodeArtifactService } from './artifactService.js';
 import { contextPage, projectApplicationContext, projectFileRead } from './contextProjection.js';
+import { projectDatabaseContext } from './databaseContextProjection.js';
 import type {
   LocodeApiTestCaseInput,
   LocodeArtifactInput,
@@ -502,6 +503,18 @@ async function executeLocodeArtifactToolInternal(
   if (name === LOCODE_DB_LIST_RESOURCES_TOOL_NAME) return await service.listDatabaseResources();
   if (name === LOCODE_DB_READ_CONTEXT_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
+    const selected = [parsed.tableId, parsed.tableName, parsed.tableKey].some(
+      (value) => typeof value === 'string' && Boolean(value.trim()),
+    );
+    const paging = parsed.offset !== undefined || parsed.limit !== undefined;
+    if (
+      paging &&
+      (selected || parsed.verificationLayer !== undefined || parsed.compareLayers === true)
+    )
+      throw new Error(
+        'offset/limit apply only to database catalog discovery, without a selector or verification mode.',
+      );
+    const page = contextPage(parsed);
     if (parsed.compareLayers !== undefined && typeof parsed.compareLayers !== 'boolean')
       throw new Error('compareLayers must be a boolean.');
     if (parsed.compareLayers === true) {
@@ -540,12 +553,13 @@ async function executeLocodeArtifactToolInternal(
         tableId: parsed.tableId,
       });
     }
-    return await service.readDatabaseContext({
+    const context = await service.readDatabaseContext({
       ...(typeof parsed.resourceId === 'string' ? { resourceId: parsed.resourceId } : {}),
       ...(typeof parsed.tableId === 'string' ? { tableId: parsed.tableId } : {}),
       ...(typeof parsed.tableName === 'string' ? { tableName: parsed.tableName } : {}),
       ...(typeof parsed.tableKey === 'string' ? { tableKey: parsed.tableKey } : {}),
     });
+    return projectDatabaseContext(context, { ...page, selected });
   }
   if (name === LOCODE_DICTIONARY_LIST_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
