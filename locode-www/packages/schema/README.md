@@ -24,7 +24,7 @@
   - `builtinContracts`
   - `getBuiltinContract(...)`
 - 定义助手有限表单契约（`types/agent-form.ts`）：从 API inputSchema 编译 `AgentFormSpec`，未知规则回退业务页面；草稿与正式提交分开校验。此模块只处理字段和数据，不解释字符串表达式、不执行网络调用，也不承担授权或用户确认。
-- 独立工作流展示元数据由 `WorkflowEdgeLayout` / `WorkflowDocumentLayout` 及同名 normalizer 统一：完整折线路径、端口位置和标签位置仅用于编辑展示，后台对应 `editorLayout`；不内嵌发布时可能重映射的节点/边 ID，不影响执行条件，也不用于页面 ActionChain。几何计算由 `@shenbi/workflow-layout` 实现，Schema 不依赖 ELK。
+- 独立工作流展示元数据由 `WorkflowElementLayout` / `WorkflowEdgeLayout` / `WorkflowDocumentLayout` 及同名 normalizer 统一：节点、分组和泳道的位置来源为 `{version:1, mode:'auto'|'manual', fixed?:boolean}`，缺失不补写，旧位置按手工保护；`isWorkflowElementLayout` 为生成文档的严格形状检查。完整折线路径、端口位置和标签位置仅用于编辑展示，后台对应 `editorLayout`；不内嵌发布时可能重映射的节点/边 ID，不影响执行条件，也不用于页面 ActionChain。几何计算由 `@shenbi/workflow-layout` 实现，Schema 不依赖 ELK。
 - `AgentParameterOptions` 为实际查询结果派生的 ID/标签，供 API 和页面补参共用；原参数 Schema 不变，查询来源核验与使用时重验由运行服务完成，前端标签不授予业务权限。支持顶层单个 ID 或字符串/数值 ID 数组，数组选项约束应用到 items，提交前逐个重验且不得重复对象。
 - `AgentChartSpec` / `AgentAnalysisView` 仅承载有限图型、字段映射、服务端提取的真实查询快照与来源。不得添加脚本、表达式或任意数据源；查询授权、结果引用与恢复时重验由运行服务负责，图表不是实时业务状态或新增权限。
   连续对话仅改图型时复用当前私人会话中重验有权的快照，保留原始查询时间、条件、数值与截断信息；改日期、过滤条件、维度或比较期间必须重新查询，不能借改图型重写快照。

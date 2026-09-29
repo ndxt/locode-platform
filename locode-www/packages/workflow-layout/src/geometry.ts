@@ -1,9 +1,11 @@
+import { isWorkflowElementLayout } from '@shenbi/schema';
 import type {
   WorkflowDocumentLayout,
   WorkflowEdgeLayout,
   WorkflowLayoutDirection,
   WorkflowLayoutPoint,
   WorkflowLayoutPort,
+  WorkflowElementLayout,
 } from '@shenbi/schema';
 
 export type {
@@ -12,6 +14,7 @@ export type {
   WorkflowLayoutDirection,
   WorkflowLayoutPoint,
   WorkflowLayoutPort,
+  WorkflowElementLayout,
 };
 
 export interface WorkflowLayoutNode {
@@ -20,6 +23,7 @@ export interface WorkflowLayoutNode {
   x: number;
   y: number;
   properties?: Record<string, unknown> | undefined;
+  layout?: WorkflowElementLayout | undefined;
   ports?:
     | Array<{
         id: string;
@@ -51,6 +55,7 @@ export interface WorkflowLayoutDocument {
         y: number;
         width: number;
         height: number;
+        layout?: WorkflowElementLayout | undefined;
         entryNodeId?: string | undefined;
         exits?: Array<{ id: string; nodeId?: string | undefined }> | undefined;
       }>
@@ -64,6 +69,7 @@ export interface WorkflowLayoutDocument {
         laneHeight?: number | string | undefined;
         laneOrder?: number | string | undefined;
         stageOrder?: number | string | undefined;
+        layout?: WorkflowElementLayout | undefined;
       }>
     | undefined;
 }
@@ -251,6 +257,23 @@ export function segmentHitsRect(
   }
   return lo < hi;
 }
+/** Endpoint contact is allowed, but no segment may enter the actual node interior. */
+export function segmentHitsWorkflowNode(
+  a: WorkflowLayoutPoint,
+  b: WorkflowLayoutPoint,
+  node: WorkflowLayoutNode,
+): boolean {
+  const size = getWorkflowNodeSize(node);
+  if (!isCompactWorkflowNode(node)) return segmentHitsRect(a, b, { x: node.x, y: node.y, ...size });
+  const center = { x: node.x + size.width / 2, y: node.y + size.height / 2 },
+    dx = b.x - a.x,
+    dy = b.y - a.y;
+  const denominator = dx * dx + dy * dy;
+  const t = denominator
+    ? Math.max(0, Math.min(1, ((center.x - a.x) * dx + (center.y - a.y) * dy) / denominator))
+    : 0;
+  return Math.hypot(a.x + t * dx - center.x, a.y + t * dy - center.y) < size.width / 2 - epsilon;
+}
 export function routeSegments(
   points: WorkflowLayoutPoint[],
 ): Array<[WorkflowLayoutPoint, WorkflowLayoutPoint]> {
@@ -313,6 +336,41 @@ export function inspectWorkflowLayout(document: WorkflowLayoutDocument): Workflo
     bounds: { x: 0, y: 0, width: 0, height: 0 },
     issues,
   };
+  for (const element of [
+    ...document.nodes,
+    ...(document.groups ?? []),
+    ...(document.stages ?? []),
+  ]) {
+    if (element.layout !== undefined && !isWorkflowElementLayout(element.layout))
+      issues.push({
+        code: 'FLOW_LAYOUT_INVALID_ELEMENT_METADATA',
+        severity: 'error',
+        nodeIds: 'id' in element ? [element.id] : element.stageCode ? [element.stageCode] : [],
+        edgeIds: [],
+        message:
+          '节点、分组或泳道的 layout 必须为 version:1、mode:auto/manual 和可选布尔 fixed，不接受其他字段。',
+      });
+  }
+  if (
+    document.nodes.length > 250 ||
+    document.edges.length > 600 ||
+    document.edges.reduce(
+      (sum, edge) => sum + (Array.isArray(edge.layout?.points) ? edge.layout.points.length : 0),
+      0,
+    ) > 20000
+  ) {
+    quality.bounds = unionBounds(
+      document.nodes.map((node) => getWorkflowNodeBounds(node, direction)),
+    );
+    issues.push({
+      code: 'FLOW_LAYOUT_BUDGET',
+      severity: 'error',
+      nodeIds: [],
+      edgeIds: [],
+      message: '几何检查超过250个节点、600条连线或20000个路径点的计算预算，未执行成对碰撞检查。',
+    });
+    return quality;
+  }
   const nodes = document.nodes.filter((node) => node.type !== 'group');
   const nodeById = new Map(nodes.map((node) => [node.id, node]));
   const groups = new Map((document.groups ?? []).map((group) => [group.id, group]));
@@ -429,15 +487,14 @@ export function inspectWorkflowLayout(document: WorkflowLayoutDocument): Workflo
     );
     for (let i = 0; i < nodes.length; i++) {
       const node = nodes[i]!;
-      if (node.id === edge.startNodeId || node.id === edge.endNodeId) continue;
-      if (segments.some(([a, b]) => segmentHitsRect(a, b, rects[i]!))) {
+      if (segments.some(([a, b]) => segmentHitsWorkflowNode(a, b, node))) {
         quality.edgeNodeHits++;
         issues.push({
           code: 'FLOW_LAYOUT_EDGE_NODE_HIT',
           severity: 'error',
           nodeIds: [node.id],
           edgeIds: [edge.id],
-          message: '连线穿过其他节点。',
+          message: '连线穿过节点内部。',
         });
       }
     }

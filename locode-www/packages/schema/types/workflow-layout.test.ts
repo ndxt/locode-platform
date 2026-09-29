@@ -1,7 +1,36 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeWorkflowDocumentLayout, normalizeWorkflowEdgeLayout } from './workflow-layout';
+import {
+  normalizeWorkflowDocumentLayout,
+  normalizeWorkflowEdgeLayout,
+  normalizeWorkflowElementLayout,
+  isWorkflowElementLayout,
+} from './workflow-layout';
 
 describe('workflow visual metadata', () => {
+  it('normalizes explicit element provenance without backfilling legacy positions', () => {
+    expect(normalizeWorkflowElementLayout(undefined)).toBeUndefined();
+    expect(normalizeWorkflowElementLayout({ mode: 'auto', fixed: true })).toBeUndefined();
+    expect(normalizeWorkflowElementLayout({ version: 2, mode: 'auto' })).toBeUndefined();
+    expect(normalizeWorkflowElementLayout({ version: 1, mode: 'unknown' })).toBeUndefined();
+    expect(normalizeWorkflowElementLayout({ version: 1, mode: ['auto'] })).toBeUndefined();
+    expect(isWorkflowElementLayout({ version: 1, mode: ['auto'] })).toBe(false);
+    expect(
+      normalizeWorkflowElementLayout({
+        version: 1,
+        mode: 'manual',
+        fixed: false,
+        nodeId: 'private',
+      }),
+    ).toEqual({ version: 1, mode: 'manual', fixed: false });
+    expect(normalizeWorkflowElementLayout({ version: 1, mode: 'auto', fixed: true })).toEqual({
+      version: 1,
+      mode: 'auto',
+      fixed: true,
+    });
+    expect(isWorkflowElementLayout({ version: 1, mode: 'auto', extra: true })).toBe(false);
+    expect(isWorkflowElementLayout({ version: 1, mode: 'auto', fixed: 'true' })).toBe(false);
+    expect(isWorkflowElementLayout({ version: 1, mode: 'manual', fixed: false })).toBe(true);
+  });
   it('normalizes a complete path without embedding business IDs', () => {
     const input = {
       version: 1,

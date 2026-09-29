@@ -14,7 +14,7 @@ it('loads ELK inside an existing Worker without replacing its message handler', 
       ],
       edges: [{ id: 'edge', startNodeId: 'start', endNodeId: 'end' }],
     };
-    const result = await layoutWorkflow(input);
+    const result = await layoutWorkflow(input, { operation: 'rearrange' });
     expect(result.quality.nodeOverlaps + result.quality.edgeNodeHits).toBe(0);
     expect(workerScope.onmessage).toBe(onmessage);
     expect(Object.getOwnPropertyDescriptor(globalThis, 'document')).toBeUndefined();

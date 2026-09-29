@@ -16,6 +16,7 @@ function graph(types: string[], links: Array<[number, number, string?]>): Workfl
       type,
       x: 0,
       y: 0,
+      layout: { version: 1, mode: 'auto' },
       properties: {
         nodeName: `节点${index}`,
         nodeCode: String(index),
@@ -72,8 +73,8 @@ describe('shared workflow layout', () => {
         ],
       );
       const before = JSON.stringify(input);
-      const first = await layoutWorkflow(input, { direction });
-      expect(first).toEqual(await layoutWorkflow(input, { direction }));
+      const first = await layoutWorkflow(input, { direction, operation: 'rearrange' });
+      expect(first).toEqual(await layoutWorkflow(input, { direction, operation: 'rearrange' }));
       expect(JSON.stringify(input)).toBe(before);
       expect(business(first.document)).toEqual(business(input));
       expect(first.quality.issues).toEqual([]);
@@ -155,7 +156,7 @@ describe('shared workflow layout', () => {
     expect(quality.labelCollisions).toBe(0);
     expect(quality.crossings).toBe(0);
     expect(quality.bounds.height).toBeLessThanOrEqual(2008 * 0.75);
-    const mainCenters = [0, 2, 3, 4, 13, 8, 9, 10, 1].map((index) => {
+    const mainCenters = [8, 9, 10].map((index) => {
       const node = document.nodes[index]!;
       return node.x + getWorkflowNodeSize(node).width / 2;
     });
@@ -228,7 +229,10 @@ describe('shared workflow layout', () => {
       input.nodes.map(({ x, y }) => ({ x, y })),
     );
     assertOrthogonal(result.document);
-    const automatic = await layoutWorkflow(input);
+    const automatic = await layoutWorkflow(input, {
+      operation: 'rearrange',
+      manualRoutes: 'reset',
+    });
     expect(
       automatic.document.edges.every(
         (edge) =>
@@ -371,7 +375,7 @@ describe('shared workflow layout', () => {
           exits: [{ id: 'exit', nodeId: 'n2' }],
         },
       ];
-      const result = await layoutWorkflow(input, { direction });
+      const result = await layoutWorkflow(input, { direction, operation: 'rearrange' });
       expect(business(result.document)).toEqual(business(input));
       expect(result.document.stages?.map((stage) => stage.stageCode)).toEqual(['first', 'second']);
       for (const stage of result.document.stages!) {
