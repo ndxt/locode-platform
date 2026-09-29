@@ -5,6 +5,15 @@ import type { PluginBackendService } from '@shenbi/editor-plugin-api';
 import { diagnosticTarget, diagnosticAttribution } from './diagnostic-target';
 import { diagnosticSource, type ModelSource } from './model-sources';
 import { record } from './model-graph';
+import {
+  brokenSourceContainerPath,
+  hasLifecycleTransition,
+  hasProvenanceEntry,
+  inferredKeyFromPath,
+  transitionSelectorFromPath,
+  type InferredElementKey,
+  type LifecycleTransitionSelector,
+} from './model-edit';
 
 type Json = Record<string, unknown>;
 interface Diagnostic {
@@ -39,6 +48,16 @@ function definitionOf(content: object | string | undefined): Json | undefined {
     return undefined;
   }
 }
+// Server-managed revision/review metadata: every workspace save rewrites
+// version (number/baseVersion/state) and strips review receipts, so these keys
+// can never match the local file and must not gate the consistency check.
+const SERVER_MANAGED_KEYS = ['version', 'x-design-review', 'x-publish-review'];
+function comparableDefinition(value: unknown): string {
+  if (!record(value)) return canonical(value);
+  const rest = { ...value };
+  for (const key of SERVER_MANAGED_KEYS) delete rest[key];
+  return canonical(rest);
+}
 function revisionsOf(value: unknown): Json {
   if (
     !record(value) ||
@@ -49,6 +68,25 @@ function revisionsOf(value: unknown): Json {
   )
     throw new Error('草稿修订信息不完整，请先保存并同步模块文件');
   return value;
+}
+// Diagnostics are grouped by severity so blockers are visible at a glance;
+// batch repairs are offered per problem kind, never across group files.
+const SEVERITY_GROUPS = [
+  { severity: 'error', title: '错误', note: '阻断评审' },
+  { severity: 'warning', title: '警告', note: '需复核' },
+  { severity: 'info', title: '提示', note: '参考' },
+] as const;
+function uniqueByKey<T>(items: T[], keyOf: (item: T) => string): T[] {
+  const seen = new Set<string>();
+  const result: T[] = [];
+  for (const item of items) {
+    const key = keyOf(item);
+    if (!seen.has(key)) {
+      seen.add(key);
+      result.push(item);
+    }
+  }
+  return result;
 }
 
 export function ModelReview({
@@ -63,6 +101,9 @@ export function ModelReview({
   onRender,
   loadSources,
   onRevealExternal,
+  onClearSources,
+  onRemoveTransitions,
+  onConfirmInferred,
 }: {
   content?: object | string | undefined;
   fileId?: string | undefined;
@@ -75,6 +116,9 @@ export function ModelReview({
   loadSources?: (() => Promise<ModelSource[]>) | undefined;
   onRevealExternal?: ((fileId: string, target?: string) => void) | undefined;
   onRender?: (view: React.ReactNode, count?: number, status?: string) => void;
+  onClearSources?: ((containerPaths: string[]) => void) | undefined;
+  onRemoveTransitions?: ((selectors: LifecycleTransitionSelector[]) => void) | undefined;
+  onConfirmInferred?: ((keys: InferredElementKey[]) => void) | undefined;
 }) {
   const [checkpoint, setCheckpoint] = useState<Checkpoint>();
   const [pending, setPending] = useState(false);
@@ -84,6 +128,9 @@ export function ModelReview({
   const [comment, setComment] = useState('');
   const [acknowledged, setAcknowledged] = useState(false);
   const [message, setMessage] = useState('');
+  const [publication, setPublication] = useState<Json>();
+  const [published, setPublished] = useState<Json>();
+  const [publishAck, setPublishAck] = useState(false);
   const requestId = useRef(0);
   const inFlight = useRef(false);
   const current = definitionOf(content);
@@ -104,6 +151,12 @@ export function ModelReview({
   );
   const fresh = checkpoint?.stamp === stamp && checkpoint.backend === backend && ready && !receipt;
   const staged = checkpoint?.definition['x-design-review'];
+  // Publication is allowed right after an approved receipt, or after re-checking
+  // a synced draft whose stored design review is already approved.
+  const approved = Boolean(
+    (receipt && receipt.status === 'approved') ||
+    (fresh && record(staged) && staged.status === 'approved'),
+  );
   const canApprove =
     fresh &&
     record(staged) &&
@@ -125,6 +178,9 @@ export function ModelReview({
     setComment('');
     setAcknowledged(false);
     setMessage('');
+    setPublication(undefined);
+    setPublished(undefined);
+    setPublishAck(false);
     setPending(false);
     onBusy(false);
     return () => {
@@ -132,7 +188,7 @@ export function ModelReview({
     };
   }, [stamp, backend, isDirty, onBusy]);
 
-  const run = async (action: 'check' | 'stage' | 'approve' | 'refresh') => {
+  const run = async (action: 'check' | 'stage' | 'approve' | 'refresh' | 'preview' | 'publish') => {
     setExpanded(true);
     const stage = action === 'stage';
     const approve = action === 'approve';
@@ -151,7 +207,17 @@ export function ModelReview({
           !comment.trim() ||
           comment.trim().length > 4000)) ||
       (stage &&
-        (!fresh || readOnly || checkpoint.diagnostics.some((item) => item.severity === 'error')))
+        (!fresh || readOnly || checkpoint.diagnostics.some((item) => item.severity === 'error'))) ||
+      // Publication reads the reviewed backend draft; the preview receipt must
+      // exist, not be blocked, and warning confirmations require an explicit ack.
+      ((action === 'preview' || action === 'publish') &&
+        (!approved ||
+          readOnly ||
+          (action === 'publish' && (!record(publication) || publication.status === 'blocked')))) ||
+      (action === 'publish' &&
+        record(publication) &&
+        publication.status === 'confirmation-required' &&
+        !publishAck)
     )
       return;
     inFlight.current = true;
@@ -172,6 +238,13 @@ export function ModelReview({
       setAcknowledged(false);
       setComment('');
     }
+    // Any review-state change invalidates a previous publication precheck:
+    // its confirmationToken is bound to the exact reviewed content.
+    if (action !== 'preview' && action !== 'publish') {
+      setPublication(undefined);
+      setPublished(undefined);
+      setPublishAck(false);
+    }
     try {
       if (action === 'refresh') {
         await onRefresh!();
@@ -179,6 +252,49 @@ export function ModelReview({
           setReceipt(undefined);
           setMessage('远端同步已完成，请重新校验当前文件。');
         }
+        return;
+      }
+      if (action === 'preview') {
+        const result = await backend.request<unknown>(`${base}/publication-preview/${suffix}`, {
+          method: 'POST',
+        });
+        if (!active()) return;
+        if (
+          !record(result) ||
+          !['ready', 'blocked', 'confirmation-required'].includes(String(result.status)) ||
+          (result.status === 'confirmation-required' &&
+            (typeof result.confirmationToken !== 'string' || !result.confirmationToken)) ||
+          !Array.isArray(result.diagnostics) ||
+          !result.diagnostics.every(
+            (item) =>
+              record(item) &&
+              ['error', 'warning', 'info'].includes(String(item.severity)) &&
+              ['code', 'path', 'message'].every((key) => typeof item[key] === 'string'),
+          )
+        )
+          throw new Error('发布预检响应格式不正确');
+        setPublished(undefined);
+        setPublishAck(false);
+        setPublication(result);
+        return;
+      }
+      if (action === 'publish') {
+        const result = await backend.request<unknown>(`/app/ontology/publish/${suffix}`, {
+          method: 'POST',
+          body:
+            publication!.status === 'confirmation-required'
+              ? { confirmationToken: publication!.confirmationToken }
+              : {},
+        });
+        if (!active()) return;
+        if (
+          !record(result) ||
+          typeof result.ontologyId !== 'string' ||
+          !result.ontologyId ||
+          typeof result.version !== 'number'
+        )
+          throw new Error('发布响应不完整；请查询已发布版本核实，不要重复提交');
+        setPublished(result);
         return;
       }
       if (stage || approve) {
@@ -234,7 +350,7 @@ export function ModelReview({
         `/app/document/${encodeURIComponent(node.remoteId)}`,
       );
       if (!active()) return;
-      if (canonical(saved) !== canonical(current))
+      if (comparableDefinition(saved) !== comparableDefinition(current))
         throw new Error('当前文件与后台正文不一致，请保存同步或刷新后重新校验');
       const definition = await backend.request<unknown>(`${base}/${suffix}`);
       if (!active()) return;
@@ -290,8 +406,11 @@ export function ModelReview({
       if (active()) {
         setCheckpoint(undefined);
         setError(
-          (stage || approve ? '评审提交未确认，请先刷新后台状态核实：' : '') +
-            (cause instanceof Error ? cause.message : '请求失败，请重试'),
+          (stage || approve
+            ? '评审提交未确认，请先刷新后台状态核实：'
+            : action === 'publish'
+              ? '发布未确认，请先查询已发布版本核实：'
+              : '') + (cause instanceof Error ? cause.message : '请求失败，请重试'),
         );
       }
     } finally {
@@ -312,7 +431,9 @@ export function ModelReview({
         : !ready
           ? '模型作用域与当前应用不匹配，或缺少模块信息'
           : receipt
-            ? '评审已更新后台修订，请先同步远端模型'
+            ? receipt.status === 'approved'
+              ? '评审已确认，可在详情中发布'
+              : '评审已更新后台修订，请先同步远端模型'
             : '';
   const stageReason = readOnly
     ? '当前模型只读'
@@ -322,6 +443,7 @@ export function ModelReview({
         : checkpoint?.diagnostics.some((item) => item.severity === 'error')
           ? '请先处理错误并重新校验'
           : '');
+  const publishReason = readOnly ? '当前模型只读' : !approved ? '请先确认设计评审' : '';
   const attribution = (path: string) => {
     const source = checkpoint?.sources
       ? diagnosticSource(path, checkpoint.definition, checkpoint.sources)
@@ -332,6 +454,74 @@ export function ModelReview({
         ? diagnosticAttribution(path, checkpoint.definition, current)
         : '归属待核对';
   };
+  // Batch repair for ONT-SEC-502 table/relation bindings: only diagnostics that
+  // live in the currently open file can be cleared here; other groups must be
+  // opened and fixed in their own file.
+  const ownBrokenSources = checkpoint?.sources
+    ? [
+        ...new Set(
+          checkpoint.diagnostics.flatMap((item) => {
+            const containerPath = brokenSourceContainerPath(item.path);
+            if (!containerPath) return [];
+            const source = diagnosticSource(item.path, checkpoint.definition, checkpoint.sources!);
+            return source && source.source.fileId === fileId ? [containerPath] : [];
+          }),
+        ),
+      ]
+    : [];
+  const externalBrokenSources = checkpoint?.sources
+    ? checkpoint.diagnostics.filter((item) => {
+        if (!brokenSourceContainerPath(item.path)) return false;
+        const source = diagnosticSource(item.path, checkpoint.definition, checkpoint.sources!);
+        return source ? source.source.fileId !== fileId : false;
+      }).length
+    : 0;
+  // Lifecycle transition repairs (ONT-REF-202 dangling action / ONT-SEM-107
+  // target mismatch): only transitions that exist in the currently open file
+  // can be removed here; `fresh` guarantees the local body matches the
+  // validated merged draft.
+  const ownTransitions =
+    checkpoint && current
+      ? uniqueByKey(
+          checkpoint.diagnostics.flatMap((item) => {
+            const selector = transitionSelectorFromPath(item.path);
+            return selector && hasLifecycleTransition(current, selector) ? [selector] : [];
+          }),
+          (selector) =>
+            `${selector.lifecycleId}|${selector.transitionId ?? ''}|${selector.transitionIndex ?? ''}`,
+        )
+      : [];
+  const externalTransitions =
+    checkpoint && current
+      ? checkpoint.diagnostics.filter((item) => {
+          const selector = transitionSelectorFromPath(item.path);
+          return selector ? !hasLifecycleTransition(current, selector) : false;
+        }).length
+      : 0;
+  // ONT-SEM-103 confirmations (provenance status → user-confirmed); the same
+  // path shape is also used by ONT-SEM-102, so gate strictly by code.
+  const inferredItems = checkpoint?.diagnostics.filter((item) => item.code === 'ONT-SEM-103') ?? [];
+  const ownInferredKeys =
+    checkpoint && current
+      ? uniqueByKey(
+          inferredItems.flatMap((item) => {
+            const key = inferredKeyFromPath(item.path);
+            return key && hasProvenanceEntry(current, key) ? [key] : [];
+          }),
+          (key) => `${key.category}.${key.id}`,
+        )
+      : [];
+  const externalInferred = inferredItems.filter((item) => {
+    const key = inferredKeyFromPath(item.path);
+    return key && current ? !hasProvenanceEntry(current, key) : false;
+  }).length;
+  const externalNotes = [
+    externalBrokenSources > 0 ? `${externalBrokenSources} 条失效来源绑定` : '',
+    externalTransitions > 0 ? `${externalTransitions} 条无效生命周期转换` : '',
+    externalInferred > 0 ? `${externalInferred} 条待确认推断` : '',
+  ]
+    .filter(Boolean)
+    .join('，');
   const view = (
     <section className="ontology-review ontology-ui" aria-label="模型诊断与评审">
       <div className="ontology-review__bar">
@@ -388,54 +578,121 @@ export function ModelReview({
                   ? `共有 ${checkpoint.diagnostics.length} 条诊断，请核对后再评审。`
                   : '此修订没有诊断；仍需业务确认与工件验收。'}
               </p>
-              <ul>
-                {checkpoint.diagnostics.map((item, index) => (
-                  <li key={index}>
-                    <strong>
-                      {item.severity} · {item.code}
-                    </strong>{' '}
-                    <code>{item.path}</code>：{item.message}
-                    <span className="ontology-muted"> · {attribution(item.path)}</span>
-                    {onReveal && (
-                      <Button
-                        size="small"
-                        aria-label="定位"
-                        disabled={pending}
-                        onClick={() => {
-                          const source = checkpoint.sources
-                            ? diagnosticSource(item.path, checkpoint.definition, checkpoint.sources)
-                            : undefined;
-                          if (source && source.source.fileId !== fileId && onRevealExternal) {
-                            onRevealExternal(
-                              source.source.fileId,
-                              diagnosticTarget(
-                                item.path,
-                                checkpoint.definition,
-                                source.source.definition,
-                              ) ?? source.target,
-                            );
-                            return;
-                          }
-                          const target = diagnosticTarget(
-                            item.path,
-                            checkpoint.definition,
-                            current!,
-                          );
-                          if (target) {
-                            setMessage('');
-                            onReveal(target);
-                          } else
-                            setMessage(
-                              `${attribution(item.path)}。路径：${item.path}；请按完整合并草稿核对，未跳转到其他文件。`,
-                            );
-                        }}
-                      >
-                        定位
-                      </Button>
-                    )}
-                  </li>
-                ))}
-              </ul>
+              {((onClearSources && ownBrokenSources.length > 0) ||
+                (onRemoveTransitions && ownTransitions.length > 0) ||
+                (onConfirmInferred && ownInferredKeys.length > 0) ||
+                externalNotes) && (
+                <p>
+                  {onClearSources && ownBrokenSources.length > 0 && (
+                    <Button
+                      size="small"
+                      disabled={readOnly || pending}
+                      onClick={() => {
+                        onClearSources(ownBrokenSources);
+                        setMessage(
+                          `已清除 ${ownBrokenSources.length} 处失效来源绑定（元素保留为纯语义定义）；请保存后重新校验。`,
+                        );
+                      }}
+                    >
+                      清除失效来源绑定 ({ownBrokenSources.length})
+                    </Button>
+                  )}{' '}
+                  {onRemoveTransitions && ownTransitions.length > 0 && (
+                    <Button
+                      size="small"
+                      disabled={readOnly || pending}
+                      onClick={() => {
+                        onRemoveTransitions(ownTransitions);
+                        setMessage(
+                          `已移除 ${ownTransitions.length} 处无效生命周期转换（悬空动作引用或动作目标与生命周期对象不一致）；请保存后重新校验。`,
+                        );
+                      }}
+                    >
+                      移除无效生命周期转换 ({ownTransitions.length})
+                    </Button>
+                  )}{' '}
+                  {onConfirmInferred && ownInferredKeys.length > 0 && (
+                    <Button
+                      size="small"
+                      disabled={readOnly || pending}
+                      onClick={() => {
+                        onConfirmInferred(ownInferredKeys);
+                        setMessage(
+                          `已确认 ${ownInferredKeys.length} 个推断元素（状态置为用户确认并记录核验时间，不代填核验人）；请保存后重新校验。`,
+                        );
+                      }}
+                    >
+                      确认推断元素 ({ownInferredKeys.length})
+                    </Button>
+                  )}
+                  {externalNotes && ` 另有 ${externalNotes}在其他分组文件中，请打开对应文件处理。`}
+                </p>
+              )}
+              {SEVERITY_GROUPS.map(({ severity, title, note }) => {
+                const items = checkpoint.diagnostics.filter((item) => item.severity === severity);
+                if (!items.length) return null;
+                return (
+                  <section key={severity} aria-label={`${title}诊断`}>
+                    <p>
+                      <strong>
+                        {title} · {items.length} 条 · {note}
+                      </strong>
+                    </p>
+                    <ul>
+                      {items.map((item, index) => (
+                        <li key={index}>
+                          <strong>
+                            {item.severity} · {item.code}
+                          </strong>{' '}
+                          <code>{item.path}</code>：{item.message}
+                          <span className="ontology-muted"> · {attribution(item.path)}</span>
+                          {onReveal && (
+                            <Button
+                              size="small"
+                              aria-label="定位"
+                              disabled={pending}
+                              onClick={() => {
+                                const source = checkpoint.sources
+                                  ? diagnosticSource(
+                                      item.path,
+                                      checkpoint.definition,
+                                      checkpoint.sources,
+                                    )
+                                  : undefined;
+                                if (source && source.source.fileId !== fileId && onRevealExternal) {
+                                  onRevealExternal(
+                                    source.source.fileId,
+                                    diagnosticTarget(
+                                      item.path,
+                                      checkpoint.definition,
+                                      source.source.definition,
+                                    ) ?? source.target,
+                                  );
+                                  return;
+                                }
+                                const target = diagnosticTarget(
+                                  item.path,
+                                  checkpoint.definition,
+                                  current!,
+                                );
+                                if (target) {
+                                  setMessage('');
+                                  onReveal(target);
+                                } else
+                                  setMessage(
+                                    `${attribution(item.path)}。路径：${item.path}；请按完整合并草稿核对，未跳转到其他文件。`,
+                                  );
+                              }}
+                            >
+                              定位
+                            </Button>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                );
+              })}
               <details>
                 <summary>查看本次校验的完整草稿与修订</summary>
                 <pre className="text-xs whitespace-pre-wrap">
@@ -483,7 +740,8 @@ export function ModelReview({
             <div role="status">
               {receipt.status === 'approved' ? '评审已确认：' : '评审已暂存：'}
               {String(receipt.reviewId)}
-              。后台修订已更新，请同步远端模型后继续；本地正文未被覆盖。此操作未发布模型。
+              。后台修订已更新，请同步远端模型后继续；本地正文未被覆盖。
+              {receipt.status === 'approved' ? '' : '此操作未发布模型。'}
               <details>
                 <summary>评审回执</summary>
                 <pre className="text-xs whitespace-pre-wrap">
@@ -491,6 +749,77 @@ export function ModelReview({
                 </pre>
               </details>
             </div>
+          )}
+          {approved && (
+            <fieldset disabled={readOnly || pending} className="space-y-2">
+              <legend>发布模型</legend>
+              <p>
+                发布把后台合并草稿快照为不可变新版本并重建依赖索引；Agent
+                上下文与影响分析随即切换到新版本。
+              </p>
+              {record(publication) && !published && (
+                <p role="status">
+                  {publication.status === 'ready'
+                    ? `预检通过（内容 ${String(publication.contentHash)}），可以发布。`
+                    : publication.status === 'blocked'
+                      ? '发布被阻断：存在 error 级诊断，请处理后重新预检。'
+                      : '存在 warning，需复核确认后才能发布：'}
+                </p>
+              )}
+              {record(publication) &&
+                !published &&
+                Array.isArray(publication.diagnostics) &&
+                publication.diagnostics.length > 0 && (
+                  <ul>
+                    {(publication.diagnostics as Diagnostic[]).map((item, index) => (
+                      <li key={index}>
+                        <strong>
+                          {item.severity} · {item.code}
+                        </strong>{' '}
+                        <code>{item.path}</code>：{item.message}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              {record(publication) &&
+                !published &&
+                publication.status === 'confirmation-required' && (
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={publishAck}
+                      onChange={(event) => setPublishAck(event.target.checked)}
+                    />
+                    我已复核上述 warning；确认按当前已评审内容发布该版本。
+                  </label>
+                )}
+              {published ? (
+                <div role="status">
+                  已发布 {String(published.ontologyId)} v{String(published.version)}
+                  。后台草稿已标记为已发布， 请同步远端模型；Agent 上下文与影响分析已切换到该版本。
+                </div>
+              ) : (
+                <span title={publishReason}>
+                  <Button
+                    size="small"
+                    disabled={Boolean(publishReason)}
+                    onClick={() => void run('preview')}
+                  >
+                    发布预检
+                  </Button>{' '}
+                  {publication?.status === 'ready' && (
+                    <Button size="small" onClick={() => void run('publish')}>
+                      发布新版本
+                    </Button>
+                  )}
+                  {publication?.status === 'confirmation-required' && (
+                    <Button size="small" disabled={!publishAck} onClick={() => void run('publish')}>
+                      确认并发布
+                    </Button>
+                  )}
+                </span>
+              )}
+            </fieldset>
           )}
         </div>
       )}
@@ -500,7 +829,7 @@ export function ModelReview({
     onRender?.(
       view,
       fresh ? checkpoint.diagnostics.length : undefined,
-      pending ? '处理中' : receipt ? '已评审' : fresh ? '已校验' : '未校验',
+      pending ? '处理中' : published ? '已发布' : receipt ? '已评审' : fresh ? '已校验' : '未校验',
     );
   });
   return onRender ? null : view;

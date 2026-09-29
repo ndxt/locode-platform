@@ -2431,7 +2431,14 @@ function registerTabCommands(
         return { synced: false };
       }
       if (schema !== undefined) {
-        sessions.updateWorkingContent(fileId, schema, isDirty ?? session.dirty);
+        // Renderer schema echoes (replaceDocument → onSchemaChange) re-report the
+        // same body; skipping them keeps the revision stable across saves so the
+        // save acknowledgement is not beaten into a false dirty state.
+        if (sameContent(session.workingContent, schema)) {
+          if (typeof isDirty === 'boolean') sessions.markDirty(fileId, isDirty);
+        } else {
+          sessions.updateWorkingContent(fileId, schema, isDirty ?? session.dirty);
+        }
       } else if (typeof isDirty === 'boolean') {
         sessions.markDirty(fileId, isDirty);
       }
@@ -2774,9 +2781,15 @@ function registerTabCommands(
     const acknowledged = sessions.acknowledgeSavedContent(tab.fileId, content, savingRevision);
     const remainsDirty = acknowledged?.dirty ?? true;
     tabManager.markDirty(tab.fileId, remainsDirty);
-    if (session.owner === 'page-editor' && tabManager.getActiveTabId() === tab.fileId) {
+    if (tabManager.getActiveTabId() === tab.fileId) {
+      // The host EditorState mirrors the active tab's dirty flag for renderer
+      // tabs too (tab.syncState feeds it). Leaving a stale `true` here would
+      // let the state subscription and tab.reloadFromVfs's isDirty() probe
+      // re-flag a cleanly saved renderer file as dirty or conflict it.
       currentState.setDirty(remainsDirty);
-      history.replaceCurrent(currentState.getSnapshot());
+      if (session.owner === 'page-editor') {
+        history.replaceCurrent(currentState.getSnapshot());
+      }
     }
     eventBus.emit('tab:dirtyChanged', { fileId: tab.fileId, isDirty: remainsDirty });
     eventBus.emit('file:saved', { fileId: tab.fileId, source });

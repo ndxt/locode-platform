@@ -31,6 +31,11 @@ import {
   vacantPosition,
   type CreationRequest,
 } from './model-creation';
+import {
+  clearBrokenSources,
+  confirmInferredElements,
+  removeLifecycleTransitions,
+} from './model-edit';
 import { loadModelSources } from './model-sources';
 import './ontology.css';
 
@@ -78,7 +83,12 @@ export function ModelEditor({
     (target: string) => {
       doc.commitEdit();
       const [collection, index, child, property] = target.split(':');
-      if (!['objects', 'links', 'actions', 'policies'].includes(collection ?? '')) {
+      // Lifecycles have no graph node of their own; `lifecycles:{index}` targets
+      // open the advanced JSON view where transitions are actually editable.
+      if (
+        collection === 'lifecycles' ||
+        !['objects', 'links', 'actions', 'policies'].includes(collection ?? '')
+      ) {
         session.update({ view: 'json' });
         return;
       }
@@ -108,6 +118,30 @@ export function ModelEditor({
   const onChange = useCallback(
     (value: object) => doc.change(JSON.stringify(value, null, 2)),
     [doc.change],
+  );
+  const onClearSources = useCallback(
+    (containerPaths: string[]) => {
+      if (!model || doc.readOnly || !containerPaths.length) return;
+      const { model: next, removed } = clearBrokenSources(model, containerPaths);
+      if (removed > 0) onChange(next);
+    },
+    [model, doc.readOnly, onChange],
+  );
+  const onRemoveTransitions = useCallback(
+    (selectors: Parameters<typeof removeLifecycleTransitions>[1]) => {
+      if (!model || doc.readOnly || !selectors.length) return;
+      const { model: next, removed } = removeLifecycleTransitions(model, selectors);
+      if (removed > 0) onChange(next);
+    },
+    [model, doc.readOnly, onChange],
+  );
+  const onConfirmInferred = useCallback(
+    (keys: Parameters<typeof confirmInferredElements>[1]) => {
+      if (!model || doc.readOnly || !keys.length) return;
+      const { model: next, confirmed } = confirmInferredElements(model, keys);
+      if (confirmed > 0) onChange(next);
+    },
+    [model, doc.readOnly, onChange],
   );
   const openDialog = useCallback(
     (next: ModelDialog) => {
@@ -292,17 +326,19 @@ export function ModelEditor({
         return;
       }
       const next = store.acquire(targetFile);
+      // `lifecycles:{index}` targets have no graph node; open the JSON view.
+      const graphTarget = target && !target.startsWith('json') && !target.startsWith('lifecycles');
       next.update({
-        view: target && !target.startsWith('json') ? 'graph' : 'json',
-        ...(target
+        view: graphTarget ? 'graph' : 'json',
+        ...(graphTarget
           ? {
-              selected: [target.split(':').slice(0, 2).join(':')],
-              reveal: { target, sequence: (next.get().reveal?.sequence ?? 0) + 1 },
-              ...(target.includes(':properties:')
+              selected: [target!.split(':').slice(0, 2).join(':')],
+              reveal: { target: target!, sequence: (next.get().reveal?.sequence ?? 0) + 1 },
+              ...(target!.includes(':properties:')
                 ? {
                     drawer: {
-                      object: Number(target.split(':')[1]),
-                      property: Number(target.split(':')[3]),
+                      object: Number(target!.split(':')[1]),
+                      property: Number(target!.split(':')[3]),
                     },
                   }
                 : {}),
@@ -388,6 +424,9 @@ export function ModelEditor({
         onRevealExternal={(targetFile, target) => {
           void onRevealExternal(targetFile, target);
         }}
+        onClearSources={onClearSources}
+        onRemoveTransitions={onRemoveTransitions}
+        onConfirmInferred={onConfirmInferred}
         content={doc.source}
         fileId={file.id}
         isDirty={file.isDirty}
