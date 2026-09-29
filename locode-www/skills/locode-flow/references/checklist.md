@@ -38,11 +38,8 @@ Use this checklist before finalizing workflow JSON.
   (`1.0`, `.5`, `2` all pass). Parallel modes S/O/W sit behind an `instance` node with
   `multiInstType: "U"`, serial modes L/F are a single C node — the validator enforces both
   directions (parallel without the wrapper, or serial behind the wrapper, are errors).
-- Approve node exits: a single exit edge may omit `transCondition` (backend takes the only
-  edge), but with multiple exit edges every one must carry a non-empty condition — pass
-  `_approveResult_<nodeCode> == 'agree'` (preferred; bare `_approveResult` still accepted),
-  reject `else`; the reject edge is present whenever
-  `approve.reject` is `route`.
+- Ordinary nodes have at most one outgoing edge; start has no incoming edge and end has no outgoing edge. Multiple exits belong to routing nodes only.
+- Approval C connects once to the result branch. The branch owns pass/reject paths using persisted `_approveResult_<nodeCode>`; never use transient `_approveResult` or `_approvals` downstream. Branch ELSE is optional and unique; all other conditions are non-empty.
 - Approve nodes must set `properties.nodeCode`; exit conditions must reference the node's
   current nodeCode (`_approveResult_<nodeCode>`), not a stale pre-rename one.
 - Result notification is opt-in via `noticeType: "R"` on the approve node.

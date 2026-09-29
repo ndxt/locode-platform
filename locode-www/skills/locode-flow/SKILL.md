@@ -13,11 +13,11 @@ Keep page layout in `locode-page`, cross-artifact coordination in `locode`, and 
 
 Read the matching guide, then only its relevant contracts and smallest example:
 
-| Task | Required guide |
-| --- | --- |
-| Page methods, lifecycle, watchers, datasource callbacks, query/submit/delete actions | `references/action-workflow.md` |
-| Approval/business workflow `.flow.json`, definition changes | `references/definition-workflow.md` |
-| Instance list, runtime graph, progress, logs or node operations | `references/instance-workflow.md` |
+| Task                                                                                 | Required guide                      |
+| ------------------------------------------------------------------------------------ | ----------------------------------- |
+| Page methods, lifecycle, watchers, datasource callbacks, query/submit/delete actions | `references/action-workflow.md`     |
+| Approval/business workflow `.flow.json`, definition changes                          | `references/definition-workflow.md` |
+| Instance list, runtime graph, progress, logs or node operations                      | `references/instance-workflow.md`   |
 
 For an existing live definition/page/API, locate its actual ID with `file_search`, read with `file_read`, and inspect `artifact_diff` before replacement. Preserve required scope and existing identities. For multi-stage creation or modification, follow `skill://locode/references/durable-task-workflow.md`; validate, save, independently reread the latest backend version, then update the plan. Generated/local files and successful tool calls alone do not establish runtime acceptance.
 
@@ -28,3 +28,9 @@ For generated definitions or ActionChains, check `references/checklist.md` and `
 Only for a real local filesystem root, run `node <skill-dir>/scripts/validate-flow-json.mjs <output-root>`; report script success only after exit 0. A structural check does not verify assignment, branch behavior or terminal business state. Runtime diagnosis follows the instance guide instead of validating logs as definition files.
 
 When ontology is part of the task, load `locode-ontology` and follow `skill://locode-ontology/references/context-generation.md`. Preserve reviewed transition mappings and source version; do not infer approval rules from table-state values. Without ontology, continue ordinary work.
+
+## Standalone workflow topology
+
+For `.flow.json`, ordinary nodes (including start and approval C nodes) have at most one outgoing edge; end has none and start has no incoming edge. Multiple outgoing edges belong only to route nodes. Keep operation nodes intact and insert a branch after them for conditional outcomes. This rule does not apply to page ActionChains.
+
+Branch conditions must be non-empty; ELSE is optional and unique. Preserve existing conditions and targets during repair, including when no condition matches; never choose a fallback business destination without a requirement. Read `references/workflow-nodes/route.md` and `references/approval-flow-patterns.md` before changing topology. MCP validation/staging/commit enforce the shared topology rules; do not bypass a rejection by changing artifact identity.

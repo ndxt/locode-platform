@@ -113,6 +113,32 @@
         "nodeName": "审批否决结束",
         "nodeType": "F"
       }
+    },
+    {
+      "id": "node-sign-result",
+      "type": "branch",
+      "x": 572,
+      "y": 430,
+      "properties": {
+        "nodeName": "部门会签结果",
+        "nodeCode": "SIGN_RESULT",
+        "nodeType": "R",
+        "type": "branch",
+        "routerType": "D"
+      }
+    },
+    {
+      "id": "node-layer-result",
+      "type": "branch",
+      "x": 812,
+      "y": 430,
+      "properties": {
+        "nodeName": "逐层审批结果",
+        "nodeCode": "LAYER_RESULT",
+        "nodeType": "R",
+        "type": "branch",
+        "routerType": "D"
+      }
     }
   ],
   "edges": [
@@ -136,7 +162,7 @@
     },
     {
       "id": "edge-sign-pass",
-      "startNodeId": "node-sign",
+      "startNodeId": "node-sign-result",
       "endNodeId": "node-layer",
       "type": "customLine",
       "properties": {
@@ -146,7 +172,7 @@
     },
     {
       "id": "edge-sign-reject",
-      "startNodeId": "node-sign",
+      "startNodeId": "node-sign-result",
       "endNodeId": "node-rejected",
       "type": "customLine",
       "properties": {
@@ -156,7 +182,7 @@
     },
     {
       "id": "edge-layer-pass",
-      "startNodeId": "node-layer",
+      "startNodeId": "node-layer-result",
       "endNodeId": "node-free",
       "type": "customLine",
       "properties": {
@@ -166,7 +192,7 @@
     },
     {
       "id": "edge-layer-reject",
-      "startNodeId": "node-layer",
+      "startNodeId": "node-layer-result",
       "endNodeId": "node-rejected",
       "type": "customLine",
       "properties": {
@@ -182,6 +208,22 @@
       "properties": {
         "transName": "自由链通过",
         "transCondition": "_approveResult_FREE_CHAIN == 'agree'"
+      }
+    },
+    {
+      "id": "node-sign-to-result",
+      "startNodeId": "node-sign",
+      "endNodeId": "node-sign-result",
+      "properties": {
+        "transCondition": "1"
+      }
+    },
+    {
+      "id": "node-layer-to-result",
+      "startNodeId": "node-layer",
+      "endNodeId": "node-layer-result",
+      "properties": {
+        "transCondition": "1"
       }
     }
   ],

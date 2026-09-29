@@ -15,7 +15,10 @@ All route nodes use:
 - Purpose: route by condition.
 - Node `type`: `branch`.
 - `properties.routerType`: `D`.
-- Use when the workflow has explicit conditional paths.
+- Use when the workflow has explicit conditional paths. Ordinary nodes must first connect to this router through their sole outgoing edge.
+- Every outgoing edge needs a non-empty condition. ELSE is optional and may appear at most once. Without a matching condition, keep the backend's existing no-match behavior; do not invent a fallback destination.
+- Preserve existing expressions, order, targets and edge IDs when moving exits onto a router. Do not replace an operation node that still performs a business action with a router.
+- Downstream approval routing uses `_approveResult_<nodeCode>`; bare `_approveResult` and `_approvals` are transient approval-node context and must not be copied onto routing edges.
 
 ## `parallel`
 

@@ -29,7 +29,6 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - `.flow` edges must reference existing `startNodeId` and `endNodeId`.
 - `.flow` `commonly` nodes must include `optCode`, `optType`, and `roleType`; `roleType: "EN"` requires `powerExp`, and other non-`NO` role types require `roleCode`.
 - `.flow` `commonly` `optParam.approve` rules (same rules as backend publish validation): `mode` must be one of `S/O/W/L/F`; `W/L/F` require `param`; `W` `param` must parse as a decimal number, be `> 0`, and be an integer when `>= 1` (vote count or `0`–`1` ratio; `1.0`, `.5`, `2` pass; `abc`, `0`, negatives, and fractions between 1 and 2 fail); `reject` must be one of `end/toStart/toPrev/route`; `maxChainLength` and `urge.dailyLimit` must be positive integers.
-- `.flow` `commonly` nodes with `optParam.approve` must have at least one exit edge; a single exit edge is fine without a condition (backend takes the only edge directly), but with multiple exit edges every one must carry a non-empty `transCondition`; when `approve.reject` is `route` there must also be a reject exit edge besides the `_approveResult == 'agree'` pass edge.
 - `.flow` `commonly` nodes with parallel `optParam.approve.mode` (`S/O/W`) must sit behind an `instance` node with `multiInstType: "U"` (an incoming edge from that router); serial modes (`L/F`) must not sit behind an `instance(U)` wrapper.
 - `.flow` `commonly` nodes with `optParam.approve` must declare a non-empty `properties.nodeCode`; any exit-edge condition referencing `_approveResult_<X>` must use the node's current nodeCode as `X` — after a rename, stale references silently evaluate to false and a PASS would fall to the `else` reject edge (the validator's error message includes the corrected condition text).
 - `.flow` `auto`, `child`, `synchro`, `instance`, and `converge` nodes are checked against the workflow plugin's required property rules.
@@ -49,3 +48,6 @@ The bundled validator does not validate instance list or instance graph behavior
 - Instance graph result handling accepts `flow`, `flowInst`, `viewFlowInst`, `nodeRecords`, `nodeViews`, and `stageList`.
 - Node operations include `nodeInstId`; task reassignment includes `applicationId` and `toUser`.
 - Runtime state is not written back into design-time `.flow.json` documents.
+- Standalone workflow ordinary nodes (start, commonly, auto, child, synchro) have at most one outgoing edge; end has no outgoing edge and start has no incoming edge. Only route nodes may have multiple outgoing edges. Validate after resolving group boundary mappings.
+- Branch conditions are non-empty; ELSE is optional and unique. Do not normalize existing expressions to ELSE.
+- Approval `reject: "route"` requires the C node's sole exit to a branch with pass and reject paths; use persisted `_approveResult_<nodeCode>` there. Reject transient `_approveResult` / `_approvals` on downstream branches and stale approval nodeCode references.

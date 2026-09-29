@@ -80,27 +80,18 @@ drag the macro / hand-build C and configure `approve` / expand the macro then tw
 - `L` / `F` (serial modes): a **single `commonly` C node** carrying `approve` (the node
   instance reopens sequentially — no multi-instance router).
 
-Both macro forms expose pass/reject exits as ordinary conditional edges; no convergence
-(`synchro`) node is generated (the group converges itself before the single outgoing
-transition fires).
+Both macro forms append a result `branch`: parallel `instance(U) -> commonly -> branch`, serial `commonly -> branch`. The C node has exactly one unconditional exit; the result branch owns pass/reject conditions. No extra convergence node is needed.
 
 ## Exit Edges (Pass / Reject)
 
-The approve node's exits are ordinary edges with conditions on `properties.transCondition`:
+Set the approval node's non-empty `properties.nodeCode`. Connect it to the result branch with a single unconditional edge, then connect branch exits using:
 
-- pass edge: `"_approveResult_<nodeCode> == 'agree'"` (preferred — the same form works
-  both on the exit edge and everywhere downstream; the bare `"_approveResult == 'agree'"`
-  form still works on the exit edge only, kept for backward compatibility)
-- reject edge: `"else"` (or any custom expression such as `_approvals.rejectCount > 1`)
+- pass: `_approveResult_<nodeCode> == 'agree'`;
+- reject: `else` or an explicit condition on the persisted approval result.
 
-The approve node must declare a non-empty `properties.nodeCode` — the persisted conclusion
-variable `_approveResult_<nodeCode>` depends on it, and publish-time validation rejects
-approve nodes without one.
+For `reject: "route"`, configure both pass and reject paths on the result branch. `end` terminates directly; `toStart`/`toPrev` redirect. Bare `_approveResult` and `_approvals` are transient context of the approval node itself, so do not use them on the downstream branch. Existing custom conditions using these variables need explicit redesign with supported persisted values, not blind relocation.
 
-Only `reject: "route"` follows the reject edge at runtime; `end` terminates the flow
-directly, `toStart`/`toPrev` redirect. When `reject` is `route`, the reject edge is
-required. A single exit edge may omit `transCondition` (the backend takes the only edge
-directly); with multiple exit edges every one must carry a non-empty condition.
+ELSE is optional and unique. Preserve existing explicit conditions and do not invent a fallback when no condition matches.
 
 ## Submit Parameters (approval semantics)
 

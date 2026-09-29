@@ -100,7 +100,7 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
   assert.equal(listedToolNames.includes(toolNames.dictionaryCreate), true);
   assert.equal(listedToolNames.includes(toolNames.dictionaryUpdate), true);
 
-  for (const skill of ['locode', 'locode-api']) {
+  for (const skill of ['locode', 'locode-api', 'locode-flow']) {
     const result = await callTool(rpc, toolNames.skillRead, { name: skill });
     assert.equal(result.isError, undefined, JSON.stringify(result));
   }
@@ -185,6 +185,37 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
         JSON.stringify(result),
       );
     }
+  }
+  const brokenFlow = {
+    applicationId: 'app-built-stdio',
+    artifacts: [
+      {
+        fileType: 'flow',
+        fileId: 'bad-flow',
+        moduleId: 'business',
+        content: {
+          id: 'bad-flow',
+          name: 'Invalid flow',
+          type: 'workflow-flow',
+          nodes: [
+            { id: 'ordinary', type: 'auto', properties: {} },
+            { id: 'a', type: 'end', properties: {} },
+            { id: 'b', type: 'end', properties: {} },
+          ],
+          edges: [
+            { id: 'ea', startNodeId: 'ordinary', endNodeId: 'a', properties: {} },
+            { id: 'eb', startNodeId: 'ordinary', endNodeId: 'b', properties: {} },
+          ],
+        },
+      },
+    ],
+  };
+  for (const name of [toolNames.validate, toolNames.stage]) {
+    const result = await callTool(rpc, name, brokenFlow);
+    const validation = result.structuredContent?.result;
+    assert.equal(validation?.ok, false, JSON.stringify(result));
+    assert.ok(validation.issues.some((issue) => issue.code === 'FLOW_OUTGOING_LIMIT'));
+    assert.equal(validation.stageId, undefined);
   }
 });
 

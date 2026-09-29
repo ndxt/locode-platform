@@ -15,6 +15,7 @@ import {
   type OntologyGenerationCandidate,
 } from './ontologyCandidateSelection.js';
 import {
+  collectFlowTopologyIssues,
   validateGatewayApiStaticDocument,
   validatePageStaticDocument,
   type PageSchema,
@@ -39,10 +40,7 @@ import {
 } from './flowDraft.js';
 import {
   backendDraftToGatewayDocument,
-  buildGatewayExtProps,
-  buildGatewaySchemaProps,
   buildGatewayContractSchemas,
-  gatewayDocumentToBackendFlow,
   gatewayDocumentToDraftFields,
   getGatewayRouteUrl,
   type LocodeGatewayDocument,
@@ -1303,6 +1301,13 @@ export class LocodeArtifactService {
         if (stage.state === 'completed' && stage.result) {
           return { ...stage.result, replayed: true };
         }
+        const flowIssues = stage.payload.flatMap((artifact) =>
+          artifact.input.fileType === 'flow'
+            ? collectFlowTopologyIssues(artifact.input.content)
+            : [],
+        );
+        if (flowIssues.length)
+          throw new Error(flowIssues.map((issue) => `${issue.code}: ${issue.message}`).join('; '));
         // Old frozen requests remain byte-for-byte stable. The workspace backend repairs
         // known historical module aliases atomically, including idempotent receipt replay.
         stage.state = 'running';
@@ -1335,6 +1340,7 @@ export class LocodeArtifactService {
             );
             await this.stageRepository.update(stage);
           }
+          assertFrozenFlowTopology(stage.preparedRequest);
           let response: Record<string, unknown>;
           try {
             const receipt = await this.client.request<unknown>(
@@ -5827,6 +5833,18 @@ function validateArtifactInput(
       message: 'flow artifact must be a workflow-flow document.',
     });
   }
+  if (artifact.fileType === 'flow' && isFlowDocumentSchema(artifact.content)) {
+    issues.push(
+      ...collectFlowTopologyIssues(artifact.content).map((issue) => ({
+        artifactIndex,
+        severity: 'error' as const,
+        code: issue.code,
+        target: `nodes.${issue.nodeId}`,
+        message: issue.message,
+      })),
+    );
+  }
+
   if (
     (artifact.fileType === 'page' || artifact.fileType === 'mobile') &&
     !isRecord(artifact.content.body) &&
@@ -6985,4 +7003,22 @@ function normalizeCopiedFileOperationInput(
     next.attrs = { ...attrs, flowName: name };
   }
   return { content: next };
+}
+
+/** Revalidate the frozen bytes that will actually be sent, including pre-upgrade stages. */
+function assertFrozenFlowTopology(request: Record<string, unknown>): void {
+  for (const operation of (Array.isArray(request.operations) ? request.operations : []).filter(
+    isRecord,
+  )) {
+    if (operation.kind !== 'upsert' || operation.fileType !== 'flow') continue;
+    const draft = isRecord(operation.draft) ? operation.draft : {};
+    const document = backendFormatToFlowDocument(
+      draft.flowJsonDesc,
+      String(draft.flowCode ?? ''),
+      String(draft.flowName ?? ''),
+    );
+    const issues = collectFlowTopologyIssues(document);
+    if (issues.length)
+      throw new Error(issues.map((issue) => `${issue.code}: ${issue.message}`).join('; '));
+  }
 }

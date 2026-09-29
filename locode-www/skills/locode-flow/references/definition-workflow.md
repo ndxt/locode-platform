@@ -12,3 +12,5 @@ Read `skill://locode-flow/references/flow-document-schema.md` and, for approval,
 - Do not create a menu for the workflow definition. Menus point to visible todo/list/handling pages; definitions open through the workflow panel/canvas.
 
 After saving, verify IDs, page/action references and all required branches against the latest backend definition. A definition readback is not a completed process instance: retain explicit pending checks for start, assignment, approval/rejection paths and terminal state where required.
+
+Ordinary operation nodes have at most one outgoing edge. Preserve operation bindings and add a routing node for conditional outcomes; see `workflow-nodes/route.md`. Start and end follow their entry/exit restrictions.

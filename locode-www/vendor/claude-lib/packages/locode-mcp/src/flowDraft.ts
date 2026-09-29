@@ -1,3 +1,4 @@
+import { resolveFlowTopologyEdges } from '@shenbi/schema';
 import { firstString, isRecord } from './utils.js';
 
 export interface LocodeFlowDocument {
@@ -120,7 +121,7 @@ export function backendFormatToFlowDocument(
 export function flowDocumentToBackendFormat(document: LocodeFlowDocument): Record<string, unknown> {
   return {
     nodeList: (document.nodes ?? []).filter(isRecord).map(frontendNodeToBackend),
-    transList: (document.edges ?? []).filter(isRecord).map(frontendTransToBackend),
+    transList: resolveFlowTopologyEdges(document).map(frontendTransToBackend),
   };
 }
 

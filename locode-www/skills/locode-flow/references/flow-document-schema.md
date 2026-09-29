@@ -103,25 +103,11 @@ with an `approve` key (see `approval-flow-patterns.md` for full semantics):
   conditional (branch nodes, approve pass/reject exits).
 - Use `startNodeId` / `endNodeId` in generated JSON. The editor may accept `source` / `target` aliases, but generated files should use the canonical persisted fields.
 
-### Approve Double-Exit Edges
+### Approval Result Routing
 
-A `commonly` node with `optParam.approve` exposes pass/reject exits as two conditional
-edges out of the node:
+Use `commonly -> branch -> pass/reject destinations`. C has one unconditional outgoing edge. The branch owns conditional edges, using `_approveResult_<approval nodeCode> == 'agree'` and an explicit rejection condition or optional `else`. Never put two exit edges directly on C or use transient `_approveResult` / `_approvals` on the downstream branch.
 
-```json
-{
-  "id": "edge-approve-pass",
-  "startNodeId": "node-approve",
-  "endNodeId": "node-next",
-  "type": "customLine",
-  "properties": { "transName": "审批通过", "transCondition": "_approveResult == 'agree'" }
-}
-```
-
-- pass edge: `transCondition: "_approveResult == 'agree'"`
-- reject edge: `transCondition: "else"` (or a custom expression)
-- the reject edge is required when `approve.reject` is `route`; `end` terminates the
-  flow directly and `toStart`/`toPrev` redirect, so those strategies may omit it.
+All ordinary nodes have at most one outgoing edge. End has no outgoing edges; start has no incoming edges. Branch conditions are non-empty, and ELSE is optional and unique.
 
 ## Minimal Approval Flow
 

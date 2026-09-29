@@ -46,6 +46,11 @@ export function compareGeneratedReferences(expectedRoot, actualRoot) {
 }
 
 export function checkContractReferences() {
+  execFileSync(
+    process.execPath,
+    [join(root, 'scripts/generate-workflow-topology-contract.mjs'), '--check'],
+    { cwd: root, stdio: 'pipe' },
+  );
   const tempRoot = mkdtempSync(join(tmpdir(), 'locode-skill-drift-'));
   try {
     const results = generatedSets.map(([skill, script, directory]) => {
