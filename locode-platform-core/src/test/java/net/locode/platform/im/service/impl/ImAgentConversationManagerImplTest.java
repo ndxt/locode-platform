@@ -10,8 +10,8 @@ import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.im.dao.ImAgentConversationDao;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
-import org.mockito.Mockito;
 import org.mockito.MockedStatic;
+import org.mockito.Mockito;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.HashMap;

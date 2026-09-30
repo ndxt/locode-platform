@@ -1,10 +1,15 @@
 package net.locode.platform.migration;
 
 import com.alibaba.fastjson2.JSONObject;
-import net.locode.platform.migration.service.*;
 import net.locode.platform.migration.dto.MigrationObjectType;
+import net.locode.platform.migration.service.MigrationEffects;
+import net.locode.platform.migration.service.MigrationNativeAdapter;
+import net.locode.platform.migration.service.MigrationProjection;
+import net.locode.platform.migration.service.MigrationScope;
 import org.junit.jupiter.api.Test;
+
 import java.util.*;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 class MigrationScopeEffectsTest {

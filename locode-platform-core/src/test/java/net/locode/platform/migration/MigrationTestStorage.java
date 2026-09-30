@@ -1,16 +1,20 @@
 package net.locode.platform.migration;
 
-import net.locode.platform.migration.dao.*;
-import net.locode.platform.migration.service.MigrationPolicy;
-import net.locode.platform.file.service.FileStore;
+import net.locode.platform.dde.service.JobRunManager;
 import net.locode.platform.file.dao.FileStoreInfoDao;
 import net.locode.platform.file.po.FileStoreInfo;
-import net.locode.platform.dde.service.JobRunManager;
-import org.springframework.jdbc.core.JdbcTemplate;
-import javax.sql.DataSource;
-import java.util.concurrent.ConcurrentHashMap;
-import java.io.*;
+import net.locode.platform.file.service.FileStore;
+import net.locode.platform.migration.dao.MigrationFileRepository;
+import net.locode.platform.migration.dao.MigrationStoreDao;
+import net.locode.platform.migration.service.MigrationPolicy;
 import org.mockito.Mockito;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+import javax.sql.DataSource;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.concurrent.ConcurrentHashMap;
 
 final class MigrationTestStorage {
     record Fixture(MigrationStoreDao store, FileStore files, FileStoreInfoDao metadata, JobRunManager jobs) { }

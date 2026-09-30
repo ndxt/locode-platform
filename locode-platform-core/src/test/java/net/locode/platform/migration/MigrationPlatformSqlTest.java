@@ -4,18 +4,24 @@ import com.alibaba.fastjson2.JSONObject;
 import jakarta.persistence.Column;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
-import net.locode.platform.migration.service.*;
+import net.locode.platform.migration.service.MigrationNativeAdapter;
+import net.locode.platform.migration.service.MigrationPlatformSql;
+import net.locode.platform.migration.service.MigrationPolicy;
+import net.locode.platform.migration.service.MigrationSqlRegistry;
 import net.locode.platform.resource.po.DataCatalog;
 import net.locode.platform.resource.po.DataDictionary;
 import net.locode.platform.system.po.*;
 import org.h2.jdbcx.JdbcDataSource;
-import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.nio.file.*;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.*;
 
 /** Executes the shipped editable SQL against real JDBC transactions and real native entity columns. */

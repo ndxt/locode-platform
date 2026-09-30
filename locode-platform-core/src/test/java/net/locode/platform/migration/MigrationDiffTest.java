@@ -4,15 +4,13 @@ import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.migration.service.MigrationDiff;
 import net.locode.platform.migration.service.MigrationFingerprint;
 import net.locode.platform.migration.service.MigrationPolicy;
-import net.locode.platform.migration.service.LegacyMigrationReader;
 import net.locode.platform.migration.service.MigrationSqlRegistry;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import java.util.Date;
 import java.util.Map;
 import java.util.Set;
-
-import org.junit.jupiter.api.Assertions;
 
 class MigrationDiffTest {
     private JSONObject value(String value) { return JSONObject.of("name", value); }

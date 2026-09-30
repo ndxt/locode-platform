@@ -2,6 +2,7 @@ package net.locode.platform.migration.service;
 
 import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.migration.dto.MigrationObjectType;
+
 import java.util.*;
 
 /** The same pure evaluation is used by stored comparisons and rule simulations. */

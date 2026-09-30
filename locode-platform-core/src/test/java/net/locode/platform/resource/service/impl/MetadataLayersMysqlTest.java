@@ -4,8 +4,11 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.resource.po.TableStruct;
 import net.locode.platform.system.po.UserInfo;
-import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Test;
+
 import java.sql.DriverManager;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Requires a freshly created isolated MySQL; never reads normal application configuration. */

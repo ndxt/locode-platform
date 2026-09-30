@@ -1,7 +1,7 @@
 package net.locode.platform.application.service;
 
-import com.centit.support.common.ObjectException;
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.common.ObjectException;
 import net.locode.platform.application.dao.ModuleInfoDao;
 import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.framework.common.I18nSupport;
