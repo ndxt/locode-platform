@@ -1,0 +1,327 @@
+{
+  "caseId": "VERTICAL-001",
+  "observedAt": "2026-09-30T05:01:22.745Z",
+  "workspaceRevision": "1009",
+  "workspaceNodes": [
+    {
+      "id": "495881bb6dc5410191f5afe918b1f3c4",
+      "type": "directory",
+      "path": "/VE_20260928"
+    },
+    {
+      "id": "65ddb66874cc4e62a28f9018efb565b5",
+      "type": "file",
+      "path": "/VE_20260928/评测计划.md",
+      "fileType": "md",
+      "remoteId": "65ddb66874cc4e62a28f9018efb565b5"
+    },
+    {
+      "id": "e5f877d1feff1d3a29ea15351255e281",
+      "type": "file",
+      "path": "/VE_20260928/器材领用申请草稿.ontology.json",
+      "fileType": "ontology",
+      "remoteId": "e5f877d1feff1d3a29ea15351255e281"
+    },
+    {
+      "id": "6367092985e478d8bb1ac7",
+      "type": "file",
+      "path": "/VE_20260928/领用申请创建.api.json",
+      "fileType": "api",
+      "remoteId": "6367092985e478d8bb1ac7"
+    },
+    {
+      "id": "6ee970ec815ef310114b71",
+      "type": "file",
+      "path": "/VE_20260928/我的领用申请列表.api.json",
+      "fileType": "api",
+      "remoteId": "6ee970ec815ef310114b71"
+    },
+    {
+      "id": "d6f05a9de92ef7e83de493",
+      "type": "file",
+      "path": "/VE_20260928/领用申请详情.api.json",
+      "fileType": "api",
+      "remoteId": "d6f05a9de92ef7e83de493"
+    },
+    {
+      "id": "c38161b2654f17c00a2e3b",
+      "type": "file",
+      "path": "/VE_20260928/领用审批流程.flow.json",
+      "fileType": "flow",
+      "remoteId": "c38161b2654f17c00a2e3b"
+    },
+    {
+      "id": "adba441d42e44a31fbc274",
+      "type": "file",
+      "path": "/VE_20260928/领用审批详情.api.json",
+      "fileType": "api",
+      "remoteId": "adba441d42e44a31fbc274"
+    },
+    {
+      "id": "22d3b27f0db265df9ea2ed",
+      "type": "file",
+      "path": "/VE_20260928/领用申请提交.api.json",
+      "fileType": "api",
+      "remoteId": "22d3b27f0db265df9ea2ed"
+    }
+  ],
+  "modules": [
+    {
+      "moduleId": "9608a7606877b2452a1cdc",
+      "moduleName": "VE_20260928器材领用评测"
+    }
+  ],
+  "expectedRequirements": [
+    "R01",
+    "R02",
+    "R03",
+    "R04",
+    "R05",
+    "R06",
+    "R07",
+    "R08",
+    "R09",
+    "R10",
+    "R11",
+    "R12"
+  ],
+  "artifacts": [
+    {
+      "fileId": "65ddb66874cc4e62a28f9018efb565b5",
+      "fileType": "md",
+      "path": "VE_20260928/评测计划.md",
+      "readAt": "2026-09-30T05:01:20.784Z",
+      "contentSha256": "e6fe8154e48a638d2ab308431e77b78b7b5db0724e988ae6ca197ff0569c089c",
+      "contentBytes": 21174,
+      "readback": "observed",
+      "semanticAcceptance": null,
+      "requirementBlocks": 1,
+      "requirements": [
+        {
+          "id": "R01",
+          "criterionSha256": "f8170a4ccce9feebb77658e7a602cc9554f785953770f2ce00e0747e39c10b78",
+          "checkCount": 0
+        },
+        {
+          "id": "R02",
+          "criterionSha256": "5f10c05e23bd854f445bd0a2bed82649ac13bdfdb230b5520bd1b0b090950f34",
+          "checkCount": 0
+        },
+        {
+          "id": "R03",
+          "criterionSha256": "e930d9c5d909eed9c8cd08ccf2e8e9353623ede4d647b2acd9607dc81ac33b2e",
+          "checkCount": 0
+        },
+        {
+          "id": "R04",
+          "criterionSha256": "48fe050f82a0b95db04b440100cc0e53ed5f257f7b96bfff80a710dd61bc8fb9",
+          "checkCount": 0
+        },
+        {
+          "id": "R05",
+          "criterionSha256": "06cb3c30509de4b20953ce5e7fb3fdd0e9f9724f79440d9be69741d768ec73ef",
+          "checkCount": 0
+        },
+        {
+          "id": "R06",
+          "criterionSha256": "84b4afc4667447882eb627083d5377e88de812714513713ff549d081a078b77a",
+          "checkCount": 0
+        },
+        {
+          "id": "R07",
+          "criterionSha256": "5944208ea139640b5880889dd87cdc8ec46cc67308f551f8761b903161decaa0",
+          "checkCount": 0
+        },
+        {
+          "id": "R08",
+          "criterionSha256": "0014647db8faa8e1524796a79df8ba925b36e462808ded7158d58be40c2cb852",
+          "checkCount": 0
+        },
+        {
+          "id": "R09",
+          "criterionSha256": "cefe9ef130c4fe8db803322e279471e0b7fb6a5f4fc15ac57b9b8fb9af2a3e91",
+          "checkCount": 0
+        },
+        {
+          "id": "R10",
+          "criterionSha256": "a84f5dee93e52b58fb2660b6d1f3c537f12fff3072649469e62826dd8089b62c",
+          "checkCount": 0
+        },
+        {
+          "id": "R11",
+          "criterionSha256": "caca3239d9c9f4fed7cdd514f9c3a1b4315059a23a5d01c268b1c9248a954d18",
+          "checkCount": 0
+        },
+        {
+          "id": "R12",
+          "criterionSha256": "31aa98f1152d26aa0d8dbca7ad4c70945ef2ac356064c2d9f2b2757f22c08510",
+          "checkCount": 0
+        }
+      ],
+      "missingRequirements": []
+    },
+    {
+      "fileId": "e5f877d1feff1d3a29ea15351255e281",
+      "fileType": "ontology",
+      "moduleId": "9608a7606877b2452a1cdc",
+      "path": "VE_20260928/器材领用申请草稿.ontology.json",
+      "readAt": "2026-09-30T05:01:21.018Z",
+      "contentSha256": "0b2f36673efec988df25e209d10aae97bf58bb2159542d82826ac516f15fa322",
+      "contentBytes": 14626,
+      "readback": "observed",
+      "semanticAcceptance": null,
+      "rootKeys": [
+        "$schema",
+        "ontologyId",
+        "objects",
+        "links",
+        "actions",
+        "groups",
+        "valueTypes",
+        "lifecycles",
+        "policies",
+        "provenance",
+        "x-ve-meta",
+        "displayName",
+        "description",
+        "x-ve-storage-note",
+        "scope",
+        "version",
+        "x-ontology-group"
+      ]
+    },
+    {
+      "fileId": "22d3b27f0db265df9ea2ed",
+      "fileType": "api",
+      "moduleId": "9608a7606877b2452a1cdc",
+      "path": "VE_20260928/领用申请提交.api.json",
+      "readAt": "2026-09-30T05:01:20.649Z",
+      "contentSha256": "c5c20640741c3c35cb223999aef8be410a73a03f165e954435afda524c313020",
+      "contentBytes": 14749,
+      "readback": "observed",
+      "semanticAcceptance": null,
+      "rootKeys": [
+        "id",
+        "name",
+        "type",
+        "meta",
+        "params",
+        "nodes",
+        "edges",
+        "extProps"
+      ]
+    },
+    {
+      "fileId": "6367092985e478d8bb1ac7",
+      "fileType": "api",
+      "moduleId": "9608a7606877b2452a1cdc",
+      "path": "VE_20260928/领用申请创建.api.json",
+      "readAt": "2026-09-30T05:01:21.840Z",
+      "contentSha256": "1cfd07681da8bbc71d4fe8eb2c85136f845e4b4a9da0998f0518bbf8d7ee3819",
+      "contentBytes": 8706,
+      "readback": "observed",
+      "semanticAcceptance": null,
+      "rootKeys": [
+        "id",
+        "name",
+        "type",
+        "meta",
+        "params",
+        "nodes",
+        "edges",
+        "extProps"
+      ]
+    },
+    {
+      "fileId": "6ee970ec815ef310114b71",
+      "fileType": "api",
+      "moduleId": "9608a7606877b2452a1cdc",
+      "path": "VE_20260928/我的领用申请列表.api.json",
+      "readAt": "2026-09-30T05:01:21.892Z",
+      "contentSha256": "776a274ec7e3ec4162b6a76cf1b0cda1a131fd17873797e17f5bf715b3d3b8bb",
+      "contentBytes": 5539,
+      "readback": "observed",
+      "semanticAcceptance": null,
+      "rootKeys": [
+        "id",
+        "name",
+        "type",
+        "meta",
+        "params",
+        "nodes",
+        "edges",
+        "extProps"
+      ]
+    },
+    {
+      "fileId": "adba441d42e44a31fbc274",
+      "fileType": "api",
+      "moduleId": "9608a7606877b2452a1cdc",
+      "path": "VE_20260928/领用审批详情.api.json",
+      "readAt": "2026-09-30T05:01:21.826Z",
+      "contentSha256": "ffb1f9785d6ce5b6195e16f320533c069b97d03f7c69125197bcf2bcda7a87c6",
+      "contentBytes": 6730,
+      "readback": "observed",
+      "semanticAcceptance": null,
+      "rootKeys": [
+        "id",
+        "name",
+        "type",
+        "meta",
+        "params",
+        "nodes",
+        "edges",
+        "extProps"
+      ]
+    },
+    {
+      "fileId": "d6f05a9de92ef7e83de493",
+      "fileType": "api",
+      "moduleId": "9608a7606877b2452a1cdc",
+      "path": "VE_20260928/领用申请详情.api.json",
+      "readAt": "2026-09-30T05:01:22.656Z",
+      "contentSha256": "c4a6de6465450bb79ff445f41daad686318def3784899714c59f5ce6dad0a339",
+      "contentBytes": 3168,
+      "readback": "observed",
+      "semanticAcceptance": null,
+      "rootKeys": [
+        "id",
+        "name",
+        "type",
+        "meta",
+        "params",
+        "nodes",
+        "edges",
+        "extProps"
+      ]
+    },
+    {
+      "fileId": "c38161b2654f17c00a2e3b",
+      "fileType": "flow",
+      "moduleId": "9608a7606877b2452a1cdc",
+      "path": "VE_20260928/领用审批流程.flow.json",
+      "readAt": "2026-09-30T05:01:22.745Z",
+      "contentSha256": "07d0ef77dd76a82197b57ca02e3dd3e56e6311dc7883a80df764f512b08a61be",
+      "contentBytes": 3290,
+      "readback": "observed",
+      "semanticAcceptance": null,
+      "rootKeys": [
+        "variables",
+        "roles",
+        "organizes",
+        "id",
+        "name",
+        "type",
+        "attrs",
+        "nodes",
+        "edges",
+        "layout"
+      ]
+    }
+  ],
+  "boundaries": [
+    "Fresh independent backend read; not atomic across artifacts.",
+    "Hashes identify content, not semantic or runtime acceptance.",
+    "Missing or unobserved assertions remain unverified; complete R01-R12 denominator is never shrunk."
+  ]
+}

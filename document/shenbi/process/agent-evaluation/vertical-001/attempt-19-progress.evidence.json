@@ -1,0 +1,829 @@
+{
+  "caseId": "VERTICAL-001",
+  "capturedAt": "2026-09-30T04:58:02.878Z",
+  "metadataShards": [
+    "2026-09-30/trace_7cdb539f-9f5d-4afb-991b-1c6a179baa9c.jsonl"
+  ],
+  "promptSha256": "a63d003230b9b073664c40e569062de97c80e1baf34666acff517430c2dde69d",
+  "traceId": "trace_7cdb539f-9f5d-4afb-991b-1c6a179baa9c",
+  "sessionId": "session_c58509ab-83b9-4dc4-8dce-7922e80c36cb",
+  "runId": "run_19aaa785-7bbe-4aa5-957c-507ac906efd2",
+  "provider": "zhipu",
+  "model": "glm-5.3",
+  "observedClientBuildId": "0859dd53d335-2026-09-30T04:10:44.774Z",
+  "toolRegistryFingerprint": "fnv1a-110559d0",
+  "hostInstanceId": "host_33b17451-a49f-40cf-ab81-62ed61acefd8",
+  "startedAt": "2026-09-30T04:20:18.393Z",
+  "endedAt": null,
+  "endEvent": null,
+  "completedModelTurns": 25,
+  "completedUsage": {
+    "input_tokens": 671944,
+    "output_tokens": 22739,
+    "cache_read_input_tokens": 2950784
+  },
+  "incompleteTurns": [
+    {
+      "at": "2026-09-30T04:20:48.434Z",
+      "modelRequestId": "model_60bd806b-1d9a-45b1-93a5-de171e69166a",
+      "usage": null
+    }
+  ],
+  "transportFailures": [
+    {
+      "at": "2026-09-30T04:21:40.328Z",
+      "modelRequestId": "model_60bd806b-1d9a-45b1-93a5-de171e69166a",
+      "transportEnd": "terminal",
+      "protocolOutcome": "malformed_tool_json",
+      "sawProtocolTerminal": true
+    }
+  ],
+  "engineUsage": null,
+  "permissions": [
+    {
+      "requestedAt": "2026-09-30T04:22:58.924Z",
+      "resolvedAt": "2026-09-30T04:26:25.275Z",
+      "requestId": "03fb600a-cf6a-4fa6-9d44-507677763eda",
+      "toolUseId": "call_fc608d3e0e1749f5888d9bd4",
+      "tool": "Write",
+      "choice": {
+        "kind": "string",
+        "chars": 5,
+        "sha256": "410083735735a10e658a19edd1704e606c9dd112e225825b63fafeded766c8b9"
+      },
+      "waitMs": 206351
+    },
+    {
+      "requestedAt": "2026-09-30T04:27:53.084Z",
+      "resolvedAt": "2026-09-30T04:29:45.763Z",
+      "requestId": "8f27721b-a616-4e4f-b104-54cd425b0765",
+      "toolUseId": "call_9ea2dead04fe44edb3a5dc7e",
+      "tool": "Edit",
+      "choice": {
+        "kind": "string",
+        "chars": 5,
+        "sha256": "410083735735a10e658a19edd1704e606c9dd112e225825b63fafeded766c8b9"
+      },
+      "waitMs": 112679
+    },
+    {
+      "requestedAt": "2026-09-30T04:30:01.889Z",
+      "resolvedAt": "2026-09-30T04:35:21.697Z",
+      "requestId": "ca3aac7b-604d-4f4c-967f-d0936ad68432",
+      "toolUseId": "call_3f941e71c56b464f88f11b1a",
+      "tool": "Edit",
+      "choice": {
+        "kind": "string",
+        "chars": 5,
+        "sha256": "410083735735a10e658a19edd1704e606c9dd112e225825b63fafeded766c8b9"
+      },
+      "waitMs": 319808
+    },
+    {
+      "requestedAt": "2026-09-30T04:35:32.445Z",
+      "resolvedAt": "2026-09-30T04:41:03.974Z",
+      "requestId": "2365729d-a4f3-4f11-8e77-72699e232b9d",
+      "toolUseId": "call_9ab41ee5a4414fecae131ac8",
+      "tool": "Edit",
+      "choice": {
+        "kind": "string",
+        "chars": 5,
+        "sha256": "410083735735a10e658a19edd1704e606c9dd112e225825b63fafeded766c8b9"
+      },
+      "waitMs": 331529
+    },
+    {
+      "requestedAt": "2026-09-30T04:42:32.391Z",
+      "resolvedAt": "2026-09-30T04:50:40.012Z",
+      "requestId": "6e70479d-9cac-415b-aadd-fb057c59ec12",
+      "toolUseId": "call_5a3156a6597c425e8df04228",
+      "tool": "Write",
+      "choice": {
+        "kind": "string",
+        "chars": 5,
+        "sha256": "410083735735a10e658a19edd1704e606c9dd112e225825b63fafeded766c8b9"
+      },
+      "waitMs": 487621
+    },
+    {
+      "requestedAt": "2026-09-30T04:53:51.187Z",
+      "resolvedAt": "2026-09-30T04:57:35.891Z",
+      "requestId": "b734c71b-cc01-440f-9698-f7ef48059ac6",
+      "toolUseId": "call_225406f684c1456598897d5a",
+      "tool": "Write",
+      "choice": {
+        "kind": "string",
+        "chars": 5,
+        "sha256": "410083735735a10e658a19edd1704e606c9dd112e225825b63fafeded766c8b9"
+      },
+      "waitMs": 224704
+    }
+  ],
+  "tools": [
+    {
+      "at": "2026-09-30T04:20:48.380Z",
+      "tool": "Skill",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T04:21:51.493Z",
+      "tool": "ToolSearch",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T04:22:05.000Z",
+      "tool": "mcp__locode_file__read",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T04:22:35.835Z",
+      "tool": "TodoWrite",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T04:26:25.967Z",
+      "tool": "Write",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T04:26:35.360Z",
+      "tool": "mcp__locode_artifact__validate",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T04:26:41.464Z",
+      "tool": "Skill",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T04:26:52.766Z",
+      "tool": "mcp__locode_artifact__validate",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T04:27:09.947Z",
+      "tool": "Edit",
+      "durationMs": null,
+      "isError": true,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T04:27:16.073Z",
+      "tool": "Read",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T04:27:30.785Z",
+      "tool": "Edit",
+      "durationMs": null,
+      "isError": true,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T04:27:36.148Z",
+      "tool": "Read",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T04:29:47.882Z",
+      "tool": "Edit",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T04:35:24.251Z",
+      "tool": "Edit",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T04:41:06.464Z",
+      "tool": "Edit",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T04:41:15.826Z",
+      "tool": "mcp__locode_artifact__validate",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T04:41:26.479Z",
+      "tool": "mcp__locode_artifact__diff",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T04:41:35.392Z",
+      "tool": "mcp__locode_file__read",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T04:50:45.370Z",
+      "tool": "Write",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T04:52:24.211Z",
+      "tool": "mcp__locode_artifact__validate",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T04:52:34.534Z",
+      "tool": "mcp__locode_artifact__diff",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T04:52:47.655Z",
+      "tool": "mcp__locode_file__read",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T04:57:42.047Z",
+      "tool": "Write",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T04:57:54.175Z",
+      "tool": "mcp__locode_artifact__validate",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T04:58:02.569Z",
+      "tool": "Read",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    }
+  ],
+  "contexts": [
+    {
+      "timestamp": "2026-09-30T04:20:18.351Z",
+      "inputTokensEstimate": 157617,
+      "sourceBreakdown": {
+        "skillEntryTokens": 12546,
+        "skillReferenceTokens": 27576,
+        "toolResultTokens": 89213,
+        "historyTokens": 20008,
+        "unattributedTokens": 954
+      },
+      "breakdown": {
+        "systemTokens": 2727,
+        "toolSchemaTokens": 4593,
+        "messageTokens": 33474,
+        "toolResultTokens": 116823,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-30T04:20:48.449Z",
+      "inputTokensEstimate": 158158,
+      "sourceBreakdown": {
+        "skillEntryTokens": 12546,
+        "skillReferenceTokens": 27576,
+        "toolResultTokens": 89249,
+        "historyTokens": 20390,
+        "unattributedTokens": 962
+      },
+      "breakdown": {
+        "systemTokens": 2736,
+        "toolSchemaTokens": 4699,
+        "messageTokens": 33863,
+        "toolResultTokens": 116860,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-30T04:21:41.687Z",
+      "inputTokensEstimate": 153705,
+      "sourceBreakdown": {
+        "skillEntryTokens": 12545,
+        "skillReferenceTokens": 27576,
+        "toolResultTokens": 89249,
+        "historyTokens": 20559,
+        "unattributedTokens": 962
+      },
+      "breakdown": {
+        "systemTokens": 2670,
+        "toolSchemaTokens": 144,
+        "messageTokens": 34031,
+        "toolResultTokens": 116860,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-30T04:21:51.660Z",
+      "inputTokensEstimate": 161227,
+      "sourceBreakdown": {
+        "skillEntryTokens": 12546,
+        "skillReferenceTokens": 27576,
+        "toolResultTokens": 89336,
+        "historyTokens": 20478,
+        "unattributedTokens": 970
+      },
+      "breakdown": {
+        "systemTokens": 2792,
+        "toolSchemaTokens": 7529,
+        "messageTokens": 33959,
+        "toolResultTokens": 116947,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-30T04:22:05.070Z",
+      "inputTokensEstimate": 164897,
+      "sourceBreakdown": {
+        "skillEntryTokens": 12546,
+        "skillReferenceTokens": 27576,
+        "toolResultTokens": 92957,
+        "historyTokens": 20520,
+        "unattributedTokens": 977
+      },
+      "breakdown": {
+        "systemTokens": 2792,
+        "toolSchemaTokens": 7529,
+        "messageTokens": 34008,
+        "toolResultTokens": 120568,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-30T04:22:35.901Z",
+      "inputTokensEstimate": 165394,
+      "sourceBreakdown": {
+        "skillEntryTokens": 12546,
+        "skillReferenceTokens": 27576,
+        "toolResultTokens": 92985,
+        "historyTokens": 20981,
+        "unattributedTokens": 985
+      },
+      "breakdown": {
+        "systemTokens": 2792,
+        "toolSchemaTokens": 7529,
+        "messageTokens": 34477,
+        "toolResultTokens": 120596,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-30T04:26:27.786Z",
+      "inputTokensEstimate": 167853,
+      "sourceBreakdown": {
+        "skillEntryTokens": 12545,
+        "skillReferenceTokens": 27576,
+        "toolResultTokens": 93030,
+        "historyTokens": 23388,
+        "unattributedTokens": 993
+      },
+      "breakdown": {
+        "systemTokens": 2792,
+        "toolSchemaTokens": 7529,
+        "messageTokens": 36890,
+        "toolResultTokens": 120642,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-30T04:26:35.426Z",
+      "inputTokensEstimate": 168096,
+      "sourceBreakdown": {
+        "skillEntryTokens": 12546,
+        "skillReferenceTokens": 27576,
+        "toolResultTokens": 93214,
+        "historyTokens": 23438,
+        "unattributedTokens": 1001
+      },
+      "breakdown": {
+        "systemTokens": 2792,
+        "toolSchemaTokens": 7529,
+        "messageTokens": 36949,
+        "toolResultTokens": 120826,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-30T04:26:41.527Z",
+      "inputTokensEstimate": 168301,
+      "sourceBreakdown": {
+        "skillEntryTokens": 12546,
+        "skillReferenceTokens": 27576,
+        "toolResultTokens": 93251,
+        "historyTokens": 23471,
+        "unattributedTokens": 1008
+      },
+      "breakdown": {
+        "systemTokens": 2800,
+        "toolSchemaTokens": 7649,
+        "messageTokens": 36989,
+        "toolResultTokens": 120863,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-30T04:26:52.816Z",
+      "inputTokensEstimate": 169641,
+      "sourceBreakdown": {
+        "skillEntryTokens": 12546,
+        "skillReferenceTokens": 27576,
+        "toolResultTokens": 94533,
+        "historyTokens": 23521,
+        "unattributedTokens": 1016
+      },
+      "breakdown": {
+        "systemTokens": 2800,
+        "toolSchemaTokens": 7649,
+        "messageTokens": 37047,
+        "toolResultTokens": 122145,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-30T04:27:10.018Z",
+      "inputTokensEstimate": 172261,
+      "sourceBreakdown": {
+        "skillEntryTokens": 12546,
+        "skillReferenceTokens": 27576,
+        "toolResultTokens": 95224,
+        "historyTokens": 25442,
+        "unattributedTokens": 1024
+      },
+      "breakdown": {
+        "systemTokens": 2800,
+        "toolSchemaTokens": 7649,
+        "messageTokens": 38975,
+        "toolResultTokens": 122837,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-30T04:27:16.459Z",
+      "inputTokensEstimate": 173199,
+      "sourceBreakdown": {
+        "skillEntryTokens": 12546,
+        "skillReferenceTokens": 27576,
+        "toolResultTokens": 96104,
+        "historyTokens": 25492,
+        "unattributedTokens": 1032
+      },
+      "breakdown": {
+        "systemTokens": 2800,
+        "toolSchemaTokens": 7649,
+        "messageTokens": 39033,
+        "toolResultTokens": 123717,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-30T04:27:30.861Z",
+      "inputTokensEstimate": 174905,
+      "sourceBreakdown": {
+        "skillEntryTokens": 12545,
+        "skillReferenceTokens": 27576,
+        "toolResultTokens": 96197,
+        "historyTokens": 27099,
+        "unattributedTokens": 1039
+      },
+      "breakdown": {
+        "systemTokens": 2800,
+        "toolSchemaTokens": 7649,
+        "messageTokens": 40646,
+        "toolResultTokens": 123810,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-30T04:27:36.600Z",
+      "inputTokensEstimate": 178393,
+      "sourceBreakdown": {
+        "skillEntryTokens": 12546,
+        "skillReferenceTokens": 27576,
+        "toolResultTokens": 99632,
+        "historyTokens": 27143,
+        "unattributedTokens": 1047
+      },
+      "breakdown": {
+        "systemTokens": 2800,
+        "toolSchemaTokens": 7649,
+        "messageTokens": 40699,
+        "toolResultTokens": 127245,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-30T04:29:51.808Z",
+      "inputTokensEstimate": 180014,
+      "sourceBreakdown": {
+        "skillEntryTokens": 12546,
+        "skillReferenceTokens": 27576,
+        "toolResultTokens": 99677,
+        "historyTokens": 28711,
+        "unattributedTokens": 1055
+      },
+      "breakdown": {
+        "systemTokens": 2800,
+        "toolSchemaTokens": 7649,
+        "messageTokens": 42274,
+        "toolResultTokens": 127291,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-30T04:35:26.587Z",
+      "inputTokensEstimate": 180407,
+      "sourceBreakdown": {
+        "skillEntryTokens": 12546,
+        "skillReferenceTokens": 27576,
+        "toolResultTokens": 99723,
+        "historyTokens": 29050,
+        "unattributedTokens": 1063
+      },
+      "breakdown": {
+        "systemTokens": 2800,
+        "toolSchemaTokens": 7649,
+        "messageTokens": 42621,
+        "toolResultTokens": 127337,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-30T04:41:07.780Z",
+      "inputTokensEstimate": 180803,
+      "sourceBreakdown": {
+        "skillEntryTokens": 12546,
+        "skillReferenceTokens": 27576,
+        "toolResultTokens": 99768,
+        "historyTokens": 29394,
+        "unattributedTokens": 1070
+      },
+      "breakdown": {
+        "systemTokens": 2800,
+        "toolSchemaTokens": 7649,
+        "messageTokens": 42972,
+        "toolResultTokens": 127382,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-30T04:41:15.889Z",
+      "inputTokensEstimate": 181252,
+      "sourceBreakdown": {
+        "skillEntryTokens": 12546,
+        "skillReferenceTokens": 27576,
+        "toolResultTokens": 100159,
+        "historyTokens": 29444,
+        "unattributedTokens": 1078
+      },
+      "breakdown": {
+        "systemTokens": 2800,
+        "toolSchemaTokens": 7649,
+        "messageTokens": 43030,
+        "toolResultTokens": 127773,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-30T04:41:26.548Z",
+      "inputTokensEstimate": 181484,
+      "sourceBreakdown": {
+        "skillEntryTokens": 12546,
+        "skillReferenceTokens": 27576,
+        "toolResultTokens": 100256,
+        "historyTokens": 29571,
+        "unattributedTokens": 1086
+      },
+      "breakdown": {
+        "systemTokens": 2800,
+        "toolSchemaTokens": 7649,
+        "messageTokens": 43164,
+        "toolResultTokens": 127871,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-30T04:41:35.469Z",
+      "inputTokensEstimate": 185463,
+      "sourceBreakdown": {
+        "skillEntryTokens": 12546,
+        "skillReferenceTokens": 27576,
+        "toolResultTokens": 104141,
+        "historyTokens": 29657,
+        "unattributedTokens": 1094
+      },
+      "breakdown": {
+        "systemTokens": 2800,
+        "toolSchemaTokens": 7649,
+        "messageTokens": 43258,
+        "toolResultTokens": 131756,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-30T04:52:15.927Z",
+      "inputTokensEstimate": 127097,
+      "sourceBreakdown": {
+        "skillEntryTokens": 9380,
+        "skillReferenceTokens": 11703,
+        "toolResultTokens": 61316,
+        "historyTokens": 33290,
+        "unattributedTokens": 959
+      },
+      "breakdown": {
+        "systemTokens": 2800,
+        "toolSchemaTokens": 7649,
+        "messageTokens": 43597,
+        "toolResultTokens": 73051,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-30T04:52:24.425Z",
+      "inputTokensEstimate": 127334,
+      "sourceBreakdown": {
+        "skillEntryTokens": 9380,
+        "skillReferenceTokens": 11703,
+        "toolResultTokens": 61495,
+        "historyTokens": 33340,
+        "unattributedTokens": 967
+      },
+      "breakdown": {
+        "systemTokens": 2800,
+        "toolSchemaTokens": 7649,
+        "messageTokens": 43655,
+        "toolResultTokens": 73230,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-30T04:52:34.736Z",
+      "inputTokensEstimate": 127490,
+      "sourceBreakdown": {
+        "skillEntryTokens": 9380,
+        "skillReferenceTokens": 11703,
+        "toolResultTokens": 61594,
+        "historyTokens": 33390,
+        "unattributedTokens": 974
+      },
+      "breakdown": {
+        "systemTokens": 2800,
+        "toolSchemaTokens": 7649,
+        "messageTokens": 43712,
+        "toolResultTokens": 73329,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-30T04:52:47.862Z",
+      "inputTokensEstimate": 135109,
+      "sourceBreakdown": {
+        "skillEntryTokens": 9380,
+        "skillReferenceTokens": 11703,
+        "toolResultTokens": 69164,
+        "historyTokens": 33431,
+        "unattributedTokens": 982
+      },
+      "breakdown": {
+        "systemTokens": 2800,
+        "toolSchemaTokens": 7649,
+        "messageTokens": 43761,
+        "toolResultTokens": 80899,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-30T04:57:45.431Z",
+      "inputTokensEstimate": 144030,
+      "sourceBreakdown": {
+        "skillEntryTokens": 9380,
+        "skillReferenceTokens": 11703,
+        "toolResultTokens": 69209,
+        "historyTokens": 42299,
+        "unattributedTokens": 990
+      },
+      "breakdown": {
+        "systemTokens": 2800,
+        "toolSchemaTokens": 7649,
+        "messageTokens": 52636,
+        "toolResultTokens": 80945,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-30T04:57:54.386Z",
+      "inputTokensEstimate": 145212,
+      "sourceBreakdown": {
+        "skillEntryTokens": 9380,
+        "skillReferenceTokens": 11703,
+        "toolResultTokens": 70333,
+        "historyTokens": 42349,
+        "unattributedTokens": 998
+      },
+      "breakdown": {
+        "systemTokens": 2800,
+        "toolSchemaTokens": 7649,
+        "messageTokens": 52694,
+        "toolResultTokens": 82069,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    }
+  ],
+  "checkpointAt": "2026-09-30T04:58:02.458Z",
+  "quality": null,
+  "boundaries": [
+    "Completed-model usage only; engine cumulative usage and cache separate, not an invoice.",
+    "Tool names alone do not establish identical parameters.",
+    "Missing/incomplete usage and unobserved quality stay null.",
+    "Permission intervals are raw correlated waits; they can overlap tool durations and must not be added to them.",
+    "Client build ID and source commit do not prove every loaded module; require behavior evidence."
+  ]
+}

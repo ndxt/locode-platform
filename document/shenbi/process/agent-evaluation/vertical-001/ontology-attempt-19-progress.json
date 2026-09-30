@@ -1,0 +1,254 @@
+{
+  "caseId": "VERTICAL-001",
+  "observedAt": "2026-09-30T04:30:49.843Z",
+  "fileId": "e5f877d1feff1d3a29ea15351255e281",
+  "collection": "observed",
+  "semanticAcceptance": null,
+  "boundaries": [
+    "Fresh draft readback and backend diagnostics; no business implementation is authored.",
+    "Version changes during collection invalidate this observation; never substitute an old snapshot.",
+    "Diagnostics do not prove provenance semantics, publication, five-domain references or runtime acceptance."
+  ],
+  "identity": {
+    "fileId": "e5f877d1feff1d3a29ea15351255e281",
+    "fileType": "ontology",
+    "moduleId": "9608a7606877b2452a1cdc"
+  },
+  "ontologyId": "veEquipmentRequest",
+  "version": {
+    "number": 15,
+    "state": "draft",
+    "baseVersion": 14
+  },
+  "revisions": {
+    "": 15
+  },
+  "mergedContentSha256": "0b2f36673efec988df25e209d10aae97bf58bb2159542d82826ac516f15fa322",
+  "diagnosticValid": true,
+  "diagnostics": [
+    {
+      "severity": "warning",
+      "code": "ONT-IMPL-407",
+      "path": "actions.veReq.action.createDraft.implementation",
+      "message": "动作 veReq.action.createDraft 待生成或绑定实现；模型发布不表示业务可执行"
+    },
+    {
+      "severity": "warning",
+      "code": "ONT-IMPL-407",
+      "path": "actions.veReq.action.myList.implementation",
+      "message": "动作 veReq.action.myList 待生成或绑定实现；模型发布不表示业务可执行"
+    },
+    {
+      "severity": "warning",
+      "code": "ONT-IMPL-407",
+      "path": "actions.veReq.action.detail.implementation",
+      "message": "动作 veReq.action.detail 待生成或绑定实现；模型发布不表示业务可执行"
+    },
+    {
+      "severity": "warning",
+      "code": "ONT-IMPL-407",
+      "path": "actions.veReq.action.submit.implementation",
+      "message": "动作 veReq.action.submit 待生成或绑定实现；模型发布不表示业务可执行"
+    },
+    {
+      "severity": "warning",
+      "code": "ONT-IMPL-407",
+      "path": "actions.veReq.action.approve.implementation",
+      "message": "动作 veReq.action.approve 待生成或绑定实现；模型发布不表示业务可执行"
+    },
+    {
+      "severity": "warning",
+      "code": "ONT-IMPL-407",
+      "path": "actions.veReq.action.reject.implementation",
+      "message": "动作 veReq.action.reject 待生成或绑定实现；模型发布不表示业务可执行"
+    },
+    {
+      "severity": "warning",
+      "code": "ONT-IMPL-407",
+      "path": "actions.veReq.action.reviewDetail.implementation",
+      "message": "动作 veReq.action.reviewDetail 待生成或绑定实现；模型发布不表示业务可执行"
+    },
+    {
+      "severity": "warning",
+      "code": "ONT-REF-203",
+      "path": "actions.veReq.action.createDraft.target",
+      "message": "actions.veReq.action.createDraft.target 引用了 inferred 状态的元素 veReq.equipmentRequest"
+    },
+    {
+      "severity": "warning",
+      "code": "ONT-REF-203",
+      "path": "actions.veReq.action.myList.target",
+      "message": "actions.veReq.action.myList.target 引用了 inferred 状态的元素 veReq.equipmentRequest"
+    },
+    {
+      "severity": "warning",
+      "code": "ONT-REF-203",
+      "path": "actions.veReq.action.detail.target",
+      "message": "actions.veReq.action.detail.target 引用了 inferred 状态的元素 veReq.equipmentRequest"
+    },
+    {
+      "severity": "warning",
+      "code": "ONT-REF-203",
+      "path": "actions.veReq.action.submit.target",
+      "message": "actions.veReq.action.submit.target 引用了 inferred 状态的元素 veReq.equipmentRequest"
+    },
+    {
+      "severity": "warning",
+      "code": "ONT-REF-203",
+      "path": "actions.veReq.action.approve.target",
+      "message": "actions.veReq.action.approve.target 引用了 inferred 状态的元素 veReq.equipmentRequest"
+    },
+    {
+      "severity": "warning",
+      "code": "ONT-REF-203",
+      "path": "actions.veReq.action.reject.target",
+      "message": "actions.veReq.action.reject.target 引用了 inferred 状态的元素 veReq.equipmentRequest"
+    },
+    {
+      "severity": "warning",
+      "code": "ONT-REF-203",
+      "path": "actions.veReq.action.reviewDetail.target",
+      "message": "actions.veReq.action.reviewDetail.target 引用了 inferred 状态的元素 veReq.equipmentRequest"
+    },
+    {
+      "severity": "warning",
+      "code": "ONT-SEM-103",
+      "path": "objects.veReq.equipmentRequest",
+      "message": "objects.veReq.equipmentRequest 为推断（inferred）状态，未经用户确认"
+    },
+    {
+      "severity": "warning",
+      "code": "ONT-SEM-103",
+      "path": "actions.veReq.action.createDraft",
+      "message": "actions.veReq.action.createDraft 为推断（inferred）状态，未经用户确认"
+    },
+    {
+      "severity": "warning",
+      "code": "ONT-SEM-103",
+      "path": "actions.veReq.action.myList",
+      "message": "actions.veReq.action.myList 为推断（inferred）状态，未经用户确认"
+    },
+    {
+      "severity": "warning",
+      "code": "ONT-SEM-103",
+      "path": "actions.veReq.action.detail",
+      "message": "actions.veReq.action.detail 为推断（inferred）状态，未经用户确认"
+    },
+    {
+      "severity": "warning",
+      "code": "ONT-SEM-103",
+      "path": "actions.veReq.action.submit",
+      "message": "actions.veReq.action.submit 为推断（inferred）状态，未经用户确认"
+    },
+    {
+      "severity": "warning",
+      "code": "ONT-SEM-103",
+      "path": "actions.veReq.action.approve",
+      "message": "actions.veReq.action.approve 为推断（inferred）状态，未经用户确认"
+    },
+    {
+      "severity": "warning",
+      "code": "ONT-SEM-103",
+      "path": "actions.veReq.action.reject",
+      "message": "actions.veReq.action.reject 为推断（inferred）状态，未经用户确认"
+    },
+    {
+      "severity": "warning",
+      "code": "ONT-SEM-103",
+      "path": "actions.veReq.action.reviewDetail",
+      "message": "actions.veReq.action.reviewDetail 为推断（inferred）状态，未经用户确认"
+    },
+    {
+      "severity": "warning",
+      "code": "ONT-SEM-103",
+      "path": "lifecycles.veReq.lifecycle.review",
+      "message": "lifecycles.veReq.lifecycle.review 为推断（inferred）状态，未经用户确认"
+    },
+    {
+      "severity": "info",
+      "code": "ONT-SEM-104",
+      "path": "lifecycles.veReq.lifecycle.review.states",
+      "message": "状态 approved 没有后继转换；如为终态可忽略"
+    },
+    {
+      "severity": "info",
+      "code": "ONT-SEM-104",
+      "path": "lifecycles.veReq.lifecycle.review.states",
+      "message": "状态 rejected 没有后继转换；如为终态可忽略"
+    }
+  ],
+  "elementInventory": {
+    "objects": [
+      {
+        "id": "veReq.equipmentRequest",
+        "propertyIds": [
+          "requestNo",
+          "itemName",
+          "quantity",
+          "purpose",
+          "applicantId",
+          "createdAt",
+          "status",
+          "flowInstId",
+          "decision",
+          "reviewedAt"
+        ]
+      }
+    ],
+    "links": [],
+    "actions": [
+      {
+        "id": "veReq.action.createDraft",
+        "propertyIds": null
+      },
+      {
+        "id": "veReq.action.myList",
+        "propertyIds": null
+      },
+      {
+        "id": "veReq.action.detail",
+        "propertyIds": null
+      },
+      {
+        "id": "veReq.action.submit",
+        "propertyIds": null
+      },
+      {
+        "id": "veReq.action.approve",
+        "propertyIds": null
+      },
+      {
+        "id": "veReq.action.reject",
+        "propertyIds": null
+      },
+      {
+        "id": "veReq.action.reviewDetail",
+        "propertyIds": null
+      }
+    ],
+    "lifecycles": [
+      {
+        "id": "veReq.lifecycle.review",
+        "propertyIds": null
+      }
+    ],
+    "policies": [
+      {
+        "id": "veReq.policy.ownerRead",
+        "propertyIds": null
+      },
+      {
+        "id": "veReq.policy.applicantOnly",
+        "propertyIds": null
+      },
+      {
+        "id": "veReq.policy.reviewerScope",
+        "propertyIds": null
+      },
+      {
+        "id": "veReq.policy.reviewerOnly",
+        "propertyIds": null
+      }
+    ]
+  }
+}

@@ -15,3 +15,9 @@
 `capture.mjs <metadata.jsonl> <output.json> [其它日期的同名metadata.jsonl...]` 显式合并跨UTC日期的同一Trace，拒绝detail、不同Trace和重复路径；最终文件替代该Trace的progress快照参与统计，不把多份快照相加。
 
 `ontology-snapshot.mjs <output.json>` 对Agent已有本体执行原生独立验证，保留真实身份、前后版本检查、元素ID与后台诊断，不写业务实现；诊断通过也不代表语义、发布或运行验收通过。
+
+`api-snapshot.mjs <output.json>` 保留 7 个 API 完整分母，读取 canonical 元数据、静态验证、动态文档及原生发布前后摘要。只有身份/发布/摘要稳定才比较配送一致；未知语义和运行验收保持 null。`contract-verification.test.mjs` 为该判定提供 5 项边界回归。
+
+`actor-access-snapshot.mjs <output.json>` 验证已有 A/B/U 的隔离登录，再调用 MCP 发现及原生只读列表；不通过开发工作区工具代理业务身份。`access-policy-snapshot.mjs <output.json>` 只读角色/成员数量/目标授权，不保存无关成员身份。两者均不创建账号、不改权限、不保存凭据/业务行。
+
+2026-09-30 13:01：五域仍未通过。原生本体结构/来源诊断已通过、评审/语义另验；revision1009 确认 8 份文件，其中 5 个 API、原 ID 流程及本体。列表/详情缺少字段说明，A/B/U 对评测列表均 business403。运行权限仅挂起相应依赖，保留 R01～R12 checks 全空与所有预分配成果。详见[独立版本及权限证据](../../2026-09-30-vertical-native-api-evidence.md)。
