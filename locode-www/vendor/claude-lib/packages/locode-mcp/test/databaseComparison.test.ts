@@ -224,3 +224,55 @@ test('cancellation is propagated rather than disguised as an unavailable layer',
     name: 'AbortError',
   });
 });
+
+test('equal integer precision values remain unresolved without a driver-specific mapping', async () => {
+  const { client, physical, state, draft } = fixture();
+  Object.assign(draft.metadataJson.columns[0]!, { fieldType: 'long', maxLength: 0, scale: 0 });
+  state['/res/meta/columns/meta'] = [{ ...draft.metadataJson.columns[0], tableId: 'meta' }];
+  Object.assign(physical.columns[0]!, { fieldType: 'long', maxLength: 0, scale: 0 });
+  const result = await readDatabaseLayerComparison(client, target);
+  assert.equal(result.status, 'incomplete');
+  assert.equal(result.completionEvidence, false);
+  assert.ok(result.unresolved.some((row) => row.field === 'maxLength'));
+  assert.ok(result.unresolved.some((row) => row.field === 'scale'));
+  assert.ok(result.unverified.some((row) => row.includes('trigger')));
+  assert.ok(result.unverified.some((row) => row.includes('runtime')));
+});
+
+test('missing native length and scale cannot become inferred zero values', async () => {
+  const { client, physical } = fixture();
+  delete (physical.columns[0] as Record<string, unknown>).maxLength;
+  delete (physical.columns[0] as Record<string, unknown>).scale;
+  const result = await readDatabaseLayerComparison(client, target);
+  assert.equal(result.status, 'incomplete');
+  assert.equal(result.completionEvidence, false);
+  assert.deepEqual(
+    result.unresolved
+      .filter((row) => ['maxLength', 'scale'].includes(row.field))
+      .map((row) => row.field),
+    ['maxLength', 'scale'],
+  );
+  assert.equal(result.coverage[1]?.leftColumns, 1);
+  assert.equal(result.coverage[1]?.rightColumns, 1);
+});
+
+test('logical relation alignment never establishes an actual foreign key', async () => {
+  const { client, state, physical } = fixture();
+  state['/res/meta/relations/meta'] = [
+    {
+      relationId: 'logical',
+      parentTableId: 'meta',
+      childTableId: 'other',
+      relationDetail: { id: 'ownerId' },
+    },
+  ];
+  const result = await readDatabaseLayerComparison(client, target);
+  assert.equal(result.completionEvidence, false);
+  assert.equal(result.layers[1]?.relationCount, 1);
+  assert.deepEqual(physical.importedKeys, []);
+  assert.ok(
+    result.unverified.some((row) =>
+      row.includes('metadata relations are not physical foreign keys'),
+    ),
+  );
+});
