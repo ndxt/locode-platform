@@ -1069,7 +1069,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME,
     description:
-      'Save explicitly reviewed canonical API contract metadata to the existing draft only, then independently read it back. Supply reviewedMetadata with at least one field. Omitted fields are preserved; supplied arrays/objects replace that complete field, []/{} or empty text clear it, and requestBody:null removes the request-body field. Preserves graph, identity, permissions, and other extProps. Does not publish, generate OpenAPI snapshots, or automatically accept inference/fakeData guesses. After a partial-write error, read the draft before retrying.',
+      'Save explicitly reviewed canonical API contract metadata to the existing draft through its versioned workspace transaction, then independently read it back. Supply reviewedMetadata with at least one field. Omitted fields are preserved; supplied arrays/objects replace that complete field, []/{} or empty text clear it, and requestBody:null removes the request-body field. Preserves graph, identity, permissions, and other extProps. Does not publish, generate OpenAPI snapshots, or automatically accept inference/fakeData guesses. An explicit rejection is not an unknown write. For unknown receipt/readback, read the original draft and use artifact_commit with the reported stageId; never dispatch a fresh metadata save or replay a confirmed write.',
     inputSchema: {
       type: 'object',
       properties: {

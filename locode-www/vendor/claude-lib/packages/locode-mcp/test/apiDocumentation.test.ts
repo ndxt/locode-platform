@@ -7,6 +7,7 @@ import {
   LOCODE_ARTIFACT_TOOLS,
 } from '../src/index.js';
 import { LocodePartialWriteError } from '../src/partialWrite.js';
+import { LocodeWorkspaceCommitError } from '../src/workspaceCommitFailure.js';
 import { readReviewedApiMetadata } from '../src/apiDocumentation.js';
 
 const parameters = [{ paramName: 'tenantId', paramIn: 'header', type: 'string', required: true }];
@@ -50,6 +51,8 @@ function fixture(
     draft?: Record<string, unknown>;
     readback?: (draft: Record<string, unknown>) => unknown;
     failWrite?: boolean;
+    rejectWrite?: boolean;
+    concurrentDraftWrite?: boolean;
     loseWriteResponse?: boolean;
     failReadback?: boolean;
     failWorkspace?: boolean;
@@ -58,6 +61,8 @@ function fixture(
 ) {
   let stored: Record<string, unknown> = structuredClone(options.draft ?? baseDraft);
   let wrote = false;
+  let currentRevision = '0';
+  let receipt: Record<string, unknown> | undefined;
   const requests: Array<{ method: string; path: string; body?: Record<string, unknown> }> = [];
   const reply = (data: unknown) =>
     new Response(JSON.stringify({ code: 0, data }), {
@@ -83,21 +88,47 @@ function fixture(
       return reply([]);
     if (path.endsWith('/dde/info/draft/api1')) {
       if (wrote && options.failReadback) throw new Error('readback unavailable');
+      if (!wrote && options.concurrentDraftWrite) {
+        const observed = structuredClone(stored);
+        stored.optDesc = 'Concurrent edit';
+        currentRevision = '1';
+        return reply(observed);
+      }
       return reply(wrote && options.readback ? options.readback(structuredClone(stored)) : stored);
     }
-    if (path.endsWith('/dde/info/draft') && method === 'PUT') {
+    if (path.endsWith('/app/workspace/app1/commit') && method === 'POST') {
+      if (options.rejectWrite) return replyForbidden();
+      if (body!.baseRevision !== currentRevision)
+        return new Response(JSON.stringify({ code: 409, message: 'Workspace changed' }), {
+          status: 409,
+          headers: { 'content-type': 'application/json' },
+        });
       if (options.failWrite) return new Response('write failed', { status: 500 });
-      stored = structuredClone(body!);
+      assert.equal(body!.baseRevision, '0');
+      const operations = body!.operations as Array<Record<string, unknown>>;
+      assert.equal(operations.length, 1);
+      assert.equal(operations[0]!.nodeId, 'local-node-real');
+      assert.equal(operations[0]!.remoteId, 'api1');
+      stored = structuredClone(operations[0]!.draft as Record<string, unknown>);
       wrote = true;
+      currentRevision = '1';
+      const result = {
+        status: 'committed',
+        revision: '1',
+        applicationId: 'app1',
+        operationId: body!.operationId,
+        transactionId: body!.transactionId,
+      };
+      receipt = { ...result, result };
       if (options.loseWriteResponse) throw new Error('connection closed after persistence');
-      // Deliberately no echo: the save result cannot serve as independent evidence.
-      return reply({ optApiId: 'api1' });
+      return reply(result);
     }
+    if (path.includes('/app/workspace/app1/operations/')) return reply(receipt ?? null);
     if (path.endsWith('/app/workspace/app1/snapshot')) {
       if (wrote && options.failWorkspace) throw new Error('workspace unavailable');
       return reply({
         mode: 'v2',
-        revision: wrote ? '1' : '0',
+        revision: currentRevision,
         fileTree: {
           version: 1,
           applicationId: 'app1',
@@ -130,6 +161,10 @@ function fixture(
     }
     throw new Error(`Unexpected request ${method} ${path}`);
   };
+  const replyForbidden = () =>
+    new Response(JSON.stringify({ code: 403, message: 'Forbidden' }), {
+      headers: { 'content-type': 'application/json' },
+    });
   const service = new LocodeArtifactService({
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
@@ -175,12 +210,12 @@ test('reviewed canonical fields replace only selected metadata and preserve grap
   assert.equal(saved.swagger, undefined);
   assert.equal(saved.revision, '1');
   assert.equal(saved.workspaceNodeId, 'local-node-real');
-  const writeIndex = run.requests.findIndex((request) => request.method === 'PUT');
+  const writeIndex = run.requests.findIndex((request) => request.method === 'POST');
   assert.equal(run.requests[writeIndex + 1]?.path, '/api/dde/info/draft/api1');
   assert.equal(run.requests[writeIndex + 1]?.method, 'GET');
   assert.deepEqual(
     run.requests.filter((request) => request.method !== 'GET').map((request) => request.path),
-    ['/api/dde/info/draft'],
+    ['/api/app/workspace/app1/commit'],
   );
 });
 
@@ -298,7 +333,7 @@ test('malformed stored extensions and wrong draft identity are rejected before w
     const run = fixture({ draft });
     await assert.rejects(run.save({ optDesc: 'Reviewed' }));
     assert.equal(
-      run.requests.some((request) => request.method === 'PUT'),
+      run.requests.some((request) => request.method === 'POST'),
       false,
     );
   }
@@ -338,55 +373,77 @@ test('failed or divergent readback reports possible write without retrying or wo
       assert.equal((error.details.result as Record<string, unknown>).verified, false);
       return true;
     });
-    assert.equal(run.requests.filter((request) => request.method === 'PUT').length, 1);
-    assert.equal(
-      run.requests.some((request) => request.path.endsWith('/commit')),
-      false,
-    );
+    assert.equal(run.requests.filter((request) => request.method === 'POST').length, 1);
   }
 });
 
-test('a failed draft PUT cannot be reported as a verified save', async () => {
+test('a failed workspace POST remains unknown and reads its original receipt without replay', async () => {
   const run = fixture({ failWrite: true });
   await assert.rejects(run.save({ optDesc: 'Reviewed' }), (error: unknown) => {
-    assert.ok(error instanceof LocodePartialWriteError);
-    assert.match(error.message, /write may already have taken effect/);
-    assert.equal((error.details.result as Record<string, unknown>).verified, false);
-    assert.equal((error.details.result as Record<string, unknown>).writeAcknowledged, false);
-    assert.equal(error.details.completedCount, 0);
+    assert.ok(error instanceof LocodeWorkspaceCommitError);
+    assert.equal(error.diagnostic.outcome, 'unknown');
+    assert.ok(error.diagnostic.stageId && error.diagnostic.operationId);
     return true;
   });
-  assert.equal(run.requests.filter((request) => request.method === 'PUT').length, 1);
+  assert.equal(run.requests.filter((request) => request.method === 'POST').length, 1);
+  assert.equal(run.requests.filter((request) => request.path.includes('/operations/')).length, 1);
+});
+
+test('explicit authorization rejection is preserved and cannot masquerade as unknown metadata', async () => {
+  const run = fixture({ rejectWrite: true });
+  await assert.rejects(run.save({ optDesc: 'Reviewed' }), (error: unknown) => {
+    assert.ok(error instanceof LocodeWorkspaceCommitError);
+    assert.equal(error.diagnostic.outcome, 'rejected');
+    assert.equal(error.diagnostic.businessCode, 403);
+    return true;
+  });
+  assert.equal(run.requests.filter((request) => request.method === 'POST').length, 1);
   assert.equal(
-    run.requests.some((request) => request.path.endsWith('/commit')),
+    run.requests.some((request) => request.path.includes('/operations/')),
+    false,
+  );
+  assert.deepEqual(run.stored(), baseDraft);
+});
+
+test('a concurrent native save between snapshot and draft read is rejected without overwriting its graph or metadata', async () => {
+  const run = fixture({ concurrentDraftWrite: true });
+  await assert.rejects(run.save({ optDesc: 'Reviewed stale draft' }), (error: unknown) => {
+    assert.ok(error instanceof LocodeWorkspaceCommitError);
+    assert.equal(error.diagnostic.outcome, 'rejected');
+    assert.equal(error.diagnostic.recovery, 'read-diff-restage');
+    return true;
+  });
+  assert.equal(run.stored().optDesc, 'Concurrent edit');
+  assert.deepEqual(run.stored().dataOptDescJson, baseDraft.dataOptDescJson);
+  assert.equal(run.requests.filter((request) => request.method === 'POST').length, 1);
+  assert.equal(
+    run.requests.some((request) => request.path.includes('/operations/')),
     false,
   );
 });
 
-test('lost PUT response is recovered by independent readback without a second write', async () => {
+test('lost POST response is recovered by its original receipt and independent metadata without a second write', async () => {
   const run = fixture({ loseWriteResponse: true });
   const saved = (await run.save({ optDesc: 'Reviewed' })) as Record<string, unknown>;
   assert.equal(saved.verified, true);
   assert.equal(saved.workspaceSynced, true);
-  assert.match(String(saved.warnings), /PUT was not repeated/);
-  assert.equal(run.requests.filter((request) => request.method === 'PUT').length, 1);
+  assert.match(String(saved.warnings), /POST was not repeated/);
+  assert.equal(run.requests.filter((request) => request.method === 'POST').length, 1);
+  assert.equal(run.requests.filter((request) => request.path.includes('/operations/')).length, 1);
 });
 
-test('lost PUT response and unavailable readback leave the submission explicitly unconfirmed', async () => {
+test('confirmed native receipt and unavailable metadata leave verification explicitly unconfirmed', async () => {
   const run = fixture({ loseWriteResponse: true, failReadback: true });
   await assert.rejects(run.save({ optDesc: 'Reviewed' }), (error: unknown) => {
     assert.ok(error instanceof LocodePartialWriteError);
-    assert.equal(error.details.completedCount, 0);
+    assert.equal(error.details.completedCount, 1);
     assert.equal((error.details.result as Record<string, unknown>).verified, false);
-    assert.equal((error.details.result as Record<string, unknown>).writeAcknowledged, false);
+    assert.equal((error.details.result as Record<string, unknown>).writeAcknowledged, true);
+    assert.ok((error.details.result as Record<string, unknown>).stageId);
     assert.match(error.message, /Read the draft before retrying/);
     return true;
   });
-  assert.equal(run.requests.filter((request) => request.method === 'PUT').length, 1);
-  assert.equal(
-    run.requests.some((request) => request.path.endsWith('/commit')),
-    false,
-  );
+  assert.equal(run.requests.filter((request) => request.method === 'POST').length, 1);
 });
 
 test('workspace failure retains verified draft evidence and forbids blind replay', async () => {
@@ -400,20 +457,17 @@ test('workspace failure retains verified draft evidence and forbids blind replay
     assert.equal((error.details.result as Record<string, unknown>).workspaceSynced, false);
     return true;
   });
-  assert.equal(run.requests.filter((request) => request.method === 'PUT').length, 1);
+  assert.equal(run.requests.filter((request) => request.method === 'POST').length, 1);
 });
 
 test('missing workspace node cannot be repaired by inventing a file name, parent or manifest', async () => {
   const run = fixture({ missingWorkspaceNode: true });
   await assert.rejects(run.save({ optDesc: 'Reviewed' }), (error: unknown) => {
-    assert.ok(error instanceof LocodePartialWriteError);
-    assert.equal((error.details.result as Record<string, unknown>).verified, true);
-    assert.equal((error.details.result as Record<string, unknown>).workspaceSynced, false);
-    assert.match(error.message, /one confirmed workspace node/);
+    assert.match((error as Error).message, /one existing workspace node/);
     return true;
   });
   assert.deepEqual(
     run.requests.filter((request) => request.method !== 'GET').map((request) => request.path),
-    ['/api/dde/info/draft'],
+    [],
   );
 });

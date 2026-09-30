@@ -453,6 +453,7 @@ test('Locode contract MCP tools expose inference but save and independently read
   };
   let storedDraft: Record<string, unknown> = {
     optApiId: 'api-save',
+    applicationId: 'app1',
     optName: '保存接口',
     moduleId: 'mod1',
     routeUrl: '/save',
@@ -492,10 +493,6 @@ test('Locode contract MCP tools expose inference but save and independently read
         data: storedDraft,
       });
     }
-    if (parsed.pathname.endsWith('/dde/info/draft')) {
-      storedDraft = structuredClone(body);
-      return jsonResponse({ code: 0, data: body });
-    }
     if (parsed.pathname.endsWith('/app/workspace/app1/snapshot')) {
       return jsonResponse({
         code: 0,
@@ -503,6 +500,7 @@ test('Locode contract MCP tools expose inference but save and independently read
       });
     }
     if (parsed.pathname.endsWith('/app/workspace/app1/commit')) {
+      storedDraft = structuredClone(body.operations[0].draft);
       return jsonResponse({ code: 0, data: { status: 'committed', revision: '1' } });
     }
     return jsonResponse({ code: 0, data: [] });
@@ -545,9 +543,11 @@ test('Locode contract MCP tools expose inference but save and independently read
   assert.equal(saved.verified, true);
 
   const write = requests.find(
-    (request) => request.method === 'PUT' && request.pathname.endsWith('/dde/info/draft'),
+    (request) =>
+      request.method === 'POST' && request.pathname.endsWith('/app/workspace/app1/commit'),
   );
-  const extProps = write?.body?.extProps as
+  const extProps = (write?.body?.operations as Array<{ draft: Record<string, unknown> }>)?.[0]
+    ?.draft.extProps as
     | {
         customFlag?: boolean;
         swagger?: { openapi?: string };

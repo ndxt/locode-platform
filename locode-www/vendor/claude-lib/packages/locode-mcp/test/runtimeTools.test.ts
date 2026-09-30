@@ -6,6 +6,7 @@ import {
   LOCODE_ARTIFACT_STAGE_TOOL_NAME,
   LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
   LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
+  LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME,
   LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME,
   LOCODE_MENU_COMMIT_TOOL_NAME,
   LOCODE_SKILL_LIST_TOOL_NAME,
@@ -17,6 +18,42 @@ import {
 } from '../src/toolDefinitions.js';
 import { executeLocodeArtifactTool } from '../src/toolHandlers.js';
 import { workspaceCommitFailure } from '../src/workspaceCommitFailure.js';
+import { LocodePartialWriteError } from '../src/partialWrite.js';
+
+test('metadata verification failure retains original stage and receipt state without echoing draft bodies', async () => {
+  const tools = createLocodeArtifactRuntimeTools({
+    saveApiContractMetadata: async () => {
+      throw new LocodePartialWriteError(new Error('Metadata readback unavailable'), {
+        completedCount: 1,
+        failureTarget: 'API documentation metadata readback',
+        result: {
+          fileId: 'api1',
+          stageId: 'original-stage',
+          savedTo: 'draft',
+          verified: false,
+          writeAcknowledged: true,
+          canonicalMetadata: { privateDraft: 'do-not-echo' },
+          result: { largeDraft: 'do-not-echo' },
+        },
+      });
+    },
+  } as never);
+  const tool = tools.find((tool) => tool.name === LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME)!;
+  const result = await finishRuntimeDictionaryTool(
+    tool,
+    { fileId: 'api1', reviewedMetadata: { optDesc: 'Reviewed' } },
+    'allow',
+    () => {},
+  );
+  assert.equal(result.isError, true);
+  const diagnostic = JSON.parse(result.content);
+  assert.equal(diagnostic.stageId, 'original-stage');
+  assert.equal(diagnostic.fileId, 'api1');
+  assert.equal(diagnostic.writeAcknowledged, true);
+  assert.equal(diagnostic.verified, false);
+  assert.equal(diagnostic.completedCount, 1);
+  assert.equal(result.content.includes('do-not-echo'), false);
+});
 
 test('artifact verification targets come only from successful stage and committed results', () => {
   const tools = createLocodeArtifactRuntimeTools({} as never);

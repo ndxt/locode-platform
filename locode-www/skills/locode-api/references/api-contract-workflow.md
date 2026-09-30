@@ -27,11 +27,15 @@ For a requested batch also read [batch-contract-audit.md](batch-contract-audit.m
    - `optDesc` describes actual purpose and limitations. `fakeData` is text; JSON examples must be
      JSON text matching the confirmed response. Examples do not establish response semantics.
    - Saving requires at least one reviewed field; it does not auto-adopt inferred schemas.
-   The tool merges into the current backend draft and preserves graph, permissions and unrelated fields. It creates
+   The tool merges into the current backend draft through the editor's versioned workspace commit,
+   preserving the existing node, graph, permissions and unrelated fields. It creates
    no Swagger/OpenAPI snapshot. For graph changes use the normal artifact workflow with canonical
    metadata included; do not replay both save paths for the same edit.
-6. Require independent draft readback before recording the change as saved and verified. If save
-   or readback is uncertain, read the target draft before retrying; do not re-create the API.
+6. Require the native workspace receipt and independent draft readback before recording a verified save.
+   An explicit rejected 403 is a permission failure, not unknown persistence; do not guess extra fields
+   such as `x-agent` into reviewedMetadata. If the operation remains unknown, read the target draft
+   and use `artifact_commit` with the reported original stageId to read its native operation receipt;
+   do not create another metadata save or re-create the API. Confirmed writes are never repeated.
    Compare submitted canonical fields and unresolved items, then update the task plan.
 7. Follow the canonical metadata's formal/draft and authorization boundaries. Do not publish,
    change formal metadata or execute business writes just to infer documentation.

@@ -131,6 +131,7 @@ export function workspaceCommitFailure(
   if (backendCode && stale) diagnostic.causeCode = backendCode;
   if (causeCode) diagnostic.causeCode = causeCode;
   if (typeof detail?.businessCode === 'number') diagnostic.businessCode = detail.businessCode;
+  else if (backend?.businessCode !== undefined) diagnostic.businessCode = backend.businessCode;
   if (Array.isArray(detail?.conflicts)) {
     diagnostic.conflicts = detail.conflicts.filter(isRecord).map((conflict) => {
       const safe: Record<string, string> = {};

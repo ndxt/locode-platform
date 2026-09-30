@@ -1115,6 +1115,7 @@ export interface LocodeApiReviewedMetadata {
 
 export interface LocodeApiContractSaveResult {
   fileId: string;
+  stageId: string;
   path?: string;
   revision?: string;
   method: string;

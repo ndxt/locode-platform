@@ -7,7 +7,7 @@ import {
   publishSavedArtifact,
   type LocodeArtifactPublicationInput,
 } from './artifactPublication.js';
-import { workspaceCommitFailure } from './workspaceCommitFailure.js';
+import { LocodeWorkspaceCommitError, workspaceCommitFailure } from './workspaceCommitFailure.js';
 import { validateLocodeToolInput } from './toolInputValidation.js';
 import { auditBusinessContracts } from './businessContractAudit.js';
 import {
@@ -2058,8 +2058,15 @@ export class LocodeArtifactService {
     if (ref.fileType !== 'api') {
       throw new Error('API documentation metadata can only be saved to api drafts.');
     }
+    // Capture CAS before reading the draft: a concurrent workspace save during the
+    // read/review sequence must reject this transaction rather than overwrite it.
+    const state = await this.readSharedFileTreeManifest();
     const draft = await this.readArtifactDraft('/dde/info/draft/', ref.fileId);
-    if (!isRecord(draft) || draft.optApiId !== ref.fileId) {
+    if (
+      !isRecord(draft) ||
+      draft.optApiId !== ref.fileId ||
+      draft.applicationId !== this.applicationId
+    ) {
       throw new Error('API metadata save requires the existing draft with the requested identity.');
     }
     const updatedDraft = mergeReviewedApiMetadata(draft, reviewedMetadata);
@@ -2070,21 +2077,71 @@ export class LocodeArtifactService {
     const api = describeGatewayApi(ref, document);
     const moduleId = ref.moduleId ?? firstString(draft, ['moduleId']);
     this.assertSupportedArtifactModule('api', moduleId, 0);
-    let result: unknown;
-    let writeAcknowledged = false;
-    let writeError: unknown;
+    const nodes = state.manifest.nodes.filter(
+      (node) =>
+        node.type === 'file' &&
+        node.fileType === 'api' &&
+        (node.remoteId === ref.fileId || (!node.remoteId && node.id === ref.fileId)),
+    );
+    if (nodes.length !== 1 || !state.workspaceRevision)
+      throw new Error('API metadata save requires one existing workspace node and revision.');
+    const node = nodes[0]!;
+    const stageId = createId('locode-stage');
+    const stage = createStageRecord({
+      id: stageId,
+      kind: 'artifact',
+      applicationId: this.applicationId,
+      authContextHash: this.stageAuthContextHash,
+      payload: [
+        {
+          fileId: ref.fileId,
+          name: ref.name,
+          moduleId,
+          path: ref.path,
+          operation: 'update',
+          input: {
+            fileId: ref.fileId,
+            fileType: 'api',
+            name: ref.name,
+            moduleId,
+            content: document,
+          },
+        },
+      ] as StagedArtifact[],
+      stepIds: [`artifact:${ref.fileId}`],
+    });
+    // Use the editor's authorized, versioned workspace transaction. The old draft PUT
+    // has a different role filter and cannot represent this tool's workspace contract.
+    // Preserve the existing native graph and all unreviewed field values.
+    stage.preparedRequest = {
+      operationId: createId('locode-mcp-workspace'),
+      transactionId: createId('locode-mcp-transaction'),
+      clientId: 'locode-mcp',
+      baseRevision: state.workspaceRevision,
+      operations: [
+        {
+          kind: 'upsert',
+          nodeId: node.id,
+          remoteId: ref.fileId,
+          fileType: 'api',
+          node: { ...node, updatedAt: Date.now() },
+          draft: updatedDraft,
+        },
+      ],
+    };
+    await this.stageRepository.put(stage);
+    let result: LocodeCommitResult;
+    let recoveredReceipt = false;
     try {
-      result = await this.client.request('/dde/info/draft', {
-        method: 'PUT',
-        body: updatedDraft,
-      });
-      writeAcknowledged = true;
+      result = await this.commitStage(stageId);
     } catch (error) {
-      // A lost response does not establish whether the write took effect. Never
-      // replay this PUT; use the independent GET below to establish saved state.
-      writeError = error;
-    } finally {
-      this.invalidateApplicationContext();
+      // Explicit authorization/validation rejection is not an unknown submission.
+      if (!(error instanceof LocodeWorkspaceCommitError) || error.diagnostic.outcome === 'rejected')
+        throw error;
+      // commitStage persists uncertainty before POST. This call reads only the original
+      // native operation receipt, including after reconstruction; it cannot repeat POST.
+      result = await this.commitStage(stageId);
+      recoveredReceipt = true;
     }
     let readback: unknown;
     try {
@@ -2099,19 +2156,21 @@ export class LocodeArtifactService {
         {
           result: {
             fileId: ref.fileId,
+            stageId,
             savedTo: 'draft',
             verified: false,
             workspaceSynced: false,
-            writeAcknowledged,
+            writeAcknowledged: true,
             result,
           },
-          completedCount: writeAcknowledged ? 1 : 0,
+          completedCount: 1,
           failureTarget: 'API documentation metadata readback',
         },
       );
     }
     const persistedResult: LocodeApiContractSaveResult = {
       fileId: ref.fileId,
+      stageId,
       ...(ref.path ? { path: ref.path } : {}),
       method: api.method,
       routePath: api.path,
@@ -2119,18 +2178,17 @@ export class LocodeArtifactService {
       savedTo: 'draft',
       verified: true,
       workspaceSynced: false,
-      warnings:
-        writeError === undefined
-          ? []
-          : [
-              'The draft PUT response was unavailable or unsuccessful; the intended canonical metadata was independently confirmed by GET. The PUT was not repeated.',
-            ],
+      warnings: !recoveredReceipt
+        ? []
+        : [
+            'The workspace POST response was unavailable; the original operation receipt and canonical metadata were independently confirmed by GET. The POST was not repeated.',
+          ],
       result,
     };
     let revision: string | undefined;
     let workspaceNodeId: string | undefined;
     try {
-      // The draft PUT already commits through the backend workspace manager.
+      // The workspace transaction already saved the original file and draft atomically.
       // Observe its real node and revision; never reconstruct or replace a manifest.
       const state = await this.readSharedFileTreeManifest();
       const nodes = state.manifest.nodes.filter(

@@ -13,6 +13,7 @@ import {
   LOCODE_ARTIFACT_DIFF_TOOL_NAME,
   LOCODE_ARTIFACT_STAGE_TOOL_NAME,
   LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
+  LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME,
   LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME,
   LOCODE_MENU_COMMIT_TOOL_NAME,
   LOCODE_INTERNAL_TOOLS,
@@ -40,6 +41,7 @@ export type { LocodeSkillToolProvider } from './toolHandlers.js';
 import { sanitizeLocodeMcpMessage } from './outputSanitizer.js';
 import { LocodeWorkspaceCommitError } from './workspaceCommitFailure.js';
 import { LocodeToolInputValidationError } from './toolInputValidation.js';
+import { readLocodePartialWriteDetails } from './partialWrite.js';
 import { parseDatabaseVerificationTarget } from './databaseVerification.js';
 import { ontologyWriteIntent } from './ontologyVerification.js';
 
@@ -461,6 +463,22 @@ export function createLocodeArtifactRuntimeTools(
             return toolError(JSON.stringify(error.diagnostic, null, 2), {
               error: error.diagnostic,
             });
+          }
+          const partial = readLocodePartialWriteDetails(error);
+          if (definition.name === LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME && partial) {
+            const saved = isRecord(partial.result) ? partial.result : {};
+            const diagnostic = {
+              message: errorToMessage(error),
+              completedCount: partial.completedCount,
+              failureTarget: partial.failureTarget,
+              ...Object.fromEntries(
+                ['fileId', 'stageId', 'savedTo', 'verified', 'workspaceSynced', 'writeAcknowledged']
+                  .filter((key) => Object.hasOwn(saved, key))
+                  .map((key) => [key, saved[key]]),
+              ),
+              recovery: 'read-original-draft-and-stage',
+            };
+            return toolError(JSON.stringify(diagnostic, null, 2), { error: diagnostic });
           }
           return toolError(`${definition.name} failed: ${errorToMessage(error)}`, input);
         }
