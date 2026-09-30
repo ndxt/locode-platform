@@ -474,6 +474,8 @@ function runtimeToolDescription(
   }
   if (!supportsWorkspaceArtifactPaths(name)) return description;
   description +=
+    ' Workflow .flow.json ownership belongs in attrs.moduleId; select an actual business module before writing and preserve it on update. ' +
+    'A root moduleId or stage argument does not set the workflow draft owner. ' +
     ' Markdown plans/notes use {paths:[{path:"/workspace/plan.md",fileId:"<stable remote id>",docType:"plan"}]}. ' +
     'Resolve an existing document ID with file_search/file_read before updating; allocate a stable ID only for a new document. ' +
     'Omit docType on existing Markdown to preserve its type; new notes use requirement. Read back committed text with file_read.';
@@ -695,7 +697,18 @@ async function hydrateRuntimeArtifactsFromPaths(
     return entry;
   });
   const artifacts: unknown[] = [];
-  if (name === LOCODE_ARTIFACT_STAGE_TOOL_NAME) await host.prepareArtifactStage?.();
+  if (name === LOCODE_ARTIFACT_STAGE_TOOL_NAME && host.prepareArtifactStage) {
+    // Unsaved flow drafts need an actionable owner diagnostic before the host flushes them.
+    // These reads are preflight only; staging rereads content and versions after synchronization.
+    for (const entry of entries.filter((item) => /\.flow\.json$/i.test(item.path))) {
+      const resolved = await workspace.resolvePath(entry.path, currentDirectory);
+      const projectPath = workspaceRelativeArtifactPath(workspace.cwd(), resolved);
+      const file = await workspace.readTextWithMetadata(resolved);
+      if (!file.exists) throw new Error(`Workspace artifact does not exist: ${entry.path}`);
+      runtimeArtifactFromFile(projectPath, file.content, undefined, undefined);
+    }
+    await host.prepareArtifactStage();
+  }
   for (const entry of entries) {
     const path = entry.path;
     const resolved = await workspace.resolvePath(path, currentDirectory);
@@ -850,13 +863,25 @@ function runtimeArtifactFromFile(
     throw new Error(`Workspace artifact is not valid JSON: ${path}`);
   }
   if (!isRecord(content)) throw new Error(`Workspace artifact root must be an object: ${path}`);
+  const moduleId =
+    fileType === 'flow'
+      ? isRecord(content.attrs)
+        ? content.attrs.moduleId
+        : undefined
+      : content.moduleId;
+  if (fileType === 'flow' && (typeof moduleId !== 'string' || !moduleId.trim())) {
+    throw new Error(
+      `FLOW_MODULE_REQUIRED: ${path} requires attrs.moduleId from an actual business module. ` +
+        'Set it in the workflow document, then validate and stage again; a root moduleId or stage argument does not set the draft owner.',
+    );
+  }
   return {
     fileType,
     path,
     content,
     ...(typeof content.id === 'string' ? { fileId: content.id } : {}),
     ...(typeof content.name === 'string' ? { name: content.name } : {}),
-    ...(typeof content.moduleId === 'string' ? { moduleId: content.moduleId } : {}),
+    ...(typeof moduleId === 'string' ? { moduleId } : {}),
   };
 }
 

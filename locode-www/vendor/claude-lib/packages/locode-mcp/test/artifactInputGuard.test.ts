@@ -738,6 +738,135 @@ test('blocked draft synchronization prevents staging without discarding workspac
   assert.equal(calls, 0);
 });
 
+test('embedded flow staging reports the canonical owner before attempting draft synchronization', async () => {
+  for (const content of [
+    { id: 'flow', type: 'workflow-flow', moduleId: 'business', attrs: {} },
+    { id: 'flow', type: 'workflow-flow', attrs: { moduleId: '  ' } },
+    { id: 'flow', type: 'workflow-flow', attrs: { moduleId: 42 } },
+  ]) {
+    let flushes = 0;
+    let stages = 0;
+    const tools = createLocodeArtifactRuntimeTools(
+      {
+        stageArtifacts: async () => {
+          stages++;
+        },
+      } as never,
+      {
+        prepareArtifactStage: async () => {
+          flushes++;
+          throw new Error('opaque save error');
+        },
+      },
+    );
+    const result = await finishRuntimeTool(
+      tools.find((item) => item.name === LOCODE_ARTIFACT_STAGE_TOOL_NAME)!,
+      { paths: ['/workspace/order.flow.json'] },
+      {
+        cwd: () => '/workspace',
+        resolvePath: async (path: string) => path,
+        readTextWithMetadata: async () => ({ exists: true, content: JSON.stringify(content) }),
+      } as never,
+    );
+    assert.equal(result.isError, true);
+    assert.match(result.content, /FLOW_MODULE_REQUIRED.*order\.flow\.json.*attrs\.moduleId/);
+    assert.equal(flushes, 0);
+    assert.equal(stages, 0);
+  }
+});
+
+test('flow owner preflight still stages only the fresh synchronized content and authoritative versions', async () => {
+  const calls: string[] = [];
+  const before = { id: 'flow', type: 'workflow-flow', attrs: { moduleId: 'business' }, nodes: [] };
+  const after = { ...before, name: 'Saved flow' };
+  const tools = createLocodeArtifactRuntimeTools(
+    {
+      stageArtifacts: async (artifacts: unknown[]) => {
+        calls.push('stage');
+        assert.deepEqual(artifacts, [
+          {
+            fileType: 'flow',
+            path: 'order.flow.json',
+            fileId: 'remote-flow',
+            name: 'Saved flow',
+            moduleId: 'business',
+            content: { ...after, id: 'remote-flow' },
+            expectedNodeRevision: '9',
+            expectedContentRevision: '8',
+          },
+        ]);
+        return { ok: true, issues: [], artifacts: [], stageId: 'stage' };
+      },
+    } as never,
+    {
+      prepareArtifactStage: async () => {
+        calls.push('flush');
+      },
+      resolveArtifactReference: async (_path, source, synced) => {
+        calls.push('identity');
+        assert.equal(synced, true);
+        assert.equal(source.version, 'saved-version');
+        assert.deepEqual(JSON.parse(source.content), after);
+        return { fileId: 'remote-flow', expectedNodeRevision: '9', expectedContentRevision: '8' };
+      },
+    },
+  );
+  const result = await finishRuntimeTool(
+    tools.find((item) => item.name === LOCODE_ARTIFACT_STAGE_TOOL_NAME)!,
+    { paths: ['/workspace/order.flow.json'] },
+    {
+      cwd: () => '/workspace',
+      resolvePath: async (path: string) => path,
+      readTextWithMetadata: async () => {
+        const synced = calls.includes('flush');
+        calls.push(synced ? 'fresh-read' : 'owner-read');
+        return {
+          exists: true,
+          content: JSON.stringify(synced ? after : before),
+          version: synced ? 'saved-version' : 'local-version',
+        };
+      },
+    } as never,
+  );
+  assert.equal(result.isError, undefined, result.content);
+  assert.deepEqual(calls, ['owner-read', 'flush', 'fresh-read', 'identity', 'stage']);
+});
+
+test('a valid local flow owner does not bypass a synchronization conflict', async () => {
+  const calls: string[] = [];
+  const tools = createLocodeArtifactRuntimeTools(
+    {
+      stageArtifacts: async () => {
+        assert.fail('must not stage');
+      },
+    } as never,
+    {
+      prepareArtifactStage: async () => {
+        calls.push('flush');
+        throw new Error('version conflict');
+      },
+    },
+  );
+  const result = await finishRuntimeTool(
+    tools.find((item) => item.name === LOCODE_ARTIFACT_STAGE_TOOL_NAME)!,
+    { paths: ['/workspace/order.flow.json'] },
+    {
+      cwd: () => '/workspace',
+      resolvePath: async (path: string) => path,
+      readTextWithMetadata: async () => {
+        calls.push('owner-read');
+        return {
+          exists: true,
+          content: JSON.stringify({ id: 'flow', attrs: { moduleId: 'business' } }),
+        };
+      },
+    } as never,
+  );
+  assert.equal(result.isError, true);
+  assert.match(result.content, /version conflict/);
+  assert.deepEqual(calls, ['owner-read', 'flush']);
+});
+
 test('validate and diff remain read-only with an embedded staging barrier installed', async () => {
   const tools = createLocodeArtifactRuntimeTools(
     {

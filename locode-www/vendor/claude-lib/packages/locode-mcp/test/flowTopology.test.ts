@@ -42,7 +42,10 @@ test('embedded agent hydrates workspace flows and rejects invalid topology befor
           resolvePath: async (path: string) => path,
           readTextWithMetadata: async () => ({
             exists: true,
-            content: JSON.stringify(cases[1].document),
+            content: JSON.stringify({
+              ...cases[1].document,
+              attrs: { ...cases[1].document.attrs, moduleId: 'business' },
+            }),
           }),
         },
       },

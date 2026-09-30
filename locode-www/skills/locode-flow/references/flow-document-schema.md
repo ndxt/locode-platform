@@ -18,6 +18,7 @@ Use this reference before writing or reviewing standalone approval/workflow `.fl
   "name": "考勤审批流程",
   "type": "workflow-flow",
   "attrs": {
+    "moduleId": "<actual-business-module-id>",
     "flowName": "考勤审批流程",
     "flowTag": "attendance-approval",
     "expireOpt": "O",
@@ -34,6 +35,11 @@ Use this reference before writing or reviewing standalone approval/workflow `.fl
 ```
 
 `variables`, `stages`, `roles`, `organizes`, and `viewport` are optional, but include empty arrays in generated examples when they clarify that the workflow intentionally has no custom resources.
+
+`attrs.moduleId` is the required workflow owner. Replace the placeholder with the actual module
+ID read from the current application's module catalog before saving; retain that ID on edits.
+The editor and draft synchronization serialize this field into backend `FlowInfo.moduleId`.
+A root `moduleId`, a workspace folder name, or a stage-tool argument does not set it.
 
 ## Node Shape
 

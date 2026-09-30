@@ -20,6 +20,12 @@ targets, never an unrelated prefix of the task ledger. Failed staging does not r
 missing target identity keeps verification incomplete. A later explicit verify still compares
 saved content and acceptance checks; it cannot reset mismatches or waive readback.
 
+Embedded `.flow.json` files carry business ownership in `attrs.moduleId`, matching the editor's
+draft serializer. Validate/diff report `FLOW_MODULE_REQUIRED` for a missing or blank owner;
+stage preflights only workflow ownership before flushing drafts, so an unsaved invalid flow has
+an actionable field/path diagnostic. It still flushes and rereads authoritative content, identity
+and versions before staging. A root module field is not an alias; no module is chosen or rewritten.
+
 Database draft column saves preserve parsed metadata (including indexes), then independently
 GET the saved draft. Missing/malformed columns, a different draft identity or changed submitted
 fields raise a partial-write error. Its payload is the intent, never substituted as `draftTable`
