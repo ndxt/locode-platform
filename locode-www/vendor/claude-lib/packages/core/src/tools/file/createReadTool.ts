@@ -62,6 +62,8 @@ export function createReadTool(): RuntimeTool {
           startLine: range.startLine,
           numLines: range.numLines,
           totalLines: range.totalLines,
+          version: range.version,
+          truncated: range.truncated === true,
         }),
         ...(range.contextSource === 'skill_reference'
           ? { contextSource: 'skill_reference' as const }
