@@ -565,7 +565,10 @@ describe('database resources adapters', () => {
               indexes,
             })
           : saveLocodeDatabaseDraftTableColumns(client, { tableId: 'draft', columns, indexes }),
-      ).rejects.toThrow(/readback/);
+      ).rejects.toMatchObject({
+        committed: true,
+        cause: expect.objectContaining({ message: expect.stringMatching(/readback/) }),
+      });
       expect(
         request.mock.calls.filter(([, options]) => ['POST', 'PUT'].includes(options?.method ?? '')),
       ).toHaveLength(1);
