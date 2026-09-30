@@ -466,7 +466,11 @@ export function createLocodeDatabaseAdminHostAdapter({
             remainingTables?: number;
           };
           if (state?.remainingTables !== 0)
-            return { ok: false, reason: '发布未核实，请检查执行结果，勿直接重试', data: result };
+            return {
+              ok: false,
+              reason: `发布完成：成功 ${(state as { successTables?: number }).successTables ?? '?'} 张，失败 ${state.remainingTables ?? '?'} 张，失败表可修复后单独重试`,
+              data: result,
+            };
           return { ok: true, reason: '发布完成', data: result };
         }
 

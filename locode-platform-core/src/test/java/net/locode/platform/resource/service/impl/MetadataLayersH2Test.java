@@ -286,6 +286,130 @@ class MetadataLayersH2Test {
         assertEquals("S",batch.status(drafts.getObjectById(d.getTableId())));
     }
 
+    @Test void batchPublishAfterDatabaseRecreated() throws Exception {
+        @SuppressWarnings("unchecked")
+        org.springframework.beans.factory.ObjectProvider<net.locode.platform.resource.service.TableStructManager> provider =
+            mock(org.springframework.beans.factory.ObjectProvider.class);
+        when(provider.getObject()).thenReturn(design);
+        inject(design, "publisher", provider);
+        net.locode.platform.system.po.UserInfo user = new net.locode.platform.system.po.UserInfo();
+        user.setUserCode("tester");
+
+        // 模拟删库重建现场：小写表名/列名的存量草稿（用户 18 张表的真实形态），
+        // 反向工程后标 W（草稿 N），物理库为空。
+        List<String> names = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            String name = "tw" + i;
+            ddl("create table " + name + " (id bigint primary key, name varchar(40), remark varchar(200), created_at datetime"
+                    + (i == 2 ? ", quantity DECIMAL(14,2)" : "") + ")");
+            TableStruct d = new TableStruct(); d.setTableId("draft-" + name); d.setServiceId(resource.getServiceId());
+            d.setTableName(name); d.setPublishStatus("N");
+            JSONArray lowerColumns = new JSONArray();
+            lowerColumns.add(JSONObject.of("columnName","id","fieldType",FieldType.LONG,"mandatory",true,"primaryKey",true,"defaultValue",""));
+            // tw1 的 name 列用数据库原生类型名（导入/历史草稿的真实形态，如 "VARCHAR"）：
+            // 语义归一必须把它与回读的语义类型 "string" 判等，否则发布重建死循环。
+            lowerColumns.add(JSONObject.of("columnName","name","fieldType",i == 1 ? "VARCHAR" : FieldType.STRING,"maxLength",40,"mandatory",false,"primaryKey",false,"defaultValue",""));
+            lowerColumns.add(JSONObject.of("columnName","remark","fieldType",FieldType.STRING,"maxLength",200,"mandatory",false,"primaryKey",false,"defaultValue",""));
+            // datetime 列：H2 落库为 TIMESTAMP，回读 fieldType=timestamp，语义等价必须收敛
+            lowerColumns.add(JSONObject.of("columnName","created_at","fieldType","datetime","mandatory",false,"primaryKey",false,"defaultValue",""));
+            lowerColumns.getJSONObject(0).put("index", 1);
+            lowerColumns.getJSONObject(1).put("index", 2);
+            lowerColumns.getJSONObject(2).put("index", 3);
+            if (i == 2) {
+                // 带精度后缀的原生类型形态（导入草稿的真实形态）：保存/发布时拆解为
+                // 语义类型 + 长度 + 标度，与回读（NUMERIC→decimal + 14 + 2）对称收敛。
+                JSONObject quantity = JSONObject.of("columnName", "quantity", "fieldType", "DECIMAL(14,2)",
+                        "mandatory", false, "primaryKey", false, "defaultValue", "");
+                quantity.put("index", 4);
+                lowerColumns.add(quantity);
+            }
+            d.setMetadataJson(JSONObject.of("columns", lowerColumns));
+            drafts.saveNewObject(d);
+            reverse(name);
+            ddl("drop table " + name);
+            reverse.syncDb(resource.getServiceId(), "tester", new String[]{name});
+            names.add(name);
+        }
+        // 前端流程：逐表预览拿 fingerprint，再批量确认发布
+        JSONArray targets = new JSONArray();
+        for (String name : names) {
+            String tableId = drafts.getTableByName(resource.getServiceId(), name).getTableId();
+            JSONObject preview = design.previewPublish(tableId);
+            System.out.println("PREVIEW " + name + " -> " + preview.getJSONArray("sql").toJSONString());
+            targets.add(JSONObject.of("draftTableId", tableId, "fingerprint", preview.getString("fingerprint")));
+        }
+        var result = design.publishDatabaseTables(resource.getServiceId(), targets, user);
+        System.out.println("BATCH_RESULT=" + JSON.toJSONString(result));
+        // 发布后残留差异 SQL 应为空：非空即状态死锁的根因
+        for (String name : names) {
+            String tableId = drafts.getTableByName(resource.getServiceId(), name.toUpperCase()).getTableId();
+            System.out.println("AFTER " + name + " -> " + design.previewPublish(tableId).getJSONArray("sql").toJSONString());
+        }
+        org.junit.jupiter.api.Assertions.assertEquals(0, result.getCode(), JSON.toJSONString(result));
+        for (String name : names) {
+            // 小写草稿发布定型为大写标识符，H2 未加引号标识符按大写存储
+            try (Statement statement = physical.createStatement();
+                 ResultSet rows = statement.executeQuery("select count(*) from information_schema.tables where TABLE_NAME='" + name.toUpperCase() + "'")) {
+                rows.next();
+                org.junit.jupiter.api.Assertions.assertEquals(1, rows.getInt(1), name + " should exist physically");
+            }
+        }
+    }
+
+    @Test void consistentTableSelfHealsToPublishedOnPreview() throws Exception {
+        ddl("create table SAMPLE (ID bigint primary key)");
+        TableStruct d = draft("SAMPLE"); reverse("SAMPLE");
+        batch.revert(batch.previewRevert(JSONArray.of(ref(d)), "tester"), "tester");
+        // 三者已一致，但草稿落库状态是历史遗留的 W（如发布收尾中断前的形态）。
+        drafts.updatePublishStatus(d.getTableId(), "W");
+        JSONObject preview = design.previewPublish(d.getTableId());
+        assertEquals(0, preview.getJSONArray("sql").size());
+        // 完全一致时预览即自愈为已发布，用户无需空跑一次发布来翻状态。
+        assertEquals("S", drafts.getObjectById(d.getTableId()).getPublishStatus());
+        // 自愈不改变结构事实：连续两次预览指纹一致，确认发布仍可执行。
+        assertEquals(preview.getString("fingerprint"), design.previewPublish(d.getTableId()).getString("fingerprint"));
+        net.locode.platform.system.po.UserInfo user = new net.locode.platform.system.po.UserInfo();
+        user.setUserCode("tester");
+        assertEquals(0, design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), user).getCode(),
+                JSON.toJSONString(design.previewPublish(d.getTableId())));
+    }
+
+    @Test void retryAfterInterruptedPublishDoesNotRecreateExistingTable() throws Exception {
+        // 模拟发布收尾中断：物理表已按草稿建成，但元数据卡在待重建（tableState=W）。
+        ddl("create table SAMPLE (ID bigint primary key, NAME varchar(40))");
+        TableStruct d = draft("SAMPLE"); reverse("SAMPLE");
+        batch.revert(batch.previewRevert(JSONArray.of(ref(d)), "tester"), "tester");
+        MetaTable m = meta.getMetaTableByName(resource.getServiceId(), "SAMPLE");
+        m.setTableState("W"); meta.updateObject(new String[]{"tableState"}, m);
+        // W 态重试不得生成 create table 撞已存在的表：按已存在表比对，应无差异 DDL。
+        List<String> sql = design.makePublishSqlList(d.getTableId());
+        assertTrue(sql.stream().noneMatch(x -> x.toLowerCase().contains("create table")), () -> "SQL was: " + sql);
+        net.locode.platform.system.po.UserInfo user = new net.locode.platform.system.po.UserInfo();
+        user.setUserCode("tester");
+        JSONObject preview = design.previewPublish(d.getTableId());
+        var result = design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), user);
+        assertEquals(0, result.getCode(), JSON.toJSONString(result));
+        // 发布收尾清除待重建标记，状态收敛。
+        assertEquals("S", meta.getMetaTableByName(resource.getServiceId(), "SAMPLE").getTableState());
+        assertEquals("S", batch.status(drafts.getObjectById(d.getTableId())));
+    }
+
+    @Test void lostPrimaryKeyIsRestoredOnPublish() throws Exception {
+        // 模拟历史发布的列重建把物理主键弄丢（rename 旧主键列/drop 时约束随之删除）。
+        ddl("create table NOPK (ID varchar(40), NAME varchar(40))");
+        TableStruct d = draft("NOPK"); reverse("NOPK");
+        // 草稿保留主键声明（现场形态：设计有主键，物理与元数据均无），不经 revert 覆写。
+        // 发布清单必须补建主键，且回读核验后状态收敛。
+        List<String> sql = design.makePublishSqlList(d.getTableId());
+        assertTrue(sql.stream().anyMatch(x -> x.toLowerCase().contains("add primary key")), () -> "SQL was: " + sql);
+        net.locode.platform.system.po.UserInfo user = new net.locode.platform.system.po.UserInfo();
+        user.setUserCode("tester");
+        JSONObject preview = design.previewPublish(d.getTableId());
+        assertEquals(0, design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), user).getCode(),
+                JSON.toJSONString(design.previewPublish(d.getTableId())));
+        assertEquals("S", batch.status(drafts.getObjectById(d.getTableId())));
+    }
+
     @Test void failedDdlStopsBeforeLaterStatements() throws Exception {
         List<String> errors=new ArrayList<>();
         int count=ReflectionTestUtils.invokeMethod(design,"runDdlSql",List.of("create table FIRST_OK (ID int)","this is invalid sql","create table MUST_NOT_EXIST (ID int)"),errors,physical);

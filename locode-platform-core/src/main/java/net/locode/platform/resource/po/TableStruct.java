@@ -145,6 +145,39 @@ public class TableStruct {
         }
     }
 
+    /** 带精度后缀的原生类型形态，如 "DECIMAL(14,2)"、"VARCHAR(64)"、"number(18,2)"。 */
+    private static final java.util.regex.Pattern FIELD_TYPE_PRECISION =
+            java.util.regex.Pattern.compile("^([A-Za-z_]+)\\s*\\(\\s*(\\d+)\\s*(?:,\\s*(\\d+)\\s*)?\\)$");
+
+    /**
+     * 统一字段类型为平台语义形态：带精度后缀的原生类型（如 "DECIMAL(14,2)"，
+     * 常见于导入草稿）拆解为语义类型 + 长度 + 标度，与物理回读的形态对齐。
+     * 数据库落库后精度体现在 COLUMN_SIZE/SCALE，类型名折叠为语义名，
+     * 不拆解则发布后的全字段比对永远不等，状态无法收敛。
+     * 已显式填写的长度/标度不覆盖。
+     */
+    public void normalizeFieldTypes() {
+        if (metadataJson == null) return;
+        Object columns = metadataJson.get("columns");
+        if (!(columns instanceof List<?> columnList)) return;
+        for (Object col : columnList) {
+            if (!(col instanceof JSONObject colJson)) continue;
+            Object raw = colJson.get("fieldType");
+            if (!(raw instanceof String type) || StringUtils.isBlank(type)) continue;
+            java.util.regex.Matcher matcher = FIELD_TYPE_PRECISION.matcher(type.trim());
+            if (!matcher.matches()) continue;
+            String semantic = FieldType.normalizeFieldType(matcher.group(1));
+            if (semantic == null) continue;
+            colJson.put("fieldType", semantic);
+            Integer currentLength = colJson.getInteger("maxLength");
+            if (currentLength == null || currentLength <= 0) colJson.put("maxLength", Integer.parseInt(matcher.group(2)));
+            if (matcher.group(3) != null) {
+                Integer currentScale = colJson.getInteger("scale");
+                if (currentScale == null || currentScale <= 0) colJson.put("scale", Integer.parseInt(matcher.group(3)));
+            }
+        }
+    }
+
     public List<TableIndexInfo> fetchIndexes(){
         if(metadataJson==null)
             return null;

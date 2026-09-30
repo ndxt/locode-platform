@@ -182,7 +182,10 @@ public class TableBatchManagerImpl implements TableBatchManager {
             metaTable = metaTableDao.fetchObjectReferences(metaTable);
         }
         // 物理表被删且元数据已标记待重建（tableState=W）：等同新建，字段与表属性全部取自待发布定义。
-        boolean rebuild = metaTable != null && "W".equals(metaTable.getTableState());
+        // 物理表实际存在时（如上次发布建表成功但收尾中断，tableState 未能清除），不得生成
+        // create table 撞表，按已存在表正常比对差异。
+        boolean rebuild = metaTable != null && "W".equals(metaTable.getTableState())
+                && !tableExists(struct.getServiceId(), pendingMetaTable.getTableName());
         DBType dbType = databaseInfo.getDBType();
         DDLOperations ddlOpt = TableDdlDefaults.wrap(GeneralDDLOperations.createDDLOperations(dbType));
         List<String> sqlList;

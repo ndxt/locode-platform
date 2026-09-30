@@ -3,6 +3,7 @@ package net.locode.platform.resource.utils;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.database.utils.FieldType;
 import net.locode.platform.resource.po.MetaTable;
 import net.locode.platform.resource.po.TableStruct;
 
@@ -17,9 +18,11 @@ public final class TableStructureState {
             "tableComment", "accessType", "fulltextSearch", "writeOptLog", "objectTitle",
             "deleteTagField", "checkVersionField");
     private static final List<String> COLUMN_FIELDS = List.of("columnName", "fieldType", "fieldLabelName",
-            "columnComment", "columnLength", "columnOrder", "scale", "primaryKey", "mandatory", "defaultValue", "accessType",
+            "columnComment", "columnLength", "scale", "primaryKey", "mandatory", "defaultValue", "accessType",
             "lazyFetch", "referenceType", "referenceData", "checkRuleId", "checkRuleParams", "autoCreateCondition",
             "autoCreateRule", "autoCreateParam", "sensitiveType");
+    // columnOrder 不参与结构比对：设计侧的列顺序是展示语义，物理列序（ORDINAL_POSITION）
+    // 建表后不可变更，两者的顺序差异不构成待发布变更。
 
     public static String key(String name) { return name == null ? "" : name.trim().toUpperCase(Locale.ROOT); }
 
@@ -88,8 +91,19 @@ public final class TableStructureState {
         if (table.getColumns() != null) for (var column : table.getColumns()) {
             JSONObject item = fields(persistentFields(column), COLUMN_FIELDS);
             item.put("columnName", key(column.getColumnName()));
-            if (item.get("columnLength") == null) item.put("columnLength", 0);
-            if (item.get("scale") == null) item.put("scale", 0);
+            // 字段类型按语义归一（datetime 与 timestamp 互为数据库别名），
+            // 草稿与物理回读的类型比较才对称。
+            String fieldType = FieldType.normalizeFieldType(column.getFieldType());
+            if (fieldType == null) item.remove("fieldType"); else item.put("fieldType", fieldType);
+            // 定长类型的长度与标度不参与结构对比（与 DDLUtils 的差异判据保持同一规则）：
+            // 驱动报告的 COLUMN_SIZE 与设计侧缺省长度不一致，会让发布状态永远无法收敛。
+            if (FieldType.precisionMatters(column.getFieldType())) {
+                if (item.get("columnLength") == null) item.put("columnLength", 0);
+                if (item.get("scale") == null) item.put("scale", 0);
+            } else {
+                item.remove("columnLength");
+                item.remove("scale");
+            }
             columns.add(item);
         }
         columns.sort(Comparator.comparing(x -> ((JSONObject) x).getString("columnName")));

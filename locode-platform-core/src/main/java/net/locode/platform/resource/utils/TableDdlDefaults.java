@@ -37,6 +37,7 @@ public final class TableDdlDefaults {
         if (pendingTable == null || metaTable == null || pendingTable.getColumns() == null) {
             return;
         }
+        appendPrimaryKeySql(sqlList, pendingTable, metaTable);
         for (TableField pendingColumn : pendingTable.getColumns()) {
             TableField metaColumn = metaTable.findFieldByColumn(pendingColumn.getColumnName());
             if (metaColumn == null || !isDefaultValueChanged(metaColumn, pendingColumn)
@@ -44,6 +45,29 @@ public final class TableDdlDefaults {
                 continue;
             }
             sqlList.addAll(ddlOpt.makeModifyColumnSqls(pendingTable.getTableName(), metaColumn, pendingColumn));
+        }
+    }
+
+    /**
+     * 草稿声明了主键而元数据（物理回读）中没有主键时补建主键，只增不删：
+     * 物理表主键可能被历史发布中列的重建（rename/drop 旧主键列）意外丢弃。
+     * 元数据已有主键但与草稿不一致时不做隐式替换（删主键有风险），交由反向工程处理。
+     */
+    private static void appendPrimaryKeySql(List<String> sqlList, TableInfo pendingTable, TableInfo metaTable) {
+        List<String> pendingKeys = new ArrayList<>();
+        boolean metaHasPrimaryKey = false;
+        for (TableField column : pendingTable.getColumns()) {
+            if (column.isPrimaryKey()) pendingKeys.add(column.getColumnName());
+        }
+        if (pendingKeys.isEmpty()) return;
+        if (metaTable.getColumns() != null) {
+            for (TableField column : metaTable.getColumns()) {
+                if (column.isPrimaryKey()) { metaHasPrimaryKey = true; break; }
+            }
+        }
+        if (!metaHasPrimaryKey) {
+            sqlList.add("alter table " + pendingTable.getTableName()
+                    + " add primary key (" + String.join(", ", pendingKeys) + ")");
         }
     }
 
