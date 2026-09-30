@@ -1,0 +1,26 @@
+{
+  "caseId": "VERTICAL-001",
+  "observedAt": "2026-09-30T21:57:22.956Z",
+  "scope": "Required preflight for attempt-34, not routine service monitoring",
+  "backendPid": 17260,
+  "attempt34Started": false,
+  "targetDenominator": 15,
+  "requirementDenominator": 12,
+  "globalComplete": false,
+  "businessWrites": 0,
+  "workflowWrites": 0,
+  "tcpCheck": "Configured Redis TCP reachable; protocol availability not established",
+  "logObservations": [
+    {
+      "localTime": "2026-10-01 05:56:21",
+      "cause": "RedisCommandTimeoutException: 1 minute timeout"
+    },
+    {
+      "localTime": "2026-10-01 05:56:40",
+      "cause": "HikariPool empty; MySQL communications failure / premature EOF"
+    }
+  ],
+  "nativeLogin": "failed",
+  "errorType": "TimeoutError",
+  "finishedAt": "2026-09-30T21:57:42.977Z"
+}

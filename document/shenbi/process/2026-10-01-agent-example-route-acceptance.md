@@ -25,3 +25,9 @@ glm-5.3/Max/medium/原生思考，仅原列表API、本人详情API及计划三�
 05:50:13真实batch_checkpoint，未派发下一批。[元数据Trace](agent-evaluation/vertical-001/attempt-33.evidence.json)21完成轮input286074/output13218/cache1872832，22工具，无未完成轮；同第32次会话续跑，不能计同条件整体token收益。最新排名最大Read37325字节、另两份32593字节，普通工具结果估算102168tokens；历史和完整要求不能通过删减分母来省token，写入/失败失效规则仍保留。
 
 下一步由模型修正其余原反例及提交API裸数组条件，再进行最小页面/采用映射验收；禁止手工代写成果。四页面真实发布/交互、本体采用/映射及终态禁改仍未验；重复业务/流程动作不重放，旧审批stage仍未知。第4项已冻结的小规模对照复用，不扩建评测矩阵。
+
+## 第34次启动前外部依赖阻碍
+
+第33批提交推送e4f460a8a后，正常编辑器重载停在登录校验，后回到未登录。05:56:21后台Redis命令1分钟超时、连接提前关闭，05:56:40共享MySQL连接EOF/Hikari空池；Redis TCP端口可达不证明协议服务正常。一次必要原生开发登录20秒超时，见[启动前诊断](agent-evaluation/vertical-001/attempt-34-environment-preflight.json)。未发模型请求、无第34次Trace和业务/流程写入，不能记Agent生成失败或用户暂停。
+
+[第34批原三目标提示](agent-evaluation/vertical-001/attempt-34-prompt.md)已准备：提交API原条件引用及fakeData、审批详情fakeData、原计划（保留历史/15/12并准确区分已存在物理唯一约束和元数据索引）。当前需恢复共享Redis/MySQL开发环境后，通过正常编辑器登录发起；未重启四服务或执行VPN操作，原已确认保存/发布/决定禁止重放。页面/采用映射等依赖项保持未验。
