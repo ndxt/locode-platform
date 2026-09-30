@@ -21,3 +21,11 @@
 `actor-access-snapshot.mjs <output.json>` 验证已有 A/B/U 的隔离登录，再调用 MCP 发现及原生只读列表；不通过开发工作区工具代理业务身份。`access-policy-snapshot.mjs <output.json>` 只读角色/成员数量/目标授权，不保存无关成员身份。两者均不创建账号、不改权限、不保存凭据/业务行。
 
 2026-09-30 13:01：五域仍未通过。原生本体结构/来源诊断已通过、评审/语义另验；revision1009 确认 8 份文件，其中 5 个 API、原 ID 流程及本体。列表/详情缺少字段说明，A/B/U 对评测列表均 business403。运行权限仅挂起相应依赖，保留 R01～R12 checks 全空与所有预分配成果。详见[独立版本及权限证据](../../2026-09-30-vertical-native-api-evidence.md)。
+
+2026-09-30 14:12：上述13:01为历史检查点。用户已批准最小授权，13:51现存5项授权及B专属角色逐项回读；A列表business0、B/U拒绝，业务验收仍未知。同意/驳回未保存，二项授权待草稿有效。后台说明存储预检44项、前端12项及同步保护61项通过，真实validation拒绝且hash/revision1009未变；旧SQL队列恢复未通过。服务已按同步后完整构建流程恢复，后台3028/8080、Agent API2572/3100、Vite15828/5173。
+
+同session于14:00:33恢复attempt-20，Trace trace_4af151c9-85e1-4098-b021-3ecf1c988515，glm-5.3/Max/中等思考开启/子代理关闭。14:12快照27个完成轮、当前上下文普通工具结果估算占78.75%；存在无关图片工具和stage反复失败，精确归因未验。完整R01～R12、7接口/4页面、语义映射及运行均保持原分母；不计完整闭环或总体token收益。见[交付与恢复点](../../2026-09-30-api-description-preflight.md)及[投入复审建议](../../2026-09-28-agent-capability-efficiency-review.md#103-剩余工作的收益复审与建议调整)。
+
+14:18:12该轮因save_contract_metadata参数paramIn非法、一次定向修复耗尽而失败，未执行工具。最终46完成轮usage单独留证，不与progress相加。14:24revision1013独立回读9份文件：6接口草稿、5已发布，同意保存已确认未发布；驳回/4页面/映射/业务验收仍缺，R01～R12 checks全空。同意第6项授权在原批准范围内完成并回读，驳回保持pending。当前根因与恢复点保留，不用无限原样续跑替代诊断。
+
+`apply-evaluation-access.mjs <journal.json> [--apply-approved]` 仅覆盖人类已批准的固定评测范围；先完整只读核对，写入前持久化未知状态、逐项回读，已有不确定写入不盲重试。缺失API等待原ID有效草稿，不用授权替代发布/业务验收。`api-description-live-probe.mjs <output.json>` 是生产工作区通道的单个无效元数据拒绝探针，核对原API hash/revision不变，不执行业务、发布或重放旧队列。

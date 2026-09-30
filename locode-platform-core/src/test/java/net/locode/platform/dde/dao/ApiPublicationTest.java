@@ -54,6 +54,18 @@ class ApiPublicationTest {
     }
 
     @Test
+    void overlongDescriptionCannotReachPublishedStorageOrCacheRefresh() {
+        draft.setOptDesc("x".repeat(257));
+        ObjectException error = Assertions.assertThrows(ObjectException.class,
+                () -> manager.publishOptApiDraft("api", "author"));
+        Assertions.assertEquals(ObjectException.DATA_VALIDATE_ERROR, error.getExceptionCode());
+        Assertions.assertEquals("optDesc", ((JSONObject) error.getObjectData()).getString("field"));
+        Mockito.verifyNoInteractions(definitions, routes, apiCache);
+        Mockito.verify(drafts, Mockito.never()).updateObject(Mockito.any(String[].class), Mockito.any(OptApiDraft.class));
+        Assertions.assertNull(draft.getPublishTime());
+    }
+
+    @Test
     void digestPreservesExecutionSemanticsAndIgnoresSystemFields() {
         String digest = ApiPublicationDigest.digest(draft);
         draft.setDataOptDescJson(JSON.parseObject("{\"value\":1.0,\"type\":\"define-data\"}"));

@@ -6,6 +6,8 @@
 
 数据库草稿跨包契约也集中于本包：`DatabaseDraftIndex` / `DATABASE_DRAFT_INDEXES_SCHEMA` / `normalizeDatabaseDraftIndexes` 定义普通及唯一索引输入；`assertDatabaseDraftReadback` 检查独立回读的身份与完整保存意图。MCP与编辑器共用，不包含网络请求或DDL执行。
 
+Gateway `meta.optDesc` 的静态校验与后台草稿保存/发布共用 256 个 UTF-16 单元的存储上限（H2 `VARCHAR(256)` 的实际计数方式）；不截断输入，超限须缩写功能说明并把详细设计放入需求或模型文档。
+
 - 定义页面 Schema 类型：
   - `PageSchema`
   - `SchemaNode`

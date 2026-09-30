@@ -229,3 +229,19 @@ attempt-19 同 session，12:20:18.393 接续一次，Trace trace_7cdb539f-9f5d-4
 13:22:22监控点击停止以加载通用修复；UI虽显示Stopped by user，本次发起者是监控维护，不是用户新暂停或网络中断。Trace trace_7cdb539f-9f5d-4afb-991b-1c6a179baa9c，最终attempt-19.evidence.json：47完成轮input1051239/output31045/cache_read5199872，失败/中断轮usage=null；最终替代同Trace progress，不相加。最后检查点05:22:24.490Z。保留本地审批API和所有既有后台身份，不重放已确认commit、不清空队列或手工改业务。
 
 运行授权最小提案已请求用户确认，尚无回复。独立采集批次由隔离工作区合入远端更新并推送be7058642；主工作区仍6dea6dbc，运行中未更新代码。维护接下来在空闲边界同步主分支，按AGENTS完整重建及依赖安装后恢复。回归标准：过长说明在写前明确拒绝并带field/长度信息，合法边界和清空保留；真实新版本保存/回读，未知提交与SQL/传输失败保护保持。
+
+## VERTICAL-API-002 / ACCESS-001：预检交付、批准授权与现场剩余阻碍
+
+13:51用户已批准的最小授权实施，5项现存接口逐项回读、B专属角色仅本人，U/原共享角色及其它授权不变；二项未保存API授权保持pending。账号采集A列表business0、B/U拒绝，语义验收null；条件变更来源为直接人类回复，不能冒充无辅助成功。后台optDesc写前拒绝与前端UTF-16边界统一，44项后端、12项静态、61项同步保护及16项相关流程通过；真实工作区无效请求validation拒绝，hash/revision未变。旧SQL/未知提交仍受保护，未证明已安全恢复。
+
+完整同步/构建后14:00:33同session恢复attempt-20，build c64c151ac658-2026-09-30T05:49:20.281Z、Trace trace_4af151c9-85e1-4098-b021-3ecf1c988515。14:10浏览器仍工作，多次无关图片工具和四次stage旧SQL错误；模型“stage持久缓存”解释未采精确载荷，归因未知。本地Edit成功及validate通过不等于后台保存/恢复成功。需要关联原冻结operationId、当前文件版本和实际服务器回执；不将SQL异常笼统归为可安全替换的validation。恢复点及证据见[交付记录](../../2026-09-30-api-description-preflight.md)。
+
+## VERTICAL-CONTEXT-006：工具结果仍占主导，收益优先级复审
+
+14:12:35实际出站来源估算总179313、普通工具结果141213（78.75%）、Skills入口5133（2.86%）、参考0、历史16817。这是当前snapshot，不是提供方逐工具实测或全任务平均；参数/结果大小归因仍未补，不从工具同名判定重复。候选落点是现有contextMeasurement/工具投影/工作集及进展合同，加载build/Trace同attempt-20。继续全库Skills重写或先加多Agent不能据此证明节省。回归要求有界结果保留完整身份/版本/需求，实际输入减少且必要依赖和业务验收不退化，按通过任务统计成本；投入复审见[计划10.3](../../2026-09-28-agent-capability-efficiency-review.md#103-剩余工作的收益复审与建议调整)。
+
+## VERTICAL-API-003：说明工具paramIn无效导致运行停止
+
+14:18:12 attempt-20以tool_input_invalid结束。浏览器显示save_contract_metadata的reviewedMetadata.params两项paramIn不在枚举，定向输入恢复一次后仍非法，Tool input recovery exhausted，No tool was executed。Trace/build同本轮，停止事件与参数路径证据高，生成原因/实际枚举值未采集，不能补兼容别名或臆测归因。候选工具definition、canonical元数据参考和定向恢复提示，回归标准是合法枚举发现/错误定位/模型修订后真实保存回读，非法输入写前拒绝继续保持；质量和成本仍未通过。
+
+14:24后台revision1013独立回读同意原ID已保存、hash cb15d3fe…，6接口草稿其中5发布；原计划/全分母/checks保持，驳回/4页面/映射及运行未完成。这与14:10旧stage错误并不矛盾，不用后续保存倒推精确恢复机制。随后同意第6项授权按原批准范围执行/回读，U及原权限摘要不变；1项等待。最终Trace46完成轮input2182385/output12509/cache4022464，失败/未完成usage另列，最终替代progress不相加。

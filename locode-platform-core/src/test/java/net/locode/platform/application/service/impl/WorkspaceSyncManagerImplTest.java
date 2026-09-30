@@ -447,6 +447,37 @@ class WorkspaceSyncManagerImplTest {
     }
 
     @Test
+    void descriptionRejectionKeepsWorkspaceRevisionAndReturnsARepairableField() {
+        var apis = new net.locode.platform.dde.service.impl.OptApiInfoManagerImpl();
+        var drafts = Mockito.mock(net.locode.platform.dde.dao.OptApiDraftDao.class);
+        ReflectionTestUtils.setField(apis, "optApiDraftDao", drafts);
+        ReflectionTestUtils.setField(manager, "optApiInfoManager", apis);
+        WorkspaceSyncCommitCommand request = command("requirement");
+        var operation = request.getOperations().get(0);
+        operation.setFileType("api");
+        operation.getNode().put("fileType", "api");
+        operation.getNode().remove("docType");
+        operation.setDraft(JSONObject.of("moduleId", "orders", "optDesc", "x".repeat(257)));
+        String before = workspace.getDocContent();
+
+        ObjectException error = Assertions.assertThrows(ObjectException.class,
+                () -> manager.commit("app", request, user));
+        JSONObject details = (JSONObject) error.getObjectData();
+        Assertions.assertEquals("WORKSPACE_ARTIFACT_VALIDATION_FAILED", details.getString("code"));
+        Assertions.assertEquals("rejected", details.getString("status"));
+        Assertions.assertEquals("optDesc", details.getString("field"));
+        Assertions.assertEquals(256, details.getJSONObject("cause").getIntValue("maxLength"));
+        Assertions.assertEquals(request.getOperationId(), details.getString("operationId"));
+        Assertions.assertEquals(operation.getRemoteId(), details.getString("remoteId"));
+        Assertions.assertEquals("0", details.getString("currentRevision"));
+        Assertions.assertEquals(before, workspace.getDocContent());
+        Mockito.verify(drafts).getObjectById(operation.getRemoteId());
+        Mockito.verifyNoMoreInteractions(drafts);
+        Mockito.verify(documents, Mockito.never()).updateLockedDocument(Mockito.any(), Mockito.anyString(), Mockito.anyString(), Mockito.any());
+        Assertions.assertEquals(257, operation.getDraft().getString("optDesc").length());
+    }
+
+    @Test
     void moduleNormalizationIsRecordedWithoutRewritingTheFrozenRequest() {
         var apis = Mockito.mock(net.locode.platform.dde.service.OptApiInfoManager.class);
         ReflectionTestUtils.setField(manager, "optApiInfoManager", apis);

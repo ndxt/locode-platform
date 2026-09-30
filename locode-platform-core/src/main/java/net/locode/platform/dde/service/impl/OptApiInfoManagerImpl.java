@@ -38,6 +38,8 @@ import java.util.*;
 @Transactional
 public class OptApiInfoManagerImpl implements OptApiInfoManager {
 
+    private static final int MAX_OPT_DESC_LENGTH = 256;
+
     @Autowired
     private OptApiInfoDao optApiInfoDao;
 
@@ -76,6 +78,7 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
 
     @Override
     public OptApiDraft createOptApiDraft(OptApiDraft apiDraft) {
+        validateOptDesc(apiDraft);
         apiDraft.setModuleId(artifactModuleResolver.resolveApiModule(apiDraft.getApplicationId(), apiDraft.getModuleId()));
         if (StringUtils.isBlank(apiDraft.getOptApiId())) {
             apiDraft.setOptApiId(UuidOpt.getUuidAsString22());
@@ -98,6 +101,7 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
 
     @Override
     public OptApiDraft updateOptApiDraft(OptApiDraft apiDraft) {
+        validateOptDesc(apiDraft);
         OptApiDraft existing = optApiDraftDao.getObjectById(apiDraft.getOptApiId());
         if (existing == null || !java.util.Objects.equals(existing.getApplicationId(), apiDraft.getApplicationId())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "接口不存在或不属于当前应用");
@@ -107,6 +111,17 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
         apiDraft.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         optApiDraftDao.updateObject(apiDraft);
         return apiDraft;
+    }
+
+    private void validateOptDesc(OptApiDraft apiDraft) {
+        String description = apiDraft.getOptDesc();
+        // H2 VARCHAR precision counts UTF-16 units, as does the Gateway static validator.
+        if (description != null && description.length() > MAX_OPT_DESC_LENGTH) {
+            JSONObject details = JSONObject.of("field", "optDesc", "maxLength", MAX_OPT_DESC_LENGTH,
+                    "actualLength", description.length(), "lengthUnit", "UTF-16");
+            throw new ObjectException(details, ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.api.description_too_long", MAX_OPT_DESC_LENGTH));
+        }
     }
 
     @Override
@@ -179,6 +194,7 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.api.publication_state_changed"));
         }
+        validateOptDesc(apiDraft);
         ApiPublicationDigest.validate(apiDraft);
         String digest = ApiPublicationDigest.digest(apiDraft);
         if (expectedDraftDigest != null && !digest.equals(expectedDraftDigest)) {

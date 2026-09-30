@@ -107,8 +107,12 @@ describe('validateGatewayApiStaticDocument', () => {
       }),
     ]);
     expect(document.meta.optDesc).toHaveLength(257);
-    document.meta.optDesc = '😀'.repeat(256);
+    document.meta.optDesc = '😀'.repeat(128);
     expect(validateGatewayApiStaticDocument(document).ok).toBe(true);
+    document.meta.optDesc += '😀';
+    expect(validateGatewayApiStaticDocument(document).issues).toEqual([
+      expect.objectContaining({ ruleId: 'document-description-too-long', actual: 258 }),
+    ]);
     expect(validateGatewayApiStaticDocument(document, { checks: ['ports'] }).ok).toBe(true);
   });
 
