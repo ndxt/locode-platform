@@ -161,3 +161,17 @@ CONTEXT-12补齐单表投影及有界完整目录/字段分页；08:39相同目�
 08:42新评测标签14恢复原会话；现有标签13在租户管理页，未接管或刷新。导航工具超时后实际页面加载成功、自动登录校验通过，未提交验证码。独立后台snapshot-before-attempt-13/ontology-before-attempt-13确认仍revision948和版本5错误。本轮尚未发送接续。
 
 页面历史技能正文和磁盘locode/SKILL.md均将根id泛化到所有文档，minimal-dsl重复；canonical本体schema无根id且拒绝附加属性。指导冲突归因高，作为模型生成错误的贡献因素，非唯一根因证明。候选路径skills/locode/{SKILL.md,references/artifact-identity.md,references/minimal-dsl.md}及locode-ontology/references/objects-actions.md；IDENTITY-2删除错误泛化、明确存储/语义身份和现有宿主分配行为，未放宽schema或手工改本体。回归：同一fileId、canonical根结构、真实诊断通过、语义及跨域运行另验。详见[交付记录](../../2026-09-29-ontology-storage-identity-guidance.md)。
+
+## VERTICAL-COMPACT-001：旧会话手动压缩未减少上下文
+
+2026-09-30 09:32:25～09:32:35，旧 session_78ed1e95-7915-4adf-a9ea-c9e42e903df2 的 `/compact` 界面反馈 231376→231376、no_token_reduction。来源为当前浏览器；本次压缩对应请求 Trace、usage、原因未完整采集，不用旧 attempt-14 Trace 冒充压缩 Trace。候选路径 vendor/claude-lib/packages/core/src/vendor/claude-code-core/transcript.ts 与 test/runtime-compaction-budget.test.ts；已确认未减量现象，尚无根因归因。
+
+恢复：保留旧历史，09:35 在同应用新建 ShenBi 会话 session_c58509ab-83b9-4dc4-8dce-7922e80c36cb，完整 R01～R12 与固定成果 ID、计划和后台检查点交接一次。Trace trace_d9cff5b2-1945-472d-96e9-cce674493311。这属于监控辅助，不是无辅助故障恢复通过。回归标准：压缩预算确实降低且保留完整分母、稳定 ID、未确认提交与下一步；无有效压缩时有界恢复，不循环调用或重复提交；真实模型完成余项并独立验收。未改运行中引擎。
+
+## VERTICAL-CONTEXT-005：新会话前四分钟工具结果占比达到约78%
+
+同 attempt-15，09:38:38.220 metadata context.analyzed 本地估算104018，toolResultTokens81597（含 skillReferenceTokens18530），toolSchemaTokens10487；不是提供方输入账单。UI 在此前显示技能参考、节点契约和三个完整接口及既有流程参考读取；尚未采集全参数、结果片段及逐项预算，不能断言同名调用重复或某次读取无必要。
+
+真实加载 buildId=57a87cdbb580-2026-09-30T01:24:39.362Z，registry=fnv1a-110559d0。候选方向是按需技能参考、契约字段投影、既有成果摘要/定向读取及保留在历史中的大结果预算；候选源码为 vendor/claude-lib 的上下文投影与运行时预算（test/context-projection.test.ts、test/context-budget.test.ts、test/runtime-compaction-budget.test.ts）。实际来源占比已确认，根因和具体冗余归因仍低置信度。成果版本以独立快照为准，不用模型自述认定发布/语义通过。
+
+恢复/回归标准：补参数和结果大小证据后定位可减少项；同模型、同完整需求、同版本、同验收比较实际完成轮 usage 与质量，不以单次估算/缓存取代评测。当前保持 Agent 执行，不热改运行时；本问题留在同条件评测前检查，不能宣称 token 目标已完成。

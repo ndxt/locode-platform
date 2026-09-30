@@ -31,3 +31,15 @@ attempt-13 trace_a982eeeb-365a-4fb1-97b9-d74a2576b27b 在 2026-09-29 09:23:56 �
 09:15 独立后台回读 revision=1000：完整 R01～R12 仍在，checks 全为空；本体同一存储 ID、版本 15，3 个接口草稿 create/myList/detail 已保存。其余接口、页面、流程及运行验收保持未完成。本体原生诊断仍有 11 处 ONT-SEC-502 表来源范围错误，语义验收为 null。来源范围问题与 H2 物理连接失败分别记录，不能将修复一项视作另一项通过。证据见 vertical-001 的 snapshot-after-attempt-13.json、ontology-after-attempt-13.json、database-after-restart-20260930.json。文件名沿用首次发现阶段，后来发现还有 attempt-14，因此这些快照实际在两次运行结束之后采集，不能单独归因于 attempt-13。
 
 浏览器恢复后发现 09-29 09:27 的后续“继续”输入，按原 session 查 metadata 新 Trace fdeb5020-9225-4e29-b61e-f8c274b7d7fd，记录为 attempt-14：3个完成轮，input384345/output1055/cache_read1162752，09:29:38 agent.run.failed，失败轮usage=null。用户界面中出现 analyze_image 工具文本和旧快照自述，只能记为可见输出，尚不能把提供方内置调用计成已观测本地工具或凭自述认定 stage 缓存根因。最终统计文件为 attempt-14.evidence.json。
+
+## 新会话恢复与现场效率缺口
+
+09:32:25 对旧评测会话 session_78ed1e95-7915-4adf-a9ea-c9e42e903df2 执行一次 `/compact`；09:32:35 界面报告跳过，231,376→231,376 tokens，原因“压缩后上下文未减少”。这不是有效压缩或恢复验收通过，根因和压缩请求 usage 未确认。
+
+保留旧会话后，09:35 通过 ShenBi 界面新建“接续独立五域评测执行与验收”，一次性传递完整 R01～R12、固定成果身份、唯一计划与最新独立回读检查点，要求未知提交先回读、物理库已恢复后不重放 DDL。未手工补业务实现。这是有监控辅助的上下文恢复，不属于无辅助连续完成或同条件成本比较。
+
+attempt-15：session_c58509ab-83b9-4dc4-8dce-7922e80c36cb，trace_d9cff5b2-1945-472d-96e9-cce674493311，09:35:00.704 开始；实际模型 zhipu/glm-5.3、Max、中等思考开启、子代理关闭。实测浏览器 buildId=57a87cdbb580-2026-09-30T01:24:39.362Z，registry=fnv1a-110559d0，不能用随后磁盘提交 5e412e18e 替代加载证据。
+
+09:38:38 metadata 进度：22 个完成轮，input=136510、output=6060、cache_read=566784 单列；未结束轮 usage=null。上下文本地估算104018，其中工具结果81597（含技能参考18530），工具定义10487、系统2874、消息9060。实际提供方 usage 与本地估算分别记录；不能由此计算整项节省比例。见 attempt-15-progress.evidence.json；其中 promptSha256 指固定原始评测需求，实际接续提示另外包含检查点，不能当作本次完整提交文本的哈希。
+
+当前 Agent 已读取唯一计划、已存三个接口及节点契约，继续处理剩余接口和流程；接口已发布/无需修改是界面中的模型自述，独立语义与运行验收仍未完成。完整五域验收保持未通过。两个现场问题详见 observations.md 中 VERTICAL-COMPACT-001 与 VERTICAL-CONTEXT-005。
