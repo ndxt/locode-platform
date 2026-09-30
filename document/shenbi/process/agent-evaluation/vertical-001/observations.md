@@ -327,3 +327,7 @@ Agent失败，后台采集顺序执行。B最后驳回权限按原人类提案09
 
 原三目标真实batch_checkpoint，两个API工作区保存/发布及原计划同步成功，15/R01～R12保留；说明14/9→0/0，图与其它规范字段哈希未变。25完成轮input323915/output15998/cache1250816，26工具；一次Codex退回历史覆盖、两次完整Read门失败、首次发布Skill门失败保留，不是无干预成功或同条件token收益。
 仅受影响2API重验现有A/U契约交付，其余5项显式引用先前版本证据；真实查询两个响应匹配当前schema，但stored fakeData缺code/data，两项反例未修，R08不通过。下一批补共享契约诊断并由模型处理原示例，不手工改业务。详见../../2026-10-01-agent-metadata-workspace-contract.md。
+
+## 2026-10-01 05:50 第33次示例小批
+
+原两fakeData由glm-5.3修正并发布，独立受影响2/2响应匹配，另5项旧版本失败未重验，完整七分母/15目标/12要求保留。原生查询图与responses摘要不变，其它规范字段不变。21完成轮input286074/output13218/cache1872832，22工具，真实batch_checkpoint；续会话不是同条件对照。一次Codex历史覆盖退回保留，必要规则补充后Skills构建/6检查通过。当前最大Read37325字节，旧两Read32593字节；不删除历史或要求制造减量。详见../../2026-10-01-agent-example-route-acceptance.md。

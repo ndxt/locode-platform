@@ -1,0 +1,102 @@
+{
+  "caseId": "VERTICAL-001",
+  "observedAt": "2026-09-30T21:35:37.855Z",
+  "targetDenominator": 15,
+  "requirementDenominator": 12,
+  "globalComplete": false,
+  "apiDenominator": [
+    "6367092985e478d8bb1ac7",
+    "6ee970ec815ef310114b71",
+    "d6f05a9de92ef7e83de493",
+    "adba441d42e44a31fbc274",
+    "22d3b27f0db265df9ea2ed",
+    "322857e86c216686fdae36",
+    "a611b540138b4fd0e3676e"
+  ],
+  "businessWrites": 0,
+  "workflowWrites": 0,
+  "artifacts": [
+    {
+      "fileId": "6367092985e478d8bb1ac7",
+      "role": "A",
+      "actorUserCode": "Urlk7ejo",
+      "observed": true,
+      "method": "POST",
+      "path": "/dde/fake/gateway/TestOnt01/ve-req/create",
+      "status": 200,
+      "stableContract": true,
+      "documentSha256": "0aaab1b7cfba8ea386abbb21f630e7a76f0f5ff381a35c5cde8e682c88c60493",
+      "nativePayloadSha256": "d4209077cd1961b2249bea1d8acd136e9bce5d1a224e787e787c2e28ec2dd4e4",
+      "nativePayloadKeys": [
+        "itemName",
+        "quantity",
+        "purpose"
+      ],
+      "schemaMatches": false,
+      "errors": [
+        {
+          "instancePath": "",
+          "schemaPath": "#/required",
+          "keyword": "required",
+          "params": {
+            "missingProperty": "code"
+          },
+          "message": "must have required property 'code'"
+        },
+        {
+          "instancePath": "",
+          "schemaPath": "#/required",
+          "keyword": "required",
+          "params": {
+            "missingProperty": "data"
+          },
+          "message": "must have required property 'data'"
+        }
+      ],
+      "evidenceScope": "prior-version-not-rechecked",
+      "priorObservedAt": "2026-09-30T21:23:02.978Z",
+      "priorEvidencePath": "document/shenbi/process/agent-evaluation/vertical-001/fake-contract-runtime-2.json"
+    },
+    {
+      "fileId": "6ee970ec815ef310114b71",
+      "role": "A",
+      "actorUserCode": "Urlk7ejo",
+      "observed": true,
+      "evidenceScope": "current-affected-version",
+      "method": "GET",
+      "path": "/dde/fake/gateway/TestOnt01/ve-req/my-list",
+      "status": 200,
+      "stableContract": true,
+      "documentSha256": "746ec676c7ed4ebe5f1832e685d839d385d35d7ef92874e103b27470194e76da",
+      "nativePayloadSha256": "db403fc9df32cdfa3d92e4c137cf549638dc925d04413df732fa2d658a32cd91",
+      "nativePayloadKeys": [
+        "code",
+        "message",
+        "data"
+      ],
+      "schemaMatches": true,
+      "errors": []
+    },
+    {
+      "fileId": "d6f05a9de92ef7e83de493",
+      "role": "A",
+      "actorUserCode": "Urlk7ejo",
+      "observed": true,
+      "evidenceScope": "current-affected-version",
+      "method": "GET",
+      "path": "/dde/fake/gateway/TestOnt01/ve-req/detail",
+      "status": 200,
+      "stableContract": true,
+      "documentSha256": "55ec648abfad6f8730b8684aca4d350f8160572e03e8433fe9e4839394c8652f",
+      "nativePayloadSha256": "99c8e23d4ad0f4b4974be2a5a65cbd0718f42fd7c3e99b92769d5806e5d6d615",
+      "nativePayloadKeys": [
+        "code",
+        "message",
+        "data"
+      ],
+      "schemaMatches": true,
+      "errors": []
+    }
+  ],
+  "boundary": "Native ApiFakeController returns transformed fakeData without executing DDE nodes; HTTP POST here is only fake output. No business run, record creation, submission or decision replay. Format/business semantics remain unverified."
+}

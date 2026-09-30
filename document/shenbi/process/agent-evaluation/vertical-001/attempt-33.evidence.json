@@ -1,0 +1,3709 @@
+{
+  "caseId": "VERTICAL-001",
+  "capturedAt": "2026-09-30T21:50:34.316Z",
+  "metadataShards": [
+    "2026-09-30/trace_ce8b3945-3f36-4130-9f13-1c2fc00e024c.jsonl"
+  ],
+  "fixedTaskPromptSha256": "a63d003230b9b073664c40e569062de97c80e1baf34666acff517430c2dde69d",
+  "runPromptSha256": "d4718bd9036b7e0dc851ae63f2c9e2ab5ebfe1e3bbb6a254f17ea0bbfe8dbb35",
+  "traceId": "trace_ce8b3945-3f36-4130-9f13-1c2fc00e024c",
+  "sessionId": "session_0070afba-21ff-43af-b2a2-8303bd5c6cff",
+  "runId": "run_0b44e57f-69f4-490a-822b-1ccfedae9f1b",
+  "provider": "zhipu",
+  "model": "glm-5.3",
+  "observedClientBuildId": "5036a6fe6e79-2026-09-30T14:28:31.949Z",
+  "toolRegistryFingerprint": "fnv1a-abbb4979",
+  "hostInstanceId": "host_5c94226c-44a8-4560-b182-2a30dcdf22e0",
+  "startedAt": "2026-09-30T21:29:17.102Z",
+  "endedAt": "2026-09-30T21:50:13.284Z",
+  "endEvent": "agent.run.completed",
+  "stopReason": "batch_checkpoint",
+  "completedModelTurns": 21,
+  "completedUsage": {
+    "input_tokens": 286074,
+    "output_tokens": 13218,
+    "cache_read_input_tokens": 1872832
+  },
+  "incompleteTurns": [],
+  "transportFailures": [],
+  "engineUsage": {
+    "input_tokens": 286074,
+    "output_tokens": 13218,
+    "cache_read_input_tokens": 1872832,
+    "inputTokens": 286074,
+    "inputCacheTokens": 1872832,
+    "outputTokens": 13218,
+    "totalTokens": 299292
+  },
+  "permissions": [
+    {
+      "requestedAt": "2026-09-30T21:32:16.438Z",
+      "resolvedAt": "2026-09-30T21:34:15.993Z",
+      "requestId": "locode-mcp__locode_artifact__publish-1790803936438",
+      "toolUseId": "call_5db403aab38642a1a32d9fcc",
+      "tool": "mcp__locode_artifact__publish",
+      "choice": {
+        "kind": "string",
+        "chars": 5,
+        "sha256": "410083735735a10e658a19edd1704e606c9dd112e225825b63fafeded766c8b9"
+      },
+      "waitMs": 119555
+    },
+    {
+      "requestedAt": "2026-09-30T21:34:35.141Z",
+      "resolvedAt": "2026-09-30T21:35:27.496Z",
+      "requestId": "locode-mcp__locode_artifact__publish-1790804075141",
+      "toolUseId": "call_9110c69acafe478496ed1167",
+      "tool": "mcp__locode_artifact__publish",
+      "choice": {
+        "kind": "string",
+        "chars": 5,
+        "sha256": "410083735735a10e658a19edd1704e606c9dd112e225825b63fafeded766c8b9"
+      },
+      "waitMs": 52355
+    },
+    {
+      "requestedAt": "2026-09-30T21:35:49.906Z",
+      "resolvedAt": "2026-09-30T21:38:56.802Z",
+      "requestId": "d5e9c569-2724-44f7-a705-4295f7fd0653",
+      "toolUseId": "call_de33c106ecb647b098e37466",
+      "tool": "Edit",
+      "choice": {
+        "kind": "string",
+        "chars": 5,
+        "sha256": "410083735735a10e658a19edd1704e606c9dd112e225825b63fafeded766c8b9"
+      },
+      "waitMs": 186896
+    },
+    {
+      "requestedAt": "2026-09-30T21:39:16.230Z",
+      "resolvedAt": "2026-09-30T21:41:00.518Z",
+      "requestId": "b06111d8-874d-42b4-a979-5de2540b703c",
+      "toolUseId": "call_a653b5343b4143138c2e4f84",
+      "tool": "Edit",
+      "choice": {
+        "kind": "string",
+        "chars": 4,
+        "sha256": "3026a0ca485e5831657ba0120fa8dd66b3425427bfb0a2be0db743e2305cc7c5"
+      },
+      "waitMs": 104288
+    },
+    {
+      "requestedAt": "2026-09-30T21:41:22.633Z",
+      "resolvedAt": "2026-09-30T21:44:31.576Z",
+      "requestId": "8960d011-07cf-4e64-a950-bc3dfc945366",
+      "toolUseId": "call_5d4ba1932e344b30a33284f3",
+      "tool": "Edit",
+      "choice": {
+        "kind": "string",
+        "chars": 5,
+        "sha256": "410083735735a10e658a19edd1704e606c9dd112e225825b63fafeded766c8b9"
+      },
+      "waitMs": 188943
+    },
+    {
+      "requestedAt": "2026-09-30T21:44:47.270Z",
+      "resolvedAt": "2026-09-30T21:49:52.618Z",
+      "requestId": "1b6c8b94-35e0-4dfe-a132-a5c67577980a",
+      "toolUseId": "call_86c81a6b5e5340f08d1366c1",
+      "tool": "Edit",
+      "choice": {
+        "kind": "string",
+        "chars": 5,
+        "sha256": "410083735735a10e658a19edd1704e606c9dd112e225825b63fafeded766c8b9"
+      },
+      "waitMs": 305348
+    }
+  ],
+  "tools": [
+    {
+      "at": "2026-09-30T21:30:08.012Z",
+      "tool": "Skill",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T21:30:08.485Z",
+      "tool": "Skill",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T21:30:18.074Z",
+      "tool": "ReadMcpResource",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T21:30:43.457Z",
+      "tool": "ToolSearch",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T21:30:51.494Z",
+      "tool": "mcp__locode_api__read_contract_context",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T21:30:57.006Z",
+      "tool": "mcp__locode_api__read_contract_context",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T21:31:20.917Z",
+      "tool": "Read",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T21:31:40.792Z",
+      "tool": "mcp__locode_api__save_contract_metadata",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T21:31:46.611Z",
+      "tool": "mcp__locode_api__read_contract_context",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T21:31:55.588Z",
+      "tool": "mcp__locode_api__save_contract_metadata",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T21:32:01.292Z",
+      "tool": "mcp__locode_api__read_contract_context",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T21:32:09.253Z",
+      "tool": "mcp__locode_artifact__publish",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T21:34:19.744Z",
+      "tool": "mcp__locode_artifact__publish",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T21:34:28.455Z",
+      "tool": "mcp__locode_artifact__publish",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T21:35:31.088Z",
+      "tool": "mcp__locode_artifact__publish",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T21:38:59.020Z",
+      "tool": "Edit",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T21:41:00.518Z",
+      "tool": "Edit",
+      "durationMs": null,
+      "isError": true,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T21:44:34.069Z",
+      "tool": "Edit",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T21:49:54.949Z",
+      "tool": "Edit",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T21:49:59.340Z",
+      "tool": "Read",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T21:50:05.400Z",
+      "tool": "Read",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T21:50:13.178Z",
+      "tool": "TodoWrite",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    }
+  ],
+  "contexts": [
+    {
+      "timestamp": "2026-09-30T21:29:17.089Z",
+      "inputTokensEstimate": 103713,
+      "sourceBreakdown": {
+        "skillEntryTokens": 3927,
+        "skillReferenceTokens": 3678,
+        "toolResultTokens": 70145,
+        "historyTokens": 17750,
+        "unattributedTokens": 329
+      },
+      "breakdown": {
+        "systemTokens": 3194,
+        "toolSchemaTokens": 4690,
+        "messageTokens": 21993,
+        "toolResultTokens": 73836,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      },
+      "toolResultBreakdown": {
+        "resultCount": 52,
+        "projectedChars": 216455,
+        "projectedBytes": 257959,
+        "omittedResultCount": 40,
+        "omittedTokensEstimate": 23902,
+        "unattributedTokensEstimate": 13,
+        "largestResults": {
+          "rank_1": {
+            "toolName": "Read",
+            "toolCallIdHash": "e02593a87c3d977a",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 20599,
+            "projectedBytes": 32593,
+            "tokensEstimate": 10850
+          },
+          "rank_2": {
+            "toolName": "Read",
+            "toolCallIdHash": "35be24d38455b2dc",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 20599,
+            "projectedBytes": 32593,
+            "tokensEstimate": 10850
+          },
+          "rank_3": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "62c505defaae2229",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13078,
+            "projectedBytes": 13882,
+            "tokensEstimate": 3652
+          },
+          "rank_4": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "bfbd03af3ded3732",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13078,
+            "projectedBytes": 13882,
+            "tokensEstimate": 3651
+          },
+          "rank_5": {
+            "toolName": "Read",
+            "toolCallIdHash": "5a2366dff91e0477",
+            "inputHash": "f4b715b9ef1e8d60",
+            "inputChars": 56,
+            "inputBytes": 72,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13407,
+            "projectedBytes": 14005,
+            "tokensEstimate": 3635
+          },
+          "rank_6": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "9e8f24d5cacef983",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9007,
+            "projectedBytes": 10007,
+            "tokensEstimate": 2727
+          },
+          "rank_7": {
+            "toolName": "mcp__locode_api__save_contract_metadata",
+            "toolCallIdHash": "bd3a9d4dd575f72e",
+            "inputHash": "1314b7b39862f5ab",
+            "inputChars": 1900,
+            "inputBytes": 2504,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9067,
+            "projectedBytes": 9939,
+            "tokensEstimate": 2681
+          },
+          "rank_8": {
+            "toolName": "Read",
+            "toolCallIdHash": "5f7219dc5e675252",
+            "inputHash": "969486014efac028",
+            "inputChars": 69,
+            "inputBytes": 77,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 5456,
+            "projectedBytes": 7875,
+            "tokensEstimate": 2514
+          },
+          "rank_9": {
+            "toolName": "mcp__locode_context__get",
+            "toolCallIdHash": "8cc62bdde90acb1d",
+            "inputHash": "08f44b07b5901a25",
+            "inputChars": 2,
+            "inputBytes": 2,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9407,
+            "projectedBytes": 9717,
+            "tokensEstimate": 2499
+          },
+          "rank_10": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "81ff9e6817c7c38f",
+            "inputHash": "7c8d36ec0c5d687a",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 7976,
+            "projectedBytes": 8710,
+            "tokensEstimate": 2342
+          },
+          "rank_11": {
+            "toolName": "Read",
+            "toolCallIdHash": "c483709d7f27ba15",
+            "inputHash": "10a496399a48a260",
+            "inputChars": 69,
+            "inputBytes": 77,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 5022,
+            "projectedBytes": 7256,
+            "tokensEstimate": 2316
+          },
+          "rank_12": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "53dde8f2c77f2286",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 7932,
+            "projectedBytes": 8396,
+            "tokensEstimate": 2204
+          }
+        }
+      }
+    },
+    {
+      "timestamp": "2026-09-30T21:30:08.557Z",
+      "inputTokensEstimate": 104146,
+      "sourceBreakdown": {
+        "skillEntryTokens": 3927,
+        "skillReferenceTokens": 3678,
+        "toolResultTokens": 70220,
+        "historyTokens": 17856,
+        "unattributedTokens": 337
+      },
+      "breakdown": {
+        "systemTokens": 3212,
+        "toolSchemaTokens": 4916,
+        "messageTokens": 22107,
+        "toolResultTokens": 73911,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      },
+      "toolResultBreakdown": {
+        "resultCount": 54,
+        "projectedChars": 216753,
+        "projectedBytes": 258257,
+        "omittedResultCount": 42,
+        "omittedTokensEstimate": 23974,
+        "unattributedTokensEstimate": 13,
+        "largestResults": {
+          "rank_1": {
+            "toolName": "Read",
+            "toolCallIdHash": "e02593a87c3d977a",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 20599,
+            "projectedBytes": 32593,
+            "tokensEstimate": 10850
+          },
+          "rank_2": {
+            "toolName": "Read",
+            "toolCallIdHash": "35be24d38455b2dc",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 20599,
+            "projectedBytes": 32593,
+            "tokensEstimate": 10850
+          },
+          "rank_3": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "62c505defaae2229",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13078,
+            "projectedBytes": 13882,
+            "tokensEstimate": 3652
+          },
+          "rank_4": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "bfbd03af3ded3732",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13078,
+            "projectedBytes": 13882,
+            "tokensEstimate": 3651
+          },
+          "rank_5": {
+            "toolName": "Read",
+            "toolCallIdHash": "5a2366dff91e0477",
+            "inputHash": "f4b715b9ef1e8d60",
+            "inputChars": 56,
+            "inputBytes": 72,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13407,
+            "projectedBytes": 14005,
+            "tokensEstimate": 3636
+          },
+          "rank_6": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "9e8f24d5cacef983",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9007,
+            "projectedBytes": 10007,
+            "tokensEstimate": 2726
+          },
+          "rank_7": {
+            "toolName": "mcp__locode_api__save_contract_metadata",
+            "toolCallIdHash": "bd3a9d4dd575f72e",
+            "inputHash": "1314b7b39862f5ab",
+            "inputChars": 1900,
+            "inputBytes": 2504,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9067,
+            "projectedBytes": 9939,
+            "tokensEstimate": 2681
+          },
+          "rank_8": {
+            "toolName": "Read",
+            "toolCallIdHash": "5f7219dc5e675252",
+            "inputHash": "969486014efac028",
+            "inputChars": 69,
+            "inputBytes": 77,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 5456,
+            "projectedBytes": 7875,
+            "tokensEstimate": 2515
+          },
+          "rank_9": {
+            "toolName": "mcp__locode_context__get",
+            "toolCallIdHash": "8cc62bdde90acb1d",
+            "inputHash": "08f44b07b5901a25",
+            "inputChars": 2,
+            "inputBytes": 2,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9407,
+            "projectedBytes": 9717,
+            "tokensEstimate": 2499
+          },
+          "rank_10": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "81ff9e6817c7c38f",
+            "inputHash": "7c8d36ec0c5d687a",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 7976,
+            "projectedBytes": 8710,
+            "tokensEstimate": 2343
+          },
+          "rank_11": {
+            "toolName": "Read",
+            "toolCallIdHash": "c483709d7f27ba15",
+            "inputHash": "10a496399a48a260",
+            "inputChars": 69,
+            "inputBytes": 77,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 5022,
+            "projectedBytes": 7256,
+            "tokensEstimate": 2317
+          },
+          "rank_12": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "b103213c0c1ede36",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 7932,
+            "projectedBytes": 8396,
+            "tokensEstimate": 2204
+          }
+        }
+      }
+    },
+    {
+      "timestamp": "2026-09-30T21:30:18.541Z",
+      "inputTokensEstimate": 105204,
+      "sourceBreakdown": {
+        "skillEntryTokens": 3927,
+        "skillReferenceTokens": 4682,
+        "toolResultTokens": 70219,
+        "historyTokens": 17903,
+        "unattributedTokens": 345
+      },
+      "breakdown": {
+        "systemTokens": 3212,
+        "toolSchemaTokens": 4916,
+        "messageTokens": 22161,
+        "toolResultTokens": 74915,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      },
+      "toolResultBreakdown": {
+        "resultCount": 55,
+        "projectedChars": 220770,
+        "projectedBytes": 262274,
+        "omittedResultCount": 43,
+        "omittedTokensEstimate": 24980,
+        "unattributedTokensEstimate": 14,
+        "largestResults": {
+          "rank_1": {
+            "toolName": "Read",
+            "toolCallIdHash": "e02593a87c3d977a",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 20599,
+            "projectedBytes": 32593,
+            "tokensEstimate": 10850
+          },
+          "rank_2": {
+            "toolName": "Read",
+            "toolCallIdHash": "35be24d38455b2dc",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 20599,
+            "projectedBytes": 32593,
+            "tokensEstimate": 10850
+          },
+          "rank_3": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "62c505defaae2229",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13078,
+            "projectedBytes": 13882,
+            "tokensEstimate": 3652
+          },
+          "rank_4": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "bfbd03af3ded3732",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13078,
+            "projectedBytes": 13882,
+            "tokensEstimate": 3651
+          },
+          "rank_5": {
+            "toolName": "Read",
+            "toolCallIdHash": "5a2366dff91e0477",
+            "inputHash": "f4b715b9ef1e8d60",
+            "inputChars": 56,
+            "inputBytes": 72,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13407,
+            "projectedBytes": 14005,
+            "tokensEstimate": 3635
+          },
+          "rank_6": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "9e8f24d5cacef983",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9007,
+            "projectedBytes": 10007,
+            "tokensEstimate": 2726
+          },
+          "rank_7": {
+            "toolName": "mcp__locode_api__save_contract_metadata",
+            "toolCallIdHash": "bd3a9d4dd575f72e",
+            "inputHash": "1314b7b39862f5ab",
+            "inputChars": 1900,
+            "inputBytes": 2504,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9067,
+            "projectedBytes": 9939,
+            "tokensEstimate": 2681
+          },
+          "rank_8": {
+            "toolName": "Read",
+            "toolCallIdHash": "5f7219dc5e675252",
+            "inputHash": "969486014efac028",
+            "inputChars": 69,
+            "inputBytes": 77,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 5456,
+            "projectedBytes": 7875,
+            "tokensEstimate": 2514
+          },
+          "rank_9": {
+            "toolName": "mcp__locode_context__get",
+            "toolCallIdHash": "8cc62bdde90acb1d",
+            "inputHash": "08f44b07b5901a25",
+            "inputChars": 2,
+            "inputBytes": 2,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9407,
+            "projectedBytes": 9717,
+            "tokensEstimate": 2499
+          },
+          "rank_10": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "81ff9e6817c7c38f",
+            "inputHash": "7c8d36ec0c5d687a",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 7976,
+            "projectedBytes": 8710,
+            "tokensEstimate": 2342
+          },
+          "rank_11": {
+            "toolName": "Read",
+            "toolCallIdHash": "c483709d7f27ba15",
+            "inputHash": "10a496399a48a260",
+            "inputChars": 69,
+            "inputBytes": 77,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 5022,
+            "projectedBytes": 7256,
+            "tokensEstimate": 2317
+          },
+          "rank_12": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "53dde8f2c77f2286",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 7932,
+            "projectedBytes": 8396,
+            "tokensEstimate": 2204
+          }
+        }
+      }
+    },
+    {
+      "timestamp": "2026-09-30T21:30:43.549Z",
+      "inputTokensEstimate": 106597,
+      "sourceBreakdown": {
+        "skillEntryTokens": 3927,
+        "skillReferenceTokens": 4682,
+        "toolResultTokens": 70278,
+        "historyTokens": 17977,
+        "unattributedTokens": 353
+      },
+      "breakdown": {
+        "systemTokens": 3240,
+        "toolSchemaTokens": 6140,
+        "messageTokens": 22243,
+        "toolResultTokens": 74974,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      },
+      "toolResultBreakdown": {
+        "resultCount": 56,
+        "projectedChars": 221005,
+        "projectedBytes": 262509,
+        "omittedResultCount": 44,
+        "omittedTokensEstimate": 25036,
+        "unattributedTokensEstimate": 14,
+        "largestResults": {
+          "rank_1": {
+            "toolName": "Read",
+            "toolCallIdHash": "e02593a87c3d977a",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 20599,
+            "projectedBytes": 32593,
+            "tokensEstimate": 10850
+          },
+          "rank_2": {
+            "toolName": "Read",
+            "toolCallIdHash": "35be24d38455b2dc",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 20599,
+            "projectedBytes": 32593,
+            "tokensEstimate": 10850
+          },
+          "rank_3": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "62c505defaae2229",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13078,
+            "projectedBytes": 13882,
+            "tokensEstimate": 3652
+          },
+          "rank_4": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "bfbd03af3ded3732",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13078,
+            "projectedBytes": 13882,
+            "tokensEstimate": 3651
+          },
+          "rank_5": {
+            "toolName": "Read",
+            "toolCallIdHash": "5a2366dff91e0477",
+            "inputHash": "f4b715b9ef1e8d60",
+            "inputChars": 56,
+            "inputBytes": 72,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13407,
+            "projectedBytes": 14005,
+            "tokensEstimate": 3636
+          },
+          "rank_6": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "9e8f24d5cacef983",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9007,
+            "projectedBytes": 10007,
+            "tokensEstimate": 2726
+          },
+          "rank_7": {
+            "toolName": "mcp__locode_api__save_contract_metadata",
+            "toolCallIdHash": "bd3a9d4dd575f72e",
+            "inputHash": "1314b7b39862f5ab",
+            "inputChars": 1900,
+            "inputBytes": 2504,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9067,
+            "projectedBytes": 9939,
+            "tokensEstimate": 2681
+          },
+          "rank_8": {
+            "toolName": "Read",
+            "toolCallIdHash": "5f7219dc5e675252",
+            "inputHash": "969486014efac028",
+            "inputChars": 69,
+            "inputBytes": 77,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 5456,
+            "projectedBytes": 7875,
+            "tokensEstimate": 2515
+          },
+          "rank_9": {
+            "toolName": "mcp__locode_context__get",
+            "toolCallIdHash": "8cc62bdde90acb1d",
+            "inputHash": "08f44b07b5901a25",
+            "inputChars": 2,
+            "inputBytes": 2,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9407,
+            "projectedBytes": 9717,
+            "tokensEstimate": 2499
+          },
+          "rank_10": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "81ff9e6817c7c38f",
+            "inputHash": "7c8d36ec0c5d687a",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 7976,
+            "projectedBytes": 8710,
+            "tokensEstimate": 2343
+          },
+          "rank_11": {
+            "toolName": "Read",
+            "toolCallIdHash": "c483709d7f27ba15",
+            "inputHash": "10a496399a48a260",
+            "inputChars": 69,
+            "inputBytes": 77,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 5022,
+            "projectedBytes": 7256,
+            "tokensEstimate": 2317
+          },
+          "rank_12": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "b103213c0c1ede36",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 7932,
+            "projectedBytes": 8396,
+            "tokensEstimate": 2204
+          }
+        }
+      }
+    },
+    {
+      "timestamp": "2026-09-30T21:30:51.570Z",
+      "inputTokensEstimate": 109377,
+      "sourceBreakdown": {
+        "skillEntryTokens": 3927,
+        "skillReferenceTokens": 4682,
+        "toolResultTokens": 73005,
+        "historyTokens": 18023,
+        "unattributedTokens": 360
+      },
+      "breakdown": {
+        "systemTokens": 3240,
+        "toolSchemaTokens": 6140,
+        "messageTokens": 22296,
+        "toolResultTokens": 77701,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      },
+      "toolResultBreakdown": {
+        "resultCount": 57,
+        "projectedChars": 230013,
+        "projectedBytes": 272517,
+        "omittedResultCount": 45,
+        "omittedTokensEstimate": 27240,
+        "unattributedTokensEstimate": 14,
+        "largestResults": {
+          "rank_1": {
+            "toolName": "Read",
+            "toolCallIdHash": "e02593a87c3d977a",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 20599,
+            "projectedBytes": 32593,
+            "tokensEstimate": 10850
+          },
+          "rank_2": {
+            "toolName": "Read",
+            "toolCallIdHash": "35be24d38455b2dc",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 20599,
+            "projectedBytes": 32593,
+            "tokensEstimate": 10850
+          },
+          "rank_3": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "62c505defaae2229",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13078,
+            "projectedBytes": 13882,
+            "tokensEstimate": 3652
+          },
+          "rank_4": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "bfbd03af3ded3732",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13078,
+            "projectedBytes": 13882,
+            "tokensEstimate": 3651
+          },
+          "rank_5": {
+            "toolName": "Read",
+            "toolCallIdHash": "5a2366dff91e0477",
+            "inputHash": "f4b715b9ef1e8d60",
+            "inputChars": 56,
+            "inputBytes": 72,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13407,
+            "projectedBytes": 14005,
+            "tokensEstimate": 3636
+          },
+          "rank_6": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "50debd9470dd56a1",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9007,
+            "projectedBytes": 10007,
+            "tokensEstimate": 2727
+          },
+          "rank_7": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "9e8f24d5cacef983",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9007,
+            "projectedBytes": 10007,
+            "tokensEstimate": 2726
+          },
+          "rank_8": {
+            "toolName": "mcp__locode_api__save_contract_metadata",
+            "toolCallIdHash": "bd3a9d4dd575f72e",
+            "inputHash": "1314b7b39862f5ab",
+            "inputChars": 1900,
+            "inputBytes": 2504,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9067,
+            "projectedBytes": 9939,
+            "tokensEstimate": 2681
+          },
+          "rank_9": {
+            "toolName": "Read",
+            "toolCallIdHash": "5f7219dc5e675252",
+            "inputHash": "969486014efac028",
+            "inputChars": 69,
+            "inputBytes": 77,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 5456,
+            "projectedBytes": 7875,
+            "tokensEstimate": 2515
+          },
+          "rank_10": {
+            "toolName": "mcp__locode_context__get",
+            "toolCallIdHash": "8cc62bdde90acb1d",
+            "inputHash": "08f44b07b5901a25",
+            "inputChars": 2,
+            "inputBytes": 2,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9407,
+            "projectedBytes": 9717,
+            "tokensEstimate": 2499
+          },
+          "rank_11": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "81ff9e6817c7c38f",
+            "inputHash": "7c8d36ec0c5d687a",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 7976,
+            "projectedBytes": 8710,
+            "tokensEstimate": 2343
+          },
+          "rank_12": {
+            "toolName": "Read",
+            "toolCallIdHash": "c483709d7f27ba15",
+            "inputHash": "10a496399a48a260",
+            "inputChars": 69,
+            "inputBytes": 77,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 5022,
+            "projectedBytes": 7256,
+            "tokensEstimate": 2317
+          }
+        }
+      }
+    },
+    {
+      "timestamp": "2026-09-30T21:30:57.078Z",
+      "inputTokensEstimate": 111221,
+      "sourceBreakdown": {
+        "skillEntryTokens": 3927,
+        "skillReferenceTokens": 4682,
+        "toolResultTokens": 74796,
+        "historyTokens": 18068,
+        "unattributedTokens": 368
+      },
+      "breakdown": {
+        "systemTokens": 3240,
+        "toolSchemaTokens": 6140,
+        "messageTokens": 22349,
+        "toolResultTokens": 79492,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      },
+      "toolResultBreakdown": {
+        "resultCount": 58,
+        "projectedChars": 235576,
+        "projectedBytes": 278924,
+        "omittedResultCount": 46,
+        "omittedTokensEstimate": 29035,
+        "unattributedTokensEstimate": 14,
+        "largestResults": {
+          "rank_1": {
+            "toolName": "Read",
+            "toolCallIdHash": "e02593a87c3d977a",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 20599,
+            "projectedBytes": 32593,
+            "tokensEstimate": 10850
+          },
+          "rank_2": {
+            "toolName": "Read",
+            "toolCallIdHash": "35be24d38455b2dc",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 20599,
+            "projectedBytes": 32593,
+            "tokensEstimate": 10849
+          },
+          "rank_3": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "62c505defaae2229",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13078,
+            "projectedBytes": 13882,
+            "tokensEstimate": 3652
+          },
+          "rank_4": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "bfbd03af3ded3732",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13078,
+            "projectedBytes": 13882,
+            "tokensEstimate": 3652
+          },
+          "rank_5": {
+            "toolName": "Read",
+            "toolCallIdHash": "5a2366dff91e0477",
+            "inputHash": "f4b715b9ef1e8d60",
+            "inputChars": 56,
+            "inputBytes": 72,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13407,
+            "projectedBytes": 14005,
+            "tokensEstimate": 3635
+          },
+          "rank_6": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "9e8f24d5cacef983",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9007,
+            "projectedBytes": 10007,
+            "tokensEstimate": 2727
+          },
+          "rank_7": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "50debd9470dd56a1",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9007,
+            "projectedBytes": 10007,
+            "tokensEstimate": 2726
+          },
+          "rank_8": {
+            "toolName": "mcp__locode_api__save_contract_metadata",
+            "toolCallIdHash": "bd3a9d4dd575f72e",
+            "inputHash": "1314b7b39862f5ab",
+            "inputChars": 1900,
+            "inputBytes": 2504,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9067,
+            "projectedBytes": 9939,
+            "tokensEstimate": 2681
+          },
+          "rank_9": {
+            "toolName": "Read",
+            "toolCallIdHash": "5f7219dc5e675252",
+            "inputHash": "969486014efac028",
+            "inputChars": 69,
+            "inputBytes": 77,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 5456,
+            "projectedBytes": 7875,
+            "tokensEstimate": 2514
+          },
+          "rank_10": {
+            "toolName": "mcp__locode_context__get",
+            "toolCallIdHash": "8cc62bdde90acb1d",
+            "inputHash": "08f44b07b5901a25",
+            "inputChars": 2,
+            "inputBytes": 2,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9407,
+            "projectedBytes": 9717,
+            "tokensEstimate": 2499
+          },
+          "rank_11": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "81ff9e6817c7c38f",
+            "inputHash": "7c8d36ec0c5d687a",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 7976,
+            "projectedBytes": 8710,
+            "tokensEstimate": 2342
+          },
+          "rank_12": {
+            "toolName": "Read",
+            "toolCallIdHash": "c483709d7f27ba15",
+            "inputHash": "10a496399a48a260",
+            "inputChars": 69,
+            "inputBytes": 77,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 5022,
+            "projectedBytes": 7256,
+            "tokensEstimate": 2316
+          }
+        }
+      }
+    },
+    {
+      "timestamp": "2026-09-30T21:31:21.450Z",
+      "inputTokensEstimate": 123844,
+      "sourceBreakdown": {
+        "skillEntryTokens": 3927,
+        "skillReferenceTokens": 4682,
+        "toolResultTokens": 87226,
+        "historyTokens": 18253,
+        "unattributedTokens": 376
+      },
+      "breakdown": {
+        "systemTokens": 3240,
+        "toolSchemaTokens": 6140,
+        "messageTokens": 22541,
+        "toolResultTokens": 91923,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      },
+      "toolResultBreakdown": {
+        "resultCount": 59,
+        "projectedChars": 259140,
+        "projectedBytes": 316250,
+        "omittedResultCount": 47,
+        "omittedTokensEstimate": 31350,
+        "unattributedTokensEstimate": 15,
+        "largestResults": {
+          "rank_1": {
+            "toolName": "Read",
+            "toolCallIdHash": "8cda16e6de90dfd7",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 23563,
+            "projectedBytes": 37325,
+            "tokensEstimate": 12430
+          },
+          "rank_2": {
+            "toolName": "Read",
+            "toolCallIdHash": "e02593a87c3d977a",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 20599,
+            "projectedBytes": 32593,
+            "tokensEstimate": 10850
+          },
+          "rank_3": {
+            "toolName": "Read",
+            "toolCallIdHash": "35be24d38455b2dc",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 20599,
+            "projectedBytes": 32593,
+            "tokensEstimate": 10850
+          },
+          "rank_4": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "62c505defaae2229",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13078,
+            "projectedBytes": 13882,
+            "tokensEstimate": 3652
+          },
+          "rank_5": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "bfbd03af3ded3732",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13078,
+            "projectedBytes": 13882,
+            "tokensEstimate": 3651
+          },
+          "rank_6": {
+            "toolName": "Read",
+            "toolCallIdHash": "5a2366dff91e0477",
+            "inputHash": "f4b715b9ef1e8d60",
+            "inputChars": 56,
+            "inputBytes": 72,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13407,
+            "projectedBytes": 14005,
+            "tokensEstimate": 3635
+          },
+          "rank_7": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "9e8f24d5cacef983",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9007,
+            "projectedBytes": 10007,
+            "tokensEstimate": 2727
+          },
+          "rank_8": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "50debd9470dd56a1",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9007,
+            "projectedBytes": 10007,
+            "tokensEstimate": 2727
+          },
+          "rank_9": {
+            "toolName": "mcp__locode_api__save_contract_metadata",
+            "toolCallIdHash": "bd3a9d4dd575f72e",
+            "inputHash": "1314b7b39862f5ab",
+            "inputChars": 1900,
+            "inputBytes": 2504,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9067,
+            "projectedBytes": 9939,
+            "tokensEstimate": 2681
+          },
+          "rank_10": {
+            "toolName": "Read",
+            "toolCallIdHash": "5f7219dc5e675252",
+            "inputHash": "969486014efac028",
+            "inputChars": 69,
+            "inputBytes": 77,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 5456,
+            "projectedBytes": 7875,
+            "tokensEstimate": 2514
+          },
+          "rank_11": {
+            "toolName": "mcp__locode_context__get",
+            "toolCallIdHash": "8cc62bdde90acb1d",
+            "inputHash": "08f44b07b5901a25",
+            "inputChars": 2,
+            "inputBytes": 2,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9407,
+            "projectedBytes": 9717,
+            "tokensEstimate": 2499
+          },
+          "rank_12": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "81ff9e6817c7c38f",
+            "inputHash": "7c8d36ec0c5d687a",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 7976,
+            "projectedBytes": 8710,
+            "tokensEstimate": 2342
+          }
+        }
+      }
+    },
+    {
+      "timestamp": "2026-09-30T21:31:40.876Z",
+      "inputTokensEstimate": 127033,
+      "sourceBreakdown": {
+        "skillEntryTokens": 3927,
+        "skillReferenceTokens": 4682,
+        "toolResultTokens": 90086,
+        "historyTokens": 18574,
+        "unattributedTokens": 384
+      },
+      "breakdown": {
+        "systemTokens": 3240,
+        "toolSchemaTokens": 6140,
+        "messageTokens": 22870,
+        "toolResultTokens": 94783,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      },
+      "toolResultBreakdown": {
+        "resultCount": 60,
+        "projectedChars": 268869,
+        "projectedBytes": 326879,
+        "omittedResultCount": 48,
+        "omittedTokensEstimate": 33693,
+        "unattributedTokensEstimate": 15,
+        "largestResults": {
+          "rank_1": {
+            "toolName": "Read",
+            "toolCallIdHash": "8cda16e6de90dfd7",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 23563,
+            "projectedBytes": 37325,
+            "tokensEstimate": 12431
+          },
+          "rank_2": {
+            "toolName": "Read",
+            "toolCallIdHash": "e02593a87c3d977a",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 20599,
+            "projectedBytes": 32593,
+            "tokensEstimate": 10850
+          },
+          "rank_3": {
+            "toolName": "Read",
+            "toolCallIdHash": "35be24d38455b2dc",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 20599,
+            "projectedBytes": 32593,
+            "tokensEstimate": 10850
+          },
+          "rank_4": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "62c505defaae2229",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13078,
+            "projectedBytes": 13882,
+            "tokensEstimate": 3652
+          },
+          "rank_5": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "bfbd03af3ded3732",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13078,
+            "projectedBytes": 13882,
+            "tokensEstimate": 3651
+          },
+          "rank_6": {
+            "toolName": "Read",
+            "toolCallIdHash": "5a2366dff91e0477",
+            "inputHash": "f4b715b9ef1e8d60",
+            "inputChars": 56,
+            "inputBytes": 72,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13407,
+            "projectedBytes": 14005,
+            "tokensEstimate": 3635
+          },
+          "rank_7": {
+            "toolName": "mcp__locode_api__save_contract_metadata",
+            "toolCallIdHash": "873a64dce67642db",
+            "inputHash": "a53897a21244a07f",
+            "inputChars": 724,
+            "inputBytes": 756,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9728,
+            "projectedBytes": 10628,
+            "tokensEstimate": 2859
+          },
+          "rank_8": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "50debd9470dd56a1",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9007,
+            "projectedBytes": 10007,
+            "tokensEstimate": 2727
+          },
+          "rank_9": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "9e8f24d5cacef983",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9007,
+            "projectedBytes": 10007,
+            "tokensEstimate": 2726
+          },
+          "rank_10": {
+            "toolName": "mcp__locode_api__save_contract_metadata",
+            "toolCallIdHash": "bd3a9d4dd575f72e",
+            "inputHash": "1314b7b39862f5ab",
+            "inputChars": 1900,
+            "inputBytes": 2504,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9067,
+            "projectedBytes": 9939,
+            "tokensEstimate": 2681
+          },
+          "rank_11": {
+            "toolName": "Read",
+            "toolCallIdHash": "5f7219dc5e675252",
+            "inputHash": "969486014efac028",
+            "inputChars": 69,
+            "inputBytes": 77,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 5456,
+            "projectedBytes": 7875,
+            "tokensEstimate": 2514
+          },
+          "rank_12": {
+            "toolName": "mcp__locode_context__get",
+            "toolCallIdHash": "8cc62bdde90acb1d",
+            "inputHash": "08f44b07b5901a25",
+            "inputChars": 2,
+            "inputBytes": 2,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9407,
+            "projectedBytes": 9717,
+            "tokensEstimate": 2499
+          }
+        }
+      }
+    },
+    {
+      "timestamp": "2026-09-30T21:31:46.709Z",
+      "inputTokensEstimate": 129992,
+      "sourceBreakdown": {
+        "skillEntryTokens": 3927,
+        "skillReferenceTokens": 4682,
+        "toolResultTokens": 92992,
+        "historyTokens": 18620,
+        "unattributedTokens": 391
+      },
+      "breakdown": {
+        "systemTokens": 3240,
+        "toolSchemaTokens": 6140,
+        "messageTokens": 22923,
+        "toolResultTokens": 97689,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      },
+      "toolResultBreakdown": {
+        "resultCount": 61,
+        "projectedChars": 278542,
+        "projectedBytes": 337580,
+        "omittedResultCount": 49,
+        "omittedTokensEstimate": 36192,
+        "unattributedTokensEstimate": 15,
+        "largestResults": {
+          "rank_1": {
+            "toolName": "Read",
+            "toolCallIdHash": "8cda16e6de90dfd7",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 23563,
+            "projectedBytes": 37325,
+            "tokensEstimate": 12430
+          },
+          "rank_2": {
+            "toolName": "Read",
+            "toolCallIdHash": "e02593a87c3d977a",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 20599,
+            "projectedBytes": 32593,
+            "tokensEstimate": 10850
+          },
+          "rank_3": {
+            "toolName": "Read",
+            "toolCallIdHash": "35be24d38455b2dc",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 20599,
+            "projectedBytes": 32593,
+            "tokensEstimate": 10849
+          },
+          "rank_4": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "62c505defaae2229",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13078,
+            "projectedBytes": 13882,
+            "tokensEstimate": 3652
+          },
+          "rank_5": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "bfbd03af3ded3732",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13078,
+            "projectedBytes": 13882,
+            "tokensEstimate": 3652
+          },
+          "rank_6": {
+            "toolName": "Read",
+            "toolCallIdHash": "5a2366dff91e0477",
+            "inputHash": "f4b715b9ef1e8d60",
+            "inputChars": 56,
+            "inputBytes": 72,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13407,
+            "projectedBytes": 14005,
+            "tokensEstimate": 3635
+          },
+          "rank_7": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "f3a2c30ad7ed7207",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9672,
+            "projectedBytes": 10700,
+            "tokensEstimate": 2906
+          },
+          "rank_8": {
+            "toolName": "mcp__locode_api__save_contract_metadata",
+            "toolCallIdHash": "873a64dce67642db",
+            "inputHash": "a53897a21244a07f",
+            "inputChars": 724,
+            "inputBytes": 756,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9728,
+            "projectedBytes": 10628,
+            "tokensEstimate": 2860
+          },
+          "rank_9": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "9e8f24d5cacef983",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9007,
+            "projectedBytes": 10007,
+            "tokensEstimate": 2727
+          },
+          "rank_10": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "50debd9470dd56a1",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9007,
+            "projectedBytes": 10007,
+            "tokensEstimate": 2726
+          },
+          "rank_11": {
+            "toolName": "mcp__locode_api__save_contract_metadata",
+            "toolCallIdHash": "bd3a9d4dd575f72e",
+            "inputHash": "1314b7b39862f5ab",
+            "inputChars": 1900,
+            "inputBytes": 2504,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9067,
+            "projectedBytes": 9939,
+            "tokensEstimate": 2681
+          },
+          "rank_12": {
+            "toolName": "Read",
+            "toolCallIdHash": "5f7219dc5e675252",
+            "inputHash": "969486014efac028",
+            "inputChars": 69,
+            "inputBytes": 77,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 5456,
+            "projectedBytes": 7875,
+            "tokensEstimate": 2514
+          }
+        }
+      }
+    },
+    {
+      "timestamp": "2026-09-30T21:31:55.682Z",
+      "inputTokensEstimate": 132239,
+      "sourceBreakdown": {
+        "skillEntryTokens": 3927,
+        "skillReferenceTokens": 4682,
+        "toolResultTokens": 95003,
+        "historyTokens": 18848,
+        "unattributedTokens": 399
+      },
+      "breakdown": {
+        "systemTokens": 3240,
+        "toolSchemaTokens": 6140,
+        "messageTokens": 23159,
+        "toolResultTokens": 99700,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      },
+      "toolResultBreakdown": {
+        "resultCount": 62,
+        "projectedChars": 285184,
+        "projectedBytes": 344958,
+        "omittedResultCount": 50,
+        "omittedTokensEstimate": 38200,
+        "unattributedTokensEstimate": 15,
+        "largestResults": {
+          "rank_1": {
+            "toolName": "Read",
+            "toolCallIdHash": "8cda16e6de90dfd7",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 23563,
+            "projectedBytes": 37325,
+            "tokensEstimate": 12431
+          },
+          "rank_2": {
+            "toolName": "Read",
+            "toolCallIdHash": "e02593a87c3d977a",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 20599,
+            "projectedBytes": 32593,
+            "tokensEstimate": 10850
+          },
+          "rank_3": {
+            "toolName": "Read",
+            "toolCallIdHash": "35be24d38455b2dc",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 20599,
+            "projectedBytes": 32593,
+            "tokensEstimate": 10850
+          },
+          "rank_4": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "62c505defaae2229",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13078,
+            "projectedBytes": 13882,
+            "tokensEstimate": 3652
+          },
+          "rank_5": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "bfbd03af3ded3732",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13078,
+            "projectedBytes": 13882,
+            "tokensEstimate": 3651
+          },
+          "rank_6": {
+            "toolName": "Read",
+            "toolCallIdHash": "5a2366dff91e0477",
+            "inputHash": "f4b715b9ef1e8d60",
+            "inputChars": 56,
+            "inputBytes": 72,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13407,
+            "projectedBytes": 14005,
+            "tokensEstimate": 3636
+          },
+          "rank_7": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "f3a2c30ad7ed7207",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9672,
+            "projectedBytes": 10700,
+            "tokensEstimate": 2906
+          },
+          "rank_8": {
+            "toolName": "mcp__locode_api__save_contract_metadata",
+            "toolCallIdHash": "873a64dce67642db",
+            "inputHash": "a53897a21244a07f",
+            "inputChars": 724,
+            "inputBytes": 756,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9728,
+            "projectedBytes": 10628,
+            "tokensEstimate": 2860
+          },
+          "rank_9": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "50debd9470dd56a1",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9007,
+            "projectedBytes": 10007,
+            "tokensEstimate": 2727
+          },
+          "rank_10": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "9e8f24d5cacef983",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9007,
+            "projectedBytes": 10007,
+            "tokensEstimate": 2726
+          },
+          "rank_11": {
+            "toolName": "mcp__locode_api__save_contract_metadata",
+            "toolCallIdHash": "bd3a9d4dd575f72e",
+            "inputHash": "1314b7b39862f5ab",
+            "inputChars": 1900,
+            "inputBytes": 2504,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9067,
+            "projectedBytes": 9939,
+            "tokensEstimate": 2681
+          },
+          "rank_12": {
+            "toolName": "Read",
+            "toolCallIdHash": "5f7219dc5e675252",
+            "inputHash": "969486014efac028",
+            "inputChars": 69,
+            "inputBytes": 77,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 5456,
+            "projectedBytes": 7875,
+            "tokensEstimate": 2515
+          }
+        }
+      }
+    },
+    {
+      "timestamp": "2026-09-30T21:32:01.381Z",
+      "inputTokensEstimate": 134227,
+      "sourceBreakdown": {
+        "skillEntryTokens": 3927,
+        "skillReferenceTokens": 4682,
+        "toolResultTokens": 96937,
+        "historyTokens": 18894,
+        "unattributedTokens": 407
+      },
+      "breakdown": {
+        "systemTokens": 3240,
+        "toolSchemaTokens": 6140,
+        "messageTokens": 23212,
+        "toolResultTokens": 101635,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      },
+      "toolResultBreakdown": {
+        "resultCount": 63,
+        "projectedChars": 291278,
+        "projectedBytes": 351920,
+        "omittedResultCount": 51,
+        "omittedTokensEstimate": 40137,
+        "unattributedTokensEstimate": 16,
+        "largestResults": {
+          "rank_1": {
+            "toolName": "Read",
+            "toolCallIdHash": "8cda16e6de90dfd7",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 23563,
+            "projectedBytes": 37325,
+            "tokensEstimate": 12430
+          },
+          "rank_2": {
+            "toolName": "Read",
+            "toolCallIdHash": "e02593a87c3d977a",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 20599,
+            "projectedBytes": 32593,
+            "tokensEstimate": 10850
+          },
+          "rank_3": {
+            "toolName": "Read",
+            "toolCallIdHash": "35be24d38455b2dc",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 20599,
+            "projectedBytes": 32593,
+            "tokensEstimate": 10849
+          },
+          "rank_4": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "62c505defaae2229",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13078,
+            "projectedBytes": 13882,
+            "tokensEstimate": 3652
+          },
+          "rank_5": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "bfbd03af3ded3732",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13078,
+            "projectedBytes": 13882,
+            "tokensEstimate": 3652
+          },
+          "rank_6": {
+            "toolName": "Read",
+            "toolCallIdHash": "5a2366dff91e0477",
+            "inputHash": "f4b715b9ef1e8d60",
+            "inputChars": 56,
+            "inputBytes": 72,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13407,
+            "projectedBytes": 14005,
+            "tokensEstimate": 3635
+          },
+          "rank_7": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "f3a2c30ad7ed7207",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9672,
+            "projectedBytes": 10700,
+            "tokensEstimate": 2906
+          },
+          "rank_8": {
+            "toolName": "mcp__locode_api__save_contract_metadata",
+            "toolCallIdHash": "873a64dce67642db",
+            "inputHash": "a53897a21244a07f",
+            "inputChars": 724,
+            "inputBytes": 756,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9728,
+            "projectedBytes": 10628,
+            "tokensEstimate": 2860
+          },
+          "rank_9": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "9e8f24d5cacef983",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9007,
+            "projectedBytes": 10007,
+            "tokensEstimate": 2727
+          },
+          "rank_10": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "50debd9470dd56a1",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9007,
+            "projectedBytes": 10007,
+            "tokensEstimate": 2726
+          },
+          "rank_11": {
+            "toolName": "mcp__locode_api__save_contract_metadata",
+            "toolCallIdHash": "bd3a9d4dd575f72e",
+            "inputHash": "1314b7b39862f5ab",
+            "inputChars": 1900,
+            "inputBytes": 2504,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9067,
+            "projectedBytes": 9939,
+            "tokensEstimate": 2681
+          },
+          "rank_12": {
+            "toolName": "Read",
+            "toolCallIdHash": "5f7219dc5e675252",
+            "inputHash": "969486014efac028",
+            "inputChars": 69,
+            "inputBytes": 77,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 5456,
+            "projectedBytes": 7875,
+            "tokensEstimate": 2514
+          }
+        }
+      }
+    },
+    {
+      "timestamp": "2026-09-30T21:32:09.345Z",
+      "inputTokensEstimate": 134822,
+      "sourceBreakdown": {
+        "skillEntryTokens": 3927,
+        "skillReferenceTokens": 4682,
+        "toolResultTokens": 97424,
+        "historyTokens": 18994,
+        "unattributedTokens": 415
+      },
+      "breakdown": {
+        "systemTokens": 3240,
+        "toolSchemaTokens": 6140,
+        "messageTokens": 23320,
+        "toolResultTokens": 102122,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      },
+      "toolResultBreakdown": {
+        "resultCount": 64,
+        "projectedChars": 293224,
+        "projectedBytes": 353866,
+        "omittedResultCount": 52,
+        "omittedTokensEstimate": 40623,
+        "unattributedTokensEstimate": 16,
+        "largestResults": {
+          "rank_1": {
+            "toolName": "Read",
+            "toolCallIdHash": "8cda16e6de90dfd7",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 23563,
+            "projectedBytes": 37325,
+            "tokensEstimate": 12431
+          },
+          "rank_2": {
+            "toolName": "Read",
+            "toolCallIdHash": "e02593a87c3d977a",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 20599,
+            "projectedBytes": 32593,
+            "tokensEstimate": 10850
+          },
+          "rank_3": {
+            "toolName": "Read",
+            "toolCallIdHash": "35be24d38455b2dc",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 20599,
+            "projectedBytes": 32593,
+            "tokensEstimate": 10850
+          },
+          "rank_4": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "62c505defaae2229",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13078,
+            "projectedBytes": 13882,
+            "tokensEstimate": 3652
+          },
+          "rank_5": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "bfbd03af3ded3732",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13078,
+            "projectedBytes": 13882,
+            "tokensEstimate": 3651
+          },
+          "rank_6": {
+            "toolName": "Read",
+            "toolCallIdHash": "5a2366dff91e0477",
+            "inputHash": "f4b715b9ef1e8d60",
+            "inputChars": 56,
+            "inputBytes": 72,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13407,
+            "projectedBytes": 14005,
+            "tokensEstimate": 3635
+          },
+          "rank_7": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "f3a2c30ad7ed7207",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9672,
+            "projectedBytes": 10700,
+            "tokensEstimate": 2907
+          },
+          "rank_8": {
+            "toolName": "mcp__locode_api__save_contract_metadata",
+            "toolCallIdHash": "873a64dce67642db",
+            "inputHash": "a53897a21244a07f",
+            "inputChars": 724,
+            "inputBytes": 756,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9728,
+            "projectedBytes": 10628,
+            "tokensEstimate": 2859
+          },
+          "rank_9": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "50debd9470dd56a1",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9007,
+            "projectedBytes": 10007,
+            "tokensEstimate": 2727
+          },
+          "rank_10": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "9e8f24d5cacef983",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9007,
+            "projectedBytes": 10007,
+            "tokensEstimate": 2726
+          },
+          "rank_11": {
+            "toolName": "mcp__locode_api__save_contract_metadata",
+            "toolCallIdHash": "bd3a9d4dd575f72e",
+            "inputHash": "1314b7b39862f5ab",
+            "inputChars": 1900,
+            "inputBytes": 2504,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9067,
+            "projectedBytes": 9939,
+            "tokensEstimate": 2681
+          },
+          "rank_12": {
+            "toolName": "Read",
+            "toolCallIdHash": "5f7219dc5e675252",
+            "inputHash": "969486014efac028",
+            "inputChars": 69,
+            "inputBytes": 77,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 5456,
+            "projectedBytes": 7875,
+            "tokensEstimate": 2514
+          }
+        }
+      }
+    },
+    {
+      "timestamp": "2026-09-30T21:34:19.845Z",
+      "inputTokensEstimate": 135430,
+      "sourceBreakdown": {
+        "skillEntryTokens": 3927,
+        "skillReferenceTokens": 4682,
+        "toolResultTokens": 97858,
+        "historyTokens": 19161,
+        "unattributedTokens": 422
+      },
+      "breakdown": {
+        "systemTokens": 3240,
+        "toolSchemaTokens": 6140,
+        "messageTokens": 23494,
+        "toolResultTokens": 102556,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      },
+      "toolResultBreakdown": {
+        "resultCount": 65,
+        "projectedChars": 294960,
+        "projectedBytes": 355602,
+        "omittedResultCount": 53,
+        "omittedTokensEstimate": 41057,
+        "unattributedTokensEstimate": 16,
+        "largestResults": {
+          "rank_1": {
+            "toolName": "Read",
+            "toolCallIdHash": "8cda16e6de90dfd7",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 23563,
+            "projectedBytes": 37325,
+            "tokensEstimate": 12431
+          },
+          "rank_2": {
+            "toolName": "Read",
+            "toolCallIdHash": "e02593a87c3d977a",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 20599,
+            "projectedBytes": 32593,
+            "tokensEstimate": 10850
+          },
+          "rank_3": {
+            "toolName": "Read",
+            "toolCallIdHash": "35be24d38455b2dc",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 20599,
+            "projectedBytes": 32593,
+            "tokensEstimate": 10850
+          },
+          "rank_4": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "62c505defaae2229",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13078,
+            "projectedBytes": 13882,
+            "tokensEstimate": 3652
+          },
+          "rank_5": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "bfbd03af3ded3732",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13078,
+            "projectedBytes": 13882,
+            "tokensEstimate": 3651
+          },
+          "rank_6": {
+            "toolName": "Read",
+            "toolCallIdHash": "5a2366dff91e0477",
+            "inputHash": "f4b715b9ef1e8d60",
+            "inputChars": 56,
+            "inputBytes": 72,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13407,
+            "projectedBytes": 14005,
+            "tokensEstimate": 3635
+          },
+          "rank_7": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "f3a2c30ad7ed7207",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9672,
+            "projectedBytes": 10700,
+            "tokensEstimate": 2907
+          },
+          "rank_8": {
+            "toolName": "mcp__locode_api__save_contract_metadata",
+            "toolCallIdHash": "873a64dce67642db",
+            "inputHash": "a53897a21244a07f",
+            "inputChars": 724,
+            "inputBytes": 756,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9728,
+            "projectedBytes": 10628,
+            "tokensEstimate": 2859
+          },
+          "rank_9": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "50debd9470dd56a1",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9007,
+            "projectedBytes": 10007,
+            "tokensEstimate": 2727
+          },
+          "rank_10": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "9e8f24d5cacef983",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9007,
+            "projectedBytes": 10007,
+            "tokensEstimate": 2726
+          },
+          "rank_11": {
+            "toolName": "mcp__locode_api__save_contract_metadata",
+            "toolCallIdHash": "bd3a9d4dd575f72e",
+            "inputHash": "1314b7b39862f5ab",
+            "inputChars": 1900,
+            "inputBytes": 2504,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9067,
+            "projectedBytes": 9939,
+            "tokensEstimate": 2681
+          },
+          "rank_12": {
+            "toolName": "Read",
+            "toolCallIdHash": "5f7219dc5e675252",
+            "inputHash": "969486014efac028",
+            "inputChars": 69,
+            "inputBytes": 77,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 5456,
+            "projectedBytes": 7875,
+            "tokensEstimate": 2514
+          }
+        }
+      }
+    },
+    {
+      "timestamp": "2026-09-30T21:34:28.521Z",
+      "inputTokensEstimate": 135932,
+      "sourceBreakdown": {
+        "skillEntryTokens": 3927,
+        "skillReferenceTokens": 4682,
+        "toolResultTokens": 98260,
+        "historyTokens": 19253,
+        "unattributedTokens": 430
+      },
+      "breakdown": {
+        "systemTokens": 3240,
+        "toolSchemaTokens": 6140,
+        "messageTokens": 23594,
+        "toolResultTokens": 102958,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      },
+      "toolResultBreakdown": {
+        "resultCount": 66,
+        "projectedChars": 296568,
+        "projectedBytes": 357210,
+        "omittedResultCount": 54,
+        "omittedTokensEstimate": 41459,
+        "unattributedTokensEstimate": 16,
+        "largestResults": {
+          "rank_1": {
+            "toolName": "Read",
+            "toolCallIdHash": "8cda16e6de90dfd7",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 23563,
+            "projectedBytes": 37325,
+            "tokensEstimate": 12431
+          },
+          "rank_2": {
+            "toolName": "Read",
+            "toolCallIdHash": "e02593a87c3d977a",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 20599,
+            "projectedBytes": 32593,
+            "tokensEstimate": 10850
+          },
+          "rank_3": {
+            "toolName": "Read",
+            "toolCallIdHash": "35be24d38455b2dc",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 20599,
+            "projectedBytes": 32593,
+            "tokensEstimate": 10850
+          },
+          "rank_4": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "62c505defaae2229",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13078,
+            "projectedBytes": 13882,
+            "tokensEstimate": 3652
+          },
+          "rank_5": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "bfbd03af3ded3732",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13078,
+            "projectedBytes": 13882,
+            "tokensEstimate": 3651
+          },
+          "rank_6": {
+            "toolName": "Read",
+            "toolCallIdHash": "5a2366dff91e0477",
+            "inputHash": "f4b715b9ef1e8d60",
+            "inputChars": 56,
+            "inputBytes": 72,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13407,
+            "projectedBytes": 14005,
+            "tokensEstimate": 3635
+          },
+          "rank_7": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "f3a2c30ad7ed7207",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9672,
+            "projectedBytes": 10700,
+            "tokensEstimate": 2907
+          },
+          "rank_8": {
+            "toolName": "mcp__locode_api__save_contract_metadata",
+            "toolCallIdHash": "873a64dce67642db",
+            "inputHash": "a53897a21244a07f",
+            "inputChars": 724,
+            "inputBytes": 756,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9728,
+            "projectedBytes": 10628,
+            "tokensEstimate": 2859
+          },
+          "rank_9": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "50debd9470dd56a1",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9007,
+            "projectedBytes": 10007,
+            "tokensEstimate": 2727
+          },
+          "rank_10": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "9e8f24d5cacef983",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9007,
+            "projectedBytes": 10007,
+            "tokensEstimate": 2726
+          },
+          "rank_11": {
+            "toolName": "mcp__locode_api__save_contract_metadata",
+            "toolCallIdHash": "bd3a9d4dd575f72e",
+            "inputHash": "1314b7b39862f5ab",
+            "inputChars": 1900,
+            "inputBytes": 2504,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9067,
+            "projectedBytes": 9939,
+            "tokensEstimate": 2681
+          },
+          "rank_12": {
+            "toolName": "Read",
+            "toolCallIdHash": "5f7219dc5e675252",
+            "inputHash": "969486014efac028",
+            "inputChars": 69,
+            "inputBytes": 77,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 5456,
+            "projectedBytes": 7875,
+            "tokensEstimate": 2514
+          }
+        }
+      }
+    },
+    {
+      "timestamp": "2026-09-30T21:35:31.167Z",
+      "inputTokensEstimate": 136363,
+      "sourceBreakdown": {
+        "skillEntryTokens": 3927,
+        "skillReferenceTokens": 4682,
+        "toolResultTokens": 98608,
+        "historyTokens": 19328,
+        "unattributedTokens": 438
+      },
+      "breakdown": {
+        "systemTokens": 3240,
+        "toolSchemaTokens": 6140,
+        "messageTokens": 23676,
+        "toolResultTokens": 103307,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      },
+      "toolResultBreakdown": {
+        "resultCount": 67,
+        "projectedChars": 297966,
+        "projectedBytes": 358608,
+        "omittedResultCount": 55,
+        "omittedTokensEstimate": 41808,
+        "unattributedTokensEstimate": 17,
+        "largestResults": {
+          "rank_1": {
+            "toolName": "Read",
+            "toolCallIdHash": "8cda16e6de90dfd7",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 23563,
+            "projectedBytes": 37325,
+            "tokensEstimate": 12430
+          },
+          "rank_2": {
+            "toolName": "Read",
+            "toolCallIdHash": "e02593a87c3d977a",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 20599,
+            "projectedBytes": 32593,
+            "tokensEstimate": 10850
+          },
+          "rank_3": {
+            "toolName": "Read",
+            "toolCallIdHash": "35be24d38455b2dc",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 20599,
+            "projectedBytes": 32593,
+            "tokensEstimate": 10849
+          },
+          "rank_4": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "62c505defaae2229",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13078,
+            "projectedBytes": 13882,
+            "tokensEstimate": 3652
+          },
+          "rank_5": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "bfbd03af3ded3732",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13078,
+            "projectedBytes": 13882,
+            "tokensEstimate": 3652
+          },
+          "rank_6": {
+            "toolName": "Read",
+            "toolCallIdHash": "5a2366dff91e0477",
+            "inputHash": "f4b715b9ef1e8d60",
+            "inputChars": 56,
+            "inputBytes": 72,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13407,
+            "projectedBytes": 14005,
+            "tokensEstimate": 3635
+          },
+          "rank_7": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "f3a2c30ad7ed7207",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9672,
+            "projectedBytes": 10700,
+            "tokensEstimate": 2906
+          },
+          "rank_8": {
+            "toolName": "mcp__locode_api__save_contract_metadata",
+            "toolCallIdHash": "873a64dce67642db",
+            "inputHash": "a53897a21244a07f",
+            "inputChars": 724,
+            "inputBytes": 756,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9728,
+            "projectedBytes": 10628,
+            "tokensEstimate": 2860
+          },
+          "rank_9": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "9e8f24d5cacef983",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9007,
+            "projectedBytes": 10007,
+            "tokensEstimate": 2727
+          },
+          "rank_10": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "50debd9470dd56a1",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9007,
+            "projectedBytes": 10007,
+            "tokensEstimate": 2726
+          },
+          "rank_11": {
+            "toolName": "mcp__locode_api__save_contract_metadata",
+            "toolCallIdHash": "bd3a9d4dd575f72e",
+            "inputHash": "1314b7b39862f5ab",
+            "inputChars": 1900,
+            "inputBytes": 2504,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9067,
+            "projectedBytes": 9939,
+            "tokensEstimate": 2681
+          },
+          "rank_12": {
+            "toolName": "Read",
+            "toolCallIdHash": "5f7219dc5e675252",
+            "inputHash": "969486014efac028",
+            "inputChars": 69,
+            "inputBytes": 77,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 5456,
+            "projectedBytes": 7875,
+            "tokensEstimate": 2514
+          }
+        }
+      }
+    },
+    {
+      "timestamp": "2026-09-30T21:38:59.525Z",
+      "inputTokensEstimate": 137788,
+      "sourceBreakdown": {
+        "skillEntryTokens": 3927,
+        "skillReferenceTokens": 4682,
+        "toolResultTokens": 98650,
+        "historyTokens": 20703,
+        "unattributedTokens": 446
+      },
+      "breakdown": {
+        "systemTokens": 3240,
+        "toolSchemaTokens": 6140,
+        "messageTokens": 25059,
+        "toolResultTokens": 103349,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      },
+      "toolResultBreakdown": {
+        "resultCount": 68,
+        "projectedChars": 298118,
+        "projectedBytes": 358768,
+        "omittedResultCount": 56,
+        "omittedTokensEstimate": 41849,
+        "unattributedTokensEstimate": 17,
+        "largestResults": {
+          "rank_1": {
+            "toolName": "Read",
+            "toolCallIdHash": "8cda16e6de90dfd7",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 23563,
+            "projectedBytes": 37325,
+            "tokensEstimate": 12430
+          },
+          "rank_2": {
+            "toolName": "Read",
+            "toolCallIdHash": "e02593a87c3d977a",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 20599,
+            "projectedBytes": 32593,
+            "tokensEstimate": 10850
+          },
+          "rank_3": {
+            "toolName": "Read",
+            "toolCallIdHash": "35be24d38455b2dc",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 20599,
+            "projectedBytes": 32593,
+            "tokensEstimate": 10850
+          },
+          "rank_4": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "62c505defaae2229",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13078,
+            "projectedBytes": 13882,
+            "tokensEstimate": 3652
+          },
+          "rank_5": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "bfbd03af3ded3732",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13078,
+            "projectedBytes": 13882,
+            "tokensEstimate": 3652
+          },
+          "rank_6": {
+            "toolName": "Read",
+            "toolCallIdHash": "5a2366dff91e0477",
+            "inputHash": "f4b715b9ef1e8d60",
+            "inputChars": 56,
+            "inputBytes": 72,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13407,
+            "projectedBytes": 14005,
+            "tokensEstimate": 3635
+          },
+          "rank_7": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "f3a2c30ad7ed7207",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9672,
+            "projectedBytes": 10700,
+            "tokensEstimate": 2906
+          },
+          "rank_8": {
+            "toolName": "mcp__locode_api__save_contract_metadata",
+            "toolCallIdHash": "873a64dce67642db",
+            "inputHash": "a53897a21244a07f",
+            "inputChars": 724,
+            "inputBytes": 756,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9728,
+            "projectedBytes": 10628,
+            "tokensEstimate": 2860
+          },
+          "rank_9": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "9e8f24d5cacef983",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9007,
+            "projectedBytes": 10007,
+            "tokensEstimate": 2727
+          },
+          "rank_10": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "50debd9470dd56a1",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9007,
+            "projectedBytes": 10007,
+            "tokensEstimate": 2726
+          },
+          "rank_11": {
+            "toolName": "mcp__locode_api__save_contract_metadata",
+            "toolCallIdHash": "bd3a9d4dd575f72e",
+            "inputHash": "1314b7b39862f5ab",
+            "inputChars": 1900,
+            "inputBytes": 2504,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9067,
+            "projectedBytes": 9939,
+            "tokensEstimate": 2681
+          },
+          "rank_12": {
+            "toolName": "Read",
+            "toolCallIdHash": "5f7219dc5e675252",
+            "inputHash": "969486014efac028",
+            "inputChars": 69,
+            "inputBytes": 77,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 5456,
+            "projectedBytes": 7875,
+            "tokensEstimate": 2514
+          }
+        }
+      }
+    },
+    {
+      "timestamp": "2026-09-30T21:41:01.335Z",
+      "inputTokensEstimate": 139510,
+      "sourceBreakdown": {
+        "skillEntryTokens": 3927,
+        "skillReferenceTokens": 4682,
+        "toolResultTokens": 98679,
+        "historyTokens": 22389,
+        "unattributedTokens": 453
+      },
+      "breakdown": {
+        "systemTokens": 3240,
+        "toolSchemaTokens": 6140,
+        "messageTokens": 26752,
+        "toolResultTokens": 103378,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      },
+      "toolResultBreakdown": {
+        "resultCount": 69,
+        "projectedChars": 298210,
+        "projectedBytes": 358872,
+        "omittedResultCount": 57,
+        "omittedTokensEstimate": 41878,
+        "unattributedTokensEstimate": 17,
+        "largestResults": {
+          "rank_1": {
+            "toolName": "Read",
+            "toolCallIdHash": "8cda16e6de90dfd7",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 23563,
+            "projectedBytes": 37325,
+            "tokensEstimate": 12431
+          },
+          "rank_2": {
+            "toolName": "Read",
+            "toolCallIdHash": "e02593a87c3d977a",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 20599,
+            "projectedBytes": 32593,
+            "tokensEstimate": 10850
+          },
+          "rank_3": {
+            "toolName": "Read",
+            "toolCallIdHash": "35be24d38455b2dc",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 20599,
+            "projectedBytes": 32593,
+            "tokensEstimate": 10850
+          },
+          "rank_4": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "62c505defaae2229",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13078,
+            "projectedBytes": 13882,
+            "tokensEstimate": 3652
+          },
+          "rank_5": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "bfbd03af3ded3732",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13078,
+            "projectedBytes": 13882,
+            "tokensEstimate": 3651
+          },
+          "rank_6": {
+            "toolName": "Read",
+            "toolCallIdHash": "5a2366dff91e0477",
+            "inputHash": "f4b715b9ef1e8d60",
+            "inputChars": 56,
+            "inputBytes": 72,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13407,
+            "projectedBytes": 14005,
+            "tokensEstimate": 3635
+          },
+          "rank_7": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "f3a2c30ad7ed7207",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9672,
+            "projectedBytes": 10700,
+            "tokensEstimate": 2907
+          },
+          "rank_8": {
+            "toolName": "mcp__locode_api__save_contract_metadata",
+            "toolCallIdHash": "873a64dce67642db",
+            "inputHash": "a53897a21244a07f",
+            "inputChars": 724,
+            "inputBytes": 756,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9728,
+            "projectedBytes": 10628,
+            "tokensEstimate": 2859
+          },
+          "rank_9": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "50debd9470dd56a1",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9007,
+            "projectedBytes": 10007,
+            "tokensEstimate": 2727
+          },
+          "rank_10": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "9e8f24d5cacef983",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9007,
+            "projectedBytes": 10007,
+            "tokensEstimate": 2726
+          },
+          "rank_11": {
+            "toolName": "mcp__locode_api__save_contract_metadata",
+            "toolCallIdHash": "bd3a9d4dd575f72e",
+            "inputHash": "1314b7b39862f5ab",
+            "inputChars": 1900,
+            "inputBytes": 2504,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9067,
+            "projectedBytes": 9939,
+            "tokensEstimate": 2681
+          },
+          "rank_12": {
+            "toolName": "Read",
+            "toolCallIdHash": "5f7219dc5e675252",
+            "inputHash": "969486014efac028",
+            "inputChars": 69,
+            "inputBytes": 77,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 5456,
+            "projectedBytes": 7875,
+            "tokensEstimate": 2514
+          }
+        }
+      }
+    },
+    {
+      "timestamp": "2026-09-30T21:44:34.609Z",
+      "inputTokensEstimate": 140491,
+      "sourceBreakdown": {
+        "skillEntryTokens": 3927,
+        "skillReferenceTokens": 4682,
+        "toolResultTokens": 98721,
+        "historyTokens": 23320,
+        "unattributedTokens": 461
+      },
+      "breakdown": {
+        "systemTokens": 3240,
+        "toolSchemaTokens": 6140,
+        "messageTokens": 27691,
+        "toolResultTokens": 103420,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      },
+      "toolResultBreakdown": {
+        "resultCount": 70,
+        "projectedChars": 298362,
+        "projectedBytes": 359032,
+        "omittedResultCount": 58,
+        "omittedTokensEstimate": 41920,
+        "unattributedTokensEstimate": 17,
+        "largestResults": {
+          "rank_1": {
+            "toolName": "Read",
+            "toolCallIdHash": "8cda16e6de90dfd7",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 23563,
+            "projectedBytes": 37325,
+            "tokensEstimate": 12431
+          },
+          "rank_2": {
+            "toolName": "Read",
+            "toolCallIdHash": "e02593a87c3d977a",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 20599,
+            "projectedBytes": 32593,
+            "tokensEstimate": 10850
+          },
+          "rank_3": {
+            "toolName": "Read",
+            "toolCallIdHash": "35be24d38455b2dc",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 20599,
+            "projectedBytes": 32593,
+            "tokensEstimate": 10850
+          },
+          "rank_4": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "62c505defaae2229",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13078,
+            "projectedBytes": 13882,
+            "tokensEstimate": 3652
+          },
+          "rank_5": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "bfbd03af3ded3732",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13078,
+            "projectedBytes": 13882,
+            "tokensEstimate": 3651
+          },
+          "rank_6": {
+            "toolName": "Read",
+            "toolCallIdHash": "5a2366dff91e0477",
+            "inputHash": "f4b715b9ef1e8d60",
+            "inputChars": 56,
+            "inputBytes": 72,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13407,
+            "projectedBytes": 14005,
+            "tokensEstimate": 3635
+          },
+          "rank_7": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "f3a2c30ad7ed7207",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9672,
+            "projectedBytes": 10700,
+            "tokensEstimate": 2907
+          },
+          "rank_8": {
+            "toolName": "mcp__locode_api__save_contract_metadata",
+            "toolCallIdHash": "873a64dce67642db",
+            "inputHash": "a53897a21244a07f",
+            "inputChars": 724,
+            "inputBytes": 756,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9728,
+            "projectedBytes": 10628,
+            "tokensEstimate": 2859
+          },
+          "rank_9": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "50debd9470dd56a1",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9007,
+            "projectedBytes": 10007,
+            "tokensEstimate": 2727
+          },
+          "rank_10": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "9e8f24d5cacef983",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9007,
+            "projectedBytes": 10007,
+            "tokensEstimate": 2726
+          },
+          "rank_11": {
+            "toolName": "mcp__locode_api__save_contract_metadata",
+            "toolCallIdHash": "bd3a9d4dd575f72e",
+            "inputHash": "1314b7b39862f5ab",
+            "inputChars": 1900,
+            "inputBytes": 2504,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9067,
+            "projectedBytes": 9939,
+            "tokensEstimate": 2681
+          },
+          "rank_12": {
+            "toolName": "Read",
+            "toolCallIdHash": "5f7219dc5e675252",
+            "inputHash": "969486014efac028",
+            "inputChars": 69,
+            "inputBytes": 77,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 5456,
+            "projectedBytes": 7875,
+            "tokensEstimate": 2514
+          }
+        }
+      }
+    },
+    {
+      "timestamp": "2026-09-30T21:49:55.400Z",
+      "inputTokensEstimate": 141502,
+      "sourceBreakdown": {
+        "skillEntryTokens": 3927,
+        "skillReferenceTokens": 4682,
+        "toolResultTokens": 98762,
+        "historyTokens": 24283,
+        "unattributedTokens": 468
+      },
+      "breakdown": {
+        "systemTokens": 3240,
+        "toolSchemaTokens": 6140,
+        "messageTokens": 28661,
+        "toolResultTokens": 103461,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      },
+      "toolResultBreakdown": {
+        "resultCount": 71,
+        "projectedChars": 298514,
+        "projectedBytes": 359192,
+        "omittedResultCount": 59,
+        "omittedTokensEstimate": 41962,
+        "unattributedTokensEstimate": 17,
+        "largestResults": {
+          "rank_1": {
+            "toolName": "Read",
+            "toolCallIdHash": "8cda16e6de90dfd7",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 23563,
+            "projectedBytes": 37325,
+            "tokensEstimate": 12430
+          },
+          "rank_2": {
+            "toolName": "Read",
+            "toolCallIdHash": "e02593a87c3d977a",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 20599,
+            "projectedBytes": 32593,
+            "tokensEstimate": 10850
+          },
+          "rank_3": {
+            "toolName": "Read",
+            "toolCallIdHash": "35be24d38455b2dc",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 20599,
+            "projectedBytes": 32593,
+            "tokensEstimate": 10849
+          },
+          "rank_4": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "62c505defaae2229",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13078,
+            "projectedBytes": 13882,
+            "tokensEstimate": 3652
+          },
+          "rank_5": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "bfbd03af3ded3732",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13078,
+            "projectedBytes": 13882,
+            "tokensEstimate": 3652
+          },
+          "rank_6": {
+            "toolName": "Read",
+            "toolCallIdHash": "5a2366dff91e0477",
+            "inputHash": "f4b715b9ef1e8d60",
+            "inputChars": 56,
+            "inputBytes": 72,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13407,
+            "projectedBytes": 14005,
+            "tokensEstimate": 3635
+          },
+          "rank_7": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "f3a2c30ad7ed7207",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9672,
+            "projectedBytes": 10700,
+            "tokensEstimate": 2906
+          },
+          "rank_8": {
+            "toolName": "mcp__locode_api__save_contract_metadata",
+            "toolCallIdHash": "873a64dce67642db",
+            "inputHash": "a53897a21244a07f",
+            "inputChars": 724,
+            "inputBytes": 756,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9728,
+            "projectedBytes": 10628,
+            "tokensEstimate": 2860
+          },
+          "rank_9": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "9e8f24d5cacef983",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9007,
+            "projectedBytes": 10007,
+            "tokensEstimate": 2727
+          },
+          "rank_10": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "50debd9470dd56a1",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9007,
+            "projectedBytes": 10007,
+            "tokensEstimate": 2726
+          },
+          "rank_11": {
+            "toolName": "mcp__locode_api__save_contract_metadata",
+            "toolCallIdHash": "bd3a9d4dd575f72e",
+            "inputHash": "1314b7b39862f5ab",
+            "inputChars": 1900,
+            "inputBytes": 2504,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9067,
+            "projectedBytes": 9939,
+            "tokensEstimate": 2681
+          },
+          "rank_12": {
+            "toolName": "Read",
+            "toolCallIdHash": "5f7219dc5e675252",
+            "inputHash": "969486014efac028",
+            "inputChars": 69,
+            "inputBytes": 77,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 5456,
+            "projectedBytes": 7875,
+            "tokensEstimate": 2514
+          }
+        }
+      }
+    },
+    {
+      "timestamp": "2026-09-30T21:49:59.828Z",
+      "inputTokensEstimate": 143640,
+      "sourceBreakdown": {
+        "skillEntryTokens": 3927,
+        "skillReferenceTokens": 4682,
+        "toolResultTokens": 100843,
+        "historyTokens": 24331,
+        "unattributedTokens": 477
+      },
+      "breakdown": {
+        "systemTokens": 3240,
+        "toolSchemaTokens": 6140,
+        "messageTokens": 28717,
+        "toolResultTokens": 105543,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      },
+      "toolResultBreakdown": {
+        "resultCount": 72,
+        "projectedChars": 303035,
+        "projectedBytes": 365715,
+        "omittedResultCount": 60,
+        "omittedTokensEstimate": 44042,
+        "unattributedTokensEstimate": 18,
+        "largestResults": {
+          "rank_1": {
+            "toolName": "Read",
+            "toolCallIdHash": "8cda16e6de90dfd7",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 23563,
+            "projectedBytes": 37325,
+            "tokensEstimate": 12431
+          },
+          "rank_2": {
+            "toolName": "Read",
+            "toolCallIdHash": "e02593a87c3d977a",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 20599,
+            "projectedBytes": 32593,
+            "tokensEstimate": 10850
+          },
+          "rank_3": {
+            "toolName": "Read",
+            "toolCallIdHash": "35be24d38455b2dc",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 20599,
+            "projectedBytes": 32593,
+            "tokensEstimate": 10850
+          },
+          "rank_4": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "62c505defaae2229",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13078,
+            "projectedBytes": 13882,
+            "tokensEstimate": 3652
+          },
+          "rank_5": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "bfbd03af3ded3732",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13078,
+            "projectedBytes": 13882,
+            "tokensEstimate": 3651
+          },
+          "rank_6": {
+            "toolName": "Read",
+            "toolCallIdHash": "5a2366dff91e0477",
+            "inputHash": "f4b715b9ef1e8d60",
+            "inputChars": 56,
+            "inputBytes": 72,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13407,
+            "projectedBytes": 14005,
+            "tokensEstimate": 3635
+          },
+          "rank_7": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "f3a2c30ad7ed7207",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9672,
+            "projectedBytes": 10700,
+            "tokensEstimate": 2907
+          },
+          "rank_8": {
+            "toolName": "mcp__locode_api__save_contract_metadata",
+            "toolCallIdHash": "873a64dce67642db",
+            "inputHash": "a53897a21244a07f",
+            "inputChars": 724,
+            "inputBytes": 756,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9728,
+            "projectedBytes": 10628,
+            "tokensEstimate": 2859
+          },
+          "rank_9": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "50debd9470dd56a1",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9007,
+            "projectedBytes": 10007,
+            "tokensEstimate": 2727
+          },
+          "rank_10": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "9e8f24d5cacef983",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9007,
+            "projectedBytes": 10007,
+            "tokensEstimate": 2726
+          },
+          "rank_11": {
+            "toolName": "mcp__locode_api__save_contract_metadata",
+            "toolCallIdHash": "bd3a9d4dd575f72e",
+            "inputHash": "1314b7b39862f5ab",
+            "inputChars": 1900,
+            "inputBytes": 2504,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9067,
+            "projectedBytes": 9939,
+            "tokensEstimate": 2681
+          },
+          "rank_12": {
+            "toolName": "Read",
+            "toolCallIdHash": "5f7219dc5e675252",
+            "inputHash": "969486014efac028",
+            "inputChars": 69,
+            "inputBytes": 77,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 5456,
+            "projectedBytes": 7875,
+            "tokensEstimate": 2514
+          }
+        }
+      }
+    },
+    {
+      "timestamp": "2026-09-30T21:50:05.818Z",
+      "inputTokensEstimate": 145019,
+      "sourceBreakdown": {
+        "skillEntryTokens": 3927,
+        "skillReferenceTokens": 4682,
+        "toolResultTokens": 102168,
+        "historyTokens": 24378,
+        "unattributedTokens": 484
+      },
+      "breakdown": {
+        "systemTokens": 3240,
+        "toolSchemaTokens": 6140,
+        "messageTokens": 28771,
+        "toolResultTokens": 106868,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      },
+      "toolResultBreakdown": {
+        "resultCount": 73,
+        "projectedChars": 305432,
+        "projectedBytes": 369640,
+        "omittedResultCount": 61,
+        "omittedTokensEstimate": 45367,
+        "unattributedTokensEstimate": 18,
+        "largestResults": {
+          "rank_1": {
+            "toolName": "Read",
+            "toolCallIdHash": "8cda16e6de90dfd7",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 23563,
+            "projectedBytes": 37325,
+            "tokensEstimate": 12431
+          },
+          "rank_2": {
+            "toolName": "Read",
+            "toolCallIdHash": "e02593a87c3d977a",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 20599,
+            "projectedBytes": 32593,
+            "tokensEstimate": 10850
+          },
+          "rank_3": {
+            "toolName": "Read",
+            "toolCallIdHash": "35be24d38455b2dc",
+            "inputHash": "2ae14ba77693222d",
+            "inputChars": 46,
+            "inputBytes": 54,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 20599,
+            "projectedBytes": 32593,
+            "tokensEstimate": 10850
+          },
+          "rank_4": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "62c505defaae2229",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13078,
+            "projectedBytes": 13882,
+            "tokensEstimate": 3652
+          },
+          "rank_5": {
+            "toolName": "mcp__locode_file__read",
+            "toolCallIdHash": "bfbd03af3ded3732",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13078,
+            "projectedBytes": 13882,
+            "tokensEstimate": 3651
+          },
+          "rank_6": {
+            "toolName": "Read",
+            "toolCallIdHash": "5a2366dff91e0477",
+            "inputHash": "f4b715b9ef1e8d60",
+            "inputChars": 56,
+            "inputBytes": 72,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13407,
+            "projectedBytes": 14005,
+            "tokensEstimate": 3635
+          },
+          "rank_7": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "f3a2c30ad7ed7207",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9672,
+            "projectedBytes": 10700,
+            "tokensEstimate": 2907
+          },
+          "rank_8": {
+            "toolName": "mcp__locode_api__save_contract_metadata",
+            "toolCallIdHash": "873a64dce67642db",
+            "inputHash": "a53897a21244a07f",
+            "inputChars": 724,
+            "inputBytes": 756,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9728,
+            "projectedBytes": 10628,
+            "tokensEstimate": 2859
+          },
+          "rank_9": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "50debd9470dd56a1",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9007,
+            "projectedBytes": 10007,
+            "tokensEstimate": 2727
+          },
+          "rank_10": {
+            "toolName": "mcp__locode_api__read_contract_context",
+            "toolCallIdHash": "9e8f24d5cacef983",
+            "inputHash": "557ae7b8a881e545",
+            "inputChars": 35,
+            "inputBytes": 35,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9007,
+            "projectedBytes": 10007,
+            "tokensEstimate": 2726
+          },
+          "rank_11": {
+            "toolName": "mcp__locode_api__save_contract_metadata",
+            "toolCallIdHash": "bd3a9d4dd575f72e",
+            "inputHash": "1314b7b39862f5ab",
+            "inputChars": 1900,
+            "inputBytes": 2504,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9067,
+            "projectedBytes": 9939,
+            "tokensEstimate": 2681
+          },
+          "rank_12": {
+            "toolName": "Read",
+            "toolCallIdHash": "5f7219dc5e675252",
+            "inputHash": "969486014efac028",
+            "inputChars": 69,
+            "inputBytes": 77,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 5456,
+            "projectedBytes": 7875,
+            "tokensEstimate": 2514
+          }
+        }
+      }
+    }
+  ],
+  "checkpointAt": "2026-09-30T21:50:13.284Z",
+  "quality": {
+    "targetDenominator": 15,
+    "requirementDenominator": 12,
+    "globalComplete": false,
+    "batchTargets": 3,
+    "contractExamplesMatched": 2,
+    "apiDenominator": 7,
+    "remainingApiExamples": 5,
+    "businessOrWorkflowWrites": 0,
+    "scope": "Only original two fakeData values and plan; canonical fields and native graphs preserved; runtime semantics remain incomplete."
+  },
+  "boundaries": [
+    "Completed-model usage only; engine cumulative usage and cache separate, not an invoice.",
+    "Fixed task prompt hash is the original source requirement, not the current continuation prompt. Current prompt hash is unobserved and stays null.",
+    "Tool names alone do not establish identical parameters.",
+    "Missing/incomplete usage and unobserved quality stay null.",
+    "Permission intervals are raw correlated waits; they can overlap tool durations and must not be added to them.",
+    "Client build ID and source commit do not prove every loaded module; require behavior evidence.",
+    "Continuation in attempt-32 session; no same-condition token comparison or overall saving claimed. Cache usage is separate."
+  ],
+  "sourceCommit": "fc74d464f",
+  "maintenanceInterventions": [
+    {
+      "kind": "Codex permission refusal",
+      "count": 1,
+      "reason": "Proposed replacing attempt-32 full history with an incorrect see-above summary; corrected to append history. Not a user pause or refusal."
+    }
+  ],
+  "nativeGraphAndResponseSchemaPreserved": true
+}

@@ -1,0 +1,7 @@
+第33次只做原三目标小批：列表API6ee970ec815ef310114b71、本人详情APId6f05a9de92ef7e83de493、原计划65ddb66874cc4e62a28f9018efb565b5。15目标/R01～R12完整保留，不把本批或五域数当总分母。第32次05:05:56真实batch_checkpoint完成，新工作区保存通道及发布成功，两个responses说明已14/9→0/0，查询图/参数/optDesc/fakeData/其它扩展哈希未变。Codex曾退回替换第31次历史的Edit，模型追加后通过；这是Codex维护干预，不是用户拒绝或暂停。此前三次旧PUT403、Skill门/完整Read门失败保留。
+
+新独立反例：原UserA两真实GET响应均符合当前成功schema，原两记录approved/rejected，仍2实例；但7API的原生ApiFakeController输出7/7均缺schema必填code/data。第一次fake路由404是共享SQL引号错误，fc74d464f已修复并必要重建8080，H2回归2/2及登录/前端代理通过，第二次7/7实际获得fake响应仍全部不匹配。新共享artifact_validate审计已报告API_EXAMPLE_SCHEMA，合法nullable联合类型不再误报；动态示例/无法解析schema明确unresolved，不自动补包装、没有业务执行。本批只处理列表/详情的fakeData，另5API失败保留下一批。
+
+先加载当前locode与locode-api技能、最新skill://locode-api/references/api-contract-workflow.md；以原ID读取最新规范metadata及响应结构，完整Read原计划一次（file_path即可，不传offset/limit，部分读不允许Edit）。仅通过api_save_contract_metadata提交reviewedMetadata.fakeData，按真实HTTP成功schema及当前原生实现使示例结构一致，包括实际分页objList/pageDesc、明确null与字段类型，不伪造实际运行验收或verified来源。不只是盲目套包装：核对内部data字段与当前schema/实现一致。其余responses/params/requestBody/optDesc、查询图、身份权限和其它扩展全保留。无需编辑图或其它API/页面；不执行create/submit/approve/reject或手工UPDATE，已确认决定不重放。未知写入先读原ID和原stage回执，不另起保存重试。
+
+两个原目标分别完成保存、必要新鲜预览、摘要绑定确认发布及原生回读；已匹配发布回执只作为发布证明，不反复读取全文来证明发布。随后同步原计划：只记录ID/revision/digest、结果和未验项，阶段新增一小段，不复制长工具结果、不覆盖第31/32次历史。说明已补齐不等于R08语义已通过，fake实际回读将在本批后由独立夹具进行，不能先宣称7API全部通过。其它5API fake反例、提交API裸数组条件、四页面真实发布/交互、本体采用/映射、终态禁改及原20例19/20边界完整保留。三个目标回读后立即TodoWrite.checkpoint停止派发；只完成本批，不自动进入下一批。

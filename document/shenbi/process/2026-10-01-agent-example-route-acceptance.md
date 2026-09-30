@@ -16,4 +16,12 @@
 
 第二次原生fake观测7/7获得响应，7/7与各自成功schema不匹配，全部缺code/data。现有A/B调用原ApiFakeController，它只返回变换后fakeData，未执行DDE图：零业务创建、提交、流程决定或重放；fake POST不等于业务POST。失败、当前版本文档摘要和完整七分母保留，见[第一次未观察](agent-evaluation/vertical-001/fake-contract-runtime-1.json)、[修复后原生反例](agent-evaluation/vertical-001/fake-contract-runtime-2.json)。输出不添加包装由现用ApiFakeController.returnFakeData源码及真实响应共同支持。
 
-下一步由glm-5.3按原身份小批修正已观察示例、保存发布及计划，禁止手工代写成果。提交API裸数组条件、四页面真实发布/交互、本体采用/映射及终态禁改仍未验；重复业务/流程动作不重放，旧审批stage仍未知。第4项已冻结的小规模对照复用，不扩建评测矩阵。
+## 第33次真实模型小批
+
+glm-5.3/Max/medium/原生思考，仅原列表API、本人详情API及计划三目标。两个fakeData由模型修正、工作区保存、单次新鲜预览/摘要绑定发布及回读；列表rev1076/digest884ead82…，详情rev1077/digest7799a877…。独立[规范字段比较](agent-evaluation/vertical-001/attempt-33-contract-comparison.json)证明只有fakeData改变，另四类规范字段不变；[原生图回读](agent-evaluation/vertical-001/attempt-33-metadata-readback.json)与第32次图和responses摘要相同，说明缺失仍0/0。当前生产审计不再报告这两个示例不匹配。
+
+只重验受影响两个原生fake返回：[第3份独立证据](agent-evaluation/vertical-001/fake-contract-runtime-3.json)两项通过，其余五项完整保留旧版本反例、明确未重验，不声称当前七项全部通过。原计划31/32/33历史存在、唯一机器要求块R01～R12保留，见[计划回读](agent-evaluation/vertical-001/attempt-33-plan-readback.json)。模型曾拟缩写第32次历史并错误引用前条，Codex退回一次后改为追加；这是维护干预，不是用户拒绝/暂停。仅按这个实际失败补共享工作流完整Read、保留旧历史及新记录简短规则，Skills构建与受影响6检查通过。
+
+05:50:13真实batch_checkpoint，未派发下一批。[元数据Trace](agent-evaluation/vertical-001/attempt-33.evidence.json)21完成轮input286074/output13218/cache1872832，22工具，无未完成轮；同第32次会话续跑，不能计同条件整体token收益。最新排名最大Read37325字节、另两份32593字节，普通工具结果估算102168tokens；历史和完整要求不能通过删减分母来省token，写入/失败失效规则仍保留。
+
+下一步由模型修正其余原反例及提交API裸数组条件，再进行最小页面/采用映射验收；禁止手工代写成果。四页面真实发布/交互、本体采用/映射及终态禁改仍未验；重复业务/流程动作不重放，旧审批stage仍未知。第4项已冻结的小规模对照复用，不扩建评测矩阵。

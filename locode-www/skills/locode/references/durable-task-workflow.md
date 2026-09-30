@@ -140,6 +140,11 @@ At every stage boundary:
 3. Update the root plan with those results, completed targets, concerns and next steps; save the
    updated plan to the backend and read it back before declaring the stage complete.
 
+Before editing a plan, read its complete current source without `offset` or `limit`. When prior
+stage history must be preserved, append the new stage without replacing earlier receipts with
+"see above" or a rewritten summary. Keep the new entry short: identities, revisions/digests,
+results, unresolved checks and the next batch; do not copy full tool responses into the plan.
+
 This is a recoverable checkpoint, not a cross-resource transaction. If only some writes succeed,
 keep their evidence, leave the stage incomplete and continue from the failed checkpoint. A failure
 to save the updated plan must not cause successful artifacts to be generated again. Plan readback

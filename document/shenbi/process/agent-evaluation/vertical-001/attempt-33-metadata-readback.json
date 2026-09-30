@@ -1,0 +1,53 @@
+{
+  "caseId": "VERTICAL-001",
+  "observedAt": "2026-09-30T21:50:37.515Z",
+  "targetDenominator": 15,
+  "requirementDenominator": 12,
+  "globalComplete": false,
+  "writes": 0,
+  "stableVersions": true,
+  "artifacts": [
+    {
+      "fileId": "6ee970ec815ef310114b71",
+      "moduleId": "9608a7606877b2452a1cdc",
+      "lastUpdateTime": "2026-10-01 05:31:40",
+      "nativeGraphSha256": "d400ffd9ee7363ae6a44d1cffbb0aac16764d86f8bca77cff3d681198dce0c9f",
+      "canonicalMetadataSha256": "2f21be50a91470aa9f65a0de69d893432f7652f173eb05e0875e60e48b0450bf",
+      "responseSchemaSha256": "69dfb952cabd1fa6125f9588382489ab0236fa99a1b53a5bac449dcd79dded75",
+      "unreviewedContractFieldsSha256": "92b9208b108d8902aca2770a35ba4ae88fdcdd4ead0a6b5d0b142f9ecb64beb6",
+      "responseDescriptionsMissing": [],
+      "publication": {
+        "contentRevision": "1076",
+        "draftDigest": "884ead820c8ea881f9e96cf86423444d3531cf4cffa0a3b4570c238812e47b1c",
+        "hasPublishedVersion": true,
+        "message": null,
+        "optApiId": "6ee970ec815ef310114b71",
+        "optName": "我的领用申请列表",
+        "publishTime": "2026-10-01 05:34:18",
+        "publishedDigest": "884ead820c8ea881f9e96cf86423444d3531cf4cffa0a3b4570c238812e47b1c",
+        "status": "published"
+      }
+    },
+    {
+      "fileId": "d6f05a9de92ef7e83de493",
+      "moduleId": "9608a7606877b2452a1cdc",
+      "lastUpdateTime": "2026-10-01 05:31:55",
+      "nativeGraphSha256": "ae1f6ef691d20c973bebde43339f0e4b9dfdc62109e32ccf426124ca39e4acdb",
+      "canonicalMetadataSha256": "9a3d91b261e5a191d2601332915a3fed2093e690f869fa55dbdaee31f12be7ff",
+      "responseSchemaSha256": "9f2f58857eedb2313d3514d4225a775201738c9b107731cc581d449644a3b697",
+      "unreviewedContractFieldsSha256": "23080d1e067dc819b996e51a0e455ac01f1fe8c83449bade0d488f9d0b7d3762",
+      "responseDescriptionsMissing": [],
+      "publication": {
+        "contentRevision": "1077",
+        "draftDigest": "7799a877744585064586ca6bef59f085e83ff5a7dedb2f25f4f540edf8fad3d5",
+        "hasPublishedVersion": true,
+        "message": null,
+        "optApiId": "d6f05a9de92ef7e83de493",
+        "optName": "领用申请详情",
+        "publishTime": "2026-10-01 05:35:30",
+        "publishedDigest": "7799a877744585064586ca6bef59f085e83ff5a7dedb2f25f4f540edf8fad3d5",
+        "status": "published"
+      }
+    }
+  ]
+}
