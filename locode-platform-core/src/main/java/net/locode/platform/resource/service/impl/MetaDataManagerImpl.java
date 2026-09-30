@@ -71,7 +71,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
     private DictionaryManager dictionaryManager;
 
     @Autowired
-    private net.locode.platform.resource.service.TableBaselineManager tableBaselineManager;
+    private net.locode.platform.resource.service.TableBatchManager tableBatchManager;
 
 
     public MetaDataManagerImpl(){
@@ -110,7 +110,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
         Triple<List<SimpleTableInfo>, List<Pair<MetaTable, SimpleTableInfo>>, List<MetaTable>> triple =
             compareMetaBetweenDbTables(metaTables, dbTables,  (o1, o2) ->
                     Strings.CS.compare(o1.getTableName().toUpperCase(), o2.getTableName().toUpperCase()));
-        tableBaselineManager.confirmMissing(databaseCode, triple.getRight());
+        tableBatchManager.confirmMissing(databaseCode, triple.getRight());
         if (triple.getLeft() != null && !triple.getLeft().isEmpty()) {
             addSyncData(databaseCode, recorder, triple.getLeft());
         }
@@ -121,7 +121,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
             updateSyncData(recorder, triple.getMiddle());
         }
         // 批量反向工程同步涉及多表增删改，整体 evict 最稳妥（sync 是低频管理操作）
-        tableBaselineManager.record(databaseCode, tableNames);
+        tableBatchManager.record(databaseCode, tableNames);
         metaDataCache.evictAll();
         if (tableNames == null) {
             Set<String> names = new java.util.LinkedHashSet<>();
@@ -565,7 +565,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
     public void updateMetaTable(MetaTable metaTable) {
         metaTableDao.updateObject(metaTable);
         metaDataCache.evictTableInfo(metaTable.getTableId());
-        tableBaselineManager.refreshDraftStatus(metaTable.getTableId());
+        tableBatchManager.refreshDraftStatus(metaTable.getTableId());
     }
 
     @Override
@@ -665,7 +665,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
         validateMetaColumnBehavior(metaColumn);
         metaColumnDao.updateObject(metaColumn);
         metaDataCache.evictTableInfo(metaColumn.getTableId());
-        tableBaselineManager.refreshDraftStatus(metaColumn.getTableId());
+        tableBatchManager.refreshDraftStatus(metaColumn.getTableId());
     }
 
     @Override
@@ -674,7 +674,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
         validateMetaColumnBehavior(metaColumn, true);
         metaColumnDao.updateObjectWithNullField(metaColumn);
         metaDataCache.evictTableInfo(metaColumn.getTableId());
-        tableBaselineManager.refreshDraftStatus(metaColumn.getTableId());
+        tableBatchManager.refreshDraftStatus(metaColumn.getTableId());
     }
 
     private void normalizeMetaColumnBehavior(MetaColumn metaColumn) {

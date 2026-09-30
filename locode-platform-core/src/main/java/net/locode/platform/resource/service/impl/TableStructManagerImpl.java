@@ -69,10 +69,7 @@ public class TableStructManagerImpl implements TableStructManager {
     protected MetaPublishLogDao metaPublishLogDao;
 
     @Autowired
-    protected net.locode.platform.resource.service.TablePublishAttemptManager attempts;
-
-    @Autowired
-    protected net.locode.platform.resource.service.TableBaselineManager tableBaselineManager;
+    protected net.locode.platform.resource.service.TableBatchManager tableBatchManager;
 
     @Override
     public void saveTableStruct(TableStruct tableStruct) {
@@ -80,7 +77,7 @@ public class TableStructManagerImpl implements TableStructManager {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.702.table_already_exists", tableStruct.getTableName()));
         }
-        tableStruct.setPublishStatus(tableBaselineManager.status(tableStruct));
+        tableStruct.setPublishStatus(tableBatchManager.status(tableStruct));
         tableStructDao.saveNewObject(tableStruct);
     }
 
@@ -102,7 +99,7 @@ public class TableStructManagerImpl implements TableStructManager {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.702.table_cannot_change_database", tableStruct.getTableName()));
         }
-        tableStruct.setPublishStatus(tableBaselineManager.status(tableStruct));
+        tableStruct.setPublishStatus(tableBatchManager.status(tableStruct));
         tableStructDao.updateObject(tableStruct);
     }
 
@@ -260,7 +257,7 @@ public class TableStructManagerImpl implements TableStructManager {
         if (meta == null) return null;
         TableStruct byName = tableStructDao.getTableByName(meta.getServiceId(), meta.getTableName());
         if (byName != null) return tableStructDao.getObjectById(byName.getTableId());
-        JSONObject supplement = tableBaselineManager.captureTable(meta.getServiceId(), meta.getTableName());
+        JSONObject supplement = tableBatchManager.captureTable(meta.getServiceId(), meta.getTableName());
         if (supplement == null)
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.metadata.physical_missing", meta.getTableName()));
@@ -293,7 +290,7 @@ public class TableStructManagerImpl implements TableStructManager {
             return Collections.emptyList();
         }
         MetaTable pendingMetaTable = struct.toTableInfo(databaseInfo.getDBType());
-        return tableBaselineManager.makeAlterTableSqlList(databaseInfo, struct, pendingMetaTable);
+        return tableBatchManager.makeAlterTableSqlList(databaseInfo, struct, pendingMetaTable);
     }
 
     /**
@@ -369,16 +366,40 @@ public class TableStructManagerImpl implements TableStructManager {
         return n;
     }
 
-    /**
-     * 发布表结构，更新表结构的发布状态
-     * @param struct TableStruct 表结构
-     * @param recorder 操作者
-     * @return 发布结果
-     */
+    /** 独立事务记录发布尝试回执（REQUIRES_NEW）：同指纹重放直接拒绝。 */
+    private String beginPublishAttempt(String fingerprint, TableStruct struct, String user, String script) {
+        org.springframework.transaction.support.TransactionTemplate template =
+                new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        template.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        return template.execute(transaction -> {
+            String id = fingerprint.substring(0, 32);
+            if (metaPublishLogDao.getObjectById(id) != null) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.metadata.publish_unverified"));
+            TablePublishLog log = new TablePublishLog();
+            log.setPublishId(id); log.setTableId(struct.getTableId()); log.setServiceId(struct.getServiceId());
+            log.setPublisher(user); log.setPublishTime(new Date()); log.setChangeScript(script);
+            log.setPublishComment(JSONObject.of("status", "running", "fingerprint", fingerprint, "automaticRetryAllowed", false).toJSONString());
+            metaPublishLogDao.saveNewObject(log);
+            return id;
+        });
+    }
+
+    /** 独立事务写入发布结果（REQUIRES_NEW）：平台事务提交或回滚后结果不明时绝不自动重放。 */
+    private void savePublishAttempt(String id, JSONObject receipt) {
+        org.springframework.transaction.support.TransactionTemplate template =
+                new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        template.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        template.executeWithoutResult(transaction -> {
+            TablePublishLog log = metaPublishLogDao.getObjectById(id);
+            log.setPublishComment(receipt.toJSONString());
+            metaPublishLogDao.updateObject(new String[]{"publishComment"}, log);
+        });
+    }
+
     private void finishPublishAttempt(String attemptId, JSONObject execution) {
         JSONObject receipt = JSON.parseObject(execution.toJSONString());
         if (!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()) {
-            attempts.finish(attemptId, receipt);
+            savePublishAttempt(attemptId, receipt);
             return;
         }
         org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
@@ -388,10 +409,17 @@ public class TableStructManagerImpl implements TableStructManager {
                         receipt.put("status", "unknown");
                         receipt.put("automaticRetryAllowed", false);
                     }
-                    attempts.finish(attemptId, receipt);
+                    savePublishAttempt(attemptId, receipt);
                 }
             });
     }
+
+    /**
+     * 发布表结构，更新表结构的发布状态
+     * @param struct TableStruct 表结构
+     * @param recorder 操作者
+     * @return 发布结果
+     */
 
     @Override
     public ResponseData publishTable(TableStruct struct, UserInfo recorder) {
@@ -403,11 +431,11 @@ public class TableStructManagerImpl implements TableStructManager {
         Pair<Integer, String> validation = VIEW.equals(pending.getTableType())
                 ? GeneralDDLOperations.checkViewWellDefined(pending) : GeneralDDLOperations.checkTableWellDefined(pending);
         if (validation.getLeft() != 0) return ResponseData.makeErrorMessageWithData(validation.getRight(), validation.getLeft(), validation.getRight());
-        List<String> sql = tableBaselineManager.makeAlterTableSqlList(database, struct, pending);
+        List<String> sql = tableBatchManager.makeAlterTableSqlList(database, struct, pending);
         List<String> errors = new ArrayList<>();
         JSONObject execution = JSONObject.of("resourceId", struct.getServiceId(), "draftTableId", struct.getTableId(),
                 "executed", new JSONArray(), "remaining", sql, "automaticRetryAllowed", false);
-        String attemptId = attempts.begin(reviewed.getString("fingerprint"), struct, recorder.getUserCode(), JSON.toJSONString(sql));
+        String attemptId = beginPublishAttempt(reviewed.getString("fingerprint"), struct, recorder.getUserCode(), JSON.toJSONString(sql));
         execution.put("attemptId", attemptId);
         try {
             int completed = sql.isEmpty() ? 0 : TransactionHandler.executeInTransaction(DataSourceDescription.valueOf(database),
@@ -434,7 +462,7 @@ public class TableStructManagerImpl implements TableStructManager {
             // A successful view DDL may be rewritten by the database (qualification/aliases).
             // Accept only its actual readback after this reviewed execution; reverse never edits drafts.
             if (VIEW.equals(struct.getTableType()) && !sql.isEmpty()) {
-                JSONObject actual = tableBaselineManager.captureTable(struct.getServiceId(), struct.getTableName());
+                JSONObject actual = tableBatchManager.captureTable(struct.getServiceId(), struct.getTableName());
                 if (actual == null || actual.getString("viewSql") == null)
                     throw new IllegalStateException("View readback is incomplete");
                 String actualSql = actual.getString("viewSql");
@@ -442,7 +470,7 @@ public class TableStructManagerImpl implements TableStructManager {
                 struct.getMetadataJson().put("viewSql", actualSql);
                 tableStructDao.updateObject(struct);
             }
-            String status = tableBaselineManager.status(struct);
+            String status = tableBatchManager.status(struct);
             tableStructDao.updatePublishStatus(struct.getTableId(), status);
             execution.put("status", "S".equals(status) ? "published" : "unverified");
             execution.put("metadataTableId", pending.getTableId());
