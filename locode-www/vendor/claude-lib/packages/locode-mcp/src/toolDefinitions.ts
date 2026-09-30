@@ -3,6 +3,7 @@ import { DATABASE_DRAFT_INDEXES_SCHEMA } from '@shenbi/schema';
 
 export const LOCODE_CONTEXT_GET_TOOL_NAME = 'mcp__locode_context__get';
 export const LOCODE_MODULE_CREATE_TOOL_NAME = 'mcp__locode_module__create';
+export const LOCODE_ARTIFACT_PUBLISH_TOOL_NAME = 'mcp__locode_artifact__publish';
 export const LOCODE_ONTOLOGY_SCHEMA_TOOL_NAME = 'mcp__locode_ontology__schema';
 export const LOCODE_ONTOLOGY_SCOPE_TOOL_NAME = 'mcp__locode_ontology__scope';
 export const LOCODE_ONTOLOGY_CANDIDATES_TOOL_NAME = 'mcp__locode_ontology__candidates';
@@ -248,6 +249,28 @@ const LOCODE_BASE_TOOLS: Array<{
       type: 'object',
       properties: { refresh: { type: 'boolean' } },
       additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_ARTIFACT_PUBLISH_TOOL_NAME,
+    description:
+      'Preview or publish one saved API/PageSchema/mobile draft using its native resource ID. Default is read-only: validate saved content and return its exact native draftDigest and contentRevision. To publish an already authorized scope, pass confirmPublish:true and expectedDraftDigest from that reviewed preview. The backend atomically checks the digest. Independently rereads publication status; never retries uncertain writes. Saves/stage commits do not publish. Publication does not prove business runtime acceptance. Unsupported flow, ontology and React-source publication are not implied.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        fileId: { type: 'string', minLength: 1 },
+        fileType: { type: 'string', enum: ['api', 'page', 'mobile'] },
+        confirmPublish: { type: 'boolean', default: false },
+        expectedDraftDigest: { type: 'string', minLength: 1 },
+      },
+      required: ['fileId', 'fileType'],
+      additionalProperties: false,
+      allOf: [
+        {
+          if: { properties: { confirmPublish: { const: true } }, required: ['confirmPublish'] },
+          then: { required: ['expectedDraftDigest'] },
+        },
+      ],
     },
   },
   {

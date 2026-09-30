@@ -10,6 +10,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { ProgressNotificationSchema } from '@modelcontextprotocol/sdk/types.js';
 import {
   LOCODE_ARTIFACT_DIFF_TOOL_NAME,
+  LOCODE_ARTIFACT_PUBLISH_TOOL_NAME,
   LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
   LOCODE_ARTIFACT_STAGE_TOOL_NAME,
   LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
@@ -19,6 +20,63 @@ import {
 import { sha256Hex } from '../src/sha256.js';
 import { LocodeBackendError } from '../src/client.js';
 import { workspaceCommitFailure } from '../src/workspaceCommitFailure.js';
+
+test('external publication reports failures and respects preview/confirmation activity boundary', async () => {
+  const events: Array<{ phase: string }> = [];
+  let writes = 0;
+  const service = {
+    applicationId: 'app-publication',
+    recordMcpHeartbeat: async () => undefined,
+    recordMcpActivity: async (event: never) => {
+      events.push(event);
+      return event;
+    },
+    publishArtifact: async (input: { confirmPublish?: boolean }) => {
+      if (input.confirmPublish) writes++;
+      return {
+        ok: !input.confirmPublish,
+        writeAttempted: !!input.confirmPublish,
+        readback: 'unknown',
+        error: 'publication not observed',
+      };
+    },
+  };
+  const server = createLocodeMcpServer(service as never);
+  const client = new Client({ name: 'publication-test', version: '1.0.0' }, { capabilities: {} });
+  const [ct, st] = InMemoryTransport.createLinkedPair();
+  await Promise.all([server.connect(st), client.connect(ct)]);
+  try {
+    const input = { fileId: 'native-one', fileType: 'api' };
+    assert.equal(
+      (await client.callTool({ name: LOCODE_ARTIFACT_PUBLISH_TOOL_NAME, arguments: input }))
+        .isError,
+      undefined,
+    );
+    assert.equal(events.length, 0);
+    const malformed = await client.callTool({
+      name: LOCODE_ARTIFACT_PUBLISH_TOOL_NAME,
+      arguments: { ...input, confirmPublish: true },
+    });
+    assert.equal(malformed.isError, true);
+    assert.equal(events.length, 0);
+    assert.equal(writes, 0);
+    for (const name of ['locode', 'locode-api'])
+      await client.callTool({ name: LOCODE_SKILL_READ_TOOL_NAME, arguments: { name } });
+    const failed = await client.callTool({
+      name: LOCODE_ARTIFACT_PUBLISH_TOOL_NAME,
+      arguments: { ...input, confirmPublish: true, expectedDraftDigest: 'digest' },
+    });
+    assert.equal(failed.isError, true);
+    assert.equal(writes, 1);
+    assert.deepEqual(
+      events.map((e) => e.phase),
+      ['started', 'failed'],
+    );
+  } finally {
+    await client.close();
+    await server.close();
+  }
+});
 
 test('artifact commit exposes structured recovery without leaking backend draft payloads', async () => {
   const failure = workspaceCommitFailure(

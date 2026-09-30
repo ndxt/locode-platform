@@ -3,6 +3,11 @@ export { workspaceDirectoryId } from './workspaceDirectoryIdentity.js';
 export { gatewayDocumentToDraftFields, type LocodeGatewayDocument } from './gatewayDraft.js';
 export * from './toolDefinitions.js';
 export type * from './types.js';
+export type {
+  LocodeArtifactPublicationInput,
+  LocodeArtifactPublicationResult,
+  LocodeArtifactPublicationStatus,
+} from './artifactPublication.js';
 export {
   MemoryStageRepository,
   type LocodeStageRecord,

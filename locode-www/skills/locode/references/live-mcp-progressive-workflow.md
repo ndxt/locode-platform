@@ -77,7 +77,7 @@ postconditions before advancing:
 3. Record the returned `published` flag. The workspace commit saves drafts and currently returns
    `published: false`; this is a successful draft commit, not a release. Dependent drafts may use
    the verified artifact identity. Before runtime acceptance, publish the reviewed dependencies
-   through the platform's existing release path and verify permissions separately.
+   through `artifact_publish` below and verify permissions separately.
 4. A fresh `file_tree_list` reports the commit revision and contains the corresponding file node,
    whose remote/file id and location match the frozen id map and intended business folder.
 5. `file_read(fileId)` returns the authoritative remote artifact, and its id/content matches the
@@ -85,6 +85,23 @@ postconditions before advancing:
 
 An API failure or failed postcondition blocks pages that reference that API, but it does not erase
 APIs already committed.
+
+### Publish A Saved Dependency
+
+For saved API, PageSchema and mobile drafts, call `artifact_publish` with the exact native
+`fileId` and `fileType`. The default is read-only: it reads native publication status, validates
+the saved draft, rereads its version, and returns `status.draftDigest` and `contentRevision`.
+First settle local pending/conflict/recovery changes and independently confirm the saved content;
+this tool cannot publish an unsaved local proposal. Stage/commit never publish.
+
+Within the user's authorized release scope, confirm the reviewed preview with
+`confirmPublish:true` and `expectedDraftDigest: <status.draftDigest>`. The backend checks that
+digest atomically; the tool makes one publish request and independently rereads the native status.
+Require `ok:true`, `readback:"observed"`, `status.status:"published"` and matching draft/published
+digests. A lost acknowledgment can be reconciled by that fresh state, but an unknown/mismatched
+readback remains unfinished: read before another write, never replay blindly. An already matching
+published version returns without a POST. Runtime acceptance and permission checks remain separate.
+This tool does not publish flow, ontology or React-source drafts; follow their own release contracts.
 
 ## 4. Commit Form And Detail Pages
 

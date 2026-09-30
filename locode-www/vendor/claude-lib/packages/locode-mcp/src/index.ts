@@ -32,6 +32,7 @@ export {
   LOCODE_MODULE_CREATE_TOOL_NAME,
   LOCODE_ARTIFACT_DIFF_TOOL_NAME,
   LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
+  LOCODE_ARTIFACT_PUBLISH_TOOL_NAME,
   LOCODE_ARTIFACT_STAGE_TOOL_NAME,
   LOCODE_ARTIFACT_TOOLS,
   LOCODE_INTERNAL_TOOLS,
@@ -212,3 +213,8 @@ export type {
 export { generateOntologyPageDrafts, type OntologyPageInput } from './ontologyPageDraft.js';
 export { reconcileOntologyPageDraft } from './ontologyPageReconcile.js';
 export { generateOntologyTableDrafts } from './ontologyTableDraft.js';
+export type {
+  LocodeArtifactPublicationInput,
+  LocodeArtifactPublicationResult,
+  LocodeArtifactPublicationStatus,
+} from './artifactPublication.js';

@@ -97,6 +97,13 @@ the needed recipe. Existing `references/examples/*.api.json` are optional final 
   [checklist.md](checklist.md) and [validation-rules.md](validation-rules.md).
   If the environment is uncertain, use Web mode. Validation does not replace independent readback.
 
+After a draft commit and independent saved-content readback, use the shared publication sequence in
+`skill://locode/references/live-mcp-progressive-workflow.md`: preview `artifact_publish` using the
+native API ID, review `status.draftDigest`, then confirm only an authorized release with that exact
+`expectedDraftDigest`. Never search for a separate Swagger publish tool or recommit drafts to release
+them. Publication status and authorized runtime requests are separate evidence. The backend derives
+Swagger from canonical API metadata; do not create a static documentation copy.
+
 When the application uses an ontology, load `locode-ontology`, search published context with
 `ontology_summary`, then retrieve selected contracts with `ontology_full`. Preserve version and
 visibility constraints through that skill's `references/context-generation.md`

@@ -11,6 +11,7 @@ import {
 import type { LocodeArtifactService } from './artifactService.js';
 import {
   LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
+  LOCODE_ARTIFACT_PUBLISH_TOOL_NAME,
   LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME,
   LOCODE_DB_DELETE_TABLE_ROWS_TOOL_NAME,
   LOCODE_DB_INSERT_TABLE_ROWS_TOOL_NAME,
@@ -50,6 +51,7 @@ export interface McpWriteActivityContext {
 
 const WRITE_TOOLS = new Set([
   LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
+  LOCODE_ARTIFACT_PUBLISH_TOOL_NAME,
   LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME,
   LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME,
   LOCODE_DB_PUBLISH_TABLE_TOOL_NAME,
@@ -234,7 +236,8 @@ function isConfirmedWrite(name: string, input: unknown): boolean {
   ) {
     return parsed.confirmWrite === true;
   }
-  if (name === LOCODE_DB_PUBLISH_TABLE_TOOL_NAME) return parsed.confirmPublish === true;
+  if (name === LOCODE_DB_PUBLISH_TABLE_TOOL_NAME || name === LOCODE_ARTIFACT_PUBLISH_TOOL_NAME)
+    return parsed.confirmPublish === true;
   return true;
 }
 
@@ -242,6 +245,24 @@ function buildActivityTargets(name: string, input: unknown, result: unknown): Mc
   name = resolveLegacyLocodeToolName(name);
   const parsedInput = isRecord(input) ? input : {};
   const parsedResult = isRecord(result) ? result : {};
+  if (name === LOCODE_ARTIFACT_PUBLISH_TOOL_NAME) {
+    const status = isRecord(parsedResult.status) ? parsedResult.status : {};
+    if (
+      parsedResult.ok !== true ||
+      parsedResult.writeAttempted !== true ||
+      parsedResult.readback !== 'observed' ||
+      status.status !== 'published' ||
+      status.hasPublishedVersion !== true ||
+      typeof parsedInput.expectedDraftDigest !== 'string' ||
+      status.draftDigest !== parsedInput.expectedDraftDigest ||
+      status.publishedDigest !== parsedInput.expectedDraftDigest ||
+      parsedResult.fileId !== parsedInput.fileId ||
+      parsedResult.fileType !== parsedInput.fileType
+    )
+      return [];
+    const surface = toFileSurface(parsedResult.fileType);
+    return surface ? fileTarget(parsedResult.fileId, surface, 'published') : [];
+  }
   if (name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME) {
     const committed = Array.isArray(parsedResult.committed) ? parsedResult.committed : [];
     return committed.flatMap((value): McpActivityTarget[] => {

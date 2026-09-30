@@ -2,6 +2,10 @@ import { workspaceDirectoryId as directoryIdFor } from './workspaceDirectoryIden
 import { inspectWorkflowLayout } from '@shenbi/workflow-layout/geometry';
 import { resolveWorkspaceArtifactId } from './resourceIdentity.js';
 import { artifactSummary, contextPage } from './contextProjection.js';
+import {
+  publishSavedArtifact,
+  type LocodeArtifactPublicationInput,
+} from './artifactPublication.js';
 import { workspaceCommitFailure } from './workspaceCommitFailure.js';
 import { validateLocodeToolInput } from './toolInputValidation.js';
 import { auditBusinessContracts } from './businessContractAudit.js';
@@ -1142,6 +1146,23 @@ export class LocodeArtifactService {
       contractAudit: auditBusinessContracts(artifacts),
     };
     return validation;
+  }
+
+  async publishArtifact(input: LocodeArtifactPublicationInput) {
+    return await publishSavedArtifact(this.client, this.applicationId, input, async () => {
+      const read = await this.readFile({ fileId: input.fileId, fileType: input.fileType });
+      if (read.ref.fileId !== input.fileId || read.ref.fileType !== input.fileType)
+        throw new Error('Saved publication identity does not match the native target.');
+      return await this.validateArtifacts([
+        {
+          fileId: input.fileId,
+          fileType: input.fileType,
+          moduleId: read.ref.moduleId,
+          name: read.ref.name,
+          content: read.content,
+        },
+      ]);
+    });
   }
 
   async stageArtifacts(artifacts: LocodeArtifactInput[]): Promise<LocodeStageResult> {

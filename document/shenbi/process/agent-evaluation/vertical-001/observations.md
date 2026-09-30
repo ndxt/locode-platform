@@ -271,3 +271,15 @@ revision从1013增至1029，成果仍9，全分母12不变；目录成功或revi
 QueryEngine.ts和Pi共用进展合同；当前守卫按参数/返回变化退避，无法阻止换目录的成功探针。
 回归要求：离开声明目标的循环有界收束，真正成果改变/新鲜验收/必要只读恢复可继续；
 未知写入保留可回读检查点，不能因未计进展而丢弃。归因置信度：空转现象高、生成根因未知。
+## VERTICAL-PUBLISH-001：工具只能保存草稿，缺少原生发布能力
+
+attempt-22 Trace trace_f2aeac2a-98e9-4869-930d-683a28d2eda0，16:47～16:54 多次不同参数
+ToolSearch 搜索发布、stage/commit 仍返回 draft；tools schema 4593→17013估算token。
+候选源码 MCP toolDefinitions/artifactService/runtimeTools/server 与 shell resource-publication、
+后台 OptApiInfoController；现有原生发布接口与 MCP 缺口归因高，模型“账本重置”原因未证实。
+审批通过ID322857e86c216686fdae36，后台revision1030，JSON哈希7c05c2ce…未变，未发布。
+监控16:54:16停止以补通用工具，不归用户新暂停或网络。最终31完成轮input1878602/
+output2853/cache2297024，进度不累计。恢复标准：新工具实际预览原生摘要、授权单次发布、
+独立匹配回读；版本漂移/409/丢回执必须安全收束，运行验收另计。15项新增MCP回归通过；
+真实模型发布待加载。R01～R12及15目标完整分母保留，不手工补样本业务。
+见[交付和失败边界](../../2026-09-30-artifact-publication-tool.md)。

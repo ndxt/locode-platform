@@ -1,0 +1,172 @@
+import type { LocodeBackendClient } from './client.js';
+import type { LocodeArtifactValidationResult } from './types.js';
+import { isRecord } from './utils.js';
+
+export interface LocodeArtifactPublicationInput {
+  /** Native saved resource ID, not a workspace alias or path. */
+  fileId: string;
+  fileType: 'api' | 'page' | 'mobile';
+  confirmPublish?: boolean;
+  expectedDraftDigest?: string;
+}
+
+export interface LocodeArtifactPublicationStatus {
+  status: 'unpublished' | 'published' | 'modified';
+  hasPublishedVersion: boolean;
+  draftDigest: string;
+  publishedDigest: string | null;
+  contentRevision: string | null;
+}
+
+export interface LocodeArtifactPublicationResult {
+  ok: boolean;
+  fileId: string;
+  fileType: LocodeArtifactPublicationInput['fileType'];
+  writeAttempted: boolean;
+  requiresConfirmation: boolean;
+  readback: 'observed' | 'unknown';
+  status?: LocodeArtifactPublicationStatus;
+  validation?: LocodeArtifactValidationResult;
+  acknowledgment?: 'observed' | 'unknown' | 'invalid';
+  error?: string;
+  runtimeAcceptance: 'unverified';
+}
+
+/** Publish only a reviewed native digest; never retry a POST after an uncertain outcome. */
+export async function publishSavedArtifact(
+  client: LocodeBackendClient,
+  applicationId: string,
+  input: LocodeArtifactPublicationInput,
+  validateSaved: () => Promise<LocodeArtifactValidationResult>,
+): Promise<LocodeArtifactPublicationResult> {
+  if (
+    typeof input.fileId !== 'string' ||
+    !input.fileId.trim() ||
+    !['api', 'page', 'mobile'].includes(input.fileType)
+  )
+    throw new Error('A native saved fileId and supported publication fileType are required.');
+  if (input.confirmPublish !== undefined && typeof input.confirmPublish !== 'boolean')
+    throw new Error('confirmPublish must be a boolean.');
+  if (input.expectedDraftDigest !== undefined && typeof input.expectedDraftDigest !== 'string')
+    throw new Error('expectedDraftDigest must be a string.');
+  if (input.confirmPublish === true && !input.expectedDraftDigest?.trim())
+    throw new Error('Review the preview and provide its expectedDraftDigest before publishing.');
+  const kind = input.fileType === 'api' ? 'dde' : 'page';
+  const idKey = input.fileType === 'api' ? 'optApiId' : 'pageId';
+  const readStatus = async (): Promise<LocodeArtifactPublicationStatus> => {
+    const rows = await client.request<unknown>(`/${kind}/info/publication-status`, {
+      query: { applicationId },
+    });
+    if (!Array.isArray(rows)) throw new Error('Publication status is not a complete array.');
+    const matches = rows.filter(isRecord).filter((row) => row[idKey] === input.fileId);
+    if (matches.length !== 1)
+      throw new Error('Native publication identity is missing or ambiguous.');
+    const row = matches[0]!;
+    if (
+      (kind === 'page' && row.fileType !== input.fileType) ||
+      !['unpublished', 'published', 'modified'].includes(String(row.status)) ||
+      typeof row.hasPublishedVersion !== 'boolean' ||
+      typeof row.draftDigest !== 'string' ||
+      !row.draftDigest ||
+      (row.hasPublishedVersion
+        ? typeof row.publishedDigest !== 'string' || !row.publishedDigest
+        : row.publishedDigest != null) ||
+      (row.status === 'unpublished') !== !row.hasPublishedVersion ||
+      (row.contentRevision != null && typeof row.contentRevision !== 'string')
+    )
+      throw new Error('Publication status has incomplete identity/version evidence.');
+    return {
+      status: row.status as LocodeArtifactPublicationStatus['status'],
+      hasPublishedVersion: row.hasPublishedVersion,
+      draftDigest: row.draftDigest,
+      // Fastjson omits null DTO fields on the current native wire contract.
+      publishedDigest: typeof row.publishedDigest === 'string' ? row.publishedDigest : null,
+      contentRevision: row.contentRevision ?? null,
+    };
+  };
+  const before = await readStatus();
+  const base: LocodeArtifactPublicationResult = {
+    ok: false,
+    fileId: input.fileId,
+    fileType: input.fileType,
+    writeAttempted: false,
+    requiresConfirmation: true,
+    readback: 'observed',
+    status: before,
+    runtimeAcceptance: 'unverified',
+  };
+  if (input.confirmPublish && input.expectedDraftDigest !== before.draftDigest)
+    return { ...base, error: 'Draft changed since the reviewed preview; preview again.' };
+  const validation = await validateSaved();
+  const current = await readStatus();
+  if (
+    before.draftDigest !== current.draftDigest ||
+    before.contentRevision !== current.contentRevision
+  )
+    return {
+      ...base,
+      status: current,
+      validation,
+      error: 'Draft changed during validation; preview again.',
+    };
+  if (!validation.ok)
+    return { ...base, validation, error: 'Saved draft validation failed; nothing was published.' };
+  if (!input.confirmPublish) return { ...base, ok: true, status: current, validation };
+  const matchesDesired = (status: LocodeArtifactPublicationStatus) =>
+    status.status === 'published' &&
+    status.hasPublishedVersion &&
+    status.draftDigest === input.expectedDraftDigest &&
+    status.publishedDigest === input.expectedDraftDigest;
+  if (matchesDesired(current))
+    return { ...base, ok: true, status: current, requiresConfirmation: false, validation };
+
+  let acknowledgment: LocodeArtifactPublicationResult['acknowledgment'] = 'unknown';
+  let failure: string | undefined;
+  try {
+    const receipt = await client.request<unknown>(
+      `/${kind}/info/publish/${encodeURIComponent(input.fileId)}`,
+      {
+        method: 'POST',
+        resourceScope: { applicationId, kind: 'resource' },
+        body: { expectedDraftDigest: input.expectedDraftDigest },
+      },
+    );
+    acknowledgment = isRecord(receipt) && receipt[idKey] === input.fileId ? 'observed' : 'invalid';
+    if (acknowledgment === 'invalid')
+      failure = 'Publish acknowledgment has a different or missing native identity.';
+  } catch (error) {
+    failure = error instanceof Error ? error.message : String(error);
+  }
+  const attempted = {
+    ...base,
+    writeAttempted: true,
+    requiresConfirmation: false,
+    validation,
+    acknowledgment,
+  };
+  try {
+    const after = await readStatus();
+    // Lost responses can be reconciled only with a fresh matching native publication, never a replay.
+    const ok = acknowledgment !== 'invalid' && matchesDesired(after);
+    return {
+      ...attempted,
+      ok,
+      status: after,
+      ...(!ok
+        ? {
+            error:
+              failure ??
+              'Latest publication does not match the reviewed draft; read back before another write.',
+          }
+        : {}),
+    };
+  } catch (error) {
+    const { status: _previousStatus, ...withoutStaleStatus } = attempted;
+    return {
+      ...withoutStaleStatus,
+      ok: false,
+      readback: 'unknown',
+      error: `${failure ?? 'Publish was attempted.'} Independent publication readback failed: ${error instanceof Error ? error.message : String(error)}. Do not replay the publish.`,
+    };
+  }
+}

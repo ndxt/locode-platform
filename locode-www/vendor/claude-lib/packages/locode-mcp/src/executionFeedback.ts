@@ -1,0 +1,20 @@
+import {
+  LOCODE_ARTIFACT_PUBLISH_TOOL_NAME,
+  LOCODE_GATEWAY_RUN_TOOL_NAME,
+  resolveLegacyLocodeToolName,
+} from './toolDefinitions.js';
+import { isRecord } from './utils.js';
+
+/** Diagnostic results must be failures in both embedded and external MCP transports. */
+export function isLocodeExecutionFailure(toolName: string, result: unknown): boolean {
+  if (!isRecord(result)) return false;
+  const name = resolveLegacyLocodeToolName(toolName);
+  if (name === LOCODE_ARTIFACT_PUBLISH_TOOL_NAME) return result.ok !== true;
+  if (name !== LOCODE_GATEWAY_RUN_TOOL_NAME) return false;
+  return (
+    typeof result.error === 'string' ||
+    result.executionAttempted === false ||
+    (typeof result.status === 'number' && result.status >= 400) ||
+    (typeof result.businessCode === 'number' && result.businessCode !== 0)
+  );
+}

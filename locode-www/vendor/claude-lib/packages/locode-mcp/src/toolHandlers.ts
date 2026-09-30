@@ -16,6 +16,7 @@ import {
   LOCODE_APPLICATION_LIST_TOOL_NAME,
   LOCODE_ARTIFACT_DIFF_TOOL_NAME,
   LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
+  LOCODE_ARTIFACT_PUBLISH_TOOL_NAME,
   LOCODE_ARTIFACT_STAGE_TOOL_NAME,
   LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
   LOCODE_CONTEXT_GET_TOOL_NAME,
@@ -134,7 +135,8 @@ export async function executeLocodeArtifactToolWithActivity(
     if (
       activityContext &&
       (resolveLegacyLocodeToolName(name) === LOCODE_DICTIONARY_CREATE_TOOL_NAME ||
-        resolveLegacyLocodeToolName(name) === LOCODE_DICTIONARY_UPDATE_TOOL_NAME) &&
+        resolveLegacyLocodeToolName(name) === LOCODE_DICTIONARY_UPDATE_TOOL_NAME ||
+        resolveLegacyLocodeToolName(name) === LOCODE_ARTIFACT_PUBLISH_TOOL_NAME) &&
       isRecord(result) &&
       result.ok === false
     ) {
@@ -143,9 +145,11 @@ export async function executeLocodeArtifactToolWithActivity(
       const activity = await reportMcpActivityFailed(
         service,
         activityContext,
-        typeof firstIssue?.message === 'string'
-          ? new Error(firstIssue.message)
-          : new Error('数据字典写入未执行。'),
+        typeof result.error === 'string'
+          ? new Error(result.error)
+          : typeof firstIssue?.message === 'string'
+            ? new Error(firstIssue.message)
+            : new Error('Locode write was not confirmed.'),
         name,
         input,
       );
@@ -980,6 +984,14 @@ async function executeLocodeArtifactToolInternal(
       throw new Error('stageId is required.');
     }
     return await service.commitMenuStage(parsed.stageId.trim());
+  }
+  if (name === LOCODE_ARTIFACT_PUBLISH_TOOL_NAME) {
+    const parsed = input as import('./artifactPublication.js').LocodeArtifactPublicationInput;
+    const missing = parsed.confirmPublish
+      ? await validateSkillReadiness([{ fileType: parsed.fileType }], skillProvider)
+      : undefined;
+    if (missing) return missing;
+    return await service.publishArtifact(parsed);
   }
   if (name === LOCODE_FILE_TREE_LIST_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
