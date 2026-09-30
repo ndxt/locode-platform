@@ -67,6 +67,7 @@ public class TableStructManagerImpl implements TableStructManager {
     public void saveTableStruct(TableStruct tableStruct) {
         //新建草稿统一标识符大写，须在判重之前完成
         tableStruct.normalizeIdentifiersToUppercase();
+        tableStruct.normalizeFieldTypes();
         if(tableStructDao.isTableNameExist(tableStruct.getServiceId(), tableStruct.getTableName())){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.702.table_already_exists", tableStruct.getTableName()));
@@ -77,6 +78,9 @@ public class TableStructManagerImpl implements TableStructManager {
 
     @Override
     public void updateTableStruct(TableStruct tableStruct) {
+        //编辑保存与新建同样统一标识符大写；先归一再查库内同名草稿
+        tableStruct.normalizeIdentifiersToUppercase();
+        tableStruct.normalizeFieldTypes();
         TableStruct dbStruct = tableStructDao.getTableByName(tableStruct.getServiceId(), tableStruct.getTableName());
         if(dbStruct == null) {
             dbStruct = tableStructDao.getObjectById(tableStruct.getTableId());
@@ -309,6 +313,16 @@ public class TableStructManagerImpl implements TableStructManager {
 
     @Override
     public JSONObject previewPublish(String tableId) {
+        return previewPublish(tableId, true);
+    }
+
+    /**
+     * @param selfHeal 用户预览路径为 true：完全一致（无待发布 DDL 且元数据一致）时把
+     *                 历史遗留的待发布状态自愈为已发布，用户无需空跑一次发布来翻状态。
+     *                 发布执行路径（publishTable 重算指纹）必须传 false——发布中的状态
+     *                 以发布结果为准（如索引证据陈旧须保持 W），预览不得有状态副作用。
+     */
+    private JSONObject previewPublish(String tableId, boolean selfHeal) {
         TableStruct draft = tableStructDao.getObjectById(tableId);
         if (draft == null) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.metadata.target_missing"));
         MetaTable meta = metaTableDao.getMetaTableByName(draft.getServiceId(), draft.getTableName());
@@ -318,12 +332,19 @@ public class TableStructManagerImpl implements TableStructManager {
         // 例外：物理表已被删除且元数据标记待重建（tableState=W）时，允许按新建发布重建。
         if (meta == null && physical != null || meta != null && physical == null && !"W".equals(meta.getTableState()))
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.metadata.physical_changed"));
+        List<String> sql = makePublishSqlList(tableId);
+        // 自愈发生在指纹计算之前，预览与确认发布两次计算的指纹才一致。
+        if (selfHeal && !"S".equals(draft.getPublishStatus()) && sql.isEmpty()
+                && "S".equals(tableBatchManager.status(draft))) {
+            tableStructDao.updatePublishStatus(tableId, "S");
+            draft.setPublishStatus("S");
+        }
         Map<String, Object> state = new LinkedHashMap<>();
         state.put("draft", draft); state.put("metadata", TableStructureState.snapshot(meta));
         JSONObject result = JSONObject.of("resourceId", draft.getServiceId(), "draftTableId", draft.getTableId(),
                 "metadataTableId", meta == null ? null : meta.getTableId(), "tableName", draft.getTableName(),
                 "fingerprint", TableStructureState.hash(state));
-        result.put("sql", makePublishSqlList(tableId));
+        result.put("sql", sql);
         result.put("metadataBefore", TableStructureState.snapshot(meta));
         result.put("metadataAfter", TableStructureState.snapshot(draft.toTableInfo(metaDataCache.getDataService(draft.getServiceId()).getDBType())));
         return result;
@@ -366,20 +387,31 @@ public class TableStructManagerImpl implements TableStructManager {
         return n;
     }
 
-    /** 独立事务记录发布尝试回执（REQUIRES_NEW）：同指纹重放直接拒绝。 */
+    /**
+     * 独立事务记录发布尝试回执（REQUIRES_NEW）。同指纹且上一次尝试仍在进行中
+     * （running）时拒绝并发重入；已完结的失败/未核实回执允许人工重试并覆盖
+     * 更新——重放的安全性由 DDL 差异比对保证（结构已一致时重试是零 DDL 幂等操作），
+     * 否则失败后表状态不变（指纹不变）将永远无法重试，只能手工清理回执。
+     */
     private String beginPublishAttempt(String fingerprint, TableStruct struct, String user, String script) {
         org.springframework.transaction.support.TransactionTemplate template =
                 new org.springframework.transaction.support.TransactionTemplate(transactionManager);
         template.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         return template.execute(transaction -> {
             String id = fingerprint.substring(0, 32);
-            if (metaPublishLogDao.getObjectById(id) != null) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    I18nSupport.getMessage("error.metadata.publish_unverified"));
-            TablePublishLog log = new TablePublishLog();
+            TablePublishLog previous = metaPublishLogDao.getObjectById(id);
+            if (previous != null && previous.getPublishComment() != null) {
+                String state;
+                try { state = JSON.parseObject(previous.getPublishComment()).getString("status"); }
+                catch (Exception parseError) { state = null; }
+                if ("running".equals(state)) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                        I18nSupport.getMessage("error.metadata.publish_unverified"));
+            }
+            TablePublishLog log = previous == null ? new TablePublishLog() : previous;
             log.setPublishId(id); log.setTableId(struct.getTableId()); log.setServiceId(struct.getServiceId());
             log.setPublisher(user); log.setPublishTime(new Date()); log.setChangeScript(script);
             log.setPublishComment(JSONObject.of("status", "running", "fingerprint", fingerprint, "automaticRetryAllowed", false).toJSONString());
-            metaPublishLogDao.saveNewObject(log);
+            metaPublishLogDao.mergeObject(log);
             return id;
         });
     }
@@ -423,8 +455,15 @@ public class TableStructManagerImpl implements TableStructManager {
 
     @Override
     public ResponseData publishTable(TableStruct struct, UserInfo recorder) {
+        // 发布定型：草稿标识符统一大写并落库。H2 等库对未加引号标识符按大写存储，
+        // 回读元数据（大写）与草稿（小写）的大小写敏感比对永远不等，发布状态无法收敛。
+        // 归一发生在指纹比对（publishReviewed）之后，不影响已确认的预览指纹。
+        struct.normalizeIdentifiersToUppercase();
+        struct.normalizeFieldTypes();
+        tableStructDao.updateObject(new String[]{"tableName", "metadataJson"}, struct);
         // Never trust the cached N/W/S flag to authorize DDL or to skip drift checks.
-        JSONObject reviewed = previewPublish(struct.getTableId());
+        // 发布执行路径不做状态自愈：发布中的状态以发布结果为准（如索引证据陈旧须保持 W）。
+        JSONObject reviewed = previewPublish(struct.getTableId(), false);
         DataService database = metaDataCache.getDataService(struct.getServiceId());
         MetaTable pending = struct.toTableInfo(database.getDBType());
         if (VIEW.equals(pending.getTableType())) struct.setViewSql(struct.extraViewSql());
@@ -509,14 +548,20 @@ public class TableStructManagerImpl implements TableStructManager {
         int success = 0;
         for (int i = 0; i < targets.size(); i++) {
             JSONObject target = targets.getJSONObject(i);
-            // Each table has its own platform transaction; one failed DDL stops the batch.
-            ResponseData result = publisher.getObject().publishReviewed(target.getString("draftTableId"), target.getString("fingerprint"), recorder);
+            // Each table has its own platform transaction; a failed table is recorded and
+            // skipped so the rest of the batch still publishes — failures can be retried
+            // table by table after the causes are fixed.
+            ResponseData result;
+            try {
+                result = publisher.getObject().publishReviewed(target.getString("draftTableId"), target.getString("fingerprint"), recorder);
+            } catch (ObjectException error) {
+                result = ResponseData.makeErrorMessageWithData(JSONObject.of("reason", error.getMessage()), 1, error.getMessage());
+            }
             results.add(JSONObject.of("draftTableId", target.getString("draftTableId"), "result", result));
-            if (result.getCode() != 0) break;
-            success++;
+            if (result.getCode() == 0) success++;
         }
         return ResponseData.makeErrorMessageWithData(JSONObject.of("results", results, "successTables", success,
-                "remainingTables", targets.size() - results.size()), success == targets.size() ? 0 : 1,
+                "remainingTables", targets.size() - success), success == targets.size() ? 0 : 1,
                 I18nSupport.getMessage("info.200.publish_database_summary", success, results.size() - success));
     }
 

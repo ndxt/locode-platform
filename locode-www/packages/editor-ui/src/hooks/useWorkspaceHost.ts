@@ -2,6 +2,8 @@ import {
   buildFSTree,
   resolveFileIdentity,
   cloneSchema,
+  EDITOR_UNSAVED_TAB_REASON,
+  EDITOR_UNSAVED_SESSION_REASON,
   exportPageApiProjectZip,
   hasSchemaContent,
   importPageApiProjectZip,
@@ -754,7 +756,7 @@ export function useWorkspaceHost({
         const reason = tab.isGenerating
           ? '文件正在生成，已跳过'
           : tab.isDirty || fileEditor.sessions?.getSession(tab.fileId)?.dirty
-            ? '文件有未保存修改，已跳过'
+            ? EDITOR_UNSAVED_TAB_REASON
             : tab.kind === 'file' && tab.loadState === 'loading'
               ? '文件正在加载，已跳过'
               : undefined;
@@ -764,7 +766,7 @@ export function useWorkspaceHost({
         }
       }
       for (const id of fileEditor.sessions?.getDirtyFileIds?.() ?? [])
-        result[id] = '编辑会话有未保存修改，已跳过';
+        result[id] = EDITOR_UNSAVED_SESSION_REASON;
       for (const id of savingFileIdsRef.current) result[id] = '文件正在保存，已跳过';
       return result;
     });

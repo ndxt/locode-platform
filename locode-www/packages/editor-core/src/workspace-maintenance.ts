@@ -1,5 +1,23 @@
 /** Same-origin coordination for manual metadata repairs. Never stores document contents. */
 export type WorkspaceProtectedFiles = Record<string, string>;
+
+/**
+ * 「编辑器有未保存修改」类保护条目的 reason 文案。此类保护服务于对账/修复防覆盖
+ * （覆盖本地文件会丢用户可见或会话内的未保存内容）；但数据库发布/同步等设计操作
+ * 读取的是服务器已保存草稿、不触碰本地会话内容，不得被这类条目阻断——否则一个
+ * 不可见、无解除入口的脏会话会让发布永远跳过。消费方（如 synced-vfs 的
+ * withDatabaseDesignProtection）按本清单过滤。
+ */
+export const EDITOR_UNSAVED_TAB_REASON = '文件有未保存修改，已跳过';
+export const EDITOR_UNSAVED_SESSION_REASON = '编辑会话有未保存修改，已跳过';
+export const EDITOR_UNSAVED_REASONS: readonly string[] = [
+  EDITOR_UNSAVED_TAB_REASON,
+  EDITOR_UNSAVED_SESSION_REASON,
+];
+
+export function isEditorUnsavedReason(reason: string | undefined): boolean {
+  return reason !== undefined && EDITOR_UNSAVED_REASONS.includes(reason);
+}
 interface Source {
   files: WorkspaceProtectedFiles;
   ready: boolean;

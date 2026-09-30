@@ -68,6 +68,46 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
     }
   });
 
+  it('database design operations ignore editor unsaved-session protection but keep other reasons', async () => {
+    const projectId = 'database-protection-unsaved-session';
+    const baseVfs = new IndexedDBFileSystemAdapter({ scopeKey: projectId });
+    const request = vi.fn(async () => {
+      throw new Error('No network allowed');
+    });
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: projectId,
+      baseVfs,
+      client: { request } as unknown as LocodeApiClient,
+      scopeKey: projectId,
+    });
+    const scope = adapter.databaseDesignProtectionScope(projectId);
+    const protection = registerWorkspaceProtection(scope, () => ({
+      // 编辑器会话未保存类：发布读服务器已保存草稿、不碰本地会话，
+      // 不得阻断——否则不可见的脏会话会让发布永远跳过且无解除入口。
+      'dbtable:["db-a","USERS"]': '编辑会话有未保存修改，已跳过',
+      'dbresource:db-b': '文件有未保存修改，已跳过',
+      // 其他保护语义不变：仍然阻断。
+      'dbtable:["db-a","ORDERS"]': '表结构正在保存，已跳过',
+    }));
+    try {
+      await adapter.withDatabaseDesignProtection(
+        projectId,
+        [
+          { resourceId: 'db-a', tableName: 'USERS' },
+          { resourceId: 'db-b', tableName: 'USERS' },
+          { resourceId: 'db-a', tableName: 'ORDERS' },
+        ],
+        async (blocked) => {
+          expect(blocked).toEqual({ '["db-a","ORDERS"]': '表结构正在保存，已跳过' });
+        },
+      );
+      expect(request).not.toHaveBeenCalled();
+    } finally {
+      protection.dispose();
+      adapter.dispose();
+    }
+  });
+
   it.each([0, 1])(
     'backfills metadata version %i after backend upgrade without reading API bodies',
     async (oldVersion) => {

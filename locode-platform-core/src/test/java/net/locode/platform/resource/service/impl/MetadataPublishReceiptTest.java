@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * 发布尝试回执的事务语义：begin/finish 以 REQUIRES_NEW 独立提交，
- * 平台事务回滚后回执仍存活且标记 unknown，同指纹重放被拒绝。
+ * 平台事务回滚后回执仍存活且标记 unknown，进行中的同指纹重放被拒绝。
  */
 class MetadataPublishReceiptTest {
     @Test void receiptSurvivesRollbackAndSuccessIsWrittenOnlyAfterCommit() {
@@ -38,6 +38,11 @@ class MetadataPublishReceiptTest {
             throw new IllegalStateException("platform rollback after DDL");
         }));
         assertEquals("unknown", JSONObject.parseObject(dao.getObjectById(fingerprint.substring(0,32)).getPublishComment()).getString("status"));
+        // 已完结（unknown）的同指纹回执允许人工重试：覆盖更新为 running。
+        new TransactionTemplate(manager).execute(status ->
+                ReflectionTestUtils.invokeMethod(design, "beginPublishAttempt", fingerprint, draft, "tester", "DDL"));
+        assertEquals("running", JSONObject.parseObject(dao.getObjectById(fingerprint.substring(0,32)).getPublishComment()).getString("status"));
+        // 进行中（running）的同指纹回执拒绝并发重入。
         assertThrows(Exception.class, () ->
                 ReflectionTestUtils.invokeMethod(design, "beginPublishAttempt", fingerprint, draft, "tester", "DDL"));
         new TransactionTemplate(manager).execute(status -> {

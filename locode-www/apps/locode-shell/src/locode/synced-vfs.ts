@@ -14,6 +14,7 @@ import {
   assertWorkspaceWritable,
   withWorkspaceMaintenance,
   withWorkspaceWrite,
+  isEditorUnsavedReason,
 } from '@shenbi/editor-core';
 import { matchFileReference, type FileReference, type FileIdentity } from '@shenbi/editor-core';
 import {
@@ -2483,6 +2484,12 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       ],
       async () => {
         const protectedFiles = await this.reconciliationProtection(projectId);
+        // 发布/同步读取的是服务器已保存草稿，不触碰本地编辑器会话内容，
+        // 「编辑器有未保存修改」类保护（服务于对账防覆盖）在此只会制造无解除
+        // 入口的死锁——一个不可见的脏会话就能让整批发布永远跳过，故剔除。
+        // 其余保护（未同步操作、同步冲突、草稿不稳定、正在保存租约等）仍然生效。
+        for (const [id, reason] of Object.entries(protectedFiles))
+          if (isEditorUnsavedReason(reason)) delete protectedFiles[id];
         const blocked: Record<string, string> = {};
         const key = (target: { resourceId: string; tableName: string }) =>
           JSON.stringify([target.resourceId.trim(), target.tableName.trim().toUpperCase()]);

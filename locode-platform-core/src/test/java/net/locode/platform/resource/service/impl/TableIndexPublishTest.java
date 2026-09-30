@@ -76,9 +76,12 @@ class TableIndexPublishTest {
 
     private void existing(JSONObject physical) {
         MetaTable metadata = table.toTableInfo(DBType.MySql);
-        Mockito.when(manager.metaTableDao.getMetaTableByName("test-resource", "sample")).thenReturn(metadata);
+        // 发布会把草稿标识符归一为大写：库侧查找按不区分大小写模拟。
+        Mockito.when(manager.metaTableDao.getMetaTableByName(Mockito.eq("test-resource"), Mockito.anyString()))
+                .thenReturn(metadata);
         Mockito.when(manager.metaTableDao.fetchObjectReferences(metadata)).thenReturn(metadata);
-        Mockito.when(manager.metaDataManager.verifyRealTable("test-resource", "sample")).thenReturn(physical);
+        Mockito.when(manager.metaDataManager.verifyRealTable(Mockito.eq("test-resource"), Mockito.anyString()))
+                .thenReturn(physical);
     }
 
     @Test
@@ -201,7 +204,7 @@ class TableIndexPublishTest {
             existing(before);
             MetaTable metadata = manager.metaTableDao.getMetaTableByName("test-resource", "sample");
             Mockito.when(manager.metaTableDao.getObjectWithReferences(metadata.getTableId())).thenReturn(metadata);
-            Mockito.when(manager.metaDataManager.getRealTableWithColumns("test-resource", "sample"))
+            Mockito.when(manager.metaDataManager.getRealTableWithColumns(Mockito.eq("test-resource"), Mockito.anyString()))
                     .thenReturn(new SimpleTableInfo());
             DataService realDatabase = new DataService() {
                 @Override public String getClearPassword() { return ""; }
@@ -233,8 +236,10 @@ class TableIndexPublishTest {
             Mockito.verify(manager.tableStructDao, Mockito.never()).mergeObject(table);
             statement.execute("insert into sample values ('1','same')");
             Assertions.assertThrows(SQLException.class, () -> statement.execute("insert into sample values ('2','same')"));
-            // 同指纹重放被独立事务回执直接拒绝，不会再次执行 DDL。
-            Assertions.assertThrows(ObjectException.class, () -> manager.publishTable(table, user));
+            // 同指纹人工重试放行（仅 running 占位被拒）：陈旧证据仍不得标记成功，回执覆盖更新不新增。
+            var retry = manager.publishTable(table, user);
+            Assertions.assertEquals(1, retry.getCode());
+            Assertions.assertEquals("W", table.getPublishStatus());
             Assertions.assertEquals(1, platformJdbc.queryForObject(
                     "select count(*) from f_table_publish_log", Integer.class));
         }
