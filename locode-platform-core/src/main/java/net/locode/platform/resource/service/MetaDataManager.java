@@ -205,6 +205,15 @@ public interface MetaDataManager {
     void updateMetaColumnWithNullField(MetaColumn metaColumn);
 
     /**
+     * 按明确元数据 ID 批量修补表或同名汇总字段的白名单属性。
+     * @param form tableIds + props（列修补含 columnName）
+     * @param user 操作者
+     * @param columnPatch true 修补字段属性，false 修补表属性
+     * @return 逐表修补结果
+     */
+    JSONArray patchMetadata(JSONObject form, String user, boolean columnPatch);
+
+    /**
      * 获取元数据的VTO信息
      * @param databaseCode 数据库id
      * @param tableCode 表代码

@@ -423,21 +423,18 @@ public class MetaDataController extends BaseController {
             .content("删除关联关系：" + relationId));
     }
 
-    @Autowired
-    private net.locode.platform.resource.service.TableBatchManager tableBatchManager;
-
     @Operation(summary = "按明确元数据 ID 批量修改表属性", description = "tableIds + props；未提交字段不修改，显式 null 清空")
     @PutMapping("/batchUpdateTable")
     @WrapUpResponseBody
     public JSONArray batchUpdateTableProps(@RequestBody JSONObject form, HttpServletRequest request) {
-        return tableBatchManager.patchMetadata(form, SessionDataUtils.assertGetSessionUser(request).getUserCode(), false);
+        return metaDataManager.patchMetadata(form, SessionDataUtils.assertGetSessionUser(request).getUserCode(), false);
     }
 
     @Operation(summary = "按明确元数据 ID 批量修改同名字段属性")
     @PutMapping("/batchUpdateColumn")
     @WrapUpResponseBody
     public JSONArray batchUpdateTableColumns(@RequestBody JSONObject form, HttpServletRequest request) {
-        return tableBatchManager.patchMetadata(form, SessionDataUtils.assertGetSessionUser(request).getUserCode(), true);
+        return metaDataManager.patchMetadata(form, SessionDataUtils.assertGetSessionUser(request).getUserCode(), true);
     }
 
     private String getTopUnitByTableId(String tableId) {

@@ -64,11 +64,10 @@ class MetadataLayersH2Test {
         when(cache.getTableInfo(anyString())).thenAnswer(i -> meta.getObjectWithReferences(i.getArgument(0)));
         access = mock(ApplicationResourcesManager.class);
         batch = new TableBatchManagerImpl(); inject(batch, "metaTableDao", meta, "tableStructDao", drafts, "metaDataCache", cache, "applicationResourcesManager", access);
-        reverse = new MetaDataManagerImpl(); inject(reverse, "metaTableDao", meta, "metaColumnDao", columns, "metaRelationDao", relations, "tableStructDao", drafts, "metaDataCache", cache, "tableBatchManager", batch);
+        reverse = new MetaDataManagerImpl(); inject(reverse, "metaTableDao", meta, "metaColumnDao", columns, "metaRelationDao", relations, "tableStructDao", drafts, "metaDataCache", cache, "tableBatchManager", batch, "applicationResourcesManager", access);
         design = new TableStructManagerImpl(); inject(design, "metaTableDao", meta, "metaColumnDao", columns, "tableStructDao", drafts, "metaDataCache", cache, "tableBatchManager", batch, "metaDataManager", reverse);
         inject(design,"transactionManager",new org.springframework.jdbc.datasource.DataSourceTransactionManager(platform));
         MetaPublishLogDao logs = new MetaPublishLogDao(); logs.setDataSource(platform); inject(design, "metaPublishLogDao", logs);
-        inject(batch, "metaDataManager", reverse);
     }
     @AfterEach void close() throws Exception { AbstractDBConnectPools.delDataSource(resource); physical.close(); platform.destroy(); }
 
@@ -166,9 +165,9 @@ class MetadataLayersH2Test {
     @Test void explicitPatchesPreservePrimaryKeyAndNullClearsOnlySubmittedField() throws Exception {
         ddl("create table SAMPLE (ID bigint primary key)"); MetaTable m=reverse("SAMPLE");
         MetaColumn before=columns.getObjectById(new MetaColumn(m.getTableId(),"ID")); before.setSensitiveType("mask"); columns.updateObject(before);
-        batch.patchMetadata(JSONObject.of("tableIds",JSONArray.of(m.getTableId()),"props",JSONObject.of("columnName","id","fieldLabelName","标识","sensitiveType",null)),"tester",true);
+        reverse.patchMetadata(JSONObject.of("tableIds",JSONArray.of(m.getTableId()),"props",JSONObject.of("columnName","id","fieldLabelName","标识","sensitiveType",null)),"tester",true);
         MetaColumn after=columns.getObjectById(new MetaColumn(m.getTableId(),"ID")); assertTrue(after.isPrimaryKey()); assertTrue(after.isMandatory()); assertNull(after.getSensitiveType()); assertEquals("标识",after.getFieldLabelName());
-        assertThrows(ObjectException.class,()->batch.patchMetadata(JSONObject.of("filter",new JSONObject(),"props",JSONObject.of("writeOptLog",true)),"tester",false));
+        assertThrows(ObjectException.class,()->reverse.patchMetadata(JSONObject.of("filter",new JSONObject(),"props",JSONObject.of("writeOptLog",true)),"tester",false));
     }
 
     @Test void publishPreviewsIndexOnlyChanges() throws Exception {

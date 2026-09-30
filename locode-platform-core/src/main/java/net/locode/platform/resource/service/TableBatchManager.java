@@ -10,8 +10,6 @@ import java.util.List;
 
 public interface TableBatchManager {
 
-    JSONArray patchMetadata(JSONObject form, String user, boolean columnPatch);
-
     JSONArray changeDraftColumns(JSONObject form, String user, boolean delete);
 
     JSONObject captureTable(String resourceId, String tableName);

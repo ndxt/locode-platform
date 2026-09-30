@@ -3,7 +3,6 @@ package net.locode.platform.resource.service.impl;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
-import com.centit.support.algorithm.BooleanBaseOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.ddl.DDLOperations;
 import com.centit.support.database.ddl.GeneralDDLOperations;
@@ -18,12 +17,10 @@ import net.locode.platform.resource.po.MetaColumn;
 import net.locode.platform.resource.po.MetaTable;
 import net.locode.platform.resource.po.TableStruct;
 import net.locode.platform.resource.service.MetaDataCache;
-import net.locode.platform.resource.service.MetaDataManager;
 import net.locode.platform.resource.service.TableBatchManager;
 import net.locode.platform.resource.transaction.AbstractDBConnectPools;
 import net.locode.platform.resource.utils.*;
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.beans.BeanWrapperImpl;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,7 +30,7 @@ import java.sql.SQLException;
 import java.util.*;
 
 /**
- * 表结构批量维护与实时结构对比：元数据属性修补、草稿列增删，
+ * 表结构批量维护与实时结构对比：草稿列增删，
  * 以及反向工程、撤销变更与发布状态计算共用的唯一对比基准。
  * 结构事实每次操作时从真实数据库现读现用，不持久化任何快照；
  * 待发布 DDL 清单（{@link #makeAlterTableSqlList}）为空即视为没有变化。
@@ -42,55 +39,11 @@ import java.util.*;
 @Transactional
 public class TableBatchManagerImpl implements TableBatchManager {
     private static final String VIEW = "V";
-    private static final Set<String> TABLE_PROPS = Set.of("fulltextSearch", "writeOptLog", "deleteTagField", "checkVersionField", "accessType", "objectTitle", "tableLabelName", "tableComment");
-    private static final Set<String> COLUMN_PROPS = Set.of("fieldLabelName", "columnComment", "accessType", "mandatory", "lazyFetch", "referenceType", "referenceData", "checkRuleId", "checkRuleParams", "autoCreateCondition", "autoCreateRule", "autoCreateParam", "sensitiveType");
 
     @Autowired private MetaTableDao metaTableDao;
     @Autowired private TableStructDao tableStructDao;
     @Autowired private MetaDataCache metaDataCache;
     @Autowired private ApplicationResourcesManager applicationResourcesManager;
-    @Autowired private MetaDataManager metaDataManager;
-
-    @Override
-    public JSONArray patchMetadata(JSONObject form, String user, boolean columnPatch) {
-        List<MetaTable> tables = new ArrayList<>();
-        for (String id : ids(form)) {
-            MetaTable table = metaTableDao.getObjectById(id);
-            if (table == null) throw invalid("target_missing");
-            tables.add(table);
-        }
-        for (MetaTable table : tables) applicationResourcesManager.assertDataServicePower(table.getServiceId(), user);
-        JSONObject patch = form.getJSONObject("props");
-        if (patch == null || patch.isEmpty()) throw invalid("invalid_patch", "props");
-        String columnName = columnPatch ? patch.getString("columnName") : null;
-        if (columnPatch && (columnName == null || columnName.isBlank())) throw invalid("invalid_patch", "columnName");
-        Set<String> allowed = columnPatch ? COLUMN_PROPS : TABLE_PROPS;
-        for (String key : patch.keySet()) if (!(columnPatch && "columnName".equals(key)) && !allowed.contains(key)) throw invalid("invalid_patch", key);
-        JSONArray result = new JSONArray();
-        for (MetaTable original : tables) {
-            metaTableDao.listObjectsBySql("select * from F_META_TABLE where TABLE_ID = ? for update", new Object[]{original.getTableId()});
-            MetaTable table = metaTableDao.getObjectWithReferences(original.getTableId());
-            JSONObject item = identity(table.getServiceId(), table.getTableId(), table.getTableName());
-            if (columnPatch) {
-                MetaColumn column = table.getColumns().stream().filter(c -> TableStructureState.key(c.getColumnName()).equals(TableStructureState.key(columnName))).findFirst().orElse(null);
-                if (column == null) { skip(item, "column_missing"); result.add(item); continue; }
-                applyPatch(column, patch, COLUMN_PROPS);
-                // Full current record, not a default-initialized partial PO; validation runs before persistence.
-                metaDataManager.updateMetaColumnWithNullField(column);
-            } else {
-                applyPatch(table, patch, TABLE_PROPS);
-                metaTableDao.updateObject(patch.keySet().toArray(String[]::new), table);
-                metaDataCache.evictTableInfo(table.getTableId());
-            }
-            TableStruct draft = tableStructDao.getTableByName(table.getServiceId(), table.getTableName());
-            if (draft != null) {
-                draft = tableStructDao.getObjectById(draft.getTableId());
-                tableStructDao.updatePublishStatus(draft.getTableId(), status(draft));
-            }
-            item.put("status", "updated"); result.add(item);
-        }
-        return result;
-    }
 
     @Override
     public JSONArray changeDraftColumns(JSONObject form, String user, boolean delete) {
@@ -413,26 +366,6 @@ public class TableBatchManagerImpl implements TableBatchManager {
             ids.add(id);
         }
         return ids.stream().sorted().toList();
-    }
-
-    static void applyPatch(Object target, JSONObject patch, Set<String> allowed) {
-        BeanWrapperImpl bean = new BeanWrapperImpl(target);
-        for (String property : patch.keySet()) {
-            if (!allowed.contains(property)) continue;
-            Object value = patch.get(property);
-            if (value instanceof String text && text.isBlank()) value = null;
-            if (value != null && ("fulltextSearch".equals(property) || "writeOptLog".equals(property))) {
-                Boolean flag = BooleanBaseOpt.castObjectToBoolean(value, null);
-                if (flag == null) throw invalid("invalid_patch", property);
-                value = flag ? "T" : "F";
-            }
-            if (value != null && ("mandatory".equals(property) || "lazyFetch".equals(property))) {
-                value = BooleanBaseOpt.castObjectToBoolean(value, null);
-                if (value == null) throw invalid("invalid_patch", property);
-            }
-            try { bean.setPropertyValue(property, value); }
-            catch (RuntimeException e) { throw invalid("invalid_patch", property); }
-        }
     }
 
     private static JSONObject identity(String resourceId, String tableId, String name) {
