@@ -1,6 +1,7 @@
 import type {
   WorkspaceConflictRecord,
   WorkspaceFileSyncStatus,
+  WorkspaceFileSyncState,
   WorkspaceOutboxRecord,
   WorkspaceSyncPersistenceCapability,
   WorkspaceSyncSummary,
@@ -8,6 +9,7 @@ import type {
 import {
   readOutboxMetadata,
   readOutboxRecord,
+  readConflictMetadata,
   type WorkspaceOutboxMetadata,
 } from '@shenbi/editor-core';
 import { LocodeApiError, getLocodeSyncErrorKind, getLocodeErrorDetails } from './client';
@@ -311,6 +313,7 @@ export class WorkspaceSyncOutbox {
       if (this.disposed || this.paused || !isOnline()) return;
       const record = await readOutboxRecord(this.persistence, this.projectId, metadata.id);
       if (!record) continue;
+      if (record.state === 'failed' && (await this.replaceRejectedDraft(record, records))) continue;
       // The outbox is strictly ordered. A permanent failure, conflict, or unfinished
       // local transaction must be resolved before a newer mutation may reach the server.
       if (['preparing', 'failed', 'conflict'].includes(record.state)) return;
@@ -329,6 +332,135 @@ export class WorkspaceSyncOutbox {
     )[0];
     if (next && ['pending', 'retry', 'sending'].includes(next.state))
       this.schedule(Math.max(0, next.nextAttemptAt - Date.now()));
+  }
+
+  /** Retire only a known rolled-back draft rejection covered by newer unsent full drafts. */
+  private async replaceRejectedDraft(
+    rejected: WorkspaceOutboxRecord,
+    metadata: WorkspaceOutboxMetadata[],
+  ): Promise<boolean> {
+    if (
+      rejected.blockedCode !== 'WORKSPACE_ARTIFACT_VALIDATION_FAILED' ||
+      !this.persistence.applyWorkspaceRecovery ||
+      !rejected.aggregateIds.length
+    )
+      return false;
+    const ids = new Set(rejected.aggregateIds);
+    const related = metadata.filter((record) => record.aggregateIds.some((id) => ids.has(id)));
+    if (
+      related.length < 2 ||
+      related[0]?.id !== rejected.id ||
+      related.some(
+        (record, index) =>
+          record.aggregateIds.length !== ids.size ||
+          record.aggregateIds.some((id) => !ids.has(id)) ||
+          (index > 0 && (record.state !== 'pending' || record.attempts !== 0)),
+      )
+    )
+      return false;
+    if (
+      (await readConflictMetadata(this.persistence, this.projectId)).some((record) =>
+        ids.has(record.fileId),
+      )
+    )
+      return false;
+    const records: WorkspaceOutboxRecord[] = [];
+    for (const item of related) {
+      const record = await readOutboxRecord(this.persistence, this.projectId, item.id);
+      if (!record) return false;
+      records.push(record);
+    }
+    const latest = records.at(-1)!;
+    const operations = (record: WorkspaceOutboxRecord) =>
+      (record.payload as WorkspaceSyncCommitCommand).operations;
+    const initial = operations(rejected);
+    if (!Array.isArray(initial) || initial.length !== ids.size) return false;
+    const identity = (operation: WorkspaceSyncCommitCommand['operations'][number]) =>
+      JSON.stringify([
+        operation.nodeId,
+        operation.remoteId,
+        operation.fileType,
+        operation.expectedNodeRevision,
+        operation.expectedContentRevision,
+        operation.node?.id,
+        operation.node?.type,
+        operation.node?.fileType,
+        operation.node?.name,
+        operation.node?.parentId,
+        operation.node?.path,
+      ]);
+    const identities = new Map(initial.map((operation) => [operation.nodeId, identity(operation)]));
+    for (const [index, record] of records.entries()) {
+      if (
+        record.projectId !== this.projectId ||
+        Object.keys(record.localRevisions).length !== ids.size ||
+        (index === 0
+          ? record.state !== 'failed' || record.blockedCode !== rejected.blockedCode
+          : record.state !== 'pending' || record.attempts !== 0)
+      )
+        return false;
+      const items = operations(record);
+      if (
+        !Array.isArray(items) ||
+        items.length !== ids.size ||
+        new Set(items.map((item) => item.nodeId)).size !== ids.size ||
+        items.some(
+          (item) =>
+            !ids.has(item.nodeId) ||
+            item.kind !== 'upsert' ||
+            item.publish ||
+            !item.draft ||
+            identity(item) !== identities.get(item.nodeId),
+        )
+      )
+        return false;
+      if (
+        [...ids].some(
+          (id) =>
+            !Number.isInteger(record.localRevisions[id]) ||
+            record.localRevisions[id]! > latest.localRevisions[id]!,
+        )
+      )
+        return false;
+    }
+    if (![...ids].some((id) => latest.localRevisions[id]! > rejected.localRevisions[id]!))
+      return false;
+    const states: WorkspaceFileSyncState[] = [];
+    for (const id of ids) {
+      const state = await this.persistence.getFileSyncState(this.projectId, id);
+      const operation = operations(latest).find((item) => item.nodeId === id)!;
+      if (
+        !state ||
+        state.localRevision !== latest.localRevisions[id] ||
+        !['pending', 'error'].includes(state.status) ||
+        (state.remoteId && state.remoteId !== operation.remoteId) ||
+        state.remoteNodeRevision !== operation.expectedNodeRevision ||
+        state.remoteContentRevision !== operation.expectedContentRevision
+      )
+        return false;
+      states.push(state);
+    }
+    // The enclosing cross-tab send lock prevents concurrent sends. The transaction
+    // separately checks local revisions, the complete affected queue and conflicts.
+    await this.persistence.applyWorkspaceRecovery(this.projectId, {
+      expectedLocalRevisions: latest.localRevisions,
+      expectedOutbox: records,
+      expectedFileStates: states,
+      expectedConflicts: [],
+      backup: {
+        id: `rejected:${rejected.id}:${latest.id}`,
+        createdAt: Date.now(),
+        resolution: 'keep-local',
+        reason: 'rejected-replaced',
+        outbox: records,
+        files: [...ids].map((fileId) => ({ fileId })),
+      },
+      files: [],
+      replacementOutbox: [latest],
+    });
+    this.lastError = undefined;
+    this.callbacks.onChanged?.();
+    return true;
   }
 
   private async sendRecord(record: WorkspaceOutboxRecord): Promise<boolean> {

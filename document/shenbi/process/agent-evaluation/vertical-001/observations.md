@@ -191,3 +191,11 @@ attempt-17 已在 TodoWrite 一次参数恢复后转入工具发现及 artifact 
 ## VERTICAL-DB-002：合并后的回读失败被普通成功返回
 
 MCP全量回归发现10项既有数据库回读保护断言失败，源码24ca2b06f合并将独立回读异常返回为普通成功结果。恢复部分写入错误、保留已完成PUT回执和失败目标，活动记录区分写入与回读失败；无重放/伪造草稿。详见 [DB-VERIFY-7](../../2026-09-30-database-readback-failure.md)。这是通用源码及测试证据，不声称五域样本现场已发生数据丢失。
+
+## VERTICAL-FLOW-002：新草稿仍被旧拒绝请求挡住
+
+attempt-18，Trace trace_7020df85-e0fa-4b78-bd41-415f659aeb38，11:07:46.777接续，同一session_c58509ab-83b9-4dc4-8dce-7922e80c36cb、Max/glm-5.3/中等思考开启/子代理关闭。Agent单次Edit删除根moduleId、写入attrs.moduleId=9608a7606877b2452a1cdc；11:08:21.974请求、11:08:44.432单次允许，等待22458ms，授权仅该文件编辑，不证明后台保存。
+
+随后多个malformed_tool_json与正常恢复交替；局部文本出现Z.ai analyze_image占位URL，但无本地工具执行，继续沿用VERTICAL-PROTOCOL-001。11:18～11:21实际stage仍返回“请选择流程所属业务模块”，11:21:33监控停止以修复队列，checkpoint03:21:33.390Z、CLIENT_ABORTED，不归新的用户暂停或网络。34个完成轮input1290389/output2206/cache_read3191232，未完成轮usage=null；progress与最终同Trace不重复计数。11:21:59独立后台revision1003仍5份文档、无流程、R01～R12检查为空，计划hash不变。
+
+当前浏览器同步面板确认失败1/待同步2/冲突0/待恢复0及归属错误。源码严格顺序导致旧validation失败挡住后继草稿；新17项回归验证完整同身份新版本替换与并发/未知结果保护。详见 [SYNC-RECOVERY-1](../../2026-09-30-rejected-draft-recovery.md)。归因对机制高，现场完整载荷与恢复结果另验；不清空IndexedDB、不重放commit、不手工补写业务。
