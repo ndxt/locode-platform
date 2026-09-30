@@ -619,6 +619,17 @@ function runtimeInputSchema(
 
 function locodeToolEffects(name: string): NonNullable<RuntimeTool['effects']> {
   if (name === LOCODE_FLOW_LAYOUT_TOOL_NAME) return { workspace: 'none', external: 'none' };
+  if (name === LOCODE_ARTIFACT_PUBLISH_TOOL_NAME)
+    return {
+      workspace: 'none',
+      external: 'write',
+      observationOnly: (input) =>
+        isRecord(input) &&
+        typeof input.fileId === 'string' &&
+        !!input.fileId.trim() &&
+        ['api', 'page', 'mobile'].includes(String(input.fileType)) &&
+        (input.confirmPublish === undefined || input.confirmPublish === false),
+    };
   const pathRead = supportsWorkspaceArtifactPaths(name) || supportsWorkspaceApiReference(name);
   const externalWrite =
     name === LOCODE_ARTIFACT_STAGE_TOOL_NAME ||

@@ -254,7 +254,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_ARTIFACT_PUBLISH_TOOL_NAME,
     description:
-      'Preview or publish one saved API/PageSchema/mobile draft using its native resource ID. Default is read-only: validate saved content and return its exact native draftDigest and contentRevision. To publish an already authorized scope, pass confirmPublish:true and expectedDraftDigest from that reviewed preview. The backend atomically checks the digest. Independently rereads publication status; never retries uncertain writes. Saves/stage commits do not publish. Publication does not prove business runtime acceptance. Unsupported flow, ontology and React-source publication are not implied.',
+      'Preview or publish one saved API/PageSchema/mobile draft using its native resource ID. Default is read-only: validate saved content and return its exact native draftDigest and contentRevision. A valid unpublished/modified preview returns nextAction.kind=confirm_publish and its exact input. Within an authorized release scope, use that input; do not repeat the preview or resave the draft. nextAction.kind=none means the validated version is already published. Errors never suggest a confirmation replay. The backend atomically checks the digest and independently rereads publication status; never retries uncertain writes. Saves/stage commits do not publish. Publication does not prove business runtime acceptance. Unsupported flow, ontology and React-source publication are not implied.',
     inputSchema: {
       type: 'object',
       properties: {

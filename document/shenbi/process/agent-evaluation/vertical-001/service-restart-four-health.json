@@ -1,0 +1,42 @@
+[
+  {
+    "url": "http://127.0.0.1:3100/health",
+    "status": 200,
+    "contentType": [
+      "application/json"
+    ],
+    "checkedAt": "2026-09-30T12:12:32.9702163Z"
+  },
+  {
+    "url": "http://127.0.0.1:5173/api/agent/health",
+    "status": 200,
+    "contentType": [
+      "application/json"
+    ],
+    "checkedAt": "2026-09-30T12:12:32.9857587Z"
+  },
+  {
+    "url": "http://127.0.0.1:5173/apis/locode/sys/auth/currentUser",
+    "status": 401,
+    "contentType": [
+      "application/json; charset=UTF-8"
+    ],
+    "checkedAt": "2026-09-30T12:12:32.9960715Z"
+  },
+  {
+    "url": "http://127.0.0.1:8890/apis/locode/sys/auth/currentUser",
+    "status": 401,
+    "contentType": [
+      "application/json; charset=UTF-8"
+    ],
+    "checkedAt": "2026-09-30T12:12:33.0197006Z"
+  },
+  {
+    "url": "http://127.0.0.1:8890/",
+    "status": 200,
+    "contentType": [
+      "text/html"
+    ],
+    "checkedAt": "2026-09-30T12:12:33.0725762Z"
+  }
+]

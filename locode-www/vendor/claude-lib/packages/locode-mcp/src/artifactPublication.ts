@@ -29,6 +29,10 @@ export interface LocodeArtifactPublicationResult {
   validation?: LocodeArtifactValidationResult;
   acknowledgment?: 'observed' | 'unknown' | 'invalid';
   error?: string;
+  /** Confirmation is suggested only after fresh validation. Errors never suggest a write replay. */
+  nextAction?:
+    | { kind: 'confirm_publish'; input: Required<LocodeArtifactPublicationInput> }
+    | { kind: 'none' };
   runtimeAcceptance: 'unverified';
 }
 
@@ -90,7 +94,7 @@ export async function publishSavedArtifact(
     fileId: input.fileId,
     fileType: input.fileType,
     writeAttempted: false,
-    requiresConfirmation: true,
+    requiresConfirmation: false,
     readback: 'observed',
     status: before,
     runtimeAcceptance: 'unverified',
@@ -111,14 +115,36 @@ export async function publishSavedArtifact(
     };
   if (!validation.ok)
     return { ...base, validation, error: 'Saved draft validation failed; nothing was published.' };
-  if (!input.confirmPublish) return { ...base, ok: true, status: current, validation };
+  const alreadyPublished =
+    current.status === 'published' &&
+    current.hasPublishedVersion &&
+    current.draftDigest === current.publishedDigest;
+  if (!input.confirmPublish)
+    return {
+      ...base,
+      ok: true,
+      status: current,
+      validation,
+      requiresConfirmation: !alreadyPublished,
+      nextAction: alreadyPublished
+        ? { kind: 'none' }
+        : {
+            kind: 'confirm_publish',
+            input: {
+              fileId: input.fileId,
+              fileType: input.fileType,
+              confirmPublish: true,
+              expectedDraftDigest: current.draftDigest,
+            },
+          },
+    };
   const matchesDesired = (status: LocodeArtifactPublicationStatus) =>
     status.status === 'published' &&
     status.hasPublishedVersion &&
     status.draftDigest === input.expectedDraftDigest &&
     status.publishedDigest === input.expectedDraftDigest;
   if (matchesDesired(current))
-    return { ...base, ok: true, status: current, requiresConfirmation: false, validation };
+    return { ...base, ok: true, status: current, validation, nextAction: { kind: 'none' } };
 
   let acknowledgment: LocodeArtifactPublicationResult['acknowledgment'] = 'unknown';
   let failure: string | undefined;
@@ -152,6 +178,7 @@ export async function publishSavedArtifact(
       ...attempted,
       ok,
       status: after,
+      ...(ok ? { nextAction: { kind: 'none' as const } } : {}),
       ...(!ok
         ? {
             error:

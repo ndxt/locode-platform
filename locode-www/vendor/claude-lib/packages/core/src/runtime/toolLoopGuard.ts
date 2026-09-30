@@ -55,7 +55,9 @@ export class ToolLoopGuard {
     if (
       !entry ||
       (!entry.failure &&
-        (!isReadOnly(tool) || entry.readEpoch !== this.readEpoch || !entry.unchangedReads)) ||
+        (!isReadOnly(tool, call.input) ||
+          entry.readEpoch !== this.readEpoch ||
+          !entry.unchangedReads)) ||
       entry.progress !== this.progress ||
       entry.retryAt <= this.now()
     ) {
@@ -78,7 +80,10 @@ export class ToolLoopGuard {
   ): ToolLoopDecision {
     this.prune();
     // Even failed/uncertain writes may have changed state. Never suppress their readback.
-    if (!tool?.effects || tool.effects.workspace === 'write' || tool.effects.external === 'write') {
+    if (
+      !isReadOnly(tool, call.input) &&
+      (!tool?.effects || tool.effects.workspace === 'write' || tool.effects.external === 'write')
+    ) {
       this.readEpoch += 1;
     }
     const key = this.identity([call.name, call.input]);
@@ -95,12 +100,12 @@ export class ToolLoopGuard {
     if (!failed) {
       if (previous?.success && previous.success !== outcome) this.progress += 1;
       const sameRead =
-        isReadOnly(tool) &&
+        isReadOnly(tool, call.input) &&
         previous?.success === outcome &&
         !previous.failure &&
         previous.progress === this.progress &&
         previous.readEpoch === this.readEpoch;
-      const unchangedReads = isReadOnly(tool)
+      const unchangedReads = isReadOnly(tool, call.input)
         ? (sameRead ? (previous.unchangedReads ?? 0) : 0) + 1
         : 0;
       const entry: Observation = {
@@ -249,8 +254,13 @@ export class ToolLoopGuard {
   }
 }
 
-function isReadOnly(tool: Pick<RuntimeTool, 'effects'> | undefined): boolean {
+function isReadOnly(tool: Pick<RuntimeTool, 'effects'> | undefined, input: unknown): boolean {
   const effects = tool?.effects;
+  try {
+    if (effects?.observationOnly?.(input) === true) return true;
+  } catch {
+    return false;
+  }
   return (
     !!effects &&
     effects.workspace !== 'write' &&

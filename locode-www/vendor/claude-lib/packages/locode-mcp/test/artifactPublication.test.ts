@@ -81,12 +81,14 @@ test('publication preview validates saved native version without POST; confirmat
   assert.equal(result.writeAttempted, false);
   assert.equal(result.status?.draftDigest, 'digest-1');
   assert.equal(result.runtimeAcceptance, 'unverified');
+  assert.deepEqual(result.nextAction, { kind: 'confirm_publish', input: confirmed });
   assert.equal(preview.calls.filter((c) => c.method === 'POST').length, 0);
   const live = fixture();
   const saved = await live.run();
   assert.equal(saved.ok, true);
   assert.equal(saved.acknowledgment, 'observed');
   assert.equal(saved.readback, 'observed');
+  assert.deepEqual(saved.nextAction, { kind: 'none' });
   assert.equal(saved.status?.publishedDigest, 'digest-1');
   assert.deepEqual(
     live.calls.map((c) => c.method),
@@ -114,6 +116,37 @@ test('stale preview, changes during validation, invalid saved draft, and already
       f.calls.some((c) => c.method === 'POST'),
       false,
     );
+});
+
+test('a fresh already-published preview needs neither confirmation nor another save', async () => {
+  const f = fixture({ statuses: [[published], [published]] });
+  const result = await f.run(input);
+  assert.equal(result.requiresConfirmation, false);
+  assert.deepEqual(result.nextAction, { kind: 'none' });
+  assert.equal(result.writeAttempted, false);
+  assert.equal(
+    f.calls.some((c) => c.method === 'POST'),
+    false,
+  );
+});
+
+test('stale, invalid and uncertain publication outcomes never suggest a confirmation replay', async () => {
+  for (const [f, request] of [
+    [fixture(), { ...confirmed, expectedDraftDigest: 'old' }],
+    [fixture({ statuses: [[draft], [{ ...draft, contentRevision: '9' }]] }), input],
+    [fixture({ validationOk: false }), input],
+    [
+      fixture({ postError: true, statuses: [[draft], [draft], new Error('unavailable')] }),
+      confirmed,
+    ],
+    [fixture({ postStatus: 409, statuses: [[draft], [draft], [draft]] }), confirmed],
+  ] as const) {
+    const result = await f.run(request);
+    assert.equal(result.ok, false);
+    assert.equal(result.nextAction, undefined);
+    assert.equal(result.requiresConfirmation, false);
+    assert(f.calls.filter((c) => c.method === 'POST').length <= 1);
+  }
 });
 
 test('uncertain POST reconciles fresh matching publication without replay; mismatch and unreadable status remain failed', async () => {
@@ -300,6 +333,16 @@ test('embedded publication gates confirmed writes and refreshes only actual obse
     },
   );
   const tool = tools.find((t) => t.name === LOCODE_ARTIFACT_PUBLISH_TOOL_NAME)!;
+  assert.equal(tool.effects?.external, 'write');
+  assert.equal(tool.effects?.observationOnly?.(input), true);
+  assert.equal(tool.effects?.observationOnly?.({ ...input, confirmPublish: false }), true);
+  for (const request of [
+    confirmed,
+    { ...input, confirmPublish: 'true' },
+    { ...input, fileType: 'flow' },
+    null,
+  ])
+    assert.equal(tool.effects?.observationOnly?.(request), false);
   const counter = () => {
     permissions++;
   };

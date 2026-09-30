@@ -90,3 +90,27 @@ input1393737/output25664/cache-read4355392。metadata 未出现终止事件，en
 [账号回读](agent-evaluation/vertical-001/actor-access-after-attempt-23.json)。最终快照替代
 同 Trace 进度，不相加。两采集器并行登录同一账号曾使快照全部读失败；顺序重新采集后
 10项读回成功，作为观测缺口处理，不归 Agent 生成失败；今后此类采集顺序执行。
+
+## 重复发布预览修复与 attempt-24
+
+复合发布工具保留 external=write 及原权限通道，新增可信的逐入参 observationOnly 分类。
+纯预览的五次相同入参/结果触发只读退避；确认发布及未知写入后的回读解除旧只读退避，
+不把未执行返回当新证据。新鲜有效预览返回 confirm_publish 的 nextAction 和本轮摘要；
+已匹配发布返回 none，失败不建议重放写入。版本检查和后端原子摘要校验保持。
+
+复用 restart-four 日志：vendor 932、MCP 545（另1既有跳过）、Pi 126通过，完整58工作区
+构建、类型、浏览器合同及公共出口检查通过。恢复误删 core 后重新补回两个修改文件，
+TypeScript core/runtime 强制编译成功、预览守卫15项定向回归通过，日志为
+locode-platform-core/target/recompile-preview-guard-final-0930.log。Java core/reactor install
+及backend package使用JDK17成功；跳过测试的打包不计测试证据。
+
+attempt-24 是修复前真实模型证据，不能计本修复抽验通过。Trace
+trace_a421bcd9-da0b-49cd-9c66-8d538b099ebd，39完成轮input582865/output11599，
+cache-read5297792单列。19:05监控维护停止，不是用户暂停或网络故障；检查点
+2026-09-30T11:05:23.026Z。原ID驳回接口已独立确认published且摘要一致；创建接口
+revision1036的草稿与发布摘要不同，尚待按原ID确认，计划R01～R12 checks仍全部为空。
+15目标及12需求分母不变，四页面/跨域语义/业务运行未通过。最终证据与前后快照见
+agent-evaluation/vertical-001/attempt-24.evidence.json 及同目录对应文件。
+
+下一独立小批修复运行时批次边界：全局未完成不能覆盖明确检查点，局部结束不能记为
+task_verified；之后将预览和边界合并做小规模真实glm-5.3抽验，不扩展样本业务。

@@ -105,7 +105,11 @@ First settle local pending/conflict/recovery changes and independently confirm t
 this tool cannot publish an unsaved local proposal. Stage/commit never publish.
 
 Within the user's authorized release scope, confirm the reviewed preview with
-`confirmPublish:true` and `expectedDraftDigest: <status.draftDigest>`. The backend checks that
+the returned `nextAction.input` when `nextAction.kind` is `confirm_publish`; it contains
+`confirmPublish:true` and the exact reviewed `expectedDraftDigest`. Do not repeat an unchanged
+preview or save an already saved draft to advance publication. `nextAction.kind: none` means the
+current validated draft is already published. A failure supplies no confirmation action.
+The backend checks that
 digest atomically; the tool makes one publish request and independently rereads the native status.
 Require `ok:true`, `readback:"observed"`, `status.status:"published"` and matching draft/published
 digests. A lost acknowledgment can be reconciled by that fresh state, but an unknown/mismatched

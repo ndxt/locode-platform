@@ -156,6 +156,8 @@ export interface RuntimeTool extends RuntimeToolSchema {
   effects?: {
     workspace: 'none' | 'read' | 'write';
     external?: 'none' | 'read' | 'write';
+    /** Trusted per-input classification for read-only branches of compound tools. */
+    observationOnly?(input: unknown): boolean;
     /** `manual` lets the tool acquire its short lease after any permission wait. */
     workspaceLease?: 'automatic' | 'manual';
     /** Exact workspace paths mutated by this call. Omit when the target cannot be derived safely. */

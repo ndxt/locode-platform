@@ -19,6 +19,10 @@ test('Pi bounds unchanged reads, performs uncertain-write readback and resets pe
   await verifyUnchangedReadDispatch(createPiAgentRuntime);
 });
 
+test('Pi bounds compound-tool previews but allows confirmation and uncertain-write readback', async () => {
+  await verifyUnchangedReadDispatch(createPiAgentRuntime, 'publication');
+});
+
 test('Pi defers identical failing dispatches, retains compact feedback and resets for a new user run', async () => {
   let turn = 0;
   const dispatched: number[] = [];

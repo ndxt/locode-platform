@@ -27,7 +27,53 @@ it('Claude bounds unchanged reads, performs uncertain-write readback and resets 
   await verifyUnchangedReadDispatch((options) => new ClaudeCodeRuntime(options));
 });
 
+it('Claude bounds compound-tool previews but allows confirmation and uncertain-write readback', async () => {
+  await verifyUnchangedReadDispatch((options) => new ClaudeCodeRuntime(options), 'publication');
+});
+
 describe('bounded tool failure evidence', () => {
+  it('classifies compound previews by input without suppressing confirmation or its readback', () => {
+    const guard = new ToolLoopGuard();
+    const tool = {
+      effects: {
+        workspace: 'none',
+        external: 'write',
+        observationOnly: (input: unknown) => (input as { confirm?: boolean }).confirm === false,
+      },
+    } satisfies Pick<RuntimeTool, 'effects'>;
+    const preview = call({ confirm: false }, 'Publish');
+    for (let i = 0; i < 5; i++) guard.after(preview, { content: 'draft-v1' }, tool);
+    expect(guard.before(preview, tool)?.result.errorCode).toBe('TOOL_READ_BACKOFF');
+    const confirm = call({ confirm: true }, 'Publish');
+    expect(guard.before(confirm, tool)).toBeUndefined();
+    guard.after(confirm, { content: 'Response lost', isError: true }, tool);
+    expect(guard.before(preview, tool)).toBeUndefined();
+    guard.after(preview, { content: 'published-v1' }, tool);
+    expect(guard.before(preview, tool)).toBeUndefined();
+    expect(tool.effects.external).toBe('write');
+  });
+
+  it('requires a trusted strict-true observation classification and handles changed preview evidence', () => {
+    const guard = new ToolLoopGuard();
+    const preview = call({}, 'Publish');
+    const tool = {
+      effects: { workspace: 'none', external: 'write', observationOnly: () => true },
+    } satisfies Pick<RuntimeTool, 'effects'>;
+    for (let i = 0; i < 5; i++) guard.after(preview, { content: 'v1' }, tool);
+    guard.after(preview, { content: 'v2' }, tool);
+    expect(guard.before(preview, tool)).toBeUndefined();
+    for (const classify of [
+      () => false,
+      () => {
+        throw new Error('unknown input');
+      },
+    ]) {
+      const conservative = { effects: { ...tool.effects, observationOnly: classify } };
+      for (let i = 0; i < 8; i++) guard.after(preview, { content: 'v2' }, conservative);
+      expect(guard.before(preview, conservative)).toBeUndefined();
+    }
+  });
+
   it('defers a sixth unchanged read without replaying cached success as fresh evidence', () => {
     const guard = new ToolLoopGuard();
     const request = call({ path: 'a' }, 'Read');
