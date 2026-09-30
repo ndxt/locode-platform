@@ -1,5 +1,160 @@
 # CHANGELOG
 
+## cloud-v0.1.63 - 2026-09-30
+
+- Version: 0.1.63
+- Previous tag: cloud-v0.1.62
+- Source commit: be7058642b6c66d224d7aae6d22909fc2a3eacbb
+
+### Notes
+
+- 工作流布局均衡紧凑、手工保护与局部整理；MCP 和 Skills 3.0.0 版本提示同步
+
+### Changes
+
+- be7058642 test(shenbi): 补齐五域接口版本与账号验收证据
+- 576df6338 chore(locode-mcp): 确认 3.0.0 npm 发布与安装验收
+- 89786c668 feat(locode-mcp)!: 发布工作流布局与技能契约 3.0.0
+- c2208d9c3 chore(workflow): 同步主分支最新协议修复
+- 1c58e6ae2 test(database): 对齐草稿回读失败的部分提交断言
+- 16c801302 chore(workflow): 合并主分支更新并集成布局优化
+- e6339621e fix(shenbi): 隔离协议拒绝响应并保留原始审计
+- 0859dd53d fix(shenbi): 恢复被旧拒绝草稿阻塞的同步队列
+- 8589aeac3 fix(database-er): 反向工程对话框与画布文档格式恢复修复
+- b0671beee fix(metadata): H2 发布链路修复与新建草稿标识符统一大写
+- 11da27bf5 fix(config): ES cluster-name 修正为实际集群名 locode
+- cb2df7692 fix(shenbi): 对齐流程模块字段和暂存诊断
+- 2eabc5aa5 fix(database): 恢复草稿回读失败的部分写入错误
+- 36e4aa05d fix(shenbi): 限定参数恢复指令的生效轮次
+- 00d4296e5 docs(shenbi): 更新剩余优化计划并恢复五域评测
+- dda1d8b86 docs(shenbi): 记录五域评测恢复与上下文预算缺口
+- 5e412e18e fix(resource): 按保存的资源身份读取数据库连接
+- 57a87cdbb fix(metadata): 消除 MetaDataManager 与 TableBatchManager 循环依赖
+- 9af9d5f6b 整理代码
+- 34bf62fba refactor(metadata): 合并 TableBaselineManager 入 TableBatchManager 并内联发布回执管理
+- 92a6bccd7 refactor(metadata): 发布状态对比复用待发布 DDL 判据，移除基线表持久化
+- ab3351c49 feat(locode-mcp): 统一布局候选接口与技能保护规则
+- c6bd14d46 feat(workflow): 预览局部整理并保护手工布局
+- 75e7bdfd5 feat(workflow-layout): 支持均衡紧凑与固定选区约束
+- 2d6d42a8b fix(editor): 合并远端更新并修复跨文件脏标记
+- 8e6d6626c feat(locode-mcp): 统一工作流布局工具与技能生成规范
+- 40fd74165 feat(workflow): 支持可撤销的端口折线编辑与布局持久化
+- 158cada78 feat(workflow): 抽取共享布局引擎与几何校验
+- 9b2adf10f fix(editor): 修复草稿恢复后的冲突残留与跳过提示
+- 69792365b fix(locode-mcp): 统一工作流拓扑校验与技能规则
+- d43935f57 fix(ontology): 恢复物理快照表建模候选回退；修复阶段5最佳实践测试路径
+- 58153b133 fix(workflow): 限制普通节点单出线并调整审批分流
+- 9c235ed7b perf(ontology): 依赖索引发布时全量重建，仅保留最新版本
+- 361f0323f fix(ontology): 右侧属性面板无法录入中文——跨树面板自由文本统一非受控
+- d52a9cd25 refactor(ontology): 发布流程简化——删预检与令牌、评审连发、技术检查点击驱动
+- e02ff3fb3 fix(workflow): 统一紧凑节点样式并修正布局端口
+- 1353f3450 fix(ontology): 校验链路四项修复——保存后假脏死循环、列表跨编辑保留、IME、未实现标记
+- 8457cbd00 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- a5320d9fc 微调
+- 4dffb52f6 fix(editor-core): 同步 renderer tab 保存后的宿主 EditorState 脏标记镜像
+- 206dab108 docs 整理PPT文档
+- 30e7f113d feat(ontology): 诊断分级展示与分类批量修复
+- c9f02793b feat(project-stats): 接口活跃/失败调用排行改为纵向柱状图
+- 24ca2b06f merge: 合并远端 master 并保留表结构改造
+- 3c27422ca fixs(bug)修改获取路由接口列表错误
+- 454c97fea docs(agent): 区分本体语义身份与文档存储身份
+- 7e8db0755 perf(agent): 精简数据库上下文并保留完整分页证据
+- 82bdd6f7d fix(agent): 限定工作区检索范围并记录本体生成证据
+- 14ef4608c fix(agent): 统一工作区本体文件后缀并记录实测恢复
+- 7f33cafad 更改H2内置数据库前缀为_H2
+- d36fe5301 fix(database): 贯通索引发布与独立回读验证
+- 0df2ac114 fix(agent): 去掉文件读取中的重复文档正文
+- bee4be256 docs(agent): 记录读取恢复实测与需求覆盖缺口
+- 72978d9cb fix(agent): 明确完整读取恢复并按实际范围判定
+- 58f0f9122 docs(agent): record live module creation and recovery evidence
+- 417ade4e4 feat(agent): create business modules with stable identity and readback
+- 975830f18 fix(shenbi): 提前拒绝文档类型冲突并记录五域评测证据
+- b3e82bf88 docs(agent): 记录五域评测恢复与独立回读边界
+- 06cc7613c fix(agent): 核对文档回读身份并保留模块范围
+- 07239b699 docs(agent): 固定五域纵向评测需求与验收分母
+- cb6354b0b feat(agent): 绑定本体草稿版本与后台语义诊断
+- 4d635075c feat(agent): 绑定真实成果身份并核验跨域字段引用
+- 626d14d17 feat(agent): 从权威计划核对完整需求分母
+- cb1a275b5 feat(agent): 绑定跨域上游版本并局部重开失效证据
+- 9eac5426f test(metadata): 补充隔离回归与分层迁移说明
+- 9dcc2cc9f feat(agent): 增加数据库三层差异与表行为验证门禁
+- ee9ba12b7 feat(metadata): 接入工作区保护并适配管理员与 MCP 操作
+- c8606abf7 refactor(database-er): 统一多库文档身份与共享草稿生命周期
+- 783246b04 refactor(metadata): 分离反向工程与草稿恢复并建立正式基线
+- a1c44ee4e fix(agent): 按JDBC标识符规则核验真实表身份
+- 93a43bb5c feat(agent): 增加严格物理表结构回读与约束证据
+- 80b1e877e Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 4761bf239 feat(resource): checkVersionField 统一兼容属性名与列名并修复乐观锁静默失效
+- 42ec7e310 feat(agent): 接入数据库原生分层验证与完整结构验收
+- 08305f87c Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- a02374b0b docs(metadata): 补充两配置字段的等价简写形式与 AI 生成标准格式
+- 5c581e02b fix(agent): 严格核对数据库草稿回读并更新接续计划
+- 95cd95b0a Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 8733eba45 docs(metadata): 补充 MetaTable 逻辑删除标志与乐观锁版本字段格式规范
+- 92fc7d36b test(agent): 记录独立接口生成验收通过及真实用量
+- 379d6b338 fix(agent): 逐项审计响应契约并消除验收漏检
+- a56e493ff fix(skills): 明确响应描述数组并记录独立失败样本
+- 667ce8e2a fix(skills): 明确响应状态码类型并保留真实复测证据
+- 8990a23e8 test(agent): 固化接口生成前向验收并补齐契约指导
+- 8ea141bf9 fix(agent): 保留历史工具失败与未执行状态
+- ebd34ad3f feat(agent): 精简常驻任务账本并提供分页证据查询
+- 720ecfbbe refactor(agent): 删除旧账本迁移并校验任务范围完整性
+- c7276baab feat(agent): 限制无变化的重复读取并保留回读能力
+- 43b046448 feat(agent): 为资源发现增加分页和定向筛选
+- f5c4d4e57 refactor(skills): 按接口任务加载资料并统一契约语义
+- 41aed49ae docs(skills): 统一ID分配规则并删除错误重复配方
+- 737275f90 fix(agent): 精确发现工具并避免无关上下文扩张
+- cb8b9fc28 refactor(agent): 精简逐轮上下文并按需加载测试配方
+- 561838bfe fix(agent): 约束技能资源路由并补齐读取来源
+- abd52e1a0 feat(agent): 按需读取应用正文并分页发现成果
+- 6cd85f58c 表结构改造需求文档
+- 274d90acc feat(agent): 共享工具发现并按需发送 Max 领域 schema
+- 27571c625 fix(agent): 保留语义疑点解决审计并重新验证成果
+- ff725c136 feat(agent): 按参数与错误证据退避重复失败工具调用
+- 39f4f37b0 refactor(skills): 按需加载跨域映射与运行验收配方
+- befc8a08b fix(skills): 统一后台身份规则并删除短ID兼容校验
+- 679092f76 fix(agent): 防止冷却目标占满批次验证名额
+- 574df7702 fix(agent): 分离接口响应语义并按真实结果验收负例
+- 90bfd3aea fix(agent): 按接口版本预检请求体并记录执行阶段
+- 606ebd367 fix(agent): 公开测试用例结构并在后台访问前拒绝错误输入
+- 55ca7f422 feat(agent): 展示上下文来源分项并区分未测量状态
+- e3ee32173 fix(agent): 统一 Pi 出站上下文来源计量与压缩后快照
+- 82cb86c52 refactor(skills): remove legacy migration and preserve unmanaged files
+- 1485b318a refactor(skills): route remaining domains through focused references
+- 12190714d refactor(gateway): remove redundant loop source compatibility field
+- c2772a07d fix(skills): detect generated contract content drift and preserve usage guidance
+- 245f36aff Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 79563a686 refactor(resource): 删除无消费的 updateCheckTimestamp 字段
+- 802d752ba fix(agent-pi): 保留批量账本并接入回读完成门禁
+- e32229244 refactor(skills): 按场景拆分数据库流程与本体资料
+- 38ce2f792 perf(agent-pi): 共享参考正文投影并保持压缩后全文可见
+- ee048a283 perf(agent-pi): 按当前完整上下文去重技能正文
+- 2d76f0918 test(agent): 统一工具规模基准并稳定权限超时回归
+- 0791c970b Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 7744b2a9f docs(claude): 同步 IM 能力位置至 packages/im
+- ed8af1dda fix(application): 项目统计排除逻辑删除的接口/页面/流程
+- 87ef431c2 fix(agent-pi): 恢复资源真实重读并删除无效缓存机制
+- 2733b562a perf(agent-core): 仅在当前请求中去重完整MCP资源正文
+- 800cffb49 fix(agent-ui): 对齐测试契约并修复折叠思考滚动触发
+- adde8ec4a refactor(api-doc): 从动态接口元数据生成展示与导出
+- e1847d53d feat(agent-core): 按实际出站上下文记录来源占比
+- 2c68ec119 fix(agent-hosts): 补齐调度和调试可见性事件处理
+- 8fd906941 fix(shenbi): 统一接口契约元数据并移除旧Swagger工具
+- 6f9ad2218 refactor(skills): 精简高频入口并按场景加载参考资料
+- 424cc4f1a docs(agent): 将上下文瘦身与技能库整理纳入首批计划
+- f2fbd130b perf(agent): 避免重复注入当前上下文中的技能正文
+- e99e94edf fix(agent): 退避期间使变更成果的旧验收状态失效
+- 48b245c8c docs(agent): 归档长任务观测证据与能力增强计划
+- 71178189e fix(gateway): 保留请求体类型的缺省与显式值语义
+- e934efa32 fix(agent): 加固长任务验证恢复与运行诊断
+- 015d40aff docs: retain Agent observation checkpoint before service refresh
+- b7c84b004 fix: avoid repeated conflict copy suffixes during recovery
+- 581b3b84e docs(sync): 记录合并版本加载及零冲突回读证据
+- e49e1725f merge: integrate upstream sync coordination and protect stale acknowledgements
+- f3f5fc37e fix(sync): reconcile agent drafts and canonical directory identities
+- 0fe8c5c8a fix(deploy): 固定 Harbor 上传端点并隔离推送认证
+
+
 ## cloud-v0.1.62 - 2026-09-24
 
 - Version: 0.1.62
