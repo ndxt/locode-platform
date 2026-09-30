@@ -97,6 +97,41 @@ describe('runtime tool input admission', () => {
     expect(admitRuntimeToolCall(call, [requiredValueTool])).toBe(call);
   });
 
+  it('gives bounded schema enum choices without disclosing or coercing rejected input', () => {
+    const tool = {
+      ...requiredValueTool,
+      inputSchema: {
+        type: 'object',
+        properties: { value: { enum: ['query', 'path', 'cookie', 'header'] } },
+      },
+    };
+    const call = { id: 'enum', name: tool.name, input: { value: 'private-rejected-value' } };
+    let rejection: ToolInputAdmissionError | undefined;
+    try {
+      admitRuntimeToolCall(call, [tool]);
+    } catch (error) {
+      rejection = error as ToolInputAdmissionError;
+    }
+    expect(rejection?.issues).toEqual(['/value must be one of ["query","path","cookie","header"]']);
+    expect(toolInputRecoveryMessage(rejection!, 1, 1)).toContain(
+      '["query","path","cookie","header"]',
+    );
+    expect(JSON.stringify(rejection)).not.toContain('private-rejected-value');
+    expect(call.input.value).toBe('private-rejected-value');
+
+    tool.inputSchema.properties.value.enum = Array.from(
+      { length: 100 },
+      (_, i) => 'x'.repeat(500) + i,
+    );
+    expect(() =>
+      admitRuntimeToolCall(call, [{ ...tool, inputSchema: structuredClone(tool.inputSchema) }]),
+    ).toThrowError(
+      expect.objectContaining({
+        issues: ['/value must match one of 100 declared enum values; see the tool input schema'],
+      }),
+    );
+  });
+
   it('directs embedded Locode artifact recovery to short workspace paths', () => {
     const message = toolInputRecoveryMessage(
       new ToolInputAdmissionError({
@@ -115,6 +150,65 @@ describe('runtime tool input admission', () => {
 });
 
 describe('QueryEngine tool input recovery', () => {
+  it('repairs an enum using its choices and executes only the valid call once', async () => {
+    const executed: unknown[] = [];
+    const tool: RuntimeTool = {
+      ...requiredValueTool,
+      inputSchema: {
+        type: 'object',
+        properties: { value: { type: 'string', enum: ['query', 'path', 'cookie', 'header'] } },
+        required: ['value'],
+        additionalProperties: false,
+      },
+      async *execute(input) {
+        yield* [];
+        executed.push(input);
+        return { content: 'saved' };
+      },
+    };
+    let turn = 0;
+    const model = new ScriptedBrowserModel(async (request) => {
+      turn += 1;
+      if (turn === 2) {
+        expect(request.toolChoice).toBe('required');
+        expect(request.tools.map((candidate) => candidate.name)).toEqual([tool.name]);
+        expect(request.messages.at(-1)?.content).toContain('["query","path","cookie","header"]');
+      }
+      return browserStreamEvents(
+        turn === 3
+          ? [
+              { type: 'text_delta', text: 'done' },
+              { type: 'message_stop', stopReason: 'stop' },
+            ]
+          : [
+              { type: 'message_start', messageId: `enum_${turn}` },
+              {
+                type: 'tool_use_delta',
+                index: 0,
+                toolUseId: `enum_call_${turn}`,
+                name: tool.name,
+                inputDelta: JSON.stringify({ value: turn === 1 ? 'body' : 'query' }),
+              },
+              { type: 'message_stop', stopReason: 'tool_calls' },
+            ],
+      );
+    });
+    const workspace = createMemoryWorkspaceAdapter();
+    const runtime = await createClaudeCodeAgentRuntime({
+      adapters: {
+        model,
+        workspace,
+        permissions: browserAutoPermission(),
+        storage: createMemoryStorageAdapter(),
+      },
+      toolRegistry: { createTools: () => [tool] },
+    });
+    const session = await runtime.createSession({ cwd: workspace.cwd() });
+    const events = await collectBrowserEvents(session.send('save metadata'));
+    expect(executed).toEqual([{ value: 'query' }]);
+    expect(turn).toBe(3);
+    expect(events.at(-1)).toMatchObject({ type: 'result', isError: false });
+  });
   it('restores task tools after schema repair even when execution returns a business gate', async () => {
     const executed: string[] = [];
     const gatedTool: RuntimeTool = {

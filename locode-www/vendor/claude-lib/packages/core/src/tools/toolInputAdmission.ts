@@ -249,18 +249,36 @@ function validatorFor(tool: RuntimeToolSchema): ValidateFunction {
 
 function formatValidationIssues(errors: ErrorObject[] | null | undefined): string[] {
   if (!errors?.length) return ['input did not match the declared JSON schema'];
-  return errors.slice(0, 4).map((error) => {
-    const path = error.instancePath || '/';
-    if (error.keyword === 'required') {
-      const missing = readString(error.params, 'missingProperty');
-      return `${path} is missing required field${missing ? ` "${missing}"` : ''}`;
-    }
-    if (error.keyword === 'additionalProperties') {
-      const property = readString(error.params, 'additionalProperty');
-      return `${path} contains unsupported field${property ? ` "${property}"` : ''}`;
-    }
-    return `${path} ${error.message ?? `failed ${error.keyword} validation`}`;
-  });
+  return errors.slice(0, 4).map(formatToolInputValidationIssue);
+}
+
+/** Schema-only repair hints: never include the rejected argument or silently normalize it. */
+export function formatToolInputValidationIssue(error: ErrorObject): string {
+  const path = error.instancePath || '/';
+  if (error.keyword === 'required') {
+    const missing = readString(error.params, 'missingProperty');
+    return `${path} is missing required field${missing ? ` "${missing}"` : ''}`;
+  }
+  if (error.keyword === 'additionalProperties') {
+    const property = readString(error.params, 'additionalProperty');
+    return `${path} contains unsupported field${property ? ` "${property}"` : ''}`;
+  }
+  if (error.keyword === 'enum' && Array.isArray(error.params.allowedValues)) {
+    const values: unknown[] = error.params.allowedValues;
+    const shortPrimitives =
+      values.length <= 8 &&
+      values.every(
+        (value) =>
+          value === null ||
+          typeof value === 'boolean' ||
+          (typeof value === 'number' && Number.isFinite(value)) ||
+          (typeof value === 'string' && value.length <= 80),
+      );
+    const choices = shortPrimitives ? JSON.stringify(values) : undefined;
+    if (choices && choices.length <= 256) return `${path} must be one of ${choices}`;
+    return `${path} must match one of ${values.length} declared enum values; see the tool input schema`;
+  }
+  return `${path} ${error.message ?? `failed ${error.keyword} validation`}`;
 }
 
 function readString(value: Record<string, unknown>, key: string): string | undefined {

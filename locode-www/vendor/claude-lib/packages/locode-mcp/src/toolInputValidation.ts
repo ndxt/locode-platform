@@ -1,4 +1,5 @@
-import Ajv, { type ErrorObject, type ValidateFunction } from 'ajv';
+import Ajv, { type ValidateFunction } from 'ajv';
+import { formatToolInputValidationIssue } from '@local/claude-code-agent-runtime/browser';
 import { sanitizeLocodeMcpMessage } from './outputSanitizer.js';
 import { sha256Hex } from './sha256.js';
 import { LOCODE_ARTIFACT_TOOLS, resolveLocodeToolWireName } from './toolDefinitions.js';
@@ -104,7 +105,7 @@ export function validateLocodeToolInput(name: string, input: unknown): Record<st
   if (!validate(normalizedInput)) {
     throw new LocodeToolInputValidationError(
       wireName,
-      (validate.errors ?? []).map(formatSchemaIssue),
+      (validate.errors ?? []).map(formatToolInputValidationIssue),
       normalizedInput,
     );
   }
@@ -208,17 +209,4 @@ function describeValueType(value: unknown): string {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
-function formatSchemaIssue(issue: ErrorObject): string {
-  const path = issue.instancePath || '$';
-  if (issue.keyword === 'required') {
-    const missing = (issue.params as { missingProperty?: string }).missingProperty;
-    return `${path} is missing required property ${missing ?? '(unknown)'}`;
-  }
-  if (issue.keyword === 'additionalProperties') {
-    const property = (issue.params as { additionalProperty?: string }).additionalProperty;
-    return `${path} contains unsupported property ${property ?? '(unknown)'}`;
-  }
-  return `${path} ${issue.message ?? `failed ${issue.keyword}`}`;
 }

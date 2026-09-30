@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME } from '../src/toolDefinitions.js';
+import {
+  LocodeToolInputValidationError,
+  validateLocodeToolInput,
+} from '../src/toolInputValidation.js';
+
+test('canonical MCP validator gives enum choices without mutation or argument echo', () => {
+  const input = {
+    fileId: 'api-id',
+    reviewedMetadata: {
+      params: [{ paramName: 'field', paramIn: 'private-invalid-input' }],
+    },
+  };
+  assert.throws(
+    () => validateLocodeToolInput(LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME, input),
+    (error: unknown) => {
+      assert.ok(error instanceof LocodeToolInputValidationError);
+      assert.deepEqual(error.issues, [
+        '/reviewedMetadata/params/0/paramIn must be one of ["query","path","cookie","header"]',
+      ]);
+      assert.ok(!JSON.stringify(error).includes('private-invalid-input'));
+      return true;
+    },
+  );
+  assert.equal(input.reviewedMetadata.params[0].paramIn, 'private-invalid-input');
+});
+
+test('canonical body and non-body descriptors remain distinct and valid', () => {
+  const input = {
+    fileId: 'api-id',
+    reviewedMetadata: {
+      params: ['query', 'path', 'cookie', 'header'].map((paramIn) => ({
+        paramName: 'field',
+        paramIn,
+      })),
+      requestBody: {
+        required: true,
+        schema: { type: 'object', properties: { quantity: { type: 'number' } } },
+      },
+    },
+  };
+  assert.equal(validateLocodeToolInput(LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME, input), input);
+  assert.throws(
+    () =>
+      validateLocodeToolInput(LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME, {
+        ...input,
+        reviewedMetadata: { params: [{ paramName: 'quantity', paramIn: 'body' }] },
+      }),
+    LocodeToolInputValidationError,
+  );
+});

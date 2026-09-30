@@ -43,6 +43,7 @@ export {
   ToolInputAdmissionError,
   admitRuntimeToolCall,
   assertDirectedToolInputRecoveryCalls,
+  formatToolInputValidationIssue,
   isRawToolInput,
   isToolInputAdmissionError,
   parseRuntimeToolInput,

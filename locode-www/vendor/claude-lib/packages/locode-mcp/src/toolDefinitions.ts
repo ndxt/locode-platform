@@ -1058,7 +1058,7 @@ const LOCODE_BASE_TOOLS: Array<{
             params: {
               type: 'array',
               description:
-                'Reviewed canonical parameter descriptors, not debug defaults. Each item uses paramName, optional paramIn (query/path/cookie/header), type, required, description, etc.',
+                'Reviewed non-body parameter descriptors, not debug defaults. paramIn permits only query/path/cookie/header. JSON body fields belong in requestBody.schema, never params. Each item uses paramName, type, required, description, etc.',
               items: {
                 type: 'object',
                 properties: {

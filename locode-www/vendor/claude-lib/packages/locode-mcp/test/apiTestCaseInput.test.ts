@@ -18,7 +18,7 @@ const wrap = (content: unknown) => ({
 });
 const invalid: Array<[unknown, RegExp]> = [
   [wrap({ method: 'GET' }), /kind/],
-  [wrap({ kind: 'api', request: { secret: 'sensitive-value' } }), /unsupported property request/],
+  [wrap({ kind: 'api', request: { secret: 'sensitive-value' } }), /unsupported field "request"/],
   [wrap({ kind: 'api', query: 'sensitive-value' }), /query.*object/],
   [
     wrap({ kind: 'api', assertions: [{ target: '$.code', operator: 'eq', expected: 0 }] }),
@@ -29,7 +29,7 @@ const invalid: Array<[unknown, RegExp]> = [
   [wrap({ kind: 'api', cleanupSteps: [{ method: 'DELETE' }] }), /cleanupSteps\/0.*path/],
   [wrap({ kind: 'api', executionMode: 'published' }), /executionMode/],
   [wrap({ kind: 'api-static', checks: ['not-a-check'] }), /checks\/0/],
-  [wrap({ kind: 'api-static', query: {} }), /unsupported property query/],
+  [wrap({ kind: 'api-static', query: {} }), /unsupported field "query"/],
   [
     { fileId: 'fixture-api', cases: [null, { name: 'fixture', content: { kind: 'api-static' } }] },
     /cases\/0/,
@@ -123,7 +123,7 @@ test('embedded input failure does not echo case payload or call save', async () 
   let step = await iterator.next();
   while (!step.done) step = await iterator.next();
   assert.equal(step.value.isError, true);
-  assert.match(step.value.content, /unsupported property request/);
+  assert.match(step.value.content, /unsupported field "request"/);
   assert.equal(JSON.stringify(step.value).includes('sensitive-value'), false);
   assert.equal(calls, 0);
 });
@@ -156,7 +156,7 @@ test('stdio advertises and validates the same detailed content schema before IO'
       arguments: invalid[1]![0] as Record<string, unknown>,
     });
     assert.equal(response.isError, true);
-    assert.match(JSON.stringify(response), /unsupported property request/);
+    assert.match(JSON.stringify(response), /unsupported field \\"request\\"/);
     assert.equal(JSON.stringify(response).includes('sensitive-value'), false);
     assert.equal(calls, 0);
   } finally {

@@ -245,3 +245,8 @@ attempt-19 同 session，12:20:18.393 接续一次，Trace trace_7cdb539f-9f5d-4
 14:18:12 attempt-20以tool_input_invalid结束。浏览器显示save_contract_metadata的reviewedMetadata.params两项paramIn不在枚举，定向输入恢复一次后仍非法，Tool input recovery exhausted，No tool was executed。Trace/build同本轮，停止事件与参数路径证据高，生成原因/实际枚举值未采集，不能补兼容别名或臆测归因。候选工具definition、canonical元数据参考和定向恢复提示，回归标准是合法枚举发现/错误定位/模型修订后真实保存回读，非法输入写前拒绝继续保持；质量和成本仍未通过。
 
 14:24后台revision1013独立回读同意原ID已保存、hash cb15d3fe…，6接口草稿其中5发布；原计划/全分母/checks保持，驳回/4页面/映射及运行未完成。这与14:10旧stage错误并不矛盾，不用后续保存倒推精确恢复机制。随后同意第6项授权按原批准范围执行/回读，U及原权限摘要不变；1项等待。最终Trace46完成轮input2182385/output12509/cache4022464，失败/未完成usage另列，最终替代progress不相加。
+
+源码确认通用反馈缺少合法枚举值，已统一Core/MCP格式器并补API请求体Skills规则。
+925项vendor、517项MCP回归通过，非法调用零执行、合法修复只执行一次；公共出口/浏览器/类型验证通过。
+实际非法值及生成原因仍未知，现场合法修订/保存回读待加载后验证；
+候选路径/边界见[交付记录](../../2026-09-30-tool-schema-feedback.md)。不据此关闭五域或恢复验收。

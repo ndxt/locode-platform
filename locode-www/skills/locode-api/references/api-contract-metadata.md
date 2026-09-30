@@ -12,7 +12,9 @@ sufficient for a conceptual explanation; read graph or save recipes only when do
 | Mock/example text | `meta.fakeData` | root `fakeData` |
 
 `params` is an array with paramName, paramIn, type, description, required and supported schema
-constraints; authentication headers are platform-owned. Top-level Gateway `params` contains
+constraints. `paramIn` permits only `query`, `path`, `cookie`, `header`; never `body`.
+JSON body fields belong in `requestBody.schema.properties`, not this array.
+Authentication headers are platform-owned. Top-level Gateway `params` contains
 debug/default values, not descriptors. `requestBody` is `{ required, schema }`; body properties
 belong in that schema. MCP exposes it as `inputSchema.properties.body`, with no second body wrapper.
 `responses` is an array, for example `[{"statusCode":"200","schema":{"type":"string"}}]`,
