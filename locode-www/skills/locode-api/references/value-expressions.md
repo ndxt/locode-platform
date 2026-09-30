@@ -20,6 +20,9 @@ For function details, read `recipes/expression-functions.md`; read
 | `leftValue`  | `{ "__type__": "leftValue", "value": "varName" }` | Assignment target, read through `getLeftValue(...)`                            | Assignment/append targets                            |
 
 Do not write `{ "__type__": "constant" }`; constants are stored directly.
+Do not write `{ "__type__": "function", "value": "currentTimestamp()" }`; the backend returns
+that object literally. Evaluate functions with `variable.value` or a `template.value` expression
+starting with `=`. SQL timestamp parameters must receive the evaluated date/time value, not JSON.
 
 ## Template String Modes
 

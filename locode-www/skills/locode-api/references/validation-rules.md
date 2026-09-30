@@ -124,7 +124,7 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - Paged SQL query nodes must expose `pageNo` and `pageSize` in the final SQL parameter map. Generated
   examples should bind them explicitly as `queryParams.pageNo` and `queryParams.pageSize`.
 - Default SQL query output is an array. Branch/detail references must use `node_sql.size`,
-  `node_sql[0].fieldName`, or `node_sql.objList` for page-info results; direct `node_sql.fieldName`
+  `${node_sql[0].fieldName}`, or `node_sql.objList` for page-info results; direct `node_sql.fieldName`
   is valid only with `firstRowAsObject: true`.
 - SQL run `runSql` must not contain Gateway context roots such as `__request_params` or
   `__request_body`. SQL text references SQL parameter map names only; request/body values are mapped

@@ -53,7 +53,7 @@ Use this before generating or reviewing a Gateway `sql-query` node.
   `queryParams` value. For unclear SQL bindings, `__debugSql=true` prints merged/translated params
   in backend error-level logs; inspect only the authorized diagnostic scope.
 - When a branch reads a default SQL query result, treat it as an array: use `node_sql.size > 0` for
-  existence, `node_sql[0].fieldName` for the first row, and `node_sql.objList` only for paged page
+  existence, `${node_sql[0].fieldName}` for the first row, and `node_sql.objList` only for paged page
   info results.
 
 ## Anti-Patterns
@@ -64,6 +64,6 @@ Use this before generating or reviewing a Gateway `sql-query` node.
 - Do not generate redundant `AS camelCase` aliases for ordinary columns such as `goods_id AS goodsId`;
   the computed single-row Oracle exception above does not apply to ordinary physical columns.
 - Do not write branch expressions like `node_sql.stockId` for a default SQL query. Use
-  `node_sql[0].stockId` with a size guard, or set `firstRowAsObject: true` for one-row queries.
+  `${node_sql[0].stockId}` with a size guard, or set `firstRowAsObject: true` for one-row queries.
 - Do not bind raw user input into `order by` through `inplace`; use fixed ordering unless the
   value is explicitly whitelisted before it reaches SQL.

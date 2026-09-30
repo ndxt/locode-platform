@@ -127,7 +127,7 @@ express.
   `pageNo/pageSize` in `queryParams` because current backend reads paging from the final SQL
   parameter map.
 - Default SQL query output is an array. Branch conditions should use `node_sql.size > 0`,
-  `node_sql[0].fieldName`, or `node_sql.objList.size > 0` for page-info results; direct
+  `${node_sql[0].fieldName}`, or `node_sql.objList.size > 0` for page-info results; direct
   `node_sql.fieldName` is valid only when `firstRowAsObject: true`.
 - SQL result fields are consumed as camelCase after backend conversion. Downstream branch
   expressions, `script` nodes, and `sql-run.runParams` should use `stockNum` / `stockId`, not

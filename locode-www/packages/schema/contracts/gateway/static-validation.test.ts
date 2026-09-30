@@ -1,6 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import { validateGatewayApiStaticDocument } from './static-validation';
 
+describe('native function parameters', () => {
+  it.each([
+    [{ __type__: 'function', value: 'currentDatetime()' }, true],
+    [{ __type__: 'variable', value: 'currentDatetime()' }, false],
+    [{ __type__: 'template', value: '=currentDatetime()' }, false],
+  ])('checks nested SQL parameters: %j', (now, invalid) => {
+    const result = validateGatewayApiStaticDocument(
+      {
+        type: 'api-gateway',
+        nodes: [{ id: 'write', kind: 'sql-run', config: { runParams: { now } } }],
+        edges: [],
+      },
+      { checks: ['expressions'] },
+    );
+    expect(
+      result.issues.some((issue) => issue.ruleId === 'expression-unsupported-function-wrapper'),
+    ).toBe(invalid);
+    expect(result.ok).toBe(!invalid);
+    if (invalid) expect(result.issues[0]?.target).toBe('write.config.runParams.now');
+  });
+});
+
 const validDocument = {
   id: 'api1',
   name: '测试接口',

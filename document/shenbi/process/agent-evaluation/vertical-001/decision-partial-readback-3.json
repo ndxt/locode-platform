@@ -1,0 +1,443 @@
+{
+  "caseId": "VERTICAL-001",
+  "observedAt": "2026-09-30T19:04:02.171Z",
+  "targetDenominator": 15,
+  "requirementDenominator": 12,
+  "globalComplete": false,
+  "artifacts": [
+    {
+      "fileId": "322857e86c216686fdae36",
+      "nodes": [
+        {
+          "id": "node_start",
+          "kind": "start",
+          "config": null
+        },
+        {
+          "id": "node_gate",
+          "kind": "branch",
+          "config": null
+        },
+        {
+          "id": "node_denied",
+          "kind": "end",
+          "config": null
+        },
+        {
+          "id": "node_load",
+          "kind": "query",
+          "config": null
+        },
+        {
+          "id": "node_record_gate",
+          "kind": "branch",
+          "config": null
+        },
+        {
+          "id": "node_record_error",
+          "kind": "end",
+          "config": null
+        },
+        {
+          "id": "node_load_node",
+          "kind": "flow-query",
+          "config": null
+        },
+        {
+          "id": "node_node_gate",
+          "kind": "branch",
+          "config": null
+        },
+        {
+          "id": "node_node_error",
+          "kind": "end",
+          "config": null
+        },
+        {
+          "id": "node_load_flow",
+          "kind": "flow-query",
+          "config": null
+        },
+        {
+          "id": "node_bind_gate",
+          "kind": "branch",
+          "config": null
+        },
+        {
+          "id": "node_bind_error",
+          "kind": "end",
+          "config": null
+        },
+        {
+          "id": "node_done_gate",
+          "kind": "branch",
+          "config": null
+        },
+        {
+          "id": "node_active_gate",
+          "kind": "branch",
+          "config": null
+        },
+        {
+          "id": "node_active_error",
+          "kind": "end",
+          "config": null
+        },
+        {
+          "id": "node_submit",
+          "kind": "submit-flow",
+          "config": null
+        },
+        {
+          "id": "node_read_node",
+          "kind": "flow-query",
+          "config": null
+        },
+        {
+          "id": "node_read_flow",
+          "kind": "flow-query",
+          "config": null
+        },
+        {
+          "id": "node_outcome_gate",
+          "kind": "branch",
+          "config": null
+        },
+        {
+          "id": "node_outcome_error",
+          "kind": "end",
+          "config": null
+        },
+        {
+          "id": "node_written_gate",
+          "kind": "branch",
+          "config": null
+        },
+        {
+          "id": "node_write",
+          "kind": "sql-run",
+          "config": {
+            "databaseId": "TestOnt01:H2",
+            "runSql": "update VE_20260928_REQUEST set status = 'approved', decision = 'approved', reviewed_at = :now where id = :id and status = 'pending' and applicant_id = :applicant",
+            "runParams": {
+              "now": {
+                "__type__": "function",
+                "value": "currentTimestamp()"
+              },
+              "id": {
+                "__type__": "variable",
+                "value": "node_load.id"
+              },
+              "applicant": {
+                "__type__": "variable",
+                "value": "node_load.applicantId"
+              }
+            },
+            "isAppendRequestParams": false,
+            "name": "条件回写终态",
+            "description": "pending→approved 条件 UPDATE（affectedRows==1 才成功）；双终态一致：流程 C/agree 与业务 approved 同时成立"
+          }
+        },
+        {
+          "id": "node_write_gate",
+          "kind": "branch",
+          "config": null
+        },
+        {
+          "id": "node_write_error",
+          "kind": "end",
+          "config": null
+        },
+        {
+          "id": "node_recover",
+          "kind": "sql-run",
+          "config": {
+            "databaseId": "TestOnt01:H2",
+            "runSql": "update VE_20260928_REQUEST set status = 'approved', decision = 'approved', reviewed_at = :now where id = :id and status = 'pending' and applicant_id = :applicant",
+            "runParams": {
+              "now": {
+                "__type__": "function",
+                "value": "currentTimestamp()"
+              },
+              "id": {
+                "__type__": "variable",
+                "value": "node_load.id"
+              },
+              "applicant": {
+                "__type__": "variable",
+                "value": "node_load.applicantId"
+              }
+            },
+            "isAppendRequestParams": false,
+            "name": "恢复回写",
+            "description": "已完成分支下业务侧仍 pending 的恢复补写，保持双终态一致"
+          }
+        },
+        {
+          "id": "node_recover_gate",
+          "kind": "branch",
+          "config": null
+        },
+        {
+          "id": "node_recover_error",
+          "kind": "end",
+          "config": null
+        },
+        {
+          "id": "node_end",
+          "kind": "end",
+          "config": null
+        },
+        {
+          "id": "node_already_end",
+          "kind": "end",
+          "config": null
+        },
+        {
+          "id": "node_recover_end",
+          "kind": "end",
+          "config": null
+        }
+      ],
+      "failures": [
+        {
+          "logId": "3RnBFup_RXScf4MCHzH_Nw",
+          "runner": "Uscubjwi",
+          "nodeCount": 15,
+          "nodeSuccessPieces": 0,
+          "otherMessage": "Cannot parse \"TIMESTAMP\" constant \"{\"\"__type__\"\":\"\"function\"\",\"\"value\"\":\"\"currentTimestamp()\"\"}\"; SQL statement:\nupdate VE_20260928_REQUEST set status = '***', decision = '***', reviewed_at = ? where id = ? and status = '***' and applicant_id = ? [22007-232]",
+          "runBeginTime": "2026-10-01 02:53:11.354"
+        },
+        {
+          "logId": "z8_hcOy4RaacQrH32aHx-g",
+          "runner": "Uscubjwi",
+          "nodeCount": 9,
+          "nodeSuccessPieces": 3,
+          "otherMessage": "流程实例与业务记录不匹配，不可办理",
+          "runBeginTime": "2026-10-01 02:53:11.018"
+        }
+      ],
+      "logReadError": null,
+      "excludedPriorLogIds": [
+        "jFxkFYsoRiCtSQsjjxN9tQ",
+        "D5iLBkv5T--nhgZ0aHY1PQ"
+      ]
+    },
+    {
+      "fileId": "a611b540138b4fd0e3676e",
+      "nodes": [
+        {
+          "id": "node_start",
+          "kind": "start",
+          "config": null
+        },
+        {
+          "id": "node_gate",
+          "kind": "branch",
+          "config": null
+        },
+        {
+          "id": "node_denied",
+          "kind": "end",
+          "config": null
+        },
+        {
+          "id": "node_load",
+          "kind": "query",
+          "config": null
+        },
+        {
+          "id": "node_record_gate",
+          "kind": "branch",
+          "config": null
+        },
+        {
+          "id": "node_record_error",
+          "kind": "end",
+          "config": null
+        },
+        {
+          "id": "node_load_node",
+          "kind": "flow-query",
+          "config": null
+        },
+        {
+          "id": "node_node_gate",
+          "kind": "branch",
+          "config": null
+        },
+        {
+          "id": "node_node_error",
+          "kind": "end",
+          "config": null
+        },
+        {
+          "id": "node_load_flow",
+          "kind": "flow-query",
+          "config": null
+        },
+        {
+          "id": "node_bind_gate",
+          "kind": "branch",
+          "config": null
+        },
+        {
+          "id": "node_bind_error",
+          "kind": "end",
+          "config": null
+        },
+        {
+          "id": "node_done_gate",
+          "kind": "branch",
+          "config": null
+        },
+        {
+          "id": "node_active_gate",
+          "kind": "branch",
+          "config": null
+        },
+        {
+          "id": "node_active_error",
+          "kind": "end",
+          "config": null
+        },
+        {
+          "id": "node_submit",
+          "kind": "submit-flow",
+          "config": null
+        },
+        {
+          "id": "node_read_node",
+          "kind": "flow-query",
+          "config": null
+        },
+        {
+          "id": "node_read_flow",
+          "kind": "flow-query",
+          "config": null
+        },
+        {
+          "id": "node_outcome_gate",
+          "kind": "branch",
+          "config": null
+        },
+        {
+          "id": "node_outcome_error",
+          "kind": "end",
+          "config": null
+        },
+        {
+          "id": "node_written_gate",
+          "kind": "branch",
+          "config": null
+        },
+        {
+          "id": "node_write",
+          "kind": "sql-run",
+          "config": {
+            "databaseId": "TestOnt01:H2",
+            "runSql": "update VE_20260928_REQUEST set status = 'rejected', decision = 'rejected', reviewed_at = :now where id = :id and status = 'pending' and applicant_id = :applicant",
+            "runParams": {
+              "now": {
+                "__type__": "function",
+                "value": "currentTimestamp()"
+              },
+              "id": {
+                "__type__": "variable",
+                "value": "node_load.id"
+              },
+              "applicant": {
+                "__type__": "variable",
+                "value": "node_load.applicantId"
+              }
+            },
+            "isAppendRequestParams": false,
+            "name": "条件回写终态",
+            "description": "pending→rejected 条件 UPDATE（affectedRows==1 才成功）；双终态一致：流程 F/reject 与业务 rejected 同时成立"
+          }
+        },
+        {
+          "id": "node_write_gate",
+          "kind": "branch",
+          "config": null
+        },
+        {
+          "id": "node_write_error",
+          "kind": "end",
+          "config": null
+        },
+        {
+          "id": "node_recover",
+          "kind": "sql-run",
+          "config": {
+            "databaseId": "TestOnt01:H2",
+            "runSql": "update VE_20260928_REQUEST set status = 'rejected', decision = 'rejected', reviewed_at = :now where id = :id and status = 'pending' and applicant_id = :applicant",
+            "runParams": {
+              "now": {
+                "__type__": "function",
+                "value": "currentTimestamp()"
+              },
+              "id": {
+                "__type__": "variable",
+                "value": "node_load.id"
+              },
+              "applicant": {
+                "__type__": "variable",
+                "value": "node_load.applicantId"
+              }
+            },
+            "isAppendRequestParams": false,
+            "name": "恢复回写",
+            "description": "已完成分支下业务侧仍 pending 的恢复补写，保持双终态一致"
+          }
+        },
+        {
+          "id": "node_recover_gate",
+          "kind": "branch",
+          "config": null
+        },
+        {
+          "id": "node_recover_error",
+          "kind": "end",
+          "config": null
+        },
+        {
+          "id": "node_end",
+          "kind": "end",
+          "config": null
+        },
+        {
+          "id": "node_already_end",
+          "kind": "end",
+          "config": null
+        },
+        {
+          "id": "node_recover_end",
+          "kind": "end",
+          "config": null
+        }
+      ],
+      "failures": [
+        {
+          "logId": "j-TPEV5tTi-aoo0-6ydTZQ",
+          "runner": "Uscubjwi",
+          "nodeCount": 15,
+          "nodeSuccessPieces": 0,
+          "otherMessage": "Cannot parse \"TIMESTAMP\" constant \"{\"\"__type__\"\":\"\"function\"\",\"\"value\"\":\"\"currentTimestamp()\"\"}\"; SQL statement:\nupdate VE_20260928_REQUEST set status = '***', decision = '***', reviewed_at = ? where id = ? and status = '***' and applicant_id = ? [22007-232]",
+          "runBeginTime": "2026-10-01 02:53:12.566"
+        }
+      ],
+      "logReadError": null,
+      "excludedPriorLogIds": [
+        "od4QKIm8Tgi3NZ6atzhbrg",
+        "fzyn5K5ESYyIS5cqWkzVOg"
+      ]
+    }
+  ],
+  "nativeLogTimeZone": "+08:00",
+  "boundaries": [
+    "Native GET/read only; no replay of confirmed workflow decisions or business recovery writes.",
+    "Business remains pending while native workflow decisions are terminal; HTTP business failure does not prove no side effect.",
+    "API log list and detail timestamps differ; current run attribution uses the native detail clock with explicit +08:00. Earlier log IDs remain recorded as excluded."
+  ]
+}

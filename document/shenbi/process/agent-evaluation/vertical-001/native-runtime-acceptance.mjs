@@ -46,6 +46,8 @@ if (previous) {
       c.evidence?.workflow?.instState === 'N';
   }) && previous.operations.filter(operation => operation.method === 'POST').every(operation =>
     (operation.outcome === 'rejected' && operation.businessCode === 702) ||
+    (operation.role === 'A' && operation.api === api.approve &&
+      operation.outcome === 'rejected' && operation.businessCode === 403) ||
     (operation.api === api.submit && operation.outcome === 'response-observed'));
   assert.ok(initialRejected || confirmedSubmit || observedPending || rejectedDecisions,
     'Only the known initial rejection or confirmed submit before a reader assertion can be resumed');
@@ -186,7 +188,11 @@ try {
     assert.deepEqual(before.map(r => r.id).sort(), [legalId, spoofId].sort());
     legal = { row: await detail(legalId), response: { ok: true } };
     spoof = { row: await detail(spoofId), response: { ok: true } };
-    assert.ok(spoof.row?.status === 'draft' && spoof.row.flowInstId === null);
+    const priorRejectedFlow = previous.cases.find(c => c.id === 'reject-double-terminal').evidence?.workflow;
+    assert.ok((spoof.row?.status === 'draft' && spoof.row.flowInstId === null) ||
+      (priorRejectedFlow?.instState === 'N' && spoof.row?.status === 'pending' &&
+        spoof.row.flowInstId === priorRejectedFlow.flowInstId),
+      'Read the original second record; skip its confirmed submission only when its pending identity matches');
     const confirmed = previous.operations.filter(operation => operation.method === 'POST' &&
       operation.api === api.submit && operation.outcome === 'response-observed' &&
       operation.inputSha256 === hash({ id: legalId }));
@@ -194,6 +200,13 @@ try {
       ((confirmed.length === 1 || previous.cases.find(c => c.id === 'submit').outcome === 'passed') &&
         legal.row?.status === 'pending' && typeof legal.row.flowInstId === 'string'),
       'Read the existing identity and skip the already confirmed submit');
+    for (const [caseId, record] of [['approve-double-terminal', legal.row], ['reject-double-terminal', spoof.row]]) {
+      const prior = previous.cases.find(c => c.id === caseId);
+      if (prior.outcome === 'failed' && prior.evidence?.workflow?.instState === 'N') {
+        assert.ok(record.status === 'pending' && record.flowInstId === prior.evidence.workflow.flowInstId,
+          'The previously rejected decision must still match its original pending business/flow identity');
+      }
+    }
     for (const record of [legal.row, spoof.row]) {
       report.records.push(pick(record));
     }
@@ -208,7 +221,7 @@ try {
     row.flowInstId === null && row.decision === null && row.reviewedAt === null, { row: pick(row), response: legal.response.ok });
   assert.ok(row, 'Legal save failed; retain the rest of the denominator unverified');
   await mark('owner-query', row.applicantId === actors.A.userCode, { row: pick(row), listOwners: (await list()).map(r => r.applicantId) });
-  await mark('server-owned-fields', spoof.response.ok ? !!spoof.row && spoof.row.applicantId === actors.A.userCode &&
+  if (spoof.row?.status === 'draft') await mark('server-owned-fields', spoof.response.ok ? !!spoof.row && spoof.row.applicantId === actors.A.userCode &&
     spoof.row.status === 'draft' && spoof.row.flowInstId === null && spoof.row.decision === null && spoof.row.reviewedAt === null &&
     !!spoof.row.createdAt && !String(spoof.row.createdAt).startsWith('2000-01-01')
     : !spoof.response.unknown && spoof.observedRows === 0, { row: pick(spoof.row), rejected: !spoof.response.ok });
@@ -261,13 +274,31 @@ try {
   const self = await call('A', 'approve', { id: row.id, nodeInstId });
   await mark('self-approval', !self.ok && !self.unknown && (await detail(row.id))?.status === 'pending', { rejected: !self.ok });
   assert.ok(!self.unknown, 'Unknown self-approval result stops dependent mutations');
+  let wrongBinding = null;
+  if (spoof.row.status === 'pending' && spoof.row.flowInstId) {
+    const otherActive = (await actors.B.client.request(`/flow/view/nodes/${spoof.row.flowInstId}`))
+      .filter(node => node.nodeState === 'N');
+    assert.equal(otherActive.length, 1);
+    assert.notEqual(otherActive[0].nodeInstId, nodeInstId);
+    const result = await call('B', 'approve', { id: row.id, nodeInstId: otherActive[0].nodeInstId });
+    const current = await detail(row.id);
+    const other = await detail(spoof.row.id);
+    wrongBinding = { rejected: !result.ok, unknown: result.unknown ?? false,
+      originalPendingUnchanged: current?.status === 'pending' && current.flowInstId === pending.flowInstId &&
+        other?.status === 'pending' && other.flowInstId === spoof.row.flowInstId };
+    if (result.ok || result.unknown || !wrongBinding.originalPendingUnchanged) {
+      await mark('approve-double-terminal', false, { wrongBinding });
+      assert.fail('Cross-business node binding did not reject cleanly; no dependent decision is dispatched');
+    }
+  }
   const decision = await call('B', 'approve', { id: row.id, nodeInstId });
   const approved = await detail(row.id);
   const complete = await flow(pending.flowInstId);
   const approvalNode = await completedDecision(pending.flowInstId, nodeInstId, 'agree');
-  const approvalComplete = decision.ok && approved?.status === 'approved' && complete.instState === 'C' && approvalNode.matched;
+  const approvalComplete = decision.ok && approved?.status === 'approved' && approved.decision === 'approved' &&
+    !!approved.reviewedAt && approved.flowInstId === pending.flowInstId && complete.instState === 'C' && approvalNode.matched;
   await mark('approve-double-terminal', approvalComplete,
-    { row: pick(approved), workflow: complete, node: approvalNode });
+    { row: pick(approved), workflow: complete, node: approvalNode, wrongBinding });
   assert.ok(!decision.unknown, 'Unknown approval result stops dependent mutations');
   for (const [id, role, key, body] of [
     ['repeat-approval', 'B', 'approve', { id: row.id, nodeInstId }],
@@ -279,7 +310,8 @@ try {
     }
     const result = await call(role, key, body);
     const current = await detail(row.id);
-    await mark(id, !result.unknown && current?.status === 'approved' && current.flowInstId === pending.flowInstId,
+    await mark(id, !result.unknown && current?.status === 'approved' &&
+      hash(pick(current)) === hash(pick(approved)),
       { rejected: !result.ok, row: pick(current) });
     assert.ok(!result.unknown, 'Unknown terminal mutation stops this branch');
   }
@@ -304,16 +336,26 @@ try {
   const rejectFlow = await flow(rejectPending.flowInstId);
   const rejectionNode = await completedDecision(rejectPending.flowInstId, rejectInput.nodeInstId, 'reject');
   const rejectionComplete = rejected.ok && finalRejected?.status === 'rejected' &&
-    ['C', 'F'].includes(rejectFlow.instState) && rejectionNode.matched;
+    finalRejected.decision === 'rejected' && !!finalRejected.reviewedAt &&
+    finalRejected.flowInstId === rejectPending.flowInstId && ['C', 'F'].includes(rejectFlow.instState) && rejectionNode.matched;
   await mark('reject-double-terminal', rejectionComplete,
     { row: pick(finalRejected), workflow: rejectFlow, node: rejectionNode });
   assert.ok(!rejected.unknown, 'Unknown rejection result stops dependent mutations');
   if (rejectionComplete) {
     const repeatedReject = await call('B', 'reject', rejectInput);
-    await mark('repeat-rejection', !repeatedReject.unknown && (await detail(rejection.row.id))?.status === 'rejected',
+    const repeatedRecord = await detail(rejection.row.id);
+    await mark('repeat-rejection', !repeatedReject.unknown && repeatedRecord?.status === 'rejected' &&
+      hash(pick(repeatedRecord)) === hash(pick(finalRejected)),
       { rejected: !repeatedReject.ok });
   } else report.cases.find(c => c.id === 'repeat-rejection').evidence = {
     reason: 'Successful terminal rejection prerequisite is absent; no dependent POST dispatched.' };
+  const finalInstances = await observer.service.listFlowInstances({ flowCode: 'c38161b2654f17c00a2e3b', pageSize: 100 });
+  assert.equal(finalInstances.rows.length, finalInstances.total, 'Final full instance denominator must remain observable');
+  const linked = finalInstances.rows.filter(instance => [row.id, rejection.row.id].includes(instance.flowOptId));
+  report.lifecycleTotals = { totalInstances: finalInstances.total, originalBusinessRecords: 2,
+    observedLinkedInstances: linked.length, flowInstIds: linked.map(instance => instance.flowInstId).sort() };
+  assert.deepEqual(linked.map(instance => instance.flowInstId).sort(),
+    [pending.flowInstId, rejectPending.flowInstId].sort(), 'No hidden duplicate instance may be excluded');
 } catch (error) {
   report.failure = { ...safeError(error),
     reason: error instanceof assert.AssertionError ? error.message : 'Native request or fixture setup failed' };

@@ -569,6 +569,16 @@ function validateExpressions(issues: GatewayApiStaticIssue[], nodes: StaticGatew
           actual: value,
         });
       }
+      if (isRecord(value) && value.__type__ === 'function') {
+        addIssue(issues, {
+          ruleId: 'expression-unsupported-function-wrapper',
+          category: 'expressions',
+          message: `参数 ${path} 使用了不支持的 function 包装；函数调用应放在 variable.value 或 template.value 的 = 表达式中，否则运行时会返回包装对象`,
+          target: path,
+          nodeId: node.id,
+          actual: value,
+        });
+      }
       if (typeof value !== 'string') return;
       if (value.includes('{{') || value.includes('}}')) {
         addIssue(issues, {

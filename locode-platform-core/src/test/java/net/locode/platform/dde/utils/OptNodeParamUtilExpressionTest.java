@@ -23,6 +23,16 @@ import static org.mockito.Mockito.*;
 class OptNodeParamUtilExpressionTest {
 
     @Test
+    void functionWrapperRemainsLiteralWhileVariableEvaluatesNestedSqlDateParameter() {
+        JSONObject wrapper = JSONObject.of("__type__", "function", "value", "currentDatetime()");
+        JSONObject literalParams = (JSONObject) param("p", JSONObject.of("now", wrapper));
+        assertEquals(wrapper, literalParams.get("now"));
+        JSONObject evaluatedParams = (JSONObject) param("p", JSONObject.of("now",
+            JSONObject.of("__type__", "variable", "value", "currentDatetime()")));
+        assertInstanceOf(java.util.Date.class, evaluatedParams.get("now"));
+    }
+
+    @Test
     void rawConstantsAreReturnedAsIs() {
         assertEquals("literal", param("p", "literal"));
         assertEquals(18, param("p", 18));

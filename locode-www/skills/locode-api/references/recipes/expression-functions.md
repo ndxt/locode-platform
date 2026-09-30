@@ -14,9 +14,9 @@ Branch `conditions[].expression` must evaluate to a real boolean:
 ```text
 node_query_stock.size > 0
 node_query_stock.size == 0
-node_query_stock[0].stockNum >= __request_body.quantity
-isempty(node_query_stock[0].stockId)
-isnotempty(node_query_stock[0].stockId)
+${node_query_stock[0].stockNum} >= __request_body.quantity
+isempty(${node_query_stock[0].stockId})
+isnotempty(${node_query_stock[0].stockId})
 regexmatch("^[A-Z0-9]+$", __request_body.goodsCode)
 ```
 
@@ -25,10 +25,10 @@ Do not use a raw non-boolean value as a branch condition unless the field is alr
 ## SQL Query Result Access
 
 - Default `sql-query` output is an array: use `node_sql.size > 0` and
-  `node_sql[0].fieldName`.
+  `${node_sql[0].fieldName}`.
 - `firstRowAsObject: true` output is one object: use `node_sql.fieldName`.
 - Paging output with page info is `{ objList, pageDesc }`: use
-  `node_sql.objList.size > 0` and `node_sql.objList[0].fieldName`.
+  `node_sql.objList.size > 0` and `${node_sql.objList[0].fieldName}`.
 - Returned SQL labels are normally converted from `snake_case` to camelCase, so read `stockId`,
   not `stock_id`, after `sql-query`.
 

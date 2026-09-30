@@ -105,7 +105,7 @@ Use this checklist before finalizing Gateway API JSON.
   aliases, for example `applyId`, `apply_id`, and `APPLY_ID`, because script nodes may receive Java
   Map objects before conversion is visible.
 - SQL query result references match backend shape: default arrays use `node_sql.size` and
-  `node_sql[0].fieldName`; `firstRowAsObject: true` may use `node_sql.fieldName`; page-info results
+  `${node_sql[0].fieldName}`; `firstRowAsObject: true` may use `node_sql.fieldName`; page-info results
   use `node_sql.objList`.
 - Paged SQL query nodes include `queryParams.pageNo` and `queryParams.pageSize`.
 - SQL run nodes were checked against `sql-run-base.md` and the smallest matching SQL run recipe.
