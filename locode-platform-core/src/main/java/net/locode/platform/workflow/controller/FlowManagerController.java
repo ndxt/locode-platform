@@ -305,7 +305,7 @@ public class FlowManagerController extends BaseController {
         return ResponseData.makeSuccessResponse();
     }
 
-    @Operation(summary = "节点操作日志")
+    @Operation(summary = "节点操作日志", description = "按时间倒序返回最近200条；更多记录通过系统日志分页接口查询")
     @GetMapping("/nodeLogs/{flowInstId}/{nodeInstId}")
     @WrapUpResponseBody
     public List<? extends OperationLog> listNodeLogs(

@@ -122,6 +122,9 @@ Require `ok:true`, `readback:"observed"`, `status.status:"published"` and matchi
 digests. A lost acknowledgment can be reconciled by that fresh state, but an unknown/mismatched
 readback remains unfinished: read before another write, never replay blindly. An already matching
 published version returns without a POST. Runtime acceptance and permission checks remain separate.
+Once this native publication readback matches, use its compact receipt; do not reread the complete
+draft solely to prove publication. `file_read.publishTime` is not digest-matching publication evidence.
+Read full content again for a new edit, observed version drift, or unresolved content/readback.
 Workflow publication checks a runnable native version and semantic content across generated runtime IDs.
 This tool does not publish ontology or React-source drafts; follow their own release contracts.
 

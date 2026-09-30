@@ -8,7 +8,7 @@ const { LocodeArtifactService, LocodeBackendClient } = await import(
 const base = 'http://127.0.0.1:8080';
 
 // Existing documented development accounts. Never log credentials or response headers.
-export async function connect(role = 'admin') {
+export async function connect(role = 'admin', viaFrontend = false) {
   const environment = await readFile(new URL('document/model-design/process/test-ontplogy-case.md', root), 'utf8');
   const account = role === 'admin'
     ? environment.match(/username：([^\s]+) password：([^\s。]+)/)
@@ -25,6 +25,8 @@ export async function connect(role = 'admin') {
   assert.equal(body.code, 0, 'Development login rejected');
   const token = response.headers.get('x-auth-token');
   assert.ok(token, 'Development session missing');
-  const options = { baseUrl: base, apiPrefix: '/apis', auth: { kind: 'session', token }, fetchImpl: (url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(30000) }) };
+  const options = { baseUrl: viaFrontend ? 'http://127.0.0.1:5173' : base,
+    apiPrefix: viaFrontend ? '/apis/locode' : '/apis', auth: { kind: 'session', token },
+    fetchImpl: (url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(30000) }) };
   return { client: new LocodeBackendClient(options), service: new LocodeArtifactService({ ...options, applicationId: 'TestOnt01' }) };
 }
