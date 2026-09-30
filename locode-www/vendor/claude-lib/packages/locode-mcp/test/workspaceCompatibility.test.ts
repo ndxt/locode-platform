@@ -259,7 +259,9 @@ test('Markdown diff compares source text and reports new or changed checkpoints'
   assert.equal(same?.changed, false);
   assert.equal(changed?.changed, true);
   assert.equal(empty?.changed, true);
-  assert.equal(fresh?.changed, true);
+  assert.equal(fresh?.changed, null);
+  assert.equal(fresh?.baseReadback, 'unavailable');
+  assert.equal(fresh?.changePage.total, null);
   assert.match(JSON.stringify(changed?.changes), /source/);
   assert.equal(f.writes().length, 0);
 });

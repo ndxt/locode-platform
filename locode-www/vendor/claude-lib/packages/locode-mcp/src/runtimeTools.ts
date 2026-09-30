@@ -680,9 +680,12 @@ async function hydrateRuntimeArtifactsFromPaths(
       'Embedded Locode artifact tools accept only { paths: ["/workspace/..."] } input.',
     );
   }
-  const unsupported = Object.keys(input).filter(
-    (field) => field !== 'applicationId' && field !== 'paths',
-  );
+  const accepted = new Set([
+    'applicationId',
+    'paths',
+    ...(name === LOCODE_ARTIFACT_DIFF_TOOL_NAME ? ['offset', 'limit', 'expectedSnapshots'] : []),
+  ]);
+  const unsupported = Object.keys(input).filter((field) => !accepted.has(field));
   if (unsupported.length > 0) {
     throw new Error(
       `Embedded Locode artifact tools accept workspace paths only; unsupported field(s): ${unsupported

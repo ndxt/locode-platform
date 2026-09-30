@@ -1198,8 +1198,27 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_ARTIFACT_DIFF_TOOL_NAME,
     description:
-      'Diff generated Locode page/api/flow JSON, Markdown plans/notes (fileType: md, source text), or react-page TSX source against existing backend drafts without writing data.',
-    inputSchema: artifactBatchInputSchema(),
+      'Compare proposed artifacts with fresh backend drafts without writing. Returns complete change counts, a bounded page of paths and typed value previews, and base/proposed SHA-256 comparison digests. Previews never contain full nested documents. Read needed source with file_read. An unavailable base returns changed:null, not a create decision. To continue a page, use nextOffset and all returned snapshot digests in artifact order; changed content requires restarting at offset 0. Comparison digests do not prove publication or runtime acceptance.',
+    inputSchema: {
+      ...artifactBatchInputSchema(),
+      properties: {
+        ...artifactBatchInputSchema().properties,
+        offset: { type: 'integer', minimum: 0 },
+        limit: { type: 'integer', minimum: 1, maximum: 100 },
+        expectedSnapshots: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              baseDigest: { type: 'string', pattern: '^[a-f0-9]{64}$' },
+              proposedDigest: { type: 'string', pattern: '^[a-f0-9]{64}$' },
+            },
+            required: ['baseDigest', 'proposedDigest'],
+            additionalProperties: false,
+          },
+        },
+      },
+    },
   },
   {
     name: LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,

@@ -290,13 +290,25 @@ export interface LocodeFileSearchResult {
 
 export interface LocodeArtifactDiffInput {
   artifacts: LocodeArtifactInput[];
+  offset?: number;
+  limit?: number;
+  /** Same artifact order; required for subsequent pages, binding both compared contents. */
+  expectedSnapshots?: Array<{ baseDigest: string; proposedDigest: string }>;
+}
+
+export interface LocodeArtifactDiffValue {
+  kind: 'string' | 'number' | 'boolean' | 'null' | 'array' | 'object';
+  value?: number | boolean | null;
+  length?: number;
+  preview?: string;
+  truncated?: boolean;
 }
 
 export interface LocodeArtifactDiffChange {
   path: string;
   type: 'added' | 'removed' | 'changed';
-  before?: unknown;
-  after?: unknown;
+  beforeValue?: LocodeArtifactDiffValue;
+  afterValue?: LocodeArtifactDiffValue;
 }
 
 export interface LocodeArtifactDiffResult {
@@ -305,8 +317,18 @@ export interface LocodeArtifactDiffResult {
   fileId?: string;
   name?: string;
   path?: string;
-  operation: 'create' | 'update' | 'unknown';
-  changed: boolean;
+  operation: 'update' | 'unknown';
+  changed: boolean | null;
+  baseReadback: 'observed' | 'unavailable';
+  snapshot: { baseDigest: string | null; proposedDigest: string };
+  readError?: { name: string; httpStatus?: number; businessCode?: number };
+  changePage: {
+    total: number | null;
+    offset: number;
+    limit: number;
+    returned: number;
+    nextOffset: number | null;
+  };
   changes: LocodeArtifactDiffChange[];
 }
 

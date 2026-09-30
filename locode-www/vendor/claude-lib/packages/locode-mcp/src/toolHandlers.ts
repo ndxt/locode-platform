@@ -910,7 +910,20 @@ async function executeLocodeArtifactToolInternal(
     });
   }
   if (name === LOCODE_ARTIFACT_DIFF_TOOL_NAME) {
-    return await service.diffArtifacts({ artifacts: readArtifacts(input) });
+    const parsed = isRecord(input) ? input : {};
+    return await service.diffArtifacts({
+      artifacts: readArtifacts(input),
+      ...(parsed.offset !== undefined ? { offset: parsed.offset as number } : {}),
+      ...(parsed.limit !== undefined ? { limit: parsed.limit as number } : {}),
+      ...(parsed.expectedSnapshots !== undefined
+        ? {
+            expectedSnapshots: parsed.expectedSnapshots as Array<{
+              baseDigest: string;
+              proposedDigest: string;
+            }>,
+          }
+        : {}),
+    });
   }
   if (name === LOCODE_ARTIFACT_VALIDATE_TOOL_NAME) {
     const artifacts = readArtifacts(input);

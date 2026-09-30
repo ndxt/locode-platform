@@ -155,6 +155,13 @@ changes participate in `diff`. Published hosts provide resolved defaults and rou
 
 ## Environment
 
+Artifact diff returns complete change counts and bounded typed previews (25 changes by default,
+maximum 100), not full before/after documents. Further pages require `offset:nextOffset` and
+`expectedSnapshots` containing the returned base/proposed SHA-256 digests in artifact order.
+Either content changing rejects that page. Use `file_read` for needed source; comparison digests
+are not native publication versions. An unavailable baseline is explicit (`changed:null`,
+`baseReadback:"unavailable"`, unknown count), never a create decision.
+
 - `LOCODE_BASE_URL`: Locode host, such as `http://localhost:5173` or the deployed shell origin.
 - `LOCODE_API_PREFIX`: Backend API prefix. Defaults to `/locode2/api`.
 - `LOCODE_AUTH_TOKEN`: Existing Locode `x-auth-token`.

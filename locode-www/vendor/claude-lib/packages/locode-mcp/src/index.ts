@@ -95,6 +95,7 @@ export type {
   LocodeArtifactDiffInput,
   LocodeArtifactDiffChange,
   LocodeArtifactDiffResult,
+  LocodeArtifactDiffValue,
   LocodeArtifactRef,
   LocodeArtifactType,
   LocodeArtifactValidationIssue,

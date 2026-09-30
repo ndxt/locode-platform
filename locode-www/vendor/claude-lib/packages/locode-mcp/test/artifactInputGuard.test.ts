@@ -297,6 +297,51 @@ test('embedded runtime accepts exact .page.tsx entries with an explicit code pag
   ]);
 });
 
+test('embedded diff preserves short-path paging options without allowing them on stage', async () => {
+  const expectedSnapshots = [{ baseDigest: 'a'.repeat(64), proposedDigest: 'b'.repeat(64) }];
+  let received: Record<string, unknown> | undefined;
+  let stages = 0;
+  const tools = createLocodeArtifactRuntimeTools({
+    applicationId: 'app1',
+    diffArtifacts: async (input: Record<string, unknown>) => {
+      received = input;
+      return [];
+    },
+    stageArtifacts: async () => {
+      stages++;
+      return {};
+    },
+  } as never);
+  const workspace = {
+    cwd: () => '/workspace',
+    resolvePath: async (path: string) => path,
+    readTextWithMetadata: async () => ({
+      exists: true,
+      content: JSON.stringify(validPageContent('page1')),
+    }),
+  };
+  const diff = tools.find((tool) => tool.name === LOCODE_ARTIFACT_DIFF_TOOL_NAME)!;
+  const result = await finishRuntimeTool(
+    diff,
+    { paths: ['/workspace/a.page.json'], offset: 25, limit: 10, expectedSnapshots },
+    workspace,
+  );
+  assert.equal(result.isError, undefined, result.content);
+  assert.equal(received?.offset, 25);
+  assert.equal(received?.limit, 10);
+  assert.deepEqual(received?.expectedSnapshots, expectedSnapshots);
+  assert.equal('paths' in received!, false);
+  assert.ok(Array.isArray(received?.artifacts));
+  const stage = tools.find((tool) => tool.name === LOCODE_ARTIFACT_STAGE_TOOL_NAME)!;
+  const rejected = await finishRuntimeTool(
+    stage,
+    { paths: ['/workspace/a.page.json'], offset: 25 },
+    workspace,
+  );
+  assert.equal(rejected.isError, true);
+  assert.equal(stages, 0);
+});
+
 test('trusted runtime React opt-in supports short TSX paths without affecting JSON paths', async () => {
   const received: unknown[][] = [];
   const tools = createLocodeArtifactRuntimeTools(

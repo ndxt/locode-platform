@@ -93,6 +93,12 @@ does not cascade into business page/API deletion.
 
 ## Safe local artifact files
 
+`mcp__locode_artifact__diff` reports complete counts and a bounded page of paths/typed previews;
+it does not echo entire nested documents. Use `offset:nextOffset` and all returned `snapshot`
+digests in `expectedSnapshots` (same artifact order) to continue. Either compared content changing
+rejects the page. An unavailable baseline reports `changed:null` and cannot prove a new artifact.
+Read necessary source explicitly; comparison digests do not prove publication or runtime acceptance.
+
 Large page/API/flow definitions can be validated, diffed, and staged without embedding the full
 document in a tool argument. Set `LOCODE_MCP_LOCAL_ARTIFACT_ROOT` to one explicit, absolute project
 directory before starting the server, then pass exactly one of `artifacts` or `localFiles`:

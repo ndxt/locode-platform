@@ -304,3 +304,14 @@ QueryEngine及宿主批次范围合同。回归：声明批次完成后收束，
 新file_read33106/32630字符。用于CONTEXT-16的投影优先级，不能假定所有Read都可省略。
 两个采集器并行登录同一账号使snapshot全10项失败，顺序再采集全成功；该次观测缺口不归
 Agent失败，后台采集顺序执行。B最后驳回权限按原人类提案09:55:41实施/回读，7项完整。
+
+## CONTEXT-16：diff正文重复回显及静默截断
+
+来源attempt-23及context归因，历史diff39541字符；源码artifactService.diffArtifacts/diffJson
+完整回显长字符串/新增嵌套值，且200项静默截断。源码归因高，不臆测当前每份历史内容。
+候选落点artifactDiff.ts/types/toolDefinitions/toolHandlers/runtimeTools和共享渐进Skills。
+当前实现路径分页/有界类型预览/完整计数、SHA-256内容绑定和未知基线显式状态，删除旧
+全文返回和旧helper。MCP543+Skills78通过，同真实计划的只读假设source变更45943→1062字节。
+真实模型加载/同条件成本与质量待验，不以返回字节关闭全任务效率项。
+回归标准：不丢完整分母和false/0/null，跨页变更/读失败拒绝混用，未知基线不误认为创建，
+必要source仍能按需读取；全15目标及R01～R12不得因减量缩减。

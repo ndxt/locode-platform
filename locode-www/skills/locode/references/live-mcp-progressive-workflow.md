@@ -65,6 +65,16 @@ commit the returned stage:
 3. `artifact_stage`
 4. `artifact_commit`
 
+`artifact_diff` returns complete change counts and a bounded page (default 25, maximum 100) of
+paths with typed value previews. It does not echo full nested documents or long source strings.
+Use `file_read` only for the source needed for review. To inspect another page, repeat the same
+file inputs with `offset:nextOffset` and `expectedSnapshots:[{baseDigest,proposedDigest}]` in the
+same artifact order. If either compared content changed, restart at offset 0. These comparison
+digests do not prove native publication or runtime acceptance. `baseReadback:"unavailable"` and
+`changed:null` mean the baseline is unknown, not that the artifact is new; resolve the read error
+and existing identity before deciding to create or replace it. No later stage is a substitute for
+that readback.
+
 `artifact_stage` snapshots the resolved bytes and content hash. If the local source changes after
 staging, discard that assumption and run validate, diff, and stage again; the existing stage will
 not silently change.

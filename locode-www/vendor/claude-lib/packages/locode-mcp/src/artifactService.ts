@@ -1,3 +1,4 @@
+import { artifactDiffDigest, projectArtifactDiff } from './artifactDiff.js';
 import { workspaceDirectoryId as directoryIdFor } from './workspaceDirectoryIdentity.js';
 import { inspectWorkflowLayout } from '@shenbi/workflow-layout/geometry';
 import { resolveWorkspaceArtifactId } from './resourceIdentity.js';
@@ -1805,61 +1806,132 @@ export class LocodeArtifactService {
 
   async diffArtifacts(input: LocodeArtifactDiffInput): Promise<LocodeArtifactDiffResult[]> {
     const artifacts = Array.isArray(input.artifacts) ? input.artifacts : [];
+    const offset = input.offset ?? 0;
+    const limit = input.limit ?? 25;
+    if (
+      !Number.isSafeInteger(offset) ||
+      offset < 0 ||
+      !Number.isSafeInteger(limit) ||
+      limit < 1 ||
+      limit > 100
+    ) {
+      throw new Error(
+        'Diff offset must be a non-negative integer; limit must be between 1 and 100.',
+      );
+    }
+    if (
+      (offset > 0 || input.expectedSnapshots) &&
+      (input.expectedSnapshots?.length !== artifacts.length ||
+        input.expectedSnapshots.some(
+          (item) =>
+            !/^[a-f0-9]{64}$/.test(item.baseDigest) || !/^[a-f0-9]{64}$/.test(item.proposedDigest),
+        ))
+    ) {
+      throw new Error(
+        'Subsequent diff pages require the exact base/proposed snapshot digests in artifact order.',
+      );
+    }
     return await Promise.all(
       artifacts.map(async (artifact, artifactIndex): Promise<LocodeArtifactDiffResult> => {
-        const base = {
+        const identity = {
           artifactIndex,
           fileType: artifact.fileType,
           ...(artifact.fileId ? { fileId: artifact.fileId } : {}),
           ...(artifact.name ? { name: artifact.name } : {}),
           ...(artifact.path ? { path: artifact.path } : {}),
         };
+        let current: Awaited<ReturnType<LocodeArtifactService['readFile']>>;
         try {
-          const current = await this.readFile({
+          current = await this.readFile({
             fileId: artifact.fileId,
             path: artifact.path,
             fileType: artifact.fileType,
           });
-          const changes =
+        } catch (error) {
+          if (offset > 0 || input.expectedSnapshots)
+            throw new Error(
+              'Diff base readback is unavailable; do not combine pages or infer a new artifact.',
+            );
+          const proposed =
             artifact.fileType === REACT_PAGE_FILE_TYPE
-              ? [
-                  ...diffJson(
-                    { source: current.source ?? '', modules: current.modules ?? {} },
-                    {
-                      source: artifact.source ?? '',
-                      modules: artifact.modules ?? current.modules ?? {},
-                    },
-                  ),
-                  ...(artifact.content
-                    ? diffJson(current.content, { ...current.content, ...artifact.content })
-                    : []),
-                ]
-              : artifact.fileType === 'md'
-                ? diffJson({ source: current.source ?? '' }, { source: artifact.source ?? '' })
-                : diffJson(current.content, artifact.content);
-          return {
-            ...base,
-            operation: 'update',
-            changed: changes.length > 0,
-            changes,
-          };
-        } catch {
-          const changes =
-            artifact.fileType === REACT_PAGE_FILE_TYPE
-              ? diffJson(undefined, {
+              ? {
                   source: artifact.source ?? '',
                   modules: artifact.modules ?? {},
-                })
+                  ...(artifact.content ? { metadata: artifact.content } : {}),
+                }
               : artifact.fileType === 'md'
-                ? diffJson(undefined, { source: artifact.source ?? '' })
-                : diffJson(undefined, artifact.content);
+                ? { source: artifact.source ?? '' }
+                : artifact.content;
+          const readError = error as {
+            name?: unknown;
+            httpStatus?: unknown;
+            businessCode?: unknown;
+          };
           return {
-            ...base,
-            operation: artifact.fileId || artifact.path ? 'unknown' : 'create',
-            changed: changes.length > 0,
-            changes,
+            ...identity,
+            operation: 'unknown',
+            changed: null,
+            baseReadback: 'unavailable',
+            snapshot: { baseDigest: null, proposedDigest: await artifactDiffDigest(proposed) },
+            readError: {
+              name:
+                typeof readError?.name === 'string' && /^[A-Za-z0-9_]{1,64}$/.test(readError.name)
+                  ? readError.name
+                  : 'Error',
+              ...(typeof readError?.httpStatus === 'number'
+                ? { httpStatus: readError.httpStatus }
+                : {}),
+              ...(typeof readError?.businessCode === 'number'
+                ? { businessCode: readError.businessCode }
+                : {}),
+            },
+            changes: [],
+            changePage: { total: null, offset, limit, returned: 0, nextOffset: null },
           };
         }
+        const before =
+          artifact.fileType === REACT_PAGE_FILE_TYPE
+            ? {
+                source: current.source ?? '',
+                modules: current.modules ?? {},
+                ...(artifact.content ? { metadata: current.content } : {}),
+              }
+            : artifact.fileType === 'md'
+              ? { source: current.source ?? '' }
+              : current.content;
+        const proposed =
+          artifact.fileType === REACT_PAGE_FILE_TYPE
+            ? {
+                source: artifact.source ?? '',
+                modules: artifact.modules ?? current.modules ?? {},
+                ...(artifact.content
+                  ? { metadata: { ...current.content, ...artifact.content } }
+                  : {}),
+              }
+            : artifact.fileType === 'md'
+              ? { source: artifact.source ?? '' }
+              : artifact.content;
+        const [baseDigest, proposedDigest] = await Promise.all([
+          artifactDiffDigest(before),
+          artifactDiffDigest(proposed),
+        ]);
+        const expected = input.expectedSnapshots?.[artifactIndex];
+        if (
+          expected &&
+          (expected.baseDigest !== baseDigest || expected.proposedDigest !== proposedDigest)
+        ) {
+          throw new Error(
+            'Diff snapshot changed; restart review from offset 0. No data was written.',
+          );
+        }
+        return {
+          ...identity,
+          fileId: current.ref.fileId,
+          operation: 'update',
+          baseReadback: 'observed',
+          snapshot: { baseDigest, proposedDigest },
+          ...projectArtifactDiff(before, proposed, offset, limit),
+        };
       }),
     );
   }
@@ -5781,45 +5853,6 @@ function createPageTestCaseId(ref: LocodeArtifactRef, name: string, index = 0): 
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '') || `case-${index + 1}`;
   return `ai-${ref.fileId}-${slug}`;
-}
-
-function diffJson(
-  before: unknown,
-  after: unknown,
-  path = '$',
-  changes: LocodeArtifactDiffResult['changes'] = [],
-): LocodeArtifactDiffResult['changes'] {
-  if (changes.length >= 200) return changes;
-  if (Object.is(before, after)) return changes;
-  if (isDiffContainer(before) && isDiffContainer(after)) {
-    const beforeRecord = before as Record<string, unknown>;
-    const afterRecord = after as Record<string, unknown>;
-    const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
-    for (const key of [...keys].sort()) {
-      if (changes.length >= 200) break;
-      const childPath =
-        Array.isArray(after) || Array.isArray(before) ? `${path}[${key}]` : `${path}.${key}`;
-      if (!Object.prototype.hasOwnProperty.call(beforeRecord, key)) {
-        changes.push({ path: childPath, type: 'added', after: afterRecord[key] });
-      } else if (!Object.prototype.hasOwnProperty.call(afterRecord, key)) {
-        changes.push({ path: childPath, type: 'removed', before: beforeRecord[key] });
-      } else {
-        diffJson(beforeRecord[key], afterRecord[key], childPath, changes);
-      }
-    }
-    return changes;
-  }
-  changes.push({
-    path,
-    type: before === undefined ? 'added' : after === undefined ? 'removed' : 'changed',
-    ...(before !== undefined ? { before } : {}),
-    ...(after !== undefined ? { after } : {}),
-  });
-  return changes;
-}
-
-function isDiffContainer(value: unknown): value is Record<string, unknown> | unknown[] {
-  return value !== null && typeof value === 'object';
 }
 
 function validateArtifactInput(
