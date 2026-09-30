@@ -1,3 +1,4 @@
+import Ajv from 'ajv';
 import type { LocodeArtifactInput } from './types.js';
 
 export interface BusinessContractAudit {
@@ -41,7 +42,15 @@ export function auditBusinessContracts(artifacts: LocodeArtifactInput[]): Busine
             fieldPath,
             'Describe meaning, value representation and verified constraints; distinguish display labels from submitted codes.',
           );
-        if (!described(field[native ? 'kind' : 'type']) && !Array.isArray(field.enum))
+        const type = field[native ? 'kind' : 'type'];
+        const unionType =
+          !native &&
+          Array.isArray(type) &&
+          type.length > 0 &&
+          type.every((value) =>
+            ['array', 'boolean', 'integer', 'null', 'number', 'object', 'string'].includes(value),
+          );
+        if (!described(type) && !unionType && !Array.isArray(field.enum))
           issue(
             'CONTRACT_FIELD_TYPE',
             fieldPath,
@@ -148,6 +157,53 @@ export function auditBusinessContracts(artifacts: LocodeArtifactInput[]): Busine
             inspectFields({ schema: response.schema }, path, false, false);
           }
         });
+      }
+      const exampleText = record(content.meta) ? content.meta.fakeData : undefined;
+      if (described(exampleText)) {
+        let example: unknown;
+        try {
+          example = JSON.parse(exampleText);
+        } catch {
+          issue(
+            'API_EXAMPLE_UNRESOLVED',
+            'meta.fakeData',
+            'The example is not JSON. Verify its actual native fake response before accepting its contract.',
+          );
+        }
+        if (example !== undefined) {
+          const response = Array.isArray(ext.responses)
+            ? ext.responses.find((item: unknown) => record(item) && /^2\d\d$/.test(item.statusCode))
+            : undefined;
+          if (!record(response?.schema) || exampleText.includes('${')) {
+            issue(
+              'API_EXAMPLE_UNRESOLVED',
+              'meta.fakeData',
+              'The successful response schema or transformed example is unresolved. Read the native fake response; do not invent an envelope.',
+            );
+          } else {
+            try {
+              const validate = new Ajv({
+                strict: false,
+                allErrors: false,
+                validateFormats: false,
+              }).compile(response.schema);
+              if (!validate(example)) {
+                const error = validate.errors?.[0];
+                issue(
+                  'API_EXAMPLE_SCHEMA',
+                  'meta.fakeData',
+                  `The literal example disagrees with the first successful HTTP response schema (${error?.keyword ?? 'validation'} at ${error?.instancePath || '/'}). Compare the actual payload, including any code/data envelope; native fake output does not add one automatically.`,
+                );
+              }
+            } catch {
+              issue(
+                'API_EXAMPLE_UNRESOLVED',
+                'meta.fakeData',
+                'The response schema could not be checked locally. Resolve its schema references and verify the native fake response before accepting the example.',
+              );
+            }
+          }
+        }
       }
       const agent = ext['x-agent'];
       const malformedEffect =

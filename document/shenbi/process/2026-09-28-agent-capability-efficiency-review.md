@@ -617,3 +617,5 @@ MCP受影响70项、技能6项及对应构建通过；既有A/B七工具同源�
 见[实际失败及下一步](2026-10-01-agent-metadata-workspace-contract.md)。
 
 第32次恢复小批已真实checkpoint：新通道两API保存/发布、说明14/9→0/0，查询图及未审核字段不变，15/12完整保留。25完成轮input323915/output15998/cache1250816，不记效率对照。两真实查询响应匹配schema，但两个fakeData缺code/data，R08仍未通过；下一批补共享诊断并由模型修正，继续提交API/页面/采用映射等原缺口。一次历史段落替换由Codex退回后改为追加，干预如实留证。见[真实抽验及剩余边界](2026-10-01-agent-metadata-workspace-contract.md#第32次同会话恢复抽验)。
+
+示例反例已补共享审计（17项/MCP构建、Skills6项及构建通过），合法nullable联合类型不再误报。原生fake观测暴露路由查询SQL引号错误，H2重现后2/2回归通过，必要重建仅8080；登录/应用模块/代理验证通过。原7API fake输出均可观察且均缺code/data，完整分母及第一次404未观察保留。下一批由模型修正原示例，零业务或流程重放。见[通用修复与真实边界](2026-10-01-agent-example-route-acceptance.md)。

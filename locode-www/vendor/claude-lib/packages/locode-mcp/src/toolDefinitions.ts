@@ -1223,7 +1223,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
     description:
-      'Validate a batch of Locode page/api/flow JSON, Markdown plans/notes (fileType: md, source text), or explicitly confirmed react-page TSX without writing drafts. Returns structural issues plus contractAudit: missing API input/output descriptions, undeclared graph inputs, unresolved effects, page entry parameters and unverified state-to-form initialization. Audit findings are advisory and never invent business constraints or prove runtime prefill. Use actual graph/metadata/page evidence to amend artifacts, then validate and diff again. For PageSchema file fields, prefer FileUpload.',
+      'Validate a batch of Locode page/api/flow JSON, Markdown plans/notes (fileType: md, source text), or explicitly confirmed react-page TSX without writing drafts. Returns structural issues plus contractAudit: missing API input/output descriptions, literal fakeData/response schema disagreement, unresolved transformed examples, undeclared graph inputs, unresolved effects, page entry parameters and unverified state-to-form initialization. Audit findings are advisory and never invent business constraints or prove runtime prefill, formats or business semantics. Use actual graph/metadata/page evidence to amend artifacts, then validate and diff again. For PageSchema file fields, prefer FileUpload.',
     inputSchema: artifactBatchInputSchema(),
   },
   {

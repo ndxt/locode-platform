@@ -1,0 +1,12 @@
+{
+  "observedAt": "2026-09-30T21:23:42.903Z",
+  "applicationId": "TestOnt01",
+  "moduleId": "9608a7606877b2452a1cdc",
+  "backendLogin": true,
+  "frontendProxy": true,
+  "nativeFakeRouteResolved": true,
+  "backendPid": 17260,
+  "businessWrites": 0,
+  "workflowWrites": 0,
+  "boundary": "Successful authenticated proxy and route response do not accept the observed fake/schema mismatch."
+}

@@ -26,6 +26,9 @@ For a requested batch also read [batch-contract-audit.md](batch-contract-audit.m
      explicitly clear that field. Follow the advertised schema for descriptor shapes.
    - `optDesc` describes actual purpose and limitations. `fakeData` is text; JSON examples must be
      JSON text matching the confirmed response. Examples do not establish response semantics.
+     Native fake output adds no code/data wrapper: include one only when the actual HTTP response
+     uses it. `API_EXAMPLE_SCHEMA` diagnoses a literal example mismatch; transformed examples or
+     unresolved schemas require native observation, and local checks do not prove format/business rules.
    - Saving requires at least one reviewed field; it does not auto-adopt inferred schemas.
    The tool merges into the current backend draft through the editor's versioned workspace commit,
    preserving the existing node, graph, permissions and unrelated fields. It creates

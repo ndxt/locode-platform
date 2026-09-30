@@ -47,7 +47,7 @@ public class OptApiInfoDao extends BaseDaoImpl<OptApiInfo, String> {
         return DatabaseOptUtils.listObjectsBySqlAsJson(this,
                 "select a.OPT_API_ID, a.route_url, a.task_type " +
                         "from F_OPT_API_INFO a " +
-                        "where a.APPLICATION_ID = ? and is_deleted = ‘F' " +
+                        "where a.APPLICATION_ID = ? and is_deleted = 'F' " +
                         "and a.route_url is not null", new Object[]{applicationId});
     }
 

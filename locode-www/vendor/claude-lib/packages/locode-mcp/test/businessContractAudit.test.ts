@@ -17,6 +17,91 @@ const responseAudit = (
     },
   ])[0]!;
 
+const exampleAudit = (fakeData: string, schema: Record<string, unknown>) =>
+  auditBusinessContracts([
+    {
+      fileType: 'api',
+      content: {
+        meta: { optDesc: 'Query example', fakeData },
+        extProps: {
+          responses: [{ statusCode: '200', schema }],
+          'x-agent': { execution: { effect: 'read' } },
+        },
+      },
+    },
+  ])[0]!;
+
+test('literal bare data cannot pass an HTTP envelope schema and is never rewritten', () => {
+  const fakeData = JSON.stringify({ id: 'original', quantity: 2 });
+  const audit = exampleAudit(fakeData, {
+    type: 'object',
+    required: ['code', 'data'],
+    properties: {
+      code: { type: 'integer', description: 'Business code' },
+      data: {
+        type: 'object',
+        description: 'Record',
+        properties: { id: { type: 'string', description: 'ID' } },
+      },
+    },
+  });
+  assert.ok(
+    audit.findings.some((f) => f.code === 'API_EXAMPLE_SCHEMA' && f.path === 'meta.fakeData'),
+  );
+  assert.equal(fakeData, JSON.stringify({ id: 'original', quantity: 2 }));
+});
+
+test('nullable schema unions and explicit null examples are valid contracts', () => {
+  const audit = exampleAudit(JSON.stringify({ code: 0, data: null }), {
+    type: 'object',
+    required: ['code', 'data'],
+    properties: {
+      code: { type: 'integer', description: 'Business code' },
+      data: {
+        type: ['object', 'null'],
+        description: 'Record or absent',
+        properties: {
+          reviewedAt: { type: ['string', 'null'], description: 'Actual review time or null' },
+        },
+      },
+    },
+  });
+  assert.deepEqual(audit.findings, []);
+});
+
+test('example validation does not coerce fractional values or remove extra fields', () => {
+  const audit = exampleAudit(JSON.stringify({ quantity: 2.5, extra: true }), {
+    type: 'object',
+    required: ['quantity'],
+    additionalProperties: false,
+    properties: { quantity: { type: 'integer', minimum: 1, description: 'Positive integer' } },
+  });
+  assert.ok(audit.findings.some((f) => f.code === 'API_EXAMPLE_SCHEMA'));
+});
+
+test('native transformed or non-JSON examples remain unresolved rather than accepted', () => {
+  for (const example of ['{"id":"${__request_params.id}"}', 'plain response']) {
+    const audit = exampleAudit(example, {
+      type: 'object',
+      required: ['id'],
+      properties: { id: { type: 'string', description: 'ID' } },
+    });
+    assert.ok(audit.findings.some((f) => f.code === 'API_EXAMPLE_UNRESOLVED'));
+    assert.ok(!audit.findings.some((f) => f.code === 'API_EXAMPLE_SCHEMA'));
+  }
+});
+
+test('unsupported schema references stay unresolved and do not escape the audit', () => {
+  const audit = exampleAudit('{"id":"one"}', { $ref: 'https://unavailable.invalid/record.json' });
+  assert.ok(audit.findings.some((f) => f.code === 'API_EXAMPLE_UNRESOLVED'));
+});
+
+test('primitive JSON responses need no invented code/data envelope', () => {
+  assert.deepEqual(exampleAudit('false', { type: 'boolean' }).findings, []);
+  assert.deepEqual(exampleAudit('0', { type: 'integer' }).findings, []);
+  assert.deepEqual(exampleAudit('null', { type: 'null' }).findings, []);
+});
+
 test('every response is audited, including nested error fields after a valid success schema', () => {
   const responses = [
     { statusCode: '200', schema: { type: 'string' } },
