@@ -5,7 +5,7 @@ import { createMessageId } from './queryHelpers.js';
 import type { AgentTraceContext } from '../../protocol/trace.js';
 import { isRawToolInput } from '../../tools/toolInputAdmission.js';
 import { analyzeContextUsage } from '../../runtime/contextBudget.js';
-import { projectToolInputRecoveryMessages } from '../../runtime/toolInputRecoveryProjection.js';
+import { projectModelRecoveryMessages } from '../../runtime/modelRecoveryProjection.js';
 import {
   clipCompactText,
   COMPACT_FILE_REFERENCE_POLICY,
@@ -114,7 +114,7 @@ export async function compactMessages(input: {
     summarized = input.messages.filter((message) => selected.has(message));
     retained = input.messages.filter((message) => !selected.has(message));
     localSummary = buildLocalCompactSummary({
-      messages: projectToolInputRecoveryMessages(summarized),
+      messages: projectModelRecoveryMessages(summarized),
       reason,
       summaryMaxChars,
       agents,
@@ -132,7 +132,7 @@ export async function compactMessages(input: {
 
   let { summary, source, fallbackReason } = await buildCompactSummary({
     container: input.container,
-    messages: projectToolInputRecoveryMessages(summarized),
+    messages: projectModelRecoveryMessages(summarized),
     reason,
     summaryMaxChars,
     localSummary,

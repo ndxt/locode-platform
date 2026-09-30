@@ -22,7 +22,7 @@ import { ToolLoopGuard } from '../../runtime/toolLoopGuard.js';
 import { createRuntimeSkillProvider, listRuntimeSkills } from '../../runtime/skills.js';
 import { hasSkillInstructions, skillInstructionMetadata } from '../../runtime/skillInstructions.js';
 import { projectResourceMessages } from '../../runtime/resourceProjection.js';
-import { projectToolInputRecoveryMessages } from '../../runtime/toolInputRecoveryProjection.js';
+import { projectModelRecoveryMessages } from '../../runtime/modelRecoveryProjection.js';
 import type { LoadedSkill, SkillEffort, SkillToolDefinition } from '../../protocol/skills.js';
 import { skillToolRuntimeName } from '../../skills/skillToolManifest.js';
 import type { CompactSessionOptions } from '../../runtime/types.js';
@@ -2091,10 +2091,7 @@ export class QueryEngine {
                 model: this.container.model,
                 system,
                 messages: projectResourceMessages(
-                  projectToolInputRecoveryMessages(
-                    messages,
-                    this.currentToolInputRecovery()?.groupId,
-                  ),
+                  projectModelRecoveryMessages(messages, this.currentToolInputRecovery()?.groupId),
                 ),
                 tools: tools.map(({ name, description, inputSchema }) => ({
                   name,
