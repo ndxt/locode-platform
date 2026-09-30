@@ -31,6 +31,11 @@ ShenBi 的 MCP 仅能保存草稿，导致模型反复搜索工具、重复提�
 vendor 根依赖链接缺失失败，均不记通过；待主工作区恢复依赖后核对。上一批 e06c51787 的
 主工作区全 vendor 类型检查已通过，不能用该结果代替本批加载验证。
 
+32434666e 同步后按 AGENTS 完成 core reactor install、后台 package、58 工作区冻结安装，
+本批主工作区完整 build、全 vendor check 及全局公共出口 smoke 均通过。后台 32776/8080、
+Agent API 1992/3100、Vite 23820/5173；后台登录、Agent API 代理、未登录 auth 代理 JSON401
+及浏览器原 URL 自动鉴权通过。包装命令跳过测试，不列为测试通过证据。
+
 17:28:47 编译后公共 service 在真实后台只读预览审批通过原 ID：静态 valid/0 issue，
 修订 1030、原生摘要 23ae8852…、未发布、writeAttempted=false。详见
 [预览证据](agent-evaluation/vertical-001/publication-preview-attempt-22.json)。
@@ -53,3 +58,35 @@ attempt-22：16:47:27 同 glm-5.3/Max/中等思考/子代理关闭接续，运�
 提交推送并完成规定重建/安装/服务检查后，只接续一个最多两目标批次：原 ID 发布通过
 接口、原 ID 保存驳回草稿；每项独立回读和账本同步，无进展则保存准确阻碍。
 有效进展守卫、五域闭环、六类恢复及同条件成本/质量评测仍未完成。
+
+## attempt-23：真实模型发布与独立回读
+
+17:43:45 原评测会话接续，glm-5.3/Max/中等思考/子代理关闭；Trace
+`trace_6fbae366-4c27-47d3-a6a6-72db41b2c0dd`，加载 build
+`32434666ea20-2026-09-30T09:40:29.218Z`，registry `fnv1a-70f4d12c`。
+TodoWrite 直接 list 找回 15 目标，没有重复注册。首次确认发布被 Skills 门禁要求读取必要
+技能后，模型真实预览并确认发布审批通过 ID 322857e86c216686fdae36；17:46:35 独立 native
+回读 published，contentRevision1030，draft/publishedDigest 均为
+`23ae88523725283be4cf22372724271dc5da989bb03a1b71ff4f503030e1348c`。
+这关闭了本工具的真实模型发布缺口，业务审批终态仍 unverified。
+
+驳回原 ID a611b540138b4fd0e3676e 保存并静态校验 0 issue，revision1032，
+原生草稿摘要 `1ed80b2dde494c09af4830c489e3e236c73d02caff91912237f2ad622b5a0011`，
+尚未发布。后台完整读回 10 个成果，workspace revision1035；全部 R01～R12 保留，checks
+仍为空，四页面和映射尚未保存。计划的其它已保存接口仍标 pending、旧唯一性段落和时间
+与现场矛盾，需要模型按当前证据修正，不能以计划自报代替后台验收。
+
+模型17:54:01汇报两项目标结束后17:54:24自行进入下一批。17:56:18监控收束，UI17:56:24
+显示 Run stopped；不是人类新暂停或网络。最后检查点09:56:23.891Z，42完成轮
+input1393737/output25664/cache-read4355392。metadata 未出现终止事件，engine累计usage未知；
+中断中 TodoWrite 不补成功或失败。最后本地上下文估算167761、普通工具结果108778；
+压缩195749→129574另记，不能推断同条件成本已降低。
+7条权限请求在0～12ms内自动解析，UI“已授权”，监控未点击授权；决策范围来源未采集。
+最小评测授权最后1项仅在原ID有效草稿确认后按人类原提案实施，7/7独立回读，U/旧角色不变。
+
+见[最终元数据](agent-evaluation/vertical-001/attempt-23.evidence.json)、
+[后台完整快照](agent-evaluation/vertical-001/snapshot-after-attempt-23.json)、
+[7接口版本](agent-evaluation/vertical-001/api-after-attempt-23.json)及
+[账号回读](agent-evaluation/vertical-001/actor-access-after-attempt-23.json)。最终快照替代
+同 Trace 进度，不相加。两采集器并行登录同一账号曾使快照全部读失败；顺序重新采集后
+10项读回成功，作为观测缺口处理，不归 Agent 生成失败；今后此类采集顺序执行。

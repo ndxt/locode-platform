@@ -1,0 +1,129 @@
+{
+  "caseId": "VERTICAL-001",
+  "observedAt": "2026-09-30T09:37:56.457Z",
+  "actors": [
+    {
+      "role": "A",
+      "userCode": "Urlk7ejo",
+      "login": "verified",
+      "mcp": [
+        {
+          "fileId": "6367092985e478d8bb1ac7",
+          "visible": true
+        },
+        {
+          "fileId": "6ee970ec815ef310114b71",
+          "visible": true
+        },
+        {
+          "fileId": "d6f05a9de92ef7e83de493",
+          "visible": true
+        },
+        {
+          "fileId": "adba441d42e44a31fbc274",
+          "visible": false,
+          "httpStatus": 200,
+          "businessCode": 403,
+          "errorType": "LocodeBackendError"
+        }
+      ],
+      "list": {
+        "httpStatus": 200,
+        "businessCode": 0,
+        "executionAttempted": true,
+        "durationMs": 759,
+        "responseKind": "object"
+      },
+      "semanticAcceptance": null
+    },
+    {
+      "role": "B",
+      "userCode": "Uscubjwi",
+      "login": "verified",
+      "mcp": [
+        {
+          "fileId": "6367092985e478d8bb1ac7",
+          "visible": false,
+          "httpStatus": 200,
+          "businessCode": 403,
+          "errorType": "LocodeBackendError"
+        },
+        {
+          "fileId": "6ee970ec815ef310114b71",
+          "visible": false,
+          "httpStatus": 200,
+          "businessCode": 403,
+          "errorType": "LocodeBackendError"
+        },
+        {
+          "fileId": "d6f05a9de92ef7e83de493",
+          "visible": false,
+          "httpStatus": 200,
+          "businessCode": 403,
+          "errorType": "LocodeBackendError"
+        },
+        {
+          "fileId": "adba441d42e44a31fbc274",
+          "visible": true
+        }
+      ],
+      "list": {
+        "httpStatus": 200,
+        "businessCode": 403,
+        "executionAttempted": true,
+        "durationMs": 49,
+        "errorType": "LocodeBackendError"
+      },
+      "semanticAcceptance": null
+    },
+    {
+      "role": "U",
+      "userCode": "U5qoqkot",
+      "login": "verified",
+      "mcp": [
+        {
+          "fileId": "6367092985e478d8bb1ac7",
+          "visible": false,
+          "httpStatus": 200,
+          "businessCode": 403,
+          "errorType": "LocodeBackendError"
+        },
+        {
+          "fileId": "6ee970ec815ef310114b71",
+          "visible": false,
+          "httpStatus": 200,
+          "businessCode": 403,
+          "errorType": "LocodeBackendError"
+        },
+        {
+          "fileId": "d6f05a9de92ef7e83de493",
+          "visible": false,
+          "httpStatus": 200,
+          "businessCode": 403,
+          "errorType": "LocodeBackendError"
+        },
+        {
+          "fileId": "adba441d42e44a31fbc274",
+          "visible": false,
+          "httpStatus": 200,
+          "businessCode": 403,
+          "errorType": "LocodeBackendError"
+        }
+      ],
+      "list": {
+        "httpStatus": 200,
+        "businessCode": 403,
+        "executionAttempted": true,
+        "durationMs": 41,
+        "errorType": "LocodeBackendError"
+      },
+      "semanticAcceptance": null
+    }
+  ],
+  "boundaries": [
+    "Three existing documented test accounts; isolated token sessions, no browser login or account/permission change.",
+    "Only MCP discovery and the published read-only evaluation list were called; no mutation or original business endpoint.",
+    "A denied privileged account or an empty response does not prove owner filtering or successful lifecycle behavior.",
+    "Raw responses, business rows and credentials are excluded from the saved evidence."
+  ]
+}

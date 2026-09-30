@@ -97,6 +97,14 @@
       "attemptedAt": "2026-09-30T06:25:41.743Z",
       "status": "confirmed-by-readback",
       "confirmedAt": "2026-09-30T06:25:41.993Z"
+    },
+    {
+      "key": "grant-a611b540138b4fd0e3676e",
+      "path": "/sys/power/rolePower",
+      "intentSha256": "d54e36f3aa790a924146828bd27e4d8e61a6805ce07c2377746662bfa51bc5cd",
+      "attemptedAt": "2026-09-30T09:55:41.082Z",
+      "status": "confirmed-by-readback",
+      "confirmedAt": "2026-09-30T09:55:41.469Z"
     }
   ],
   "baseline": {
@@ -151,16 +159,18 @@
       "actor": "B",
       "optApiId": "322857e86c216686fdae36",
       "status": "confirmed-by-readback",
-      "draftSha256": "6acf8a3cee2cc70432e0ad29446b1db5b1e52aa238ceb48a2ae0c1382cb5a60c",
+      "draftSha256": "f4e62af6d1f39ca2d06d107a5e04b1938c604fb02846e99018b2027953f4df7c",
       "roleCode": "Rm43txdi43"
     },
     {
       "actor": "B",
       "optApiId": "a611b540138b4fd0e3676e",
-      "status": "pending-draft"
+      "status": "confirmed-by-readback",
+      "draftSha256": "22ededa05a56f5b0bcb5c60ca0193710ec2a2115c7a0891f11d12562c4a40305",
+      "roleCode": "Rm43txdi43"
     }
   ],
-  "observedAt": "2026-09-30T06:25:42.598Z",
+  "observedAt": "2026-09-30T09:55:41.871Z",
   "preservationReadback": {
     "userAExistingRoles": true,
     "userAUnrelatedPowers": true,

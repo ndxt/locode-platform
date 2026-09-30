@@ -1,0 +1,25 @@
+{
+  "observedAt": "2026-09-30T09:46:35.854Z",
+  "fileId": "322857e86c216686fdae36",
+  "fileType": "api",
+  "ok": true,
+  "requiresConfirmation": true,
+  "writeAttempted": false,
+  "readback": "observed",
+  "status": {
+    "status": "published",
+    "hasPublishedVersion": true,
+    "draftDigest": "23ae88523725283be4cf22372724271dc5da989bb03a1b71ff4f503030e1348c",
+    "publishedDigest": "23ae88523725283be4cf22372724271dc5da989bb03a1b71ff4f503030e1348c",
+    "contentRevision": "1030"
+  },
+  "runtimeAcceptance": "unverified",
+  "validation": {
+    "ok": true,
+    "issueCount": 0
+  },
+  "boundaries": [
+    "Authenticated native saved-draft preview only; no publication write or business acceptance.",
+    "Native digest and revision are distinct from collector content hashes."
+  ]
+}
