@@ -22,6 +22,7 @@ import { ToolLoopGuard } from '../../runtime/toolLoopGuard.js';
 import { createRuntimeSkillProvider, listRuntimeSkills } from '../../runtime/skills.js';
 import { hasSkillInstructions, skillInstructionMetadata } from '../../runtime/skillInstructions.js';
 import { projectResourceMessages } from '../../runtime/resourceProjection.js';
+import { projectToolInputRecoveryMessages } from '../../runtime/toolInputRecoveryProjection.js';
 import type { LoadedSkill, SkillEffort, SkillToolDefinition } from '../../protocol/skills.js';
 import { skillToolRuntimeName } from '../../skills/skillToolManifest.js';
 import type { CompactSessionOptions } from '../../runtime/types.js';
@@ -995,6 +996,7 @@ export class QueryEngine {
         container: this.container,
         tools: this.visibleTools(),
         messages: this.messages,
+        activeToolInputRecoveryGroupId: this.currentToolInputRecovery()?.groupId,
         agentId: this.agentId,
         parentToolUseId: this.parentToolUseId,
         agentPrompt: this.agentPrompt,
@@ -2088,7 +2090,12 @@ export class QueryEngine {
                 sessionId: this.container.sessionId,
                 model: this.container.model,
                 system,
-                messages: projectResourceMessages(messages),
+                messages: projectResourceMessages(
+                  projectToolInputRecoveryMessages(
+                    messages,
+                    this.currentToolInputRecovery()?.groupId,
+                  ),
+                ),
                 tools: tools.map(({ name, description, inputSchema }) => ({
                   name,
                   description,
@@ -2104,6 +2111,7 @@ export class QueryEngine {
       container: this.container,
       messages: this.messages,
       options,
+      activeToolInputRecoveryGroupId: this.currentToolInputRecovery()?.groupId,
       trace: this.activeTrace,
       measurement,
     });

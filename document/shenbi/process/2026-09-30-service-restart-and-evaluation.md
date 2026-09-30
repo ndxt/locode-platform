@@ -53,3 +53,5 @@ attempt-15：session_c58509ab-83b9-4dc4-8dce-7922e80c36cb，trace_d9cff5b2-1945-
 10:01后台独立快照revision1002：5个评测文件身份及摘要均与前次一致，唯一计划hash=e6fe8154e48a638d2ab308431e77b78b7b5db0724e988ae6ca197ff0569c089c，完整R01～R12且checks仍空。数据库三层11列可读，comparison=incomplete。首次本体诊断读失败，随后有界重读valid=false、diagnosticCount=11、同一fileId/moduleId；初次失败属于观测缺口，根因未确认，不当作Agent失败或本体诊断通过。快照见 snapshot-resume-20260930.json、database-resume-20260930.json、ontology-resume-20260930.json；本体文件保留初次失败，重读结果在本段单列，不覆盖为伪造完整版本证据。
 
 10:04:09 向原评测会话 session_c58509ab-83b9-4dc4-8dce-7922e80c36cb 发送一次回读优先接续，传递当前检查点及未完成项，要求先完成流程和审批查询接口再按依赖推进，保留完整分母、固定ID、未知写入回读及当前授权边界。原油料业务/旧监控未恢复，没有人工补写业务成果。attempt-16 trace_5ef313fc-58d7-4bb6-bdc6-8bccf5e4b193 于10:04:10.122开始，实际glm-5.3/Max/中等思考开启/子代理关闭，clientBuildId=dda1d8b86e0c-2026-09-30T02:00:19.825Z、registry=fnv1a-110559d0。恢复提示是监控干预，不属于无辅助持续执行或同条件成本比较。
+
+10:09:28监控主动停止attempt-16，保留检查点后诊断工具恢复循环。10:27:31独立后台回读仍revision1002，5份文档同摘要、完整R01～R12且checks全空，流程未后台保存。新增LONGTASK-7通用恢复指令投影，定向35/35、vendor912/912、core/node构建及browser检查通过；[修复与停止证据](2026-09-30-tool-input-recovery-scope.md)。后续真实模型接续单独记录，未将评测记为完成。

@@ -5,6 +5,7 @@ import { createMessageId } from './queryHelpers.js';
 import type { AgentTraceContext } from '../../protocol/trace.js';
 import { isRawToolInput } from '../../tools/toolInputAdmission.js';
 import { analyzeContextUsage } from '../../runtime/contextBudget.js';
+import { projectToolInputRecoveryMessages } from '../../runtime/toolInputRecoveryProjection.js';
 import {
   clipCompactText,
   COMPACT_FILE_REFERENCE_POLICY,
@@ -52,6 +53,7 @@ export async function compactMessages(input: {
   options: CompactSessionOptions;
   trace?: AgentTraceContext;
   measurement?: CompactMeasurement;
+  activeToolInputRecoveryGroupId?: string;
 }): Promise<AgentStreamEvent> {
   const keepLastMessages = Math.max(2, input.options.keepLastMessages ?? 12);
   const summaryMaxChars = Math.max(1000, input.options.summaryMaxChars ?? 8000);
@@ -98,7 +100,7 @@ export async function compactMessages(input: {
   });
   const agents = input.container.agents.map((agent) => agent.name);
   const skills = input.container.skills.filter((skill) => !skill.hidden).map((skill) => skill.name);
-  const groups = compactMessageGroups(input.messages);
+  const groups = compactMessageGroups(input.messages, input.activeToolInputRecoveryGroupId);
   const selected = new Set<RuntimeMessage>();
   let summarized: RuntimeMessage[] = [];
   let retained = [...input.messages];
@@ -112,7 +114,7 @@ export async function compactMessages(input: {
     summarized = input.messages.filter((message) => selected.has(message));
     retained = input.messages.filter((message) => !selected.has(message));
     localSummary = buildLocalCompactSummary({
-      messages: summarized,
+      messages: projectToolInputRecoveryMessages(summarized),
       reason,
       summaryMaxChars,
       agents,
@@ -130,7 +132,7 @@ export async function compactMessages(input: {
 
   let { summary, source, fallbackReason } = await buildCompactSummary({
     container: input.container,
-    messages: summarized,
+    messages: projectToolInputRecoveryMessages(summarized),
     reason,
     summaryMaxChars,
     localSummary,
@@ -199,6 +201,7 @@ function compactSummaryMessage(
 
 function compactMessageGroups(
   messages: RuntimeMessage[],
+  activeToolInputRecoveryGroupId?: string,
 ): Array<{ messages: RuntimeMessage[]; end: number; protected: boolean }> {
   let currentUser = -1;
   const activeSkills = new Map<string, RuntimeMessage>();
@@ -241,7 +244,15 @@ function compactMessageGroups(
       protected:
         incomplete ||
         (currentUser >= start && currentUser < end) ||
-        messages.slice(start, end).some((message) => retainedSkills.has(message)),
+        messages
+          .slice(start, end)
+          .some(
+            (message) =>
+              retainedSkills.has(message) ||
+              (activeToolInputRecoveryGroupId !== undefined &&
+                message.metadata?.runtime === 'tool_input_recovery' &&
+                message.metadata.recoveryGroupId === activeToolInputRecoveryGroupId),
+          ),
     });
     start = end;
   }

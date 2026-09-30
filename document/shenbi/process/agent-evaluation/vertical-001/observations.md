@@ -175,3 +175,9 @@ CONTEXT-12补齐单表投影及有界完整目录/字段分页；08:39相同目�
 真实加载 buildId=57a87cdbb580-2026-09-30T01:24:39.362Z，registry=fnv1a-110559d0。候选方向是按需技能参考、契约字段投影、既有成果摘要/定向读取及保留在历史中的大结果预算；候选源码为 vendor/claude-lib 的上下文投影与运行时预算（test/context-projection.test.ts、test/context-budget.test.ts、test/runtime-compaction-budget.test.ts）。实际来源占比已确认，根因和具体冗余归因仍低置信度。成果版本以独立快照为准，不用模型自述认定发布/语义通过。
 
 恢复/回归标准：补参数和结果大小证据后定位可减少项；同模型、同完整需求、同版本、同验收比较实际完成轮 usage 与质量，不以单次估算/缓存取代评测。当前保持 Agent 执行，不热改运行时；本问题留在同条件评测前检查，不能宣称 token 目标已完成。
+
+## VERTICAL-RECOVERY-001：参数修复的临时指令泄漏到正常模型轮
+
+attempt-16 四组参数拒绝均经一次定向恢复完成，恢复后实际工具 schema 还原；但历史 user 指令仍要求只能调用原工具，QueryEngine 未对失效指令做模型投影。本体工具的 ONT-REV-702 是真实设计评审门禁，未将它当成参数错误或绕过。多次调用的字段和 inputHash 不同，不合并为同参数重复。指令泄漏归因高，现场循环全部归因仍需真实复测。
+
+监控10:09:28主动停止以修复，checkpoint02:09:28.209Z、CLIENT_ABORTED；这是监控维护，不是用户新暂停或网络失败。20个完成轮input481738/output7031/cache_read1465600，未完成轮usage=null。10:06:23本地流程Write展开diff后单次允许，没有确认后台保存。10:27:31独立快照revision1002：5份既有文档身份/摘要不变，完整R01～R12且checks全空；流程仍仅本地，未知提交先读。详细参数恢复证据、源码/修复边界和回归标准见[LONGTASK-7](../../2026-09-30-tool-input-recovery-scope.md)。定向35/35、vendor912/912、core/node编译及browser检查通过；真实模型、其余域和运行验收未完成。
