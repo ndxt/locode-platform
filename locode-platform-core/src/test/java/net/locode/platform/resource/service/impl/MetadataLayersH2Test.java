@@ -162,6 +162,29 @@ class MetadataLayersH2Test {
         assertEquals(1,result.getIntValue("changed")); assertNull(meta.getMetaTableByName(resource.getServiceId(),"NEW_DRAFT"));
     }
 
+    @Test void newDraftNormalizesIdentifiersToUppercase() {
+        TableStruct d=new TableStruct(); d.setTableId("draft-lower"); d.setServiceId(resource.getServiceId()); d.setPublishStatus("N");
+        d.setTableName(" my_table ");
+        d.setMetadataJson(JSONObject.of(
+            "columns", JSONArray.of(
+                JSONObject.of("columnName","id","fieldType",FieldType.LONG,"primaryKey",true),
+                JSONObject.of("columnName","user_name","fieldType",FieldType.STRING)),
+            "indexes", JSONArray.of(JSONObject.of("indexName","ix_user","indexType","INDEX","indexFields",JSONArray.of("user_name")))));
+        design.saveTableStruct(d);
+        TableStruct saved=drafts.getObjectById(d.getTableId());
+        assertEquals("MY_TABLE",saved.getTableName());
+        JSONArray cols=saved.getMetadataJson().getJSONArray("columns");
+        assertEquals("ID",cols.getJSONObject(0).getString("columnName"));
+        assertEquals("USER_NAME",cols.getJSONObject(1).getString("columnName"));
+        JSONObject ix=saved.getMetadataJson().getJSONArray("indexes").getJSONObject(0);
+        assertEquals("IX_USER",ix.getString("indexName"));
+        assertEquals("USER_NAME",ix.getJSONArray("indexFields").getString(0));
+        //判重在归一化之后：小写同名表必须被拦截
+        TableStruct dup=new TableStruct(); dup.setTableId("draft-dup"); dup.setServiceId(resource.getServiceId()); dup.setPublishStatus("N");
+        dup.setTableName("my_table"); dup.setMetadataJson(JSONObject.of("columns",JSONArray.of(JSONObject.of("columnName","id","fieldType",FieldType.LONG))));
+        assertThrows(ObjectException.class,()->design.saveTableStruct(dup));
+    }
+
     @Test void explicitPatchesPreservePrimaryKeyAndNullClearsOnlySubmittedField() throws Exception {
         ddl("create table SAMPLE (ID bigint primary key)"); MetaTable m=reverse("SAMPLE");
         MetaColumn before=columns.getObjectById(new MetaColumn(m.getTableId(),"ID")); before.setSensitiveType("mask"); columns.updateObject(before);
@@ -203,6 +226,64 @@ class MetadataLayersH2Test {
         assertEquals("updated-title",meta.getObjectById(m.getTableId()).getObjectTitle()); assertEquals("S",batch.status(drafts.getObjectById(d.getTableId())));
         try(Statement statement=physical.createStatement();ResultSet rows=statement.executeQuery("select ID from SAMPLE")){assertTrue(rows.next());assertEquals(42,rows.getInt(1));}
         String id=d.getTableId();assertThrows(ObjectException.class,()->design.publishReviewed(id,preview.getString("fingerprint"),user));
+    }
+
+    @Test void missingPhysicalTableIsMarkedForRebuildAndRepublishRecreatesIt() throws Exception {
+        ddl("create table SAMPLE (ID bigint primary key, NAME varchar(40))");
+        TableStruct d=draft("SAMPLE"); reverse("SAMPLE");
+        batch.revert(batch.previewRevert(JSONArray.of(ref(d)),"tester"),"tester");
+        assertEquals("S", batch.status(drafts.getObjectById(d.getTableId())));
+        ddl("drop table SAMPLE");
+        // 未反向工程标记前：状态 W，发布被存续核验拒绝。
+        assertEquals("W", batch.status(drafts.getObjectById(d.getTableId())));
+        assertThrows(ObjectException.class, () -> design.previewPublish(d.getTableId()));
+        // 反向工程：不删元数据，标记待重建（tableState=W），草稿置新建（N）。
+        reverse.syncDb(resource.getServiceId(), "tester", new String[]{"SAMPLE"});
+        MetaTable marked = meta.getMetaTableByName(resource.getServiceId(), "SAMPLE");
+        assertNotNull(marked); assertEquals("W", marked.getTableState());
+        assertEquals("N", drafts.getObjectById(d.getTableId()).getPublishStatus());
+        assertEquals("N", batch.status(drafts.getObjectById(d.getTableId())));
+        // 再次发布：等同新建，建表 SQL 含全部待发布字段。
+        JSONObject preview=design.previewPublish(d.getTableId());
+        assertEquals(1, preview.getJSONArray("sql").size(), preview.toJSONString());
+        assertTrue(preview.getJSONArray("sql").get(0).toString().toLowerCase().contains("create table"), preview.toJSONString());
+        assertTrue(preview.getJSONArray("sql").get(0).toString().toUpperCase().contains("NAME"), preview.toJSONString());
+        net.locode.platform.system.po.UserInfo user=new net.locode.platform.system.po.UserInfo();user.setUserCode("tester");
+        var result=design.publishReviewed(d.getTableId(),preview.getString("fingerprint"),user);
+        assertEquals(0,result.getCode(),JSON.toJSONString(result));
+        // 重建成功：物理表回来，元数据待重建标记清除，发布状态一致。
+        try(Statement statement=physical.createStatement();ResultSet rows=statement.executeQuery("select ID, NAME from SAMPLE")){assertFalse(rows.next());}
+        assertEquals("S", meta.getMetaTableByName(resource.getServiceId(), "SAMPLE").getTableState());
+        assertEquals("S", batch.status(drafts.getObjectById(d.getTableId())));
+    }
+
+    @Test void publishColumnChangesOnStandardH2UsesNativeClauses() throws Exception {
+        ddl("create table SAMPLE (ID bigint primary key, NAME varchar(40))");
+        TableStruct d=draft("SAMPLE"); reverse("SAMPLE");
+        batch.revert(batch.previewRevert(JSONArray.of(ref(d)),"tester"),"tester");
+        d=drafts.getObjectById(d.getTableId());
+        for (Object col : d.getMetadataJson().getJSONArray("columns")) {
+            if (col instanceof JSONObject colJson && "NAME".equals(colJson.getString("columnName"))) {
+                colJson.put("maxLength", 80); colJson.put("mandatory", true); colJson.put("defaultValue", "'N'");
+            }
+        }
+        design.updateTableStruct(d);
+        JSONObject preview=design.previewPublish(d.getTableId());
+        String joinedSql=String.join(" | ", preview.getJSONArray("sql").toJavaList(String.class));
+        assertTrue(joinedSql.toLowerCase().contains("alter column NAME set data type".toLowerCase()), joinedSql);
+        assertTrue(joinedSql.contains("set not null"), joinedSql);
+        assertTrue(joinedSql.contains("set default 'N'"), joinedSql);
+        assertFalse(joinedSql.toLowerCase().contains("modify column"), joinedSql);
+        net.locode.platform.system.po.UserInfo user=new net.locode.platform.system.po.UserInfo();user.setUserCode("tester");
+        var result=design.publishReviewed(d.getTableId(),preview.getString("fingerprint"),user);
+        assertEquals(0,result.getCode(),JSON.toJSONString(result));
+        //发布后草稿与元数据/物理完全一致，不再残留差异 SQL（状态死锁解开的标志）
+        assertEquals(0,design.previewPublish(d.getTableId()).getJSONArray("sql").size());
+        try(Statement statement=physical.createStatement();
+            ResultSet rows=statement.executeQuery("select IS_NULLABLE, CHARACTER_MAXIMUM_LENGTH from information_schema.columns where TABLE_SCHEMA='PUBLIC' and TABLE_NAME='SAMPLE' and COLUMN_NAME='NAME'")){
+            assertTrue(rows.next()); assertEquals("NO",rows.getString(1)); assertEquals(80,rows.getInt(2));
+        }
+        assertEquals("S",batch.status(drafts.getObjectById(d.getTableId())));
     }
 
     @Test void failedDdlStopsBeforeLaterStatements() throws Exception {

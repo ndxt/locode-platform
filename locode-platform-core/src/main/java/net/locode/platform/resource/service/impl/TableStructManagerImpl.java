@@ -65,6 +65,8 @@ public class TableStructManagerImpl implements TableStructManager {
 
     @Override
     public void saveTableStruct(TableStruct tableStruct) {
+        //新建草稿统一标识符大写，须在判重之前完成
+        tableStruct.normalizeIdentifiersToUppercase();
         if(tableStructDao.isTableNameExist(tableStruct.getServiceId(), tableStruct.getTableName())){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.702.table_already_exists", tableStruct.getTableName()));
@@ -297,6 +299,11 @@ public class TableStructManagerImpl implements TableStructManager {
         if (pendingTable.getColumns() != null) for (MetaColumn column : pendingTable.getColumns()) column.setTableId(meta.getTableId());
         if (pendingTable.getRelations() != null) for (MetaRelation relation : pendingTable.getRelations()) relation.setParentTableId(meta.getTableId());
         metaTableDao.updateOrmConfigField(pendingTable);
+        // 重建发布已完成：清除待重建标记（updateOrmConfigField 不更新 tableState 列）。
+        if (!"S".equals(meta.getTableState())) {
+            meta.setTableState("S");
+            metaTableDao.updateObject(new String[]{"tableState"}, meta);
+        }
         metaDataCache.evictTableInfo(meta.getTableId());
     }
 
@@ -307,8 +314,9 @@ public class TableStructManagerImpl implements TableStructManager {
         MetaTable meta = metaTableDao.getMetaTableByName(draft.getServiceId(), draft.getTableName());
         if (meta != null) meta = metaTableDao.getObjectWithReferences(meta.getTableId());
         SimpleTableInfo physical = metaDataManager.getRealTableWithColumns(draft.getServiceId(), draft.getTableName());
-        // 正式元数据与真实表的存续必须一致，否则说明库被外部改动，须先反向工程。
-        if ((meta == null) != (physical == null))
+        // 正式元数据与真实表的存续必须一致，否则说明库被外部改动，须先反向工程；
+        // 例外：物理表已被删除且元数据标记待重建（tableState=W）时，允许按新建发布重建。
+        if (meta == null && physical != null || meta != null && physical == null && !"W".equals(meta.getTableState()))
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.metadata.physical_changed"));
         Map<String, Object> state = new LinkedHashMap<>();
         state.put("draft", draft); state.put("metadata", TableStructureState.snapshot(meta));
@@ -533,6 +541,11 @@ public class TableStructManagerImpl implements TableStructManager {
 
         for (Object newColObj : newColumns) {
             if (newColObj instanceof com.alibaba.fastjson2.JSONObject newCol) {
+                //新增列名统一大写，与既有草稿标识符风格对齐
+                Object columnName = newCol.get("columnName");
+                if (columnName instanceof String str && StringUtils.isNotBlank(str)) {
+                    newCol.put("columnName", str.trim().toUpperCase(Locale.ROOT));
+                }
                 String newColumnName = newCol.getString("columnName");
                 boolean found = false;
 

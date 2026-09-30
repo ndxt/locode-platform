@@ -18,7 +18,8 @@
      - `text`：`x`、`y`、`value`。
      - `startPoint`、`endPoint`、`pointsList` 均为坐标对象 `{ "x": number, "y": number }`；`pointsList` 为坐标数组。
 2) 同一张表的 `tableId`、`tableName` 在 `tables.info`、`relations` 中保持一致；`sourceNodeId`/`targetNodeId` 指向对应表节点的 `extends.id`。
-3) 因为考虑到同一表结构可能会在多个模块中使用，所以 字段信息"columns"没有在json中展示，而是保存在数据库的 F_TABLE_STRUCT 表中的，展示时实时从数据库中获取。
+3) **数据库标识符一律大写**：`tableName`、`columnName`、索引名等必须全部使用大写字母与下划线（如 `T_ORDER`、`ORDER_NO`），禁止小写或驼峰。这与平台新建表结构时的自动大写化规则一致（H2 等数据库默认按大写存储标识符，小写设计名会导致物理表与元数据大小写脱节）。中文说明只放在 `tableLabelName`、`fieldLabelName` 等描述性字段中。
+4) 因为考虑到同一表结构可能会在多个模块中使用，所以 字段信息"columns"没有在json中展示，而是保存在数据库的 F_TABLE_STRUCT 表中的，展示时实时从数据库中获取。
 
 ## fieldType 类型列表
 - string

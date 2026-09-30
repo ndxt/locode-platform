@@ -97,3 +97,44 @@ net/locode/platform/resource/service/TableBaselineManager.java 这个类中的�
 ## 迁移代码
 将 locode-platform-core/src/main/java/net/locode/platform/resource/service/TablePublishAttemptManager.java
 中的两个函数直接迁移到调用它的地方
+
+
+# 物理表被删除的情况下操作流程
+
+## 现状
+
+现状是报错 物理表不存在，无法反向工程
+
+VE_20260928_REQUEST
+器材领用申请（VE_20260928评测）
+TestOnt01:H2	物理结构有变化	物理表不存在，无法反向工程	—
+
+operation_log
+操作日志
+TestOnt01:H2	物理结构有变化	物理表不存在，无法反向工程	—
+
+shelf_location
+货架层位
+TestOnt01:H2	物理结构有变化	物理表不存在，无法反向工程
+
+## 正确的处理步骤
+
+1. 这种（物理表不存在）情况，反向工程时，将 元数据表 f_meta_table 的 table_state 设置为 'W' ,将 F_TABLE_STRUCT 的 PUBLISH_STATUS 设置为 新建 'N'
+2. 在发布表对比时  makeAlterTableSqlList 要注意 MetaTable （pendingMetaTable）的 tableState 属性，如果是 'W' 在生成sql时等同于新建，但是在合并字段时 pendingMetaTable 对应的字段属性，表的其他的属性都是需要的。这样再次发布就可以创建这些丢失的表了。
+
+根据这个方式修改对应的前后端代码
+
+
+# 反向工程增强
+现在我们需要澄清一下几个问题：
+
+1. 现在反向工程默尔的是 对当前数据库文档，当前分组中显示的所有的表 进行反向工程对吗？
+2. 需要注意的是，当前分组中的表 可能来自不同的数据库（当应用关联的数据库资源多余一个的时候会出现这样的情况），这种情况 前后端是否也做了正确的处理？
+3. 在反向工程中需要添加一个 按 数据库 反向工程，（前面1中现有的情况可以看作为按分组反向工程），按数据库反向工程一般用于一个空分组（但是不做硬性限制），这个功能现在是不是没有？
+4. 添加按数据库反向工程的前端操作。 重构前端反向工程对话框页面； 添加按数据库反向工程的方式，这是 待反向工程的的表 就不是当前分组 的表了，而是实时的从选择的数据库（从应用关联的数据库资源列表中选择）中通过jdbcMetadata获取。
+5. 对 4 中的列表中 选中的表 进行反向工程，并将这些表 添加到当前分组中。
+6. 
+
+注：
+locode-platform-core/src/main/java/net/locode/platform/resource/controller/MetaDataController.java 中的 listDatabaseTablesMetadata 可以获取 数据库 中的表的列表
+locode-platform-core/src/main/java/net/locode/platform/application/controller/ApplicationController.java 中的 listApplicationDataServices 可以获取应用关联的资源 serviceType=D 可以过滤关系数据库类别的资源

@@ -43,7 +43,7 @@ public final class TableDdlDefaults {
                     || hasColumnDefinitionSql(sqlList, pendingColumn.getColumnName())) {
                 continue;
             }
-            sqlList.add(ddlOpt.makeModifyColumnSql(pendingTable.getTableName(), metaColumn, pendingColumn));
+            sqlList.addAll(ddlOpt.makeModifyColumnSqls(pendingTable.getTableName(), metaColumn, pendingColumn));
         }
     }
 
@@ -88,6 +88,12 @@ public final class TableDdlDefaults {
         return lowerSql.contains(" add column ")
                 || lowerSql.contains(" modify column ")
                 || lowerSql.contains(" alter column ");
+    }
+
+    /** 仅 MySQL 方言的整列替换语句（modify column）才需要补默认值子句。 */
+    private static boolean isModifyColumnSql(String sql) {
+        return StringUtils.isNotBlank(sql)
+                && sql.toLowerCase(Locale.ROOT).contains(" modify column ");
     }
 
     private static boolean hasColumnDefinitionSql(List<String> sqlList, String columnName) {
@@ -141,8 +147,17 @@ public final class TableDdlDefaults {
         }
 
         @Override
-        public String makeModifyColumnSql(String tableName, TableField oldColumn, TableField newColumn) {
-            return appendDefaultValueSql(delegate.makeModifyColumnSql(tableName, oldColumn, newColumn), newColumn);
+        public List<String> makeModifyColumnSqls(String tableName, TableField oldColumn, TableField newColumn) {
+            List<String> sqlList = delegate.makeModifyColumnSqls(tableName, oldColumn, newColumn);
+            if (sqlList == null || sqlList.isEmpty()) {
+                return sqlList;
+            }
+            List<String> fixedSqlList = new ArrayList<>(sqlList.size());
+            for (String sql : sqlList) {
+                // H2 等方言按子句拆分（set data type / set default 等），由方言自身生成默认值子句，不能再追加
+                fixedSqlList.add(isModifyColumnSql(sql) ? appendDefaultValueSql(sql, newColumn) : sql);
+            }
+            return fixedSqlList;
         }
 
         @Override

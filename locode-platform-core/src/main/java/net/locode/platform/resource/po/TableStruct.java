@@ -100,6 +100,51 @@ public class TableStruct {
                 metadataJson == null ? null : metadataJson.getString("viewSql");
     }
 
+    /**
+     * 新建草稿时统一标识符为大写：表名、列名、索引名与索引字段，
+     * 与 H2 等默认大写存储的数据库对齐，避免物理表名与设计名大小写脱节。
+     * 反向工程入口不调用本方法，保留物理库中的原始名称。
+     */
+    public void normalizeIdentifiersToUppercase() {
+        if (StringUtils.isNotBlank(this.tableName)) {
+            this.tableName = this.tableName.trim().toUpperCase(Locale.ROOT);
+        }
+        if (metadataJson == null) {
+            return;
+        }
+        Object columns = metadataJson.get("columns");
+        if (columns instanceof List<?> columnList) {
+            for (Object col : columnList) {
+                if (col instanceof JSONObject colJson) {
+                    upperCaseJsonValue(colJson, "columnName");
+                }
+            }
+        }
+        Object indexes = metadataJson.get("indexes");
+        if (indexes instanceof List<?> indexList) {
+            for (Object ind : indexList) {
+                if (ind instanceof JSONObject indJson) {
+                    upperCaseJsonValue(indJson, "indexName");
+                    Object fields = indJson.get("indexFields");
+                    if (fields instanceof List<?> fieldList) {
+                        for (int i = 0; i < fieldList.size(); i++) {
+                            if (fieldList.get(i) instanceof String fieldName) {
+                                indJson.getJSONArray("indexFields").set(i, fieldName.toUpperCase(Locale.ROOT));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private static void upperCaseJsonValue(JSONObject json, String key) {
+        Object value = json.get(key);
+        if (value instanceof String str && StringUtils.isNotBlank(str)) {
+            json.put(key, str.trim().toUpperCase(Locale.ROOT));
+        }
+    }
+
     public List<TableIndexInfo> fetchIndexes(){
         if(metadataJson==null)
             return null;

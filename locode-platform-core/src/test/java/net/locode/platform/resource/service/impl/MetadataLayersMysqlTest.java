@@ -74,6 +74,19 @@ class MetadataLayersMysqlTest {
             f.reverse("ORDERS");
             TableStruct published = f.drafts.getTableByName(f.resource.getServiceId(), "ORDERS");
             assertEquals("S", f.batch.status(f.drafts.getObjectById(published.getTableId())));
+            // 物理表被删：反向工程标记待重建（元数据保留），再次发布按新建重建。
+            f.ddl("drop view if exists ORDER_VIEW");
+            f.ddl("drop table ORDERS");
+            assertEquals("W", f.batch.status(f.drafts.getObjectById(published.getTableId())));
+            f.reverse("ORDERS");
+            assertEquals("W", f.meta.getMetaTableByName(f.resource.getServiceId(), "ORDERS").getTableState());
+            assertEquals("N", f.batch.status(f.drafts.getObjectById(published.getTableId())));
+            preview = f.design.previewPublish(published.getTableId());
+            assertTrue(preview.getJSONArray("sql").get(0).toString().toLowerCase().contains("create table"), preview.toJSONString());
+            result = f.design.publishReviewed(published.getTableId(), preview.getString("fingerprint"), user);
+            assertEquals(0, result.getCode(), JSONObject.toJSONString(result));
+            assertEquals("S", f.meta.getMetaTableByName(f.resource.getServiceId(), "ORDERS").getTableState());
+            assertEquals("S", f.batch.status(f.drafts.getObjectById(published.getTableId())));
         } finally {
             f.ddl("drop view if exists ORDER_VIEW"); f.ddl("drop table if exists ORDERS"); f.close();
         }

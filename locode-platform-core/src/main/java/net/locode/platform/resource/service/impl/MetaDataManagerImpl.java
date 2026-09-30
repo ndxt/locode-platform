@@ -124,7 +124,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
             addSyncData(databaseCode, recorder, triple.getLeft());
         }
         if (triple.getRight() != null && !triple.getRight().isEmpty()) {
-            deleteSyncData(triple.getRight());
+            markPendingRebuild(triple.getRight(), recorder);
         }
         if (triple.getMiddle() != null && !triple.getMiddle().isEmpty()) {
             updateSyncData(recorder, triple.getMiddle());
@@ -516,11 +516,15 @@ public class MetaDataManagerImpl implements MetaDataManager {
         return metaColumn;
     }
 
-    private void deleteSyncData(List<MetaTable> deleteTables) {
-        for (MetaTable table : deleteTables) {
-            metaTableDao.deleteObjectReferences(table);
-            metaTableDao.deleteObjectById(table.getTableId());
-            //将对应的设计表格设置为 新建，这样保留的结构也可以在页面上删除
+    /**
+     * 物理表已被外部删除：保留元数据与草稿内容，将元数据标记为待重建（table_state=W），
+     * 草稿发布状态置为新建（N）；再次发布时按新建表生成 DDL 即可重建物理表。
+     */
+    private void markPendingRebuild(List<MetaTable> missingTables, String recorder) {
+        for (MetaTable table : missingTables) {
+            table.setTableState("W");
+            table.setLastUpdator(recorder);
+            metaTableDao.updateObject(new String[]{"tableState", "lastUpdator"}, table);
             TableStruct draft = tableStructDao.getTableByName(table.getServiceId(), table.getTableName());
             if (draft != null) tableStructDao.updatePublishStatus(draft.getTableId(), "N");
         }

@@ -161,7 +161,10 @@ public class TableBatchManagerImpl implements TableBatchManager {
     }
 
     private String status(TableStruct draft, MetaTable meta) {
-        if (!tableExists(draft.getServiceId(), draft.getTableName())) return "W";
+        if (!tableExists(draft.getServiceId(), draft.getTableName())) {
+            // 物理表已被删除：经反向工程标记待重建（元数据 tableState=W）后按新建发布即可重建。
+            return "W".equals(meta.getTableState()) ? "N" : "W";
+        }
         DataService database = metaDataCache.getDataService(draft.getServiceId());
         MetaTable pending = draft.toTableInfo(database.getDBType());
         boolean noPendingDdl = makeAlterTableSqlList(database, draft, pending).isEmpty();
@@ -178,6 +181,8 @@ public class TableBatchManagerImpl implements TableBatchManager {
         if (metaTable != null) {
             metaTable = metaTableDao.fetchObjectReferences(metaTable);
         }
+        // 物理表被删且元数据已标记待重建（tableState=W）：等同新建，字段与表属性全部取自待发布定义。
+        boolean rebuild = metaTable != null && "W".equals(metaTable.getTableState());
         DBType dbType = databaseInfo.getDBType();
         DDLOperations ddlOpt = TableDdlDefaults.wrap(GeneralDDLOperations.createDDLOperations(dbType));
         List<String> sqlList;
@@ -194,14 +199,18 @@ public class TableBatchManagerImpl implements TableBatchManager {
             }
             if (!StringUtils.trimToEmpty(struct.extraViewSql()).equals(StringUtils.trimToEmpty(currentViewSql)))
                 sqlList.add(ddlOpt.makeCreateViewSql(struct.extraViewSql(), pendingMetaTable.getTableName()));
+        } else if (rebuild) {
+            sqlList = new ArrayList<>();
+            sqlList.add(ddlOpt.makeCreateTableSql(pendingMetaTable, true));
         } else {
             sqlList = DDLUtils.makeAlterTableSqlList(pendingMetaTable, metaTable, dbType, ddlOpt);
             TableDdlDefaults.appendChangeSqls(sqlList, pendingMetaTable, metaTable, ddlOpt);
         }
         if (struct.fetchIndexes() != null && !struct.fetchIndexes().isEmpty()) {
-            JSONObject physical = metaTable == null ? null
+            // 重建时物理表不存在，跳过物理索引证据，全部索引按新建生成。
+            JSONObject physical = metaTable == null || rebuild ? null
                     : verifyIndexEvidence(struct.getServiceId(), struct.getTableName());
-            sqlList.addAll(TableIndexPlanner.plan(struct, dbType, physical, metaTable != null));
+            sqlList.addAll(TableIndexPlanner.plan(struct, dbType, physical, metaTable != null && !rebuild));
         }
         return sqlList;
     }
