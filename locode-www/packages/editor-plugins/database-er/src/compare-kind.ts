@@ -11,6 +11,7 @@ export function canSyncMetadata(
         physicalDriftStatus === 'different' ||
         physicalDriftStatus === 'physical_only')) ||
     compareKind === 'physical_only' ||
+    compareKind === 'physical_missing' ||
     (compareKind === 'different' && physicalDriftStatus === 'different')
   );
 }
@@ -19,14 +20,14 @@ export function canPublishTable(
   compareKind: DatabaseCompareKind | undefined,
   publishStatus?: DraftPublishStatus,
 ) {
+  // 物理表已被删除：仅允许反向工程标记待重建（草稿回到新建态）后按新建发布重建。
+  if (compareKind === 'physical_missing') {
+    return publishStatus === 'N';
+  }
   if (publishStatus !== 'N' && publishStatus !== 'W') {
     return false;
   }
-  return (
-    compareKind !== 'physical_only' &&
-    compareKind !== 'metadata_only' &&
-    compareKind !== 'physical_missing'
-  );
+  return compareKind !== 'physical_only' && compareKind !== 'metadata_only';
 }
 
 export function isSinglePaneCompareKind(compareKind: DatabaseCompareKind | undefined) {

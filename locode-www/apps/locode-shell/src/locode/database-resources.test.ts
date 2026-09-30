@@ -3394,3 +3394,56 @@ it('preserves graph, source extensions and viewport when saving a multi-database
   expect(saved.graph.tables[1]).toMatchObject({ id: 'node-b', layoutExtra: true });
   expect(saved.graph.relations[0]).toMatchObject({ customRelation: 'keep' });
 });
+
+it('recognizes runtime-shaped design documents written back without docId', () => {
+  const canonical = {
+    type: 'database-er-module-table-design',
+    format: 'unified',
+    version: 2,
+    resources: [{ resourceId: 'svc-1', resourceName: '库一' }],
+    tables: [{ id: 'table:USERS', resourceId: 'svc-1', tableName: 'users', sources: {} }],
+    graph: {
+      id: 'design',
+      name: '设计',
+      tableIds: ['table:USERS'],
+      tables: [{ id: 'table:USERS', resourceId: 'svc-1', tableName: 'users' }],
+      relations: [],
+      groups: [],
+    },
+  };
+  // ErCanvas 在运行时文档缺 docId 时会把画布文档原样写盘：无 type、顶层 nodes/edges，
+  // 但保留 tableDesignSource 与 resources。
+  const runtimeShaped = {
+    ...normalizeDatabaseDocument(canonical),
+    tableDesignSource: canonical,
+    nodes: [
+      {
+        id: 'table:USERS',
+        type: 'table',
+        position: { x: 5, y: 6 },
+        data: {
+          resourceId: 'svc-1',
+          tableName: 'users',
+          draftTableId: 'draft-1',
+          metadataTableId: 'meta-1',
+          columns: [],
+        },
+      },
+    ],
+    edges: [],
+    groups: [],
+  };
+  expect('type' in runtimeShaped).toBe(false);
+  const parsed = parseLocodeDatabaseModuleTableDesignContent(runtimeShaped)!;
+  expect(parsed.resourceId).toBe('svc-1');
+  expect(parsed.byResource['svc-1']).toBeTruthy();
+  expect(parsed.metadata.tables.map((table) => table.tableName)).toEqual(['users']);
+  expect(parsed.raw.type).toBe('database-er-module-table-design');
+  // 无 tableDesignSource 的普通画布文档不应被误判为数据库设计文档。
+  expect(
+    parseLocodeDatabaseModuleTableDesignContent({
+      ...runtimeShaped,
+      tableDesignSource: undefined,
+    }),
+  ).toBeUndefined();
+});

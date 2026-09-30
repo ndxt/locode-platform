@@ -1137,23 +1137,21 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
         if (scope) assertWorkspaceWritable(scope, fileId);
       }
       setDocument(fileId, nextDocument);
+      // 数据库设计文档在 hydrate 未完成时 docId 可能缺失，但 tableDesignSource 仍在：
+      // 依据二者任一走标准序列化，避免把运行时画布文档原样写盘后失去设计文档身份。
+      const persistContent =
+        nextDocument.docId || nextDocument.tableDesignSource
+          ? serializeDesignDocument(nextDocument)
+          : (nextDocument as unknown as Record<string, unknown>);
       if (isLocodeResourceFile) {
-        context.document?.replaceDocument?.(
-          nextDocument.docId
-            ? serializeDesignDocument(nextDocument)
-            : (nextDocument as unknown as Record<string, unknown>),
-        );
+        context.document?.replaceDocument?.(persistContent);
         if (options?.markDirty ?? true) {
           latestFileDirtyRef.current = true;
           context.document?.markDirty(true);
         }
         return;
       }
-      context.document?.replaceDocument?.(
-        nextDocument.docId
-          ? serializeDesignDocument(nextDocument)
-          : (nextDocument as unknown as Record<string, unknown>),
-      );
+      context.document?.replaceDocument?.(persistContent);
       if (options?.markDirty ?? true) {
         latestFileDirtyRef.current = true;
         context.document?.markDirty(true);
@@ -2468,7 +2466,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
         if (options?.markDirty ?? true) {
           if (!isLocodeResourceFile) {
             context.document?.replaceDocument?.(
-              nextDocument.docId
+              nextDocument.docId || nextDocument.tableDesignSource
                 ? serializeDesignDocument(nextDocument)
                 : (nextDocument as unknown as Record<string, unknown>),
             );
@@ -2644,7 +2642,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
       setDocument(fileId, nextDocument);
       if (hasPersistentEdgeChanges(nonSelectionChanges)) {
         context.document?.replaceDocument?.(
-          nextDocument.docId
+          nextDocument.docId || nextDocument.tableDesignSource
             ? serializeDesignDocument(nextDocument)
             : (nextDocument as unknown as Record<string, unknown>),
         );

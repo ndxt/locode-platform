@@ -161,4 +161,52 @@ describe('table operations', () => {
     );
     expect(host.write).not.toHaveBeenCalled();
   });
+
+  it('treats reverse engineering of dropped physical tables as complete once marked for rebuild', async () => {
+    const metadata = {
+      id: 'db',
+      name: 'db',
+      tables: [{ id: 'meta-orders', tableName: 'orders', columns: [{ name: 'id', type: 'INT' }] }],
+    };
+    // 物理表已被外部删除：真实库中不存在该表。
+    const physical = { id: 'db', name: 'db', tables: [] };
+    const document: DatabaseERDocument = { id: 'db', name: 'db', nodes: [], edges: [], groups: [] };
+    const comparisonFor = (publishStatus: 'W' | 'N') =>
+      compareDatabaseSchemas(document, metadata, {
+        draftSnapshot: {
+          ...metadata,
+          tables: [
+            { ...metadata.tables[0]!, id: 'draft-orders', publishStatus },
+          ],
+        },
+        physicalDrift: computePhysicalDrift(metadata, physical),
+        scannedAt: 'now',
+      });
+    // 反向工程前：状态为待发布更新，完成核验不通过。
+    const before = buildTableOperationRows(comparisonFor('W'), 'sync').find(
+      (row) => row.tableName === 'orders',
+    )!;
+    expect(before.status).toBe('物理表缺失');
+    expect(before.completed).toBe(false);
+    // 反向工程标记待重建后（草稿回到新建 N）：即视为服务端已确认完成。
+    const after = buildTableOperationRows(comparisonFor('N'), 'sync').find(
+      (row) => row.tableName === 'orders',
+    )!;
+    expect(after.status).toBe('待重建');
+    expect(after.completed).toBe(true);
+    const marked = { ...after, tableId: 'draft-orders' };
+    const host = service({
+      read: vi.fn(async () => [marked]),
+      accept: vi.fn(() => [marked]),
+    });
+    await expect(executeTableOperation(host, 'sync', marked, undefined, vi.fn())).resolves.toMatchObject(
+      { phase: 'success' },
+    );
+    // 标记待重建后即可按新建发布重建物理表。
+    expect(
+      buildTableOperationRows(comparisonFor('N'), 'publish').find(
+        (row) => row.tableName === 'orders',
+      ),
+    ).toMatchObject({ eligible: true, tableId: 'draft-orders' });
+  });
 });

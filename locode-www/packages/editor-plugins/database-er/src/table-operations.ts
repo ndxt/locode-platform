@@ -83,22 +83,29 @@ export function buildTableOperationRows(
     const completed =
       operation === 'publish' || operation === 'revert'
         ? publishStatus === 'S'
-        : Boolean(meta && real?.status === 'matched');
+        : kind === 'physical_missing'
+          ? // 物理表已被删除：反向工程的完成态是"已标记待重建"（草稿回到新建 N），
+            // 物理表在重建发布前仍缺失属预期，不能按 matched 核验。
+            publishStatus === 'N'
+          : Boolean(meta && real?.status === 'matched');
     const eligible =
       operation === 'publish'
         ? Boolean(tableId && canPublishTable(kind, publishStatus))
         : operation === 'revert'
           ? Boolean(meta && publishStatus !== 'S')
-          : physicalExists;
+          : // 反向工程对物理表已删除的表也可执行：服务端会标记待重建而不报错。
+            physicalExists || Boolean(meta);
     const status =
-      publishStatus === 'N'
-        ? '未发布'
-        : publishStatus === 'W'
-          ? '待发布更新'
-          : kind === 'physical_only'
-            ? '仅物理表'
-            : kind === 'physical_missing'
-              ? '物理表缺失'
+      kind === 'physical_missing'
+        ? publishStatus === 'N'
+          ? '待重建'
+          : '物理表缺失'
+        : publishStatus === 'N'
+          ? '未发布'
+          : publishStatus === 'W'
+            ? '待发布更新'
+            : kind === 'physical_only'
+              ? '仅物理表'
               : real?.status === 'different'
                 ? '物理结构有变化'
                 : publishStatus === 'S'
@@ -107,16 +114,18 @@ export function buildTableOperationRows(
     const reason = eligible
       ? ''
       : operation === 'sync'
-        ? '物理表不存在，无法反向工程'
+        ? '没有物理表与元数据，无需反向工程'
         : operation === 'revert'
           ? !meta
             ? '新建草稿没有正式元数据，保留并跳过'
             : '没有待撤销变更'
           : !tableId
             ? '没有表结构草稿'
-            : publishStatus === 'S'
-              ? '没有待发布变更'
-              : '请先处理物理表与元数据差异';
+            : kind === 'physical_missing'
+              ? '物理表已删除，请先反向工程标记重建'
+              : publishStatus === 'S'
+                ? '没有待发布变更'
+                : '请先处理物理表与元数据差异';
     return {
       key: resourceId
         ? tableOperationKey(
