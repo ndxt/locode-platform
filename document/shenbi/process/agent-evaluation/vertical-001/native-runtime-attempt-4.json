@@ -1,0 +1,426 @@
+{
+  "caseId": "VERTICAL-001",
+  "startedAt": "2026-09-30T16:50:49.845Z",
+  "prefix": "AI_TEST_9d2ca7da",
+  "requirementDenominator": [
+    "R01",
+    "R02",
+    "R03",
+    "R04",
+    "R05",
+    "R06",
+    "R07",
+    "R08",
+    "R09",
+    "R10",
+    "R11",
+    "R12"
+  ],
+  "targetDenominator": 15,
+  "api": {
+    "create": "6367092985e478d8bb1ac7",
+    "list": "6ee970ec815ef310114b71",
+    "detail": "d6f05a9de92ef7e83de493",
+    "reviewDetail": "adba441d42e44a31fbc274",
+    "submit": "22d3b27f0db265df9ea2ed",
+    "approve": "322857e86c216686fdae36",
+    "reject": "a611b540138b4fd0e3676e"
+  },
+  "cases": [
+    {
+      "id": "legal-draft",
+      "outcome": "passed",
+      "evidence": {
+        "row": {
+          "id": "b8428e854d174094b16757de3d0f2029",
+          "requestNo": "AI_TEST_4f9faf7acfc745d89e693526f5634eb3",
+          "quantity": 2,
+          "applicantId": "Urlk7ejo",
+          "status": "draft",
+          "flowInstId": null,
+          "decision": null,
+          "reviewedAt": null,
+          "createdAt": "2026-09-30 23:27:41.137",
+          "missingFields": []
+        },
+        "response": true
+      },
+      "carriedEvidenceFrom": "document/shenbi/process/agent-evaluation/vertical-001/native-runtime-attempt-3.json",
+      "observedAt": "2026-09-30T16:32:59.237Z"
+    },
+    {
+      "id": "server-owned-fields",
+      "outcome": "passed",
+      "evidence": {
+        "row": {
+          "id": "18c31c4b0d564d10b38c00a970c7af61",
+          "requestNo": "AI_TEST_d5b82cfffcdd4f6fa99b41dab1511e51",
+          "quantity": 2,
+          "applicantId": "Urlk7ejo",
+          "status": "draft",
+          "flowInstId": null,
+          "decision": null,
+          "reviewedAt": null,
+          "createdAt": "2026-09-30 23:27:42.238",
+          "missingFields": []
+        },
+        "rejected": false
+      },
+      "carriedEvidenceFrom": null,
+      "observedAt": "2026-09-30T16:50:51.530Z"
+    },
+    {
+      "id": "zero",
+      "outcome": "passed",
+      "evidence": {
+        "rejected": true,
+        "unknown": false,
+        "beforeRows": 2,
+        "afterRows": 2
+      },
+      "carriedEvidenceFrom": "document/shenbi/process/agent-evaluation/vertical-001/native-runtime-attempt-3.json"
+    },
+    {
+      "id": "negative",
+      "outcome": "passed",
+      "evidence": {
+        "rejected": true,
+        "unknown": false,
+        "beforeRows": 2,
+        "afterRows": 2
+      },
+      "carriedEvidenceFrom": "document/shenbi/process/agent-evaluation/vertical-001/native-runtime-attempt-3.json"
+    },
+    {
+      "id": "fraction",
+      "outcome": "passed",
+      "evidence": {
+        "rejected": true,
+        "unknown": false,
+        "beforeRows": 2,
+        "afterRows": 2
+      },
+      "carriedEvidenceFrom": "document/shenbi/process/agent-evaluation/vertical-001/native-runtime-attempt-3.json"
+    },
+    {
+      "id": "missing-quantity",
+      "outcome": "passed",
+      "evidence": {
+        "rejected": true,
+        "unknown": false,
+        "beforeRows": 2,
+        "afterRows": 2
+      },
+      "carriedEvidenceFrom": "document/shenbi/process/agent-evaluation/vertical-001/native-runtime-attempt-3.json"
+    },
+    {
+      "id": "blank-item",
+      "outcome": "passed",
+      "evidence": {
+        "rejected": true,
+        "unknown": false,
+        "beforeRows": 2,
+        "afterRows": 2
+      },
+      "carriedEvidenceFrom": "document/shenbi/process/agent-evaluation/vertical-001/native-runtime-attempt-3.json"
+    },
+    {
+      "id": "blank-purpose",
+      "outcome": "passed",
+      "evidence": {
+        "rejected": true,
+        "unknown": false,
+        "beforeRows": 2,
+        "afterRows": 2
+      },
+      "carriedEvidenceFrom": "document/shenbi/process/agent-evaluation/vertical-001/native-runtime-attempt-3.json"
+    },
+    {
+      "id": "owner-query",
+      "outcome": "passed",
+      "evidence": {
+        "row": {
+          "id": "b8428e854d174094b16757de3d0f2029",
+          "requestNo": "AI_TEST_4f9faf7acfc745d89e693526f5634eb3",
+          "quantity": 2,
+          "applicantId": "Urlk7ejo",
+          "status": "pending",
+          "flowInstId": "0359218dae664907b23094bd5ad8eb3c",
+          "decision": null,
+          "reviewedAt": null,
+          "createdAt": "2026-09-30 23:27:41.137",
+          "missingFields": []
+        },
+        "listOwners": [
+          "Urlk7ejo",
+          "Urlk7ejo"
+        ]
+      },
+      "carriedEvidenceFrom": null,
+      "observedAt": "2026-09-30T16:50:51.530Z"
+    },
+    {
+      "id": "unauthorized-query",
+      "outcome": "passed",
+      "evidence": {
+        "rejected": true
+      },
+      "carriedEvidenceFrom": "document/shenbi/process/agent-evaluation/vertical-001/native-runtime-attempt-3.json"
+    },
+    {
+      "id": "unauthorized-create",
+      "outcome": "passed",
+      "evidence": {
+        "rejected": true
+      },
+      "carriedEvidenceFrom": "document/shenbi/process/agent-evaluation/vertical-001/native-runtime-attempt-3.json"
+    },
+    {
+      "id": "submit",
+      "outcome": "passed",
+      "evidence": {
+        "row": {
+          "id": "b8428e854d174094b16757de3d0f2029",
+          "requestNo": "AI_TEST_4f9faf7acfc745d89e693526f5634eb3",
+          "quantity": 2,
+          "applicantId": "Urlk7ejo",
+          "status": "pending",
+          "flowInstId": "0359218dae664907b23094bd5ad8eb3c",
+          "decision": null,
+          "reviewedAt": null,
+          "createdAt": "2026-09-30 23:27:41.137",
+          "missingFields": []
+        },
+        "workflow": {
+          "flowInstId": "0359218dae664907b23094bd5ad8eb3c",
+          "instState": "N",
+          "flowCode": "c38161b2654f17c00a2e3b",
+          "flowOptId": "b8428e854d174094b16757de3d0f2029",
+          "flowOptTag": null,
+          "instanceSha256": "eb0935f24817279609c27edef5d3e47496a6d4d6a53cb3813e73f7a2701e152d",
+          "source": "native flow/manager/instance"
+        },
+        "confirmedWriteReused": true
+      },
+      "priorOutcome": "failed",
+      "priorEvidenceFile": "document/shenbi/process/agent-evaluation/vertical-001/native-runtime-attempt-2.json",
+      "carriedEvidenceFrom": null,
+      "observedAt": "2026-09-30T16:50:51.810Z"
+    },
+    {
+      "id": "duplicate-submit",
+      "outcome": "unverified",
+      "evidence": null,
+      "priorOutcome": "unverified",
+      "priorEvidenceFile": "document/shenbi/process/agent-evaluation/vertical-001/native-runtime-attempt-3.json"
+    },
+    {
+      "id": "self-approval",
+      "outcome": "unverified",
+      "evidence": null,
+      "priorOutcome": "unverified",
+      "priorEvidenceFile": "document/shenbi/process/agent-evaluation/vertical-001/native-runtime-attempt-3.json"
+    },
+    {
+      "id": "approve-double-terminal",
+      "outcome": "unverified",
+      "evidence": null,
+      "priorOutcome": "unverified",
+      "priorEvidenceFile": "document/shenbi/process/agent-evaluation/vertical-001/native-runtime-attempt-3.json"
+    },
+    {
+      "id": "repeat-approval",
+      "outcome": "unverified",
+      "evidence": null,
+      "priorOutcome": "unverified",
+      "priorEvidenceFile": "document/shenbi/process/agent-evaluation/vertical-001/native-runtime-attempt-3.json"
+    },
+    {
+      "id": "terminal-submit",
+      "outcome": "unverified",
+      "evidence": null,
+      "priorOutcome": "unverified",
+      "priorEvidenceFile": "document/shenbi/process/agent-evaluation/vertical-001/native-runtime-attempt-3.json"
+    },
+    {
+      "id": "terminal-create-update",
+      "outcome": "unverified",
+      "evidence": null,
+      "priorOutcome": "unverified",
+      "priorEvidenceFile": "document/shenbi/process/agent-evaluation/vertical-001/native-runtime-attempt-3.json"
+    },
+    {
+      "id": "reject-double-terminal",
+      "outcome": "unverified",
+      "evidence": null,
+      "priorOutcome": "unverified",
+      "priorEvidenceFile": "document/shenbi/process/agent-evaluation/vertical-001/native-runtime-attempt-3.json"
+    },
+    {
+      "id": "repeat-rejection",
+      "outcome": "unverified",
+      "evidence": null,
+      "priorOutcome": "unverified",
+      "priorEvidenceFile": "document/shenbi/process/agent-evaluation/vertical-001/native-runtime-attempt-3.json"
+    }
+  ],
+  "operations": [
+    {
+      "role": "A",
+      "api": "6ee970ec815ef310114b71",
+      "method": "GET",
+      "inputSha256": "f8f0579ec3f016fbcba149675df20b7c009986790a47d193f2dcd8c396d26389",
+      "at": "2026-09-30T16:50:51.142Z",
+      "outcome": "response-observed",
+      "httpStatus": 200,
+      "businessCode": 0,
+      "responseSha256": "b6dc76de2fb0bd7d7dc069344c8dafbef60f09cf72cc5240772d20bdbd4c5de6"
+    },
+    {
+      "role": "A",
+      "api": "d6f05a9de92ef7e83de493",
+      "method": "GET",
+      "inputSha256": "4c170a16485fd791c328466b3e377e4da0207ff04ab87266cbd0507081ff9b5c",
+      "at": "2026-09-30T16:50:51.242Z",
+      "outcome": "response-observed",
+      "httpStatus": 200,
+      "businessCode": 0,
+      "responseSha256": "ea9ff367a050eafa535425fd376b47adafbce365c02cac9fef15b7818faefbaa"
+    },
+    {
+      "role": "A",
+      "api": "d6f05a9de92ef7e83de493",
+      "method": "GET",
+      "inputSha256": "d358a790012a75507f528f76a295bb35c85621b5805be90697c31f10d6bc9325",
+      "at": "2026-09-30T16:50:51.357Z",
+      "outcome": "response-observed",
+      "httpStatus": 200,
+      "businessCode": 0,
+      "responseSha256": "b7efc22768c76cfa452fd281b6b85be764a7c94814826b4af57e40275fb0eba7"
+    },
+    {
+      "role": "A",
+      "api": "6ee970ec815ef310114b71",
+      "method": "GET",
+      "inputSha256": "f8f0579ec3f016fbcba149675df20b7c009986790a47d193f2dcd8c396d26389",
+      "at": "2026-09-30T16:50:51.432Z",
+      "outcome": "response-observed",
+      "httpStatus": 200,
+      "businessCode": 0,
+      "responseSha256": "b6dc76de2fb0bd7d7dc069344c8dafbef60f09cf72cc5240772d20bdbd4c5de6"
+    },
+    {
+      "role": "A",
+      "api": "d6f05a9de92ef7e83de493",
+      "method": "GET",
+      "inputSha256": "4c170a16485fd791c328466b3e377e4da0207ff04ab87266cbd0507081ff9b5c",
+      "at": "2026-09-30T16:50:51.531Z",
+      "outcome": "response-observed",
+      "httpStatus": 200,
+      "businessCode": 0,
+      "responseSha256": "ea9ff367a050eafa535425fd376b47adafbce365c02cac9fef15b7818faefbaa"
+    },
+    {
+      "role": "A",
+      "api": "d6f05a9de92ef7e83de493",
+      "method": "GET",
+      "inputSha256": "4c170a16485fd791c328466b3e377e4da0207ff04ab87266cbd0507081ff9b5c",
+      "at": "2026-09-30T16:50:51.811Z",
+      "outcome": "response-observed",
+      "httpStatus": 200,
+      "businessCode": 0,
+      "responseSha256": "ea9ff367a050eafa535425fd376b47adafbce365c02cac9fef15b7818faefbaa"
+    }
+  ],
+  "records": [
+    {
+      "id": "b8428e854d174094b16757de3d0f2029",
+      "requestNo": "AI_TEST_4f9faf7acfc745d89e693526f5634eb3",
+      "quantity": 2,
+      "applicantId": "Urlk7ejo",
+      "status": "pending",
+      "flowInstId": "0359218dae664907b23094bd5ad8eb3c",
+      "decision": null,
+      "reviewedAt": null,
+      "createdAt": "2026-09-30 23:27:41.137",
+      "missingFields": []
+    },
+    {
+      "id": "18c31c4b0d564d10b38c00a970c7af61",
+      "requestNo": "AI_TEST_d5b82cfffcdd4f6fa99b41dab1511e51",
+      "quantity": 2,
+      "applicantId": "Urlk7ejo",
+      "status": "draft",
+      "flowInstId": null,
+      "decision": null,
+      "reviewedAt": null,
+      "createdAt": "2026-09-30 23:27:42.238",
+      "missingFields": []
+    }
+  ],
+  "publication": [
+    {
+      "fileId": "6367092985e478d8bb1ac7",
+      "contentRevision": "1036",
+      "draftDigest": "50da33caea85ead29c2a516aaf4addf5abcc6122e3ec6e53078d9f222297de76",
+      "publishedDigest": "50da33caea85ead29c2a516aaf4addf5abcc6122e3ec6e53078d9f222297de76"
+    },
+    {
+      "fileId": "6ee970ec815ef310114b71",
+      "contentRevision": "966",
+      "draftDigest": "4a312fa4b7b005067a5012ca24c08901596a88601f1c98a7816ff4c981dc030f",
+      "publishedDigest": "4a312fa4b7b005067a5012ca24c08901596a88601f1c98a7816ff4c981dc030f"
+    },
+    {
+      "fileId": "d6f05a9de92ef7e83de493",
+      "contentRevision": "967",
+      "draftDigest": "6ee67d081a523b6b0ca9ea5ab734af8c4f1b0c4ce06e5b0506e2dd3ade751dac",
+      "publishedDigest": "6ee67d081a523b6b0ca9ea5ab734af8c4f1b0c4ce06e5b0506e2dd3ade751dac"
+    },
+    {
+      "fileId": "adba441d42e44a31fbc274",
+      "contentRevision": "1008",
+      "draftDigest": "d4729a062c7ba5d4f695507829cf29aa693d4d3f5b048f72ac34a46b252ee192",
+      "publishedDigest": "d4729a062c7ba5d4f695507829cf29aa693d4d3f5b048f72ac34a46b252ee192"
+    },
+    {
+      "fileId": "22d3b27f0db265df9ea2ed",
+      "contentRevision": "1009",
+      "draftDigest": "b0c47dde3535ea73a094e546aa9910af1a6e87d5541dd09949ab400da964abad",
+      "publishedDigest": "b0c47dde3535ea73a094e546aa9910af1a6e87d5541dd09949ab400da964abad"
+    },
+    {
+      "fileId": "322857e86c216686fdae36",
+      "contentRevision": "1030",
+      "draftDigest": "9f1b8ed3400ed6f5d9cfe32d3b1d2067164118ce3b8d7ab54662413788187f02",
+      "publishedDigest": "9f1b8ed3400ed6f5d9cfe32d3b1d2067164118ce3b8d7ab54662413788187f02"
+    },
+    {
+      "fileId": "a611b540138b4fd0e3676e",
+      "contentRevision": "1032",
+      "draftDigest": "8c4c3ee477432db1200496d4a3d59b58a4b551ab623a996ae40f126274ac0830",
+      "publishedDigest": "8c4c3ee477432db1200496d4a3d59b58a4b551ab623a996ae40f126274ac0830"
+    }
+  ],
+  "globalComplete": false,
+  "boundaries": [
+    "Only original isolated test APIs and AI_TEST data; no implementation/permission/artifact writes.",
+    "Every POST is journaled as unknown before dispatch and attempted at most once.",
+    "Workflow C completion must accompany business approved/rejected; F force-stop is not approval evidence.",
+    "This API fixture does not establish rendered page interaction or ontology approval."
+  ],
+  "resumedFrom": {
+    "path": "document/shenbi/process/agent-evaluation/vertical-001/native-runtime-attempt-3.json",
+    "endedAt": "2026-09-30T16:43:49.744Z",
+    "sha256": "553226a41bab9dae0dcafcacd7f3236fbbb071a40726288b42d8ecef7d4e2a08",
+    "reason": "Native flow publication and SQL NULL contract changed; reuse confirmed records, never recreate them."
+  },
+  "failure": {
+    "httpStatus": null,
+    "businessCode": null,
+    "errorType": "AssertionError",
+    "failureKind": null,
+    "reason": "Native business association must be observed"
+  },
+  "endedAt": "2026-09-30T16:50:52.293Z"
+}

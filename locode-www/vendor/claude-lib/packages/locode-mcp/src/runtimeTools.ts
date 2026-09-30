@@ -343,7 +343,7 @@ export function createLocodeArtifactRuntimeTools(
                 : definition.name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME
                   ? '提交已暂存的 Locode 页面/接口/流程草稿到后台？'
                   : definition.name === LOCODE_ARTIFACT_PUBLISH_TOOL_NAME
-                    ? '确认发布已预览的当前接口或页面版本？不执行业务操作或数据库 DDL。'
+                    ? '确认发布已预览的当前接口、页面或工作流版本？不执行业务操作或数据库 DDL。'
                     : definition.name === LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME
                       ? '提交已暂存的文件复制、移动、改名或目录变更？'
                       : definition.name === LOCODE_MENU_COMMIT_TOOL_NAME

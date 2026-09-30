@@ -1,0 +1,46 @@
+{
+  "observedAt": "2026-09-30T16:28:48.244Z",
+  "records": [
+    {
+      "id": "b8428e854d174094b16757de3d0f2029",
+      "status": "draft",
+      "fields": {
+        "flowInstId": {
+          "declared": true,
+          "isNull": true
+        },
+        "decision": {
+          "declared": true,
+          "isNull": true
+        },
+        "reviewedAt": {
+          "declared": true,
+          "isNull": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "id": "18c31c4b0d564d10b38c00a970c7af61",
+      "status": "draft",
+      "fields": {
+        "flowInstId": {
+          "declared": true,
+          "isNull": true
+        },
+        "decision": {
+          "declared": true,
+          "isNull": true
+        },
+        "reviewedAt": {
+          "declared": true,
+          "isNull": true
+        }
+      },
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "businessWrites": 0,
+  "boundary": "Read existing isolated records only. Original runtime failure evidence is retained."
+}

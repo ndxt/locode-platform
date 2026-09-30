@@ -5,7 +5,7 @@ import { isRecord } from './utils.js';
 export interface LocodeArtifactPublicationInput {
   /** Native saved resource ID, not a workspace alias or path. */
   fileId: string;
-  fileType: 'api' | 'page' | 'mobile';
+  fileType: 'api' | 'page' | 'mobile' | 'flow';
   confirmPublish?: boolean;
   expectedDraftDigest?: string;
 }
@@ -46,7 +46,7 @@ export async function publishSavedArtifact(
   if (
     typeof input.fileId !== 'string' ||
     !input.fileId.trim() ||
-    !['api', 'page', 'mobile'].includes(input.fileType)
+    !['api', 'page', 'mobile', 'flow'].includes(input.fileType)
   )
     throw new Error('A native saved fileId and supported publication fileType are required.');
   if (input.confirmPublish !== undefined && typeof input.confirmPublish !== 'boolean')
@@ -56,17 +56,26 @@ export async function publishSavedArtifact(
   if (input.confirmPublish === true && !input.expectedDraftDigest?.trim())
     throw new Error('Review the preview and provide its expectedDraftDigest before publishing.');
   const kind = input.fileType === 'api' ? 'dde' : 'page';
-  const idKey = input.fileType === 'api' ? 'optApiId' : 'pageId';
+  const idKey =
+    input.fileType === 'api' ? 'optApiId' : input.fileType === 'flow' ? 'flowCode' : 'pageId';
   const readStatus = async (): Promise<LocodeArtifactPublicationStatus> => {
-    const rows = await client.request<unknown>(`/${kind}/info/publication-status`, {
-      query: { applicationId },
-    });
+    const observed = await client.request<unknown>(
+      input.fileType === 'flow'
+        ? `/flow/define/publication-status/${encodeURIComponent(input.fileId)}`
+        : `/${kind}/info/publication-status`,
+      {
+        query: { applicationId },
+      },
+    );
+    const rows = input.fileType === 'flow' ? [observed] : observed;
     if (!Array.isArray(rows)) throw new Error('Publication status is not a complete array.');
     const matches = rows.filter(isRecord).filter((row) => row[idKey] === input.fileId);
     if (matches.length !== 1)
       throw new Error('Native publication identity is missing or ambiguous.');
     const row = matches[0]!;
     if (
+      (input.fileType === 'flow' &&
+        (row.applicationId !== applicationId || row.fileType !== 'flow')) ||
       (kind === 'page' && row.fileType !== input.fileType) ||
       !['unpublished', 'published', 'modified'].includes(String(row.status)) ||
       typeof row.hasPublishedVersion !== 'boolean' ||
@@ -150,7 +159,9 @@ export async function publishSavedArtifact(
   let failure: string | undefined;
   try {
     const receipt = await client.request<unknown>(
-      `/${kind}/info/publish/${encodeURIComponent(input.fileId)}`,
+      input.fileType === 'flow'
+        ? `/flow/define/publish/${encodeURIComponent(input.fileId)}`
+        : `/${kind}/info/publish/${encodeURIComponent(input.fileId)}`,
       {
         method: 'POST',
         resourceScope: { applicationId, kind: 'resource' },

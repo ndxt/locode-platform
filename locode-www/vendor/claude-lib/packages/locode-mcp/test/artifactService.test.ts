@@ -2192,6 +2192,7 @@ test('Locode flow runtime tools list instances, instance graph, and logs', async
     requests.push({ method, pathname: parsed.pathname, search: parsed.search });
 
     if (parsed.pathname.endsWith('/flow/manager')) {
+      assert.equal(parsed.searchParams.get('applicationId'), 'app1');
       return jsonResponse({
         code: 0,
         data: {
@@ -2201,7 +2202,7 @@ test('Locode flow runtime tools list instances, instance graph, and logs', async
       });
     }
     if (parsed.pathname.endsWith('/flow/manager/instance/inst1')) {
-      return jsonResponse({ code: 0, data: { flowInstId: 'inst1', status: 'running' } });
+      return jsonResponse({ code: 0, data: { flowInst: { flowInstId: 'inst1', instState: 'N' }, stageList: [] } });
     }
     if (parsed.pathname.endsWith('/flow/view/flowGraph/inst1')) {
       return jsonResponse({ code: 0, data: { nodes: [{ id: 'node1' }] } });
@@ -2247,7 +2248,7 @@ test('Locode flow runtime tools list instances, instance graph, and logs', async
       flowInstId: 'inst1',
     },
   )) as Awaited<ReturnType<LocodeArtifactService['getFlowInstanceGraph']>>;
-  assert.equal((graph.instance as { status?: string }).status, 'running');
+  assert.equal((graph.instance as { flowInst: { instState: string } }).flowInst.instState, 'N');
   assert.deepEqual(graph.graph, { nodes: [{ id: 'node1' }] });
   assert.deepEqual(graph.nodes, [{ nodeInstId: 'nodeInst1' }]);
 
@@ -2262,6 +2263,9 @@ test('Locode flow runtime tools list instances, instance graph, and logs', async
     flowInstId: 'inst1',
   })) as Awaited<ReturnType<LocodeArtifactService['listFlowLogs']>>;
   assert.equal(warnings.logs[0]?.message, 'warning');
+  const observedRequests = requests.length;
+  await assert.rejects(service.listFlowInstances({ applicationId: 'other-app' }), /application identity/);
+  assert.equal(requests.length, observedRequests, 'another application is rejected before IO');
 });
 
 test('Locode menu list normalizes backend module tree', async () => {

@@ -2787,6 +2787,8 @@ export class LocodeArtifactService {
   async listFlowInstances(
     input: LocodeFlowListInstancesInput = {},
   ): Promise<LocodeFlowListInstancesResult> {
+    if (input.applicationId !== undefined && input.applicationId !== this.applicationId)
+      throw new Error('Flow instance queries must use the configured application identity.');
     const flowCode = normalizeString(input.flowCode);
     const ref = flowCode
       ? await this.resolveArtifactRef({ fileId: flowCode, fileType: 'flow' })
@@ -2794,6 +2796,7 @@ export class LocodeArtifactService {
     return await this.flowRuntimeService.listInstances({
       ...input,
       ...(ref ? { flowCode: ref.fileId } : {}),
+      applicationId: this.applicationId,
     });
   }
 

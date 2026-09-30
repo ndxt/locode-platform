@@ -105,7 +105,7 @@ APIs already committed.
 
 ### Publish A Saved Dependency
 
-For saved API, PageSchema and mobile drafts, call `artifact_publish` with the exact native
+For saved API, PageSchema, mobile and workflow drafts, call `artifact_publish` with the exact native
 `fileId` and `fileType`. The default is read-only: it reads native publication status, validates
 the saved draft, rereads its version, and returns `status.draftDigest` and `contentRevision`.
 First settle local pending/conflict/recovery changes and independently confirm the saved content;
@@ -122,7 +122,8 @@ Require `ok:true`, `readback:"observed"`, `status.status:"published"` and matchi
 digests. A lost acknowledgment can be reconciled by that fresh state, but an unknown/mismatched
 readback remains unfinished: read before another write, never replay blindly. An already matching
 published version returns without a POST. Runtime acceptance and permission checks remain separate.
-This tool does not publish flow, ontology or React-source drafts; follow their own release contracts.
+Workflow publication checks a runnable native version and semantic content across generated runtime IDs.
+This tool does not publish ontology or React-source drafts; follow their own release contracts.
 
 ## 4. Commit Form And Detail Pages
 

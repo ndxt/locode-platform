@@ -17,7 +17,7 @@ public interface FlowDefine {
     /**
      * 发布流程，返回当前流程版本号
      */
-    int publishFlowDef(String  flowCode);
+    int publishFlowDef(String flowCode, String expectedDraftDigest);
 
     /**
      * 获取指定版本流程定义描述文件

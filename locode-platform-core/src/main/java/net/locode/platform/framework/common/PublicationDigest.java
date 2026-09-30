@@ -1,6 +1,7 @@
 package net.locode.platform.framework.common;
 
 import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONWriter;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -15,7 +16,8 @@ public final class PublicationDigest {
     public static String digest(Object content) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(JSON.toJSONString(canonical(content)).getBytes(StandardCharsets.UTF_8)));
+                    .digest(JSON.toJSONString(canonical(content), JSONWriter.Feature.WriteMapNullValue)
+                            .getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException exception) {
             throw new IllegalStateException(exception);
         }

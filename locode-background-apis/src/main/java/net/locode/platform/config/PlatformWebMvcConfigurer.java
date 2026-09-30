@@ -97,7 +97,8 @@ public class PlatformWebMvcConfigurer implements WebMvcConfigurer, WebMvcRegistr
 
         FastJsonConfig config = new FastJsonConfig();
         config.setReaderFeatures(JSONReader.Feature.AllowUnQuotedFieldNames);
-        config.setWriterFeatures(JSONWriter.Feature.WriteEnumsUsingName, JSONWriter.Feature.IgnoreNonFieldGetter);
+        config.setWriterFeatures(JSONWriter.Feature.WriteEnumsUsingName,
+                JSONWriter.Feature.IgnoreNonFieldGetter, JSONWriter.Feature.WriteMapNullValue);
         config.setDateFormat("yyyy-MM-dd HH:mm:ss");
         converter.setFastJsonConfig(config);
 

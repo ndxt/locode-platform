@@ -1,5 +1,11 @@
 # Locode MCP
 
+Saved workflow drafts now use `artifact_publish` with `fileType: "flow"`, the same read-only
+preview, reviewed-digest confirmation and independent readback contract as API/page/mobile.
+Native publication locks the draft and rejects stale digests. Runtime-generated IDs are normalized
+only for semantic comparison; role/page/condition/topology changes remain visible. A runnable
+published version is required for observed publication. Business dual terminal acceptance is separate.
+
 Locode MCP exposes live Locode backend context, artifact IO and reviewed ontology projections to
 external agents. The agent chooses and assembles artifacts using the `locode`, `locode-page`,
 `locode-api`, and `locode-flow` skills, then uses these tools for context, validation, staging, and

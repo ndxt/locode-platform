@@ -1109,7 +1109,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
                 flowDefine.updateFlowDefine(draft);
             }
             if (Boolean.TRUE.equals(operation.getPublish())) {
-                flowDefine.publishFlowDef(remoteId);
+                flowDefine.publishFlowDef(remoteId, null);
             }
             return draft.getModuleId();
         }

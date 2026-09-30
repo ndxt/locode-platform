@@ -1,0 +1,1266 @@
+{
+  "caseId": "VERTICAL-001",
+  "capturedAt": "2026-09-30T16:26:05.363Z",
+  "metadataShards": [
+    "2026-09-30/trace_3057b769-642e-4649-bc1b-6f658f675c01.jsonl"
+  ],
+  "fixedTaskPromptSha256": "a63d003230b9b073664c40e569062de97c80e1baf34666acff517430c2dde69d",
+  "runPromptSha256": null,
+  "traceId": "trace_3057b769-642e-4649-bc1b-6f658f675c01",
+  "sessionId": "session_1762d2d2-bd64-456a-9e34-813b72430793",
+  "runId": "run_caf2f3de-8d6e-418a-8f7f-80082fed304e",
+  "provider": "zhipu",
+  "model": "glm-5.3",
+  "observedClientBuildId": "5036a6fe6e79-2026-09-30T14:28:31.949Z",
+  "toolRegistryFingerprint": "fnv1a-abbb4979",
+  "hostInstanceId": "host_bde3cc79-6696-4c04-9a9d-a62e4245b294",
+  "startedAt": "2026-09-30T16:19:53.165Z",
+  "endedAt": "2026-09-30T16:23:06.300Z",
+  "endEvent": "agent.run.completed",
+  "stopReason": "batch_checkpoint",
+  "completedModelTurns": 7,
+  "completedUsage": {
+    "input_tokens": 374702,
+    "output_tokens": 2096,
+    "cache_read_input_tokens": 748608
+  },
+  "incompleteTurns": [],
+  "transportFailures": [],
+  "engineUsage": {
+    "input_tokens": 374702,
+    "output_tokens": 2096,
+    "cache_read_input_tokens": 748608,
+    "inputTokens": 374702,
+    "inputCacheTokens": 748608,
+    "outputTokens": 2096,
+    "totalTokens": 376798
+  },
+  "permissions": [
+    {
+      "requestedAt": "2026-09-30T16:21:15.162Z",
+      "resolvedAt": "2026-09-30T16:22:41.869Z",
+      "requestId": "locode-mcp__locode_artifact__publish-1790785275162",
+      "toolUseId": "call_33b36034704a4412ac407069",
+      "tool": "mcp__locode_artifact__publish",
+      "choice": {
+        "kind": "string",
+        "chars": 5,
+        "sha256": "410083735735a10e658a19edd1704e606c9dd112e225825b63fafeded766c8b9"
+      },
+      "waitMs": 86707
+    }
+  ],
+  "tools": [
+    {
+      "at": "2026-09-30T16:20:32.040Z",
+      "tool": "Skill",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T16:20:32.692Z",
+      "tool": "Skill",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T16:20:32.748Z",
+      "tool": "ToolSearch",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T16:20:44.746Z",
+      "tool": "mcp__locode_artifact__publish",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T16:20:57.082Z",
+      "tool": "mcp__locode_artifact__publish",
+      "durationMs": null,
+      "isError": true,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T16:21:04.524Z",
+      "tool": "Skill",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T16:22:44.160Z",
+      "tool": "mcp__locode_artifact__publish",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T16:22:53.084Z",
+      "tool": "mcp__locode_artifact__publish",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T16:23:06.195Z",
+      "tool": "TodoWrite",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    }
+  ],
+  "contexts": [
+    {
+      "timestamp": "2026-09-30T16:19:53.150Z",
+      "inputTokensEstimate": 138272,
+      "sourceBreakdown": {
+        "skillEntryTokens": 7351,
+        "skillReferenceTokens": 17155,
+        "toolResultTokens": 79190,
+        "historyTokens": 26220,
+        "unattributedTokens": 428
+      },
+      "breakdown": {
+        "systemTokens": 3238,
+        "toolSchemaTokens": 4690,
+        "messageTokens": 33979,
+        "toolResultTokens": 96365,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      },
+      "toolResultBreakdown": {
+        "resultCount": 81,
+        "projectedChars": 320981,
+        "projectedBytes": 354901,
+        "omittedResultCount": 69,
+        "omittedTokensEstimate": 23940,
+        "unattributedTokensEstimate": 20,
+        "largestResults": {
+          "rank_1": {
+            "toolName": "Read",
+            "toolCallIdHash": "3fe9ad9fdebd0305",
+            "inputHash": "619dd965a1683cb3",
+            "inputChars": 44,
+            "inputBytes": 56,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 39287,
+            "projectedBytes": 41895,
+            "tokensEstimate": 11061
+          },
+          "rank_2": {
+            "toolName": "Read",
+            "toolCallIdHash": "0178249144465ade",
+            "inputHash": "3bd6d2e97dc98895",
+            "inputChars": 44,
+            "inputBytes": 56,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 38721,
+            "projectedBytes": 41259,
+            "tokensEstimate": 10886
+          },
+          "rank_3": {
+            "toolName": "Read",
+            "toolCallIdHash": "d2a9fc69bb594cdd",
+            "inputHash": "6074eb44e076e2b3",
+            "inputChars": 36,
+            "inputBytes": 44,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 16587,
+            "projectedBytes": 26204,
+            "tokensEstimate": 8717
+          },
+          "rank_4": {
+            "toolName": "Read",
+            "toolCallIdHash": "4f81ea9bf1b916fd",
+            "inputHash": "8956fe3faab3949c",
+            "inputChars": 44,
+            "inputBytes": 56,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 28781,
+            "projectedBytes": 31103,
+            "tokensEstimate": 8298
+          },
+          "rank_5": {
+            "toolName": "Read",
+            "toolCallIdHash": "51b3477a012d0954",
+            "inputHash": "6074eb44e076e2b3",
+            "inputChars": 36,
+            "inputBytes": 44,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 15182,
+            "projectedBytes": 24161,
+            "tokensEstimate": 8063
+          },
+          "rank_6": {
+            "toolName": "Read",
+            "toolCallIdHash": "be556f5babe8b64b",
+            "inputHash": "cb7cd516abefeb45",
+            "inputChars": 55,
+            "inputBytes": 67,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 19711,
+            "projectedBytes": 20542,
+            "tokensEstimate": 5323
+          },
+          "rank_7": {
+            "toolName": "Read",
+            "toolCallIdHash": "ed4688dba3769c11",
+            "inputHash": "30b82a9453ad8247",
+            "inputChars": 44,
+            "inputBytes": 56,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 15391,
+            "projectedBytes": 16983,
+            "tokensEstimate": 4604
+          },
+          "rank_8": {
+            "toolName": "Read",
+            "toolCallIdHash": "4b3ed5a4cef0c547",
+            "inputHash": "07d41d887e6370a3",
+            "inputChars": 44,
+            "inputBytes": 56,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13461,
+            "projectedBytes": 14869,
+            "tokensEstimate": 4034
+          },
+          "rank_9": {
+            "toolName": "Read",
+            "toolCallIdHash": "3e9264358175f170",
+            "inputHash": "977376e5e292f862",
+            "inputChars": 46,
+            "inputBytes": 62,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13407,
+            "projectedBytes": 14005,
+            "tokensEstimate": 3636
+          },
+          "rank_10": {
+            "toolName": "Read",
+            "toolCallIdHash": "b883b39dd034b136",
+            "inputHash": "0d37f460f7a39cf8",
+            "inputChars": 45,
+            "inputBytes": 57,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 10393,
+            "projectedBytes": 10830,
+            "tokensEstimate": 2806
+          },
+          "rank_11": {
+            "toolName": "ReadMcpResource",
+            "toolCallIdHash": "d1a0c6e58e523273",
+            "inputHash": "a487e3c4b77b51a8",
+            "inputChars": 57,
+            "inputBytes": 57,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 10160,
+            "projectedBytes": 10162,
+            "tokensEstimate": 2542
+          },
+          "rank_12": {
+            "toolName": "ReadMcpResource",
+            "toolCallIdHash": "8afe66e516624f1a",
+            "inputHash": "2493495d829c8110",
+            "inputChars": 55,
+            "inputBytes": 55,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9716,
+            "projectedBytes": 9728,
+            "tokensEstimate": 2435
+          }
+        }
+      }
+    },
+    {
+      "timestamp": "2026-09-30T16:20:32.849Z",
+      "inputTokensEstimate": 140784,
+      "sourceBreakdown": {
+        "skillEntryTokens": 8744,
+        "skillReferenceTokens": 17155,
+        "toolResultTokens": 79305,
+        "historyTokens": 26680,
+        "unattributedTokens": 437
+      },
+      "breakdown": {
+        "systemTokens": 3255,
+        "toolSchemaTokens": 5208,
+        "messageTokens": 35840,
+        "toolResultTokens": 96481,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      },
+      "toolResultBreakdown": {
+        "resultCount": 84,
+        "projectedChars": 321443,
+        "projectedBytes": 355363,
+        "omittedResultCount": 72,
+        "omittedTokensEstimate": 24055,
+        "unattributedTokensEstimate": 21,
+        "largestResults": {
+          "rank_1": {
+            "toolName": "Read",
+            "toolCallIdHash": "3fe9ad9fdebd0305",
+            "inputHash": "619dd965a1683cb3",
+            "inputChars": 44,
+            "inputBytes": 56,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 39287,
+            "projectedBytes": 41895,
+            "tokensEstimate": 11060
+          },
+          "rank_2": {
+            "toolName": "Read",
+            "toolCallIdHash": "0178249144465ade",
+            "inputHash": "3bd6d2e97dc98895",
+            "inputChars": 44,
+            "inputBytes": 56,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 38721,
+            "projectedBytes": 41259,
+            "tokensEstimate": 10886
+          },
+          "rank_3": {
+            "toolName": "Read",
+            "toolCallIdHash": "d2a9fc69bb594cdd",
+            "inputHash": "6074eb44e076e2b3",
+            "inputChars": 36,
+            "inputBytes": 44,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 16587,
+            "projectedBytes": 26204,
+            "tokensEstimate": 8717
+          },
+          "rank_4": {
+            "toolName": "Read",
+            "toolCallIdHash": "4f81ea9bf1b916fd",
+            "inputHash": "8956fe3faab3949c",
+            "inputChars": 44,
+            "inputBytes": 56,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 28781,
+            "projectedBytes": 31103,
+            "tokensEstimate": 8299
+          },
+          "rank_5": {
+            "toolName": "Read",
+            "toolCallIdHash": "51b3477a012d0954",
+            "inputHash": "6074eb44e076e2b3",
+            "inputChars": 36,
+            "inputBytes": 44,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 15182,
+            "projectedBytes": 24161,
+            "tokensEstimate": 8063
+          },
+          "rank_6": {
+            "toolName": "Read",
+            "toolCallIdHash": "be556f5babe8b64b",
+            "inputHash": "cb7cd516abefeb45",
+            "inputChars": 55,
+            "inputBytes": 67,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 19711,
+            "projectedBytes": 20542,
+            "tokensEstimate": 5323
+          },
+          "rank_7": {
+            "toolName": "Read",
+            "toolCallIdHash": "ed4688dba3769c11",
+            "inputHash": "30b82a9453ad8247",
+            "inputChars": 44,
+            "inputBytes": 56,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 15391,
+            "projectedBytes": 16983,
+            "tokensEstimate": 4604
+          },
+          "rank_8": {
+            "toolName": "Read",
+            "toolCallIdHash": "4b3ed5a4cef0c547",
+            "inputHash": "07d41d887e6370a3",
+            "inputChars": 44,
+            "inputBytes": 56,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13461,
+            "projectedBytes": 14869,
+            "tokensEstimate": 4034
+          },
+          "rank_9": {
+            "toolName": "Read",
+            "toolCallIdHash": "3e9264358175f170",
+            "inputHash": "977376e5e292f862",
+            "inputChars": 46,
+            "inputBytes": 62,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13407,
+            "projectedBytes": 14005,
+            "tokensEstimate": 3636
+          },
+          "rank_10": {
+            "toolName": "Read",
+            "toolCallIdHash": "b883b39dd034b136",
+            "inputHash": "0d37f460f7a39cf8",
+            "inputChars": 45,
+            "inputBytes": 57,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 10393,
+            "projectedBytes": 10830,
+            "tokensEstimate": 2806
+          },
+          "rank_11": {
+            "toolName": "ReadMcpResource",
+            "toolCallIdHash": "d1a0c6e58e523273",
+            "inputHash": "a487e3c4b77b51a8",
+            "inputChars": 57,
+            "inputBytes": 57,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 10160,
+            "projectedBytes": 10162,
+            "tokensEstimate": 2542
+          },
+          "rank_12": {
+            "toolName": "ReadMcpResource",
+            "toolCallIdHash": "8afe66e516624f1a",
+            "inputHash": "2493495d829c8110",
+            "inputChars": 55,
+            "inputBytes": 55,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9716,
+            "projectedBytes": 9728,
+            "tokensEstimate": 2435
+          }
+        }
+      }
+    },
+    {
+      "timestamp": "2026-09-30T16:20:44.837Z",
+      "inputTokensEstimate": 141093,
+      "sourceBreakdown": {
+        "skillEntryTokens": 8744,
+        "skillReferenceTokens": 17155,
+        "toolResultTokens": 79559,
+        "historyTokens": 26728,
+        "unattributedTokens": 444
+      },
+      "breakdown": {
+        "systemTokens": 3255,
+        "toolSchemaTokens": 5208,
+        "messageTokens": 35895,
+        "toolResultTokens": 96735,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      },
+      "toolResultBreakdown": {
+        "resultCount": 85,
+        "projectedChars": 322460,
+        "projectedBytes": 356380,
+        "omittedResultCount": 73,
+        "omittedTokensEstimate": 24309,
+        "unattributedTokensEstimate": 21,
+        "largestResults": {
+          "rank_1": {
+            "toolName": "Read",
+            "toolCallIdHash": "3fe9ad9fdebd0305",
+            "inputHash": "619dd965a1683cb3",
+            "inputChars": 44,
+            "inputBytes": 56,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 39287,
+            "projectedBytes": 41895,
+            "tokensEstimate": 11061
+          },
+          "rank_2": {
+            "toolName": "Read",
+            "toolCallIdHash": "0178249144465ade",
+            "inputHash": "3bd6d2e97dc98895",
+            "inputChars": 44,
+            "inputBytes": 56,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 38721,
+            "projectedBytes": 41259,
+            "tokensEstimate": 10885
+          },
+          "rank_3": {
+            "toolName": "Read",
+            "toolCallIdHash": "d2a9fc69bb594cdd",
+            "inputHash": "6074eb44e076e2b3",
+            "inputChars": 36,
+            "inputBytes": 44,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 16587,
+            "projectedBytes": 26204,
+            "tokensEstimate": 8717
+          },
+          "rank_4": {
+            "toolName": "Read",
+            "toolCallIdHash": "4f81ea9bf1b916fd",
+            "inputHash": "8956fe3faab3949c",
+            "inputChars": 44,
+            "inputBytes": 56,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 28781,
+            "projectedBytes": 31103,
+            "tokensEstimate": 8299
+          },
+          "rank_5": {
+            "toolName": "Read",
+            "toolCallIdHash": "51b3477a012d0954",
+            "inputHash": "6074eb44e076e2b3",
+            "inputChars": 36,
+            "inputBytes": 44,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 15182,
+            "projectedBytes": 24161,
+            "tokensEstimate": 8063
+          },
+          "rank_6": {
+            "toolName": "Read",
+            "toolCallIdHash": "be556f5babe8b64b",
+            "inputHash": "cb7cd516abefeb45",
+            "inputChars": 55,
+            "inputBytes": 67,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 19711,
+            "projectedBytes": 20542,
+            "tokensEstimate": 5323
+          },
+          "rank_7": {
+            "toolName": "Read",
+            "toolCallIdHash": "ed4688dba3769c11",
+            "inputHash": "30b82a9453ad8247",
+            "inputChars": 44,
+            "inputBytes": 56,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 15391,
+            "projectedBytes": 16983,
+            "tokensEstimate": 4604
+          },
+          "rank_8": {
+            "toolName": "Read",
+            "toolCallIdHash": "4b3ed5a4cef0c547",
+            "inputHash": "07d41d887e6370a3",
+            "inputChars": 44,
+            "inputBytes": 56,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13461,
+            "projectedBytes": 14869,
+            "tokensEstimate": 4034
+          },
+          "rank_9": {
+            "toolName": "Read",
+            "toolCallIdHash": "3e9264358175f170",
+            "inputHash": "977376e5e292f862",
+            "inputChars": 46,
+            "inputBytes": 62,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13407,
+            "projectedBytes": 14005,
+            "tokensEstimate": 3636
+          },
+          "rank_10": {
+            "toolName": "Read",
+            "toolCallIdHash": "b883b39dd034b136",
+            "inputHash": "0d37f460f7a39cf8",
+            "inputChars": 45,
+            "inputBytes": 57,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 10393,
+            "projectedBytes": 10830,
+            "tokensEstimate": 2806
+          },
+          "rank_11": {
+            "toolName": "ReadMcpResource",
+            "toolCallIdHash": "d1a0c6e58e523273",
+            "inputHash": "a487e3c4b77b51a8",
+            "inputChars": 57,
+            "inputBytes": 57,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 10160,
+            "projectedBytes": 10162,
+            "tokensEstimate": 2542
+          },
+          "rank_12": {
+            "toolName": "ReadMcpResource",
+            "toolCallIdHash": "8afe66e516624f1a",
+            "inputHash": "2493495d829c8110",
+            "inputChars": 55,
+            "inputBytes": 55,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9716,
+            "projectedBytes": 9728,
+            "tokensEstimate": 2435
+          }
+        }
+      }
+    },
+    {
+      "timestamp": "2026-09-30T16:20:57.168Z",
+      "inputTokensEstimate": 141430,
+      "sourceBreakdown": {
+        "skillEntryTokens": 8744,
+        "skillReferenceTokens": 17155,
+        "toolResultTokens": 79744,
+        "historyTokens": 26872,
+        "unattributedTokens": 452
+      },
+      "breakdown": {
+        "systemTokens": 3255,
+        "toolSchemaTokens": 5208,
+        "messageTokens": 36047,
+        "toolResultTokens": 96920,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      },
+      "toolResultBreakdown": {
+        "resultCount": 86,
+        "projectedChars": 323046,
+        "projectedBytes": 357046,
+        "omittedResultCount": 74,
+        "omittedTokensEstimate": 24495,
+        "unattributedTokensEstimate": 21,
+        "largestResults": {
+          "rank_1": {
+            "toolName": "Read",
+            "toolCallIdHash": "3fe9ad9fdebd0305",
+            "inputHash": "619dd965a1683cb3",
+            "inputChars": 44,
+            "inputBytes": 56,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 39287,
+            "projectedBytes": 41895,
+            "tokensEstimate": 11060
+          },
+          "rank_2": {
+            "toolName": "Read",
+            "toolCallIdHash": "0178249144465ade",
+            "inputHash": "3bd6d2e97dc98895",
+            "inputChars": 44,
+            "inputBytes": 56,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 38721,
+            "projectedBytes": 41259,
+            "tokensEstimate": 10886
+          },
+          "rank_3": {
+            "toolName": "Read",
+            "toolCallIdHash": "d2a9fc69bb594cdd",
+            "inputHash": "6074eb44e076e2b3",
+            "inputChars": 36,
+            "inputBytes": 44,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 16587,
+            "projectedBytes": 26204,
+            "tokensEstimate": 8717
+          },
+          "rank_4": {
+            "toolName": "Read",
+            "toolCallIdHash": "4f81ea9bf1b916fd",
+            "inputHash": "8956fe3faab3949c",
+            "inputChars": 44,
+            "inputBytes": 56,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 28781,
+            "projectedBytes": 31103,
+            "tokensEstimate": 8298
+          },
+          "rank_5": {
+            "toolName": "Read",
+            "toolCallIdHash": "51b3477a012d0954",
+            "inputHash": "6074eb44e076e2b3",
+            "inputChars": 36,
+            "inputBytes": 44,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 15182,
+            "projectedBytes": 24161,
+            "tokensEstimate": 8063
+          },
+          "rank_6": {
+            "toolName": "Read",
+            "toolCallIdHash": "be556f5babe8b64b",
+            "inputHash": "cb7cd516abefeb45",
+            "inputChars": 55,
+            "inputBytes": 67,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 19711,
+            "projectedBytes": 20542,
+            "tokensEstimate": 5323
+          },
+          "rank_7": {
+            "toolName": "Read",
+            "toolCallIdHash": "ed4688dba3769c11",
+            "inputHash": "30b82a9453ad8247",
+            "inputChars": 44,
+            "inputBytes": 56,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 15391,
+            "projectedBytes": 16983,
+            "tokensEstimate": 4604
+          },
+          "rank_8": {
+            "toolName": "Read",
+            "toolCallIdHash": "4b3ed5a4cef0c547",
+            "inputHash": "07d41d887e6370a3",
+            "inputChars": 44,
+            "inputBytes": 56,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13461,
+            "projectedBytes": 14869,
+            "tokensEstimate": 4034
+          },
+          "rank_9": {
+            "toolName": "Read",
+            "toolCallIdHash": "3e9264358175f170",
+            "inputHash": "977376e5e292f862",
+            "inputChars": 46,
+            "inputBytes": 62,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13407,
+            "projectedBytes": 14005,
+            "tokensEstimate": 3636
+          },
+          "rank_10": {
+            "toolName": "Read",
+            "toolCallIdHash": "b883b39dd034b136",
+            "inputHash": "0d37f460f7a39cf8",
+            "inputChars": 45,
+            "inputBytes": 57,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 10393,
+            "projectedBytes": 10830,
+            "tokensEstimate": 2806
+          },
+          "rank_11": {
+            "toolName": "ReadMcpResource",
+            "toolCallIdHash": "d1a0c6e58e523273",
+            "inputHash": "a487e3c4b77b51a8",
+            "inputChars": 57,
+            "inputBytes": 57,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 10160,
+            "projectedBytes": 10162,
+            "tokensEstimate": 2542
+          },
+          "rank_12": {
+            "toolName": "ReadMcpResource",
+            "toolCallIdHash": "8afe66e516624f1a",
+            "inputHash": "2493495d829c8110",
+            "inputChars": 55,
+            "inputBytes": 55,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9716,
+            "projectedBytes": 9728,
+            "tokensEstimate": 2435
+          }
+        }
+      }
+    },
+    {
+      "timestamp": "2026-09-30T16:21:04.599Z",
+      "inputTokensEstimate": 141682,
+      "sourceBreakdown": {
+        "skillEntryTokens": 8744,
+        "skillReferenceTokens": 17155,
+        "toolResultTokens": 79779,
+        "historyTokens": 26952,
+        "unattributedTokens": 460
+      },
+      "breakdown": {
+        "systemTokens": 3264,
+        "toolSchemaTokens": 5328,
+        "messageTokens": 36134,
+        "toolResultTokens": 96956,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      },
+      "toolResultBreakdown": {
+        "resultCount": 87,
+        "projectedChars": 323193,
+        "projectedBytes": 357193,
+        "omittedResultCount": 75,
+        "omittedTokensEstimate": 24529,
+        "unattributedTokensEstimate": 22,
+        "largestResults": {
+          "rank_1": {
+            "toolName": "Read",
+            "toolCallIdHash": "3fe9ad9fdebd0305",
+            "inputHash": "619dd965a1683cb3",
+            "inputChars": 44,
+            "inputBytes": 56,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 39287,
+            "projectedBytes": 41895,
+            "tokensEstimate": 11061
+          },
+          "rank_2": {
+            "toolName": "Read",
+            "toolCallIdHash": "0178249144465ade",
+            "inputHash": "3bd6d2e97dc98895",
+            "inputChars": 44,
+            "inputBytes": 56,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 38721,
+            "projectedBytes": 41259,
+            "tokensEstimate": 10886
+          },
+          "rank_3": {
+            "toolName": "Read",
+            "toolCallIdHash": "d2a9fc69bb594cdd",
+            "inputHash": "6074eb44e076e2b3",
+            "inputChars": 36,
+            "inputBytes": 44,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 16587,
+            "projectedBytes": 26204,
+            "tokensEstimate": 8717
+          },
+          "rank_4": {
+            "toolName": "Read",
+            "toolCallIdHash": "4f81ea9bf1b916fd",
+            "inputHash": "8956fe3faab3949c",
+            "inputChars": 44,
+            "inputBytes": 56,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 28781,
+            "projectedBytes": 31103,
+            "tokensEstimate": 8298
+          },
+          "rank_5": {
+            "toolName": "Read",
+            "toolCallIdHash": "51b3477a012d0954",
+            "inputHash": "6074eb44e076e2b3",
+            "inputChars": 36,
+            "inputBytes": 44,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 15182,
+            "projectedBytes": 24161,
+            "tokensEstimate": 8063
+          },
+          "rank_6": {
+            "toolName": "Read",
+            "toolCallIdHash": "be556f5babe8b64b",
+            "inputHash": "cb7cd516abefeb45",
+            "inputChars": 55,
+            "inputBytes": 67,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 19711,
+            "projectedBytes": 20542,
+            "tokensEstimate": 5323
+          },
+          "rank_7": {
+            "toolName": "Read",
+            "toolCallIdHash": "ed4688dba3769c11",
+            "inputHash": "30b82a9453ad8247",
+            "inputChars": 44,
+            "inputBytes": 56,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 15391,
+            "projectedBytes": 16983,
+            "tokensEstimate": 4604
+          },
+          "rank_8": {
+            "toolName": "Read",
+            "toolCallIdHash": "4b3ed5a4cef0c547",
+            "inputHash": "07d41d887e6370a3",
+            "inputChars": 44,
+            "inputBytes": 56,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13461,
+            "projectedBytes": 14869,
+            "tokensEstimate": 4034
+          },
+          "rank_9": {
+            "toolName": "Read",
+            "toolCallIdHash": "3e9264358175f170",
+            "inputHash": "977376e5e292f862",
+            "inputChars": 46,
+            "inputBytes": 62,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13407,
+            "projectedBytes": 14005,
+            "tokensEstimate": 3636
+          },
+          "rank_10": {
+            "toolName": "Read",
+            "toolCallIdHash": "b883b39dd034b136",
+            "inputHash": "0d37f460f7a39cf8",
+            "inputChars": 45,
+            "inputBytes": 57,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 10393,
+            "projectedBytes": 10830,
+            "tokensEstimate": 2806
+          },
+          "rank_11": {
+            "toolName": "ReadMcpResource",
+            "toolCallIdHash": "d1a0c6e58e523273",
+            "inputHash": "a487e3c4b77b51a8",
+            "inputChars": 57,
+            "inputBytes": 57,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 10160,
+            "projectedBytes": 10162,
+            "tokensEstimate": 2542
+          },
+          "rank_12": {
+            "toolName": "ReadMcpResource",
+            "toolCallIdHash": "8afe66e516624f1a",
+            "inputHash": "2493495d829c8110",
+            "inputChars": 55,
+            "inputBytes": 55,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9716,
+            "projectedBytes": 9728,
+            "tokensEstimate": 2435
+          }
+        }
+      }
+    },
+    {
+      "timestamp": "2026-09-30T16:22:44.268Z",
+      "inputTokensEstimate": 141981,
+      "sourceBreakdown": {
+        "skillEntryTokens": 8744,
+        "skillReferenceTokens": 17155,
+        "toolResultTokens": 79996,
+        "historyTokens": 27026,
+        "unattributedTokens": 468
+      },
+      "breakdown": {
+        "systemTokens": 3264,
+        "toolSchemaTokens": 5328,
+        "messageTokens": 36216,
+        "toolResultTokens": 97173,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      },
+      "toolResultBreakdown": {
+        "resultCount": 88,
+        "projectedChars": 324059,
+        "projectedBytes": 358059,
+        "omittedResultCount": 76,
+        "omittedTokensEstimate": 24746,
+        "unattributedTokensEstimate": 22,
+        "largestResults": {
+          "rank_1": {
+            "toolName": "Read",
+            "toolCallIdHash": "3fe9ad9fdebd0305",
+            "inputHash": "619dd965a1683cb3",
+            "inputChars": 44,
+            "inputBytes": 56,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 39287,
+            "projectedBytes": 41895,
+            "tokensEstimate": 11060
+          },
+          "rank_2": {
+            "toolName": "Read",
+            "toolCallIdHash": "0178249144465ade",
+            "inputHash": "3bd6d2e97dc98895",
+            "inputChars": 44,
+            "inputBytes": 56,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 38721,
+            "projectedBytes": 41259,
+            "tokensEstimate": 10886
+          },
+          "rank_3": {
+            "toolName": "Read",
+            "toolCallIdHash": "d2a9fc69bb594cdd",
+            "inputHash": "6074eb44e076e2b3",
+            "inputChars": 36,
+            "inputBytes": 44,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 16587,
+            "projectedBytes": 26204,
+            "tokensEstimate": 8717
+          },
+          "rank_4": {
+            "toolName": "Read",
+            "toolCallIdHash": "4f81ea9bf1b916fd",
+            "inputHash": "8956fe3faab3949c",
+            "inputChars": 44,
+            "inputBytes": 56,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 28781,
+            "projectedBytes": 31103,
+            "tokensEstimate": 8299
+          },
+          "rank_5": {
+            "toolName": "Read",
+            "toolCallIdHash": "51b3477a012d0954",
+            "inputHash": "6074eb44e076e2b3",
+            "inputChars": 36,
+            "inputBytes": 44,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 15182,
+            "projectedBytes": 24161,
+            "tokensEstimate": 8063
+          },
+          "rank_6": {
+            "toolName": "Read",
+            "toolCallIdHash": "be556f5babe8b64b",
+            "inputHash": "cb7cd516abefeb45",
+            "inputChars": 55,
+            "inputBytes": 67,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 19711,
+            "projectedBytes": 20542,
+            "tokensEstimate": 5323
+          },
+          "rank_7": {
+            "toolName": "Read",
+            "toolCallIdHash": "ed4688dba3769c11",
+            "inputHash": "30b82a9453ad8247",
+            "inputChars": 44,
+            "inputBytes": 56,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 15391,
+            "projectedBytes": 16983,
+            "tokensEstimate": 4604
+          },
+          "rank_8": {
+            "toolName": "Read",
+            "toolCallIdHash": "4b3ed5a4cef0c547",
+            "inputHash": "07d41d887e6370a3",
+            "inputChars": 44,
+            "inputBytes": 56,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13461,
+            "projectedBytes": 14869,
+            "tokensEstimate": 4034
+          },
+          "rank_9": {
+            "toolName": "Read",
+            "toolCallIdHash": "3e9264358175f170",
+            "inputHash": "977376e5e292f862",
+            "inputChars": 46,
+            "inputBytes": 62,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13407,
+            "projectedBytes": 14005,
+            "tokensEstimate": 3636
+          },
+          "rank_10": {
+            "toolName": "Read",
+            "toolCallIdHash": "b883b39dd034b136",
+            "inputHash": "0d37f460f7a39cf8",
+            "inputChars": 45,
+            "inputBytes": 57,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 10393,
+            "projectedBytes": 10830,
+            "tokensEstimate": 2806
+          },
+          "rank_11": {
+            "toolName": "ReadMcpResource",
+            "toolCallIdHash": "d1a0c6e58e523273",
+            "inputHash": "a487e3c4b77b51a8",
+            "inputChars": 57,
+            "inputBytes": 57,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 10160,
+            "projectedBytes": 10162,
+            "tokensEstimate": 2542
+          },
+          "rank_12": {
+            "toolName": "ReadMcpResource",
+            "toolCallIdHash": "8afe66e516624f1a",
+            "inputHash": "2493495d829c8110",
+            "inputChars": 55,
+            "inputBytes": 55,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9716,
+            "projectedBytes": 9728,
+            "tokensEstimate": 2435
+          }
+        }
+      }
+    },
+    {
+      "timestamp": "2026-09-30T16:22:53.183Z",
+      "inputTokensEstimate": 142309,
+      "sourceBreakdown": {
+        "skillEntryTokens": 8744,
+        "skillReferenceTokens": 17155,
+        "toolResultTokens": 80203,
+        "historyTokens": 27140,
+        "unattributedTokens": 475
+      },
+      "breakdown": {
+        "systemTokens": 3264,
+        "toolSchemaTokens": 5328,
+        "messageTokens": 36337,
+        "toolResultTokens": 97380,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      },
+      "toolResultBreakdown": {
+        "resultCount": 89,
+        "projectedChars": 324889,
+        "projectedBytes": 358889,
+        "omittedResultCount": 77,
+        "omittedTokensEstimate": 24953,
+        "unattributedTokensEstimate": 22,
+        "largestResults": {
+          "rank_1": {
+            "toolName": "Read",
+            "toolCallIdHash": "3fe9ad9fdebd0305",
+            "inputHash": "619dd965a1683cb3",
+            "inputChars": 44,
+            "inputBytes": 56,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 39287,
+            "projectedBytes": 41895,
+            "tokensEstimate": 11061
+          },
+          "rank_2": {
+            "toolName": "Read",
+            "toolCallIdHash": "0178249144465ade",
+            "inputHash": "3bd6d2e97dc98895",
+            "inputChars": 44,
+            "inputBytes": 56,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 38721,
+            "projectedBytes": 41259,
+            "tokensEstimate": 10886
+          },
+          "rank_3": {
+            "toolName": "Read",
+            "toolCallIdHash": "d2a9fc69bb594cdd",
+            "inputHash": "6074eb44e076e2b3",
+            "inputChars": 36,
+            "inputBytes": 44,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 16587,
+            "projectedBytes": 26204,
+            "tokensEstimate": 8717
+          },
+          "rank_4": {
+            "toolName": "Read",
+            "toolCallIdHash": "4f81ea9bf1b916fd",
+            "inputHash": "8956fe3faab3949c",
+            "inputChars": 44,
+            "inputBytes": 56,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 28781,
+            "projectedBytes": 31103,
+            "tokensEstimate": 8298
+          },
+          "rank_5": {
+            "toolName": "Read",
+            "toolCallIdHash": "51b3477a012d0954",
+            "inputHash": "6074eb44e076e2b3",
+            "inputChars": 36,
+            "inputBytes": 44,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 15182,
+            "projectedBytes": 24161,
+            "tokensEstimate": 8063
+          },
+          "rank_6": {
+            "toolName": "Read",
+            "toolCallIdHash": "be556f5babe8b64b",
+            "inputHash": "cb7cd516abefeb45",
+            "inputChars": 55,
+            "inputBytes": 67,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 19711,
+            "projectedBytes": 20542,
+            "tokensEstimate": 5323
+          },
+          "rank_7": {
+            "toolName": "Read",
+            "toolCallIdHash": "ed4688dba3769c11",
+            "inputHash": "30b82a9453ad8247",
+            "inputChars": 44,
+            "inputBytes": 56,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 15391,
+            "projectedBytes": 16983,
+            "tokensEstimate": 4604
+          },
+          "rank_8": {
+            "toolName": "Read",
+            "toolCallIdHash": "4b3ed5a4cef0c547",
+            "inputHash": "07d41d887e6370a3",
+            "inputChars": 44,
+            "inputBytes": 56,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13461,
+            "projectedBytes": 14869,
+            "tokensEstimate": 4034
+          },
+          "rank_9": {
+            "toolName": "Read",
+            "toolCallIdHash": "3e9264358175f170",
+            "inputHash": "977376e5e292f862",
+            "inputChars": 46,
+            "inputBytes": 62,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 13407,
+            "projectedBytes": 14005,
+            "tokensEstimate": 3636
+          },
+          "rank_10": {
+            "toolName": "Read",
+            "toolCallIdHash": "b883b39dd034b136",
+            "inputHash": "0d37f460f7a39cf8",
+            "inputChars": 45,
+            "inputBytes": 57,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 10393,
+            "projectedBytes": 10830,
+            "tokensEstimate": 2806
+          },
+          "rank_11": {
+            "toolName": "ReadMcpResource",
+            "toolCallIdHash": "d1a0c6e58e523273",
+            "inputHash": "a487e3c4b77b51a8",
+            "inputChars": 57,
+            "inputBytes": 57,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 10160,
+            "projectedBytes": 10162,
+            "tokensEstimate": 2542
+          },
+          "rank_12": {
+            "toolName": "ReadMcpResource",
+            "toolCallIdHash": "8afe66e516624f1a",
+            "inputHash": "2493495d829c8110",
+            "inputChars": 55,
+            "inputBytes": 55,
+            "inputHashBudgetExceeded": false,
+            "projectedChars": 9716,
+            "projectedBytes": 9728,
+            "tokensEstimate": 2435
+          }
+        }
+      }
+    }
+  ],
+  "checkpointAt": "2026-09-30T16:23:06.300Z",
+  "quality": null,
+  "boundaries": [
+    "Completed-model usage only; engine cumulative usage and cache separate, not an invoice.",
+    "Fixed task prompt hash is the original source requirement, not the current continuation prompt. Current prompt hash is unobserved and stays null.",
+    "Tool names alone do not establish identical parameters.",
+    "Missing/incomplete usage and unobserved quality stay null.",
+    "Permission intervals are raw correlated waits; they can overlap tool durations and must not be added to them.",
+    "Client build ID and source commit do not prove every loaded module; require behavior evidence."
+  ]
+}

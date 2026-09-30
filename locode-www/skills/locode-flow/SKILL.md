@@ -31,6 +31,13 @@ When ontology is part of the task, load `locode-ontology` and follow `skill://lo
 
 ## Standalone workflow topology
 
+A saved workflow is version0 draft and cannot prove runnable start/approval. Use
+`mcp__locode_artifact__publish` with the original `fileId` and `fileType: "flow"` for a fresh
+read-only preview, then its exact `nextAction.input` within the authorized release scope.
+Confirmed publication requires `locode` and `locode-flow`. Independently observe matching native
+publication; unknown write responses require readback, never blind replay. Publication alone does
+not prove actor permissions, field mapping or business/flow dual terminal states.
+
 Before writing a `.flow.json`, select its actual business module and set `attrs.moduleId`.
 Preserve the saved owner when editing. A workspace directory, root `moduleId`, or stage argument
 does not set workflow ownership; see `references/definition-workflow.md`.

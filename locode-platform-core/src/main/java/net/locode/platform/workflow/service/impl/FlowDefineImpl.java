@@ -17,6 +17,7 @@ import net.locode.platform.workflow.po.FlowInfo;
 import net.locode.platform.workflow.po.FlowTransition;
 import net.locode.platform.workflow.po.NodeInfo;
 import net.locode.platform.workflow.service.FlowDefine;
+import net.locode.platform.workflow.service.FlowPublicationDigest;
 import net.locode.platform.workflow.service.utils.PageBindingSupport;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
@@ -220,16 +221,16 @@ public class FlowDefineImpl implements FlowDefine {
 
     @Override
     @Transactional
-    public int publishFlowDef(String flowCode) {
+    public int publishFlowDef(String flowCode, String expectedDraftDigest) {
         // 必须加入调用方事务（REQUIRED）：工作区同步 commit 在外层事务中先保存草稿再发布，
         // 若挂起外层事务另开新连接（旧实现 NOT_SUPPORTED + TransactionTemplate），新事务
         // 更新草稿行时会等待外层事务持有的行锁，形成同线程跨连接自死锁（表现为
         // Lock wait timeout）；且新事务快照读不到外层未提交的草稿，会发布旧内容。
         // 并发发布的串行化由 publishFlowDefInside 开头的 DB 行锁保证。
-        return publishFlowDefInside(flowCode);
+        return publishFlowDefInside(flowCode, expectedDraftDigest);
     }
 
-    private int publishFlowDefInside(String flowCode) {
+    private int publishFlowDefInside(String flowCode, String expectedDraftDigest) {
         // 锁定草稿行，串行化同一流程的并发发布：持有该行锁直至事务提交，
         // 后续发布者等待锁释放后才能读取最新版本号
         flowInfoDao.lockFlowDraft(flowCode);
@@ -244,8 +245,20 @@ public class FlowDefineImpl implements FlowDefine {
         if (flowDef.getFlowJsonDesc()==null) {
             throw new ObjectException(I18nSupport.getMessage("workflow.611.flow_no_content"));
         }
+        if (expectedDraftDigest != null && !expectedDraftDigest.equals(
+                FlowPublicationDigest.digest(flowDef))) {
+            throw new ObjectException(409,
+                    I18nSupport.getMessage("error.workflow.publication_draft_changed"));
+        }
         // 获取新的版本号
         int nCurVersion = flowInfoDao.getLastVersion(flowDef.getFlowCode());
+        if (expectedDraftDigest != null && nCurVersion > 0) {
+            FlowInfo published = flowInfoDao.getFlowDefineWithReferencesById(flowCode, nCurVersion);
+            if (FlowPublicationDigest.hasRunnableDefinition(published)
+                    && expectedDraftDigest.equals(FlowPublicationDigest.digest(published))) {
+                return nCurVersion;
+            }
+        }
         int newVersion = nCurVersion + 1;
         FlowIdMap flowData = new FlowIdMap();
         FlowInfo newFlowDef =

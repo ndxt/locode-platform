@@ -33,6 +33,7 @@ import net.locode.platform.workflow.po.FlowInfo;
 import net.locode.platform.workflow.po.NodeInfo;
 import net.locode.platform.workflow.service.FlowDefine;
 import net.locode.platform.workflow.service.FlowDefinitionMetadataService;
+import net.locode.platform.workflow.service.FlowPublicationDigest;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
@@ -192,16 +193,39 @@ public class FlowDefineController extends BaseController {
     @Operation(summary = "发布流程")
     @PostMapping("/publish/{flowCode}")
     @WrapUpResponseBody
-    public ResponseData publishFlow(@PathVariable String flowCode, HttpServletRequest request) {
+    public ResponseData publishFlow(@PathVariable String flowCode, @RequestBody JSONObject params,
+            HttpServletRequest request) {
         FlowInfo flowInfo = FlowOptAuthUtil.assertFlow(flowDefine, flowCode, request, true, null);
-        int version = flowDefine.publishFlowDef(flowCode);
+        String expectedDigest = params.getString("expectedDraftDigest");
+        if (StringUtils.isBlank(expectedDigest)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.workflow.publication_digest_required"));
+        }
+        int version = flowDefine.publishFlowDef(flowCode, expectedDigest);
         OperationLogCenter.log(OperationLog.create()
             .module("workflow").method("publish")
             .user(SessionDataUtils.getSessionUserCode(request))
             .topUnit(flowInfo.getTopUnit())
             .loginIp(WebOptUtils.getRequestAddr(request))
             .content("发布流程定义：" + flowInfo.getFlowName() + "(" + flowCode + ") v" + version));
-        return ResponseData.makeResponseData(version);
+        return ResponseData.makeResponseData(JSONObject.of("flowCode", flowCode, "flowVersion", version));
+    }
+
+    @Operation(summary = "流程发布状态", description = "草稿摘要及最新可运行发布版本，供发布前预览和回读")
+    @GetMapping("/publication-status/{flowCode}")
+    @WrapUpResponseBody
+    public JSONObject publicationStatus(@PathVariable String flowCode, HttpServletRequest request) {
+        FlowInfo draft = FlowOptAuthUtil.assertFlow(flowDefine, flowCode, request, false, null);
+        FlowInfo latest = flowDefine.getLastVersionFlowInfo(flowCode);
+        boolean published = FlowPublicationDigest.hasRunnableDefinition(latest);
+        String draftDigest = FlowPublicationDigest.digest(draft);
+        String publishedDigest = published ? FlowPublicationDigest.digest(latest) : null;
+        JSONObject result = JSONObject.of("flowCode", flowCode, "applicationId", draft.getApplicationId(),
+                "fileType", "flow", "draftDigest", draftDigest, "publishedDigest", publishedDigest,
+                "hasPublishedVersion", published, "contentRevision", draftDigest,
+                "status", !published ? "unpublished" : draftDigest.equals(publishedDigest) ? "published" : "modified");
+        result.put("flowVersion", published ? latest.getFlowVersion() : null);
+        return result;
     }
 
     @Operation(summary = "禁用流程")

@@ -73,6 +73,49 @@ function fixture(
   };
 }
 
+test('workflow publication uses native identity, reviewed digest and fresh runnable status', async () => {
+  const flow = {
+    flowCode: input.fileId,
+    fileType: 'flow',
+    applicationId: 'app-1',
+    status: 'unpublished',
+    hasPublishedVersion: false,
+    draftDigest: 'digest-1',
+    publishedDigest: null,
+    contentRevision: 'digest-1',
+  };
+  const done = {
+    ...flow,
+    status: 'published',
+    hasPublishedVersion: true,
+    publishedDigest: 'digest-1',
+    flowVersion: 1,
+  };
+  const f = fixture({
+    statuses: [flow, flow, done],
+    receipt: { flowCode: input.fileId, flowVersion: 1 },
+  });
+  const result = await f.run({ ...confirmed, fileType: 'flow' });
+  assert.equal(result.ok, true);
+  assert.equal(result.runtimeAcceptance, 'unverified');
+  assert.equal(f.calls.filter((call) => call.method === 'POST').length, 1);
+  assert.ok(f.calls[0]!.url.pathname.endsWith('/flow/define/publication-status/native%2Fone'));
+  assert.ok(f.calls[2]!.url.pathname.endsWith('/flow/define/publish/native%2Fone'));
+  assert.deepEqual(f.calls[2]!.body, { expectedDraftDigest: 'digest-1' });
+  const lost = fixture({ statuses: [flow, flow, done], postError: true });
+  assert.equal((await lost.run({ ...confirmed, fileType: 'flow' })).ok, true);
+  assert.equal(lost.calls.filter((call) => call.method === 'POST').length, 1);
+  const unknown = fixture({ statuses: [flow, flow, new Error('read failed')], postError: true });
+  const uncertain = await unknown.run({ ...confirmed, fileType: 'flow' });
+  assert.equal(uncertain.ok, false);
+  assert.equal(uncertain.readback, 'unknown');
+  assert.equal(uncertain.nextAction, undefined);
+  assert.equal(unknown.calls.filter((call) => call.method === 'POST').length, 1);
+  const wrongApp = fixture({ statuses: [{ ...flow, applicationId: 'other-app' }] });
+  await assert.rejects(wrongApp.run({ ...confirmed, fileType: 'flow' }), /identity\/version/);
+  assert.equal(wrongApp.calls.filter((call) => call.method === 'POST').length, 0);
+});
+
 test('publication preview validates saved native version without POST; confirmation uses scoped atomic digest and independent readback', async () => {
   const preview = fixture();
   const result = await preview.run(input);
@@ -213,7 +256,7 @@ test('missing, ambiguous, incomplete and unknown native status evidence fail bef
 test('unsupported types and malformed confirmation fail before IO', async () => {
   for (const bad of [
     { ...input, fileId: 7 },
-    { ...input, fileType: 'flow' },
+    { ...input, fileType: 'ontology' },
     { ...input, confirmPublish: 'true' },
     { ...input, confirmPublish: true },
     { ...confirmed, expectedDraftDigest: 8 },
@@ -438,11 +481,13 @@ test('publication checks session skills before asking permission and rechecks af
   );
   assert.equal(permissions, 0);
   assert.equal(calls, 1);
-  assert.equal(
-    (await executeRuntime(tool, { ...confirmed, fileType: 'flow' }, 'allow', count)).isError,
-    true,
+  const missingFlow = await executeRuntime(tool, { ...confirmed, fileType: 'flow' }, 'allow', count);
+  assert.equal(missingFlow.isError, true);
+  assert.deepEqual(
+    (missingFlow.data as { issues: Array<{ requiredSkills: string[] }> }).issues[0]!.requiredSkills,
+    ['locode', 'locode-flow'],
   );
-  assert.equal(permissions, 0, 'invalid publication input needs no permission');
+  assert.equal(permissions, 0, 'missing workflow skills need no permission');
   readSkills.add('locode');
   readSkills.add('locode-api');
   assert.equal((await executeRuntime(tool, confirmed, 'deny', count)).isError, true);
@@ -461,4 +506,11 @@ test('publication checks session skills before asking permission and rechecks af
   assert.equal((await executeRuntime(tool, confirmed, 'allow', count)).isError, undefined);
   assert.equal(calls, 2);
   assert.equal(permissions, 3);
+  readSkills.add('locode-flow');
+  assert.equal(
+    (await executeRuntime(tool, { ...confirmed, fileType: 'flow' }, 'allow', count)).isError,
+    undefined,
+  );
+  assert.equal(calls, 3);
+  assert.equal(permissions, 4);
 });

@@ -76,7 +76,8 @@ try {
     assert.equal(flowDocument.nodes.find((node: any) => node.id === 'review').properties.optCode, page.pageId);
     success(await developer.request('/flow/define/draft', 'PUT', { ...flow,
       flowJsonDesc: flowDocumentToBackendFormat(flowDocument) }), 'bind existing page to flow');
-    report.steps.push({ operation: 'publish-flow', version: success(await developer.request('/flow/define/publish/ontOilReviewV1', 'POST', {}), 'publish flow') });
+    const publication = success(await developer.request('/flow/define/publication-status/ontOilReviewV1'), 'preview flow publication');
+    report.steps.push({ operation: 'publish-flow', receipt: success(await developer.request('/flow/define/publish/ontOilReviewV1', 'POST', { expectedDraftDigest: publication.draftDigest }), 'publish flow') });
     await checkpoint();
     }
     for (const [id, role] of [['ontOilSubmitV1', 'Rt1nu6k7tu'], ['ontOilApproveV1', 'Rpw57xz326'], ['ontOilRejectV1', 'Rpw57xz326']]) {

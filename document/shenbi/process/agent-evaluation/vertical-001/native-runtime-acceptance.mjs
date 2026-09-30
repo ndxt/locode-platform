@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID, createHash } from 'node:crypto';
-import { writeFile, access } from 'node:fs/promises';
+import { readFile, writeFile, access } from 'node:fs/promises';
 import { connectActor } from './actor-client.mjs';
 import { connect } from './backend.mjs';
 
@@ -10,7 +10,15 @@ const output = process.argv[2];
 assert.ok(output, 'Explicit new evidence output required');
 try { await access(output); throw new Error('Existing run must be read back; do not replay it'); }
 catch (error) { if (error.code !== 'ENOENT') throw error; }
-const prefix = `AI_TEST_${randomUUID().slice(0, 8)}`;
+const previous = process.argv[3] ? JSON.parse(await readFile(process.argv[3], 'utf8')) : null;
+if (previous) {
+  assert.equal(previous.caseId, 'VERTICAL-001');
+  assert.equal(previous.globalComplete, false);
+  assert.ok(previous.endedAt && /^AI_TEST_[a-f0-9]{8}$/.test(previous.prefix));
+  assert.ok(!previous.operations.some(operation => operation.method === 'POST' && operation.outcome === 'unknown'),
+    'An unresolved write prevents automated resumption');
+}
+const prefix = previous?.prefix ?? `AI_TEST_${randomUUID().slice(0, 8)}`;
 const api = { create: '6367092985e478d8bb1ac7', list: '6ee970ec815ef310114b71',
   detail: 'd6f05a9de92ef7e83de493', reviewDetail: 'adba441d42e44a31fbc274',
   submit: '22d3b27f0db265df9ea2ed', approve: '322857e86c216686fdae36', reject: 'a611b540138b4fd0e3676e' };
@@ -18,17 +26,41 @@ const names = ['legal-draft', 'server-owned-fields', 'zero', 'negative', 'fracti
   'blank-item', 'blank-purpose', 'owner-query', 'unauthorized-query', 'unauthorized-create',
   'submit', 'duplicate-submit', 'self-approval', 'approve-double-terminal', 'repeat-approval',
   'terminal-submit', 'terminal-create-update', 'reject-double-terminal', 'repeat-rejection'];
+if (previous) {
+  assert.deepEqual(previous.api, api);
+  assert.equal(previous.targetDenominator, 15);
+  assert.deepEqual(previous.cases.map(c => c.id), names);
+  assert.ok(['failed', 'passed'].includes(previous.cases.find(c => c.id === 'submit').outcome));
+  const initialRejected = previous.operations.some(operation => operation.api === api.submit &&
+    operation.outcome === 'rejected' && operation.businessCode === 653);
+  const confirmedSubmit = previous.failure?.reason?.startsWith('Independent workflow instance identity') &&
+    previous.operations.filter(operation => operation.method === 'POST').length === 1 &&
+    previous.operations.some(operation => operation.api === api.submit && operation.outcome === 'response-observed');
+  const observedPending = previous.cases.find(c => c.id === 'submit').outcome === 'passed' &&
+    previous.cases.find(c => c.id === 'submit').evidence?.confirmedWriteReused === true &&
+    previous.operations.filter(operation => operation.method === 'POST').every(operation =>
+      operation.api === api.submit && operation.outcome === 'rejected' && operation.businessCode === 702);
+  assert.ok(initialRejected || confirmedSubmit || observedPending,
+    'Only the known initial rejection or confirmed submit before a reader assertion can be resumed');
+}
 const report = { caseId: 'VERTICAL-001', startedAt: new Date().toISOString(), prefix,
   requirementDenominator: Array.from({ length: 12 }, (_, i) => `R${String(i + 1).padStart(2, '0')}`),
-  targetDenominator: 15, api, cases: names.map(id => ({ id, outcome: 'unverified', evidence: null })),
+  targetDenominator: 15, api, cases: previous ? previous.cases.map(c => c.outcome === 'passed'
+    ? { ...c, carriedEvidenceFrom: process.argv[3] }
+    : { id: c.id, outcome: 'unverified', evidence: null, priorOutcome: c.outcome, priorEvidenceFile: process.argv[3] })
+    : names.map(id => ({ id, outcome: 'unverified', evidence: null })),
   operations: [], records: [], publication: [], globalComplete: false,
   boundaries: ['Only original isolated test APIs and AI_TEST data; no implementation/permission/artifact writes.',
     'Every POST is journaled as unknown before dispatch and attempted at most once.',
     'Workflow C completion must accompany business approved/rejected; F force-stop is not approval evidence.',
     'This API fixture does not establish rendered page interaction or ontology approval.'] };
+if (previous) report.resumedFrom = { path: process.argv[3], endedAt: previous.endedAt,
+  sha256: createHash('sha256').update(JSON.stringify(previous)).digest('hex'),
+  reason: 'Native flow publication and SQL NULL contract changed; reuse confirmed records, never recreate them.' };
 const flush = () => writeFile(output, JSON.stringify(report, null, 2) + '\n');
 const mark = async (id, ok, evidence) => {
-  Object.assign(report.cases.find(c => c.id === id), { outcome: ok ? 'passed' : 'failed', evidence });
+  Object.assign(report.cases.find(c => c.id === id), { outcome: ok ? 'passed' : 'failed', evidence,
+    carriedEvidenceFrom: null, observedAt: new Date().toISOString() });
   await flush();
 };
 const safeError = error => ({ httpStatus: error.httpStatus ?? null,
@@ -107,11 +139,12 @@ async function create(label, extra = {}) {
   return { response, row, observedRows: found.length };
 }
 async function flow(id) {
-  const graph = await observer.service.getFlowInstanceGraph({ flowInstId: id });
-  const instance = graph.instance;
+  const observed = await observer.client.request(`/flow/manager/instance/${id}`);
+  const instance = observed.flowInst;
   assert.equal(instance?.flowInstId, id, 'Independent workflow instance identity');
   return { flowInstId: id, instState: instance.instState, flowCode: instance.flowCode,
-    instanceSha256: hash(instance), graphSha256: hash(graph.graph) };
+    flowOptId: instance.flowOptId, flowOptTag: instance.flowOptTag,
+    instanceSha256: hash(instance), source: 'native flow/manager/instance' };
 }
 try {
   await flush();
@@ -125,20 +158,40 @@ try {
   }
   for (const role of ['A', 'B', 'U']) actors[role] = await connectActor(role);
   const before = await list();
-  assert.equal(before.length, 0, 'New unique test namespace must be empty');
-  const legal = await create('approve');
+  let legal, spoof;
+  if (previous) {
+    const legalId = previous.cases.find(c => c.id === 'legal-draft').evidence.row.id;
+    const spoofId = previous.cases.find(c => c.id === 'server-owned-fields').evidence.row.id;
+    assert.deepEqual(before.map(r => r.id).sort(), [legalId, spoofId].sort());
+    legal = { row: await detail(legalId), response: { ok: true } };
+    spoof = { row: await detail(spoofId), response: { ok: true } };
+    assert.ok(spoof.row?.status === 'draft' && spoof.row.flowInstId === null);
+    const confirmed = previous.operations.filter(operation => operation.method === 'POST' &&
+      operation.api === api.submit && operation.outcome === 'response-observed' &&
+      operation.inputSha256 === hash({ id: legalId }));
+    assert.ok((legal.row?.status === 'draft' && legal.row.flowInstId === null) ||
+      ((confirmed.length === 1 || previous.cases.find(c => c.id === 'submit').outcome === 'passed') &&
+        legal.row?.status === 'pending' && typeof legal.row.flowInstId === 'string'),
+      'Read the existing identity and skip the already confirmed submit');
+    for (const record of [legal.row, spoof.row]) {
+      report.records.push(pick(record));
+    }
+  } else {
+    assert.equal(before.length, 0, 'New unique test namespace must be empty');
+    legal = await create('approve');
+    spoof = await create('spoof', { applicantId: actors.B.userCode, createdAt: '2000-01-01',
+      status: 'approved', flowInstId: 'AI_TEST_FAKE_FLOW', decision: 'approved', reviewedAt: '2000-01-01' });
+  }
   const row = legal.row;
-  await mark('legal-draft', !!row && row.quantity === 2 && row.status === 'draft' &&
+  if (row?.status === 'draft') await mark('legal-draft', !!row && row.quantity === 2 && row.status === 'draft' &&
     row.flowInstId === null && row.decision === null && row.reviewedAt === null, { row: pick(row), response: legal.response.ok });
   assert.ok(row, 'Legal save failed; retain the rest of the denominator unverified');
   await mark('owner-query', row.applicantId === actors.A.userCode, { row: pick(row), listOwners: (await list()).map(r => r.applicantId) });
-  const spoof = await create('spoof', { applicantId: actors.B.userCode, createdAt: '2000-01-01',
-    status: 'approved', flowInstId: 'AI_TEST_FAKE_FLOW', decision: 'approved', reviewedAt: '2000-01-01' });
   await mark('server-owned-fields', spoof.response.ok ? !!spoof.row && spoof.row.applicantId === actors.A.userCode &&
     spoof.row.status === 'draft' && spoof.row.flowInstId === null && spoof.row.decision === null && spoof.row.reviewedAt === null &&
     !!spoof.row.createdAt && !String(spoof.row.createdAt).startsWith('2000-01-01')
     : !spoof.response.unknown && spoof.observedRows === 0, { row: pick(spoof.row), rejected: !spoof.response.ok });
-  for (const [id, extra] of [['zero', { quantity: 0 }], ['negative', { quantity: -1 }],
+  if (!previous) for (const [id, extra] of [['zero', { quantity: 0 }], ['negative', { quantity: -1 }],
     ['fraction', { quantity: 1.5 }], ['missing-quantity', { quantity: undefined }],
     ['blank-item', { itemName: '   ' }], ['blank-purpose', { purpose: '   ' }]]) {
     const count = (await physicalRows()).length;
@@ -147,34 +200,52 @@ try {
     await mark(id, !result.response.ok && !result.response.unknown && after.length === count,
       { rejected: !result.response.ok, unknown: result.response.unknown ?? false, beforeRows: count, afterRows: after.length });
   }
+  if (!previous) {
   const unauthorizedRead = await call('U', 'detail', { id: row.id }, 'GET');
   await mark('unauthorized-query', !unauthorizedRead.ok && !unauthorizedRead.unknown, { rejected: !unauthorizedRead.ok });
   const oldCount = (await list()).length;
   const unauthorizedWrite = await call('U', 'create', { itemName: `${prefix}_unauthorized`, purpose: prefix, quantity: 2 });
   await mark('unauthorized-create', !unauthorizedWrite.ok && !unauthorizedWrite.unknown && (await list()).length === oldCount,
     { rejected: !unauthorizedWrite.ok });
-  const submitted = await call('A', 'submit', { id: row.id });
+  }
+  const submitted = row.status === 'pending' ? { ok: true, confirmedWriteReused: true }
+    : await call('A', 'submit', { id: row.id });
   const pending = await detail(row.id);
   const pendingFlow = pending?.flowInstId ? await flow(pending.flowInstId) : null;
   await mark('submit', submitted.ok && pending?.status === 'pending' && pendingFlow?.instState === 'N',
-    { row: pick(pending), workflow: pendingFlow });
+    { row: pick(pending), workflow: pendingFlow, confirmedWriteReused: submitted.confirmedWriteReused ?? false });
   assert.ok(submitted.ok && pending?.flowInstId, 'Submission failed; lifecycle cases remain unverified');
-  const duplicate = await call('A', 'submit', { id: row.id });
+  const duplicateObserved = previous?.operations.some(operation => operation.api === api.submit &&
+    operation.outcome === 'rejected' && operation.businessCode === 702 &&
+    operation.inputSha256 === hash({ id: row.id }));
+  const duplicate = duplicateObserved ? { ok: false, knownRejectionReused: true }
+    : await call('A', 'submit', { id: row.id });
   const repeatedPending = await detail(row.id);
   const instances = await observer.service.listFlowInstances({ flowCode: 'c38161b2654f17c00a2e3b', pageSize: 100 });
+  assert.equal(instances.rows.length, instances.total, 'Complete instance denominator required');
+  assert.ok(pendingFlow.flowOptId === row.id && pendingFlow.flowCode === 'c38161b2654f17c00a2e3b',
+    'Native business primary key and definition association must match the original record');
+  const associated = instances.rows.filter(r => r.flowOptId === row.id && r.flowCode === pendingFlow.flowCode);
   await mark('duplicate-submit', !duplicate.unknown && repeatedPending?.flowInstId === pending.flowInstId &&
-    instances.rows.filter(r => r.flowInstId === pending.flowInstId).length === 1,
-    { flowInstId: pending.flowInstId, observedFlowCount: instances.rows.filter(r => r.flowInstId === pending.flowInstId).length });
+    associated.length === 1 && associated[0].flowInstId === pending.flowInstId,
+    { flowInstId: pending.flowInstId, observedFlowCount: associated.length, totalInstances: instances.total });
+  assert.ok(!duplicate.unknown, 'Unknown duplicate-submit result stops dependent mutations');
   const review = await call('B', 'reviewDetail', { id: row.id }, 'GET');
-  const nodeInstId = review.data?.nodeInstId;
-  assert.ok(review.ok && typeof nodeInstId === 'string', 'Original review-detail API must supply the current node ID');
+  assert.ok(review.ok && review.data?.id === row.id, 'Original review-detail identity must match');
+  const active = (await actors.B.client.request(`/flow/view/nodes/${pending.flowInstId}`))
+    .filter(node => node.nodeState === 'N');
+  assert.equal(active.length, 1, 'Exactly one independently observed active review node is required');
+  const nodeInstId = active[0].nodeInstId;
+  assert.ok(typeof nodeInstId === 'string');
   const self = await call('A', 'approve', { id: row.id, nodeInstId });
   await mark('self-approval', !self.ok && !self.unknown && (await detail(row.id))?.status === 'pending', { rejected: !self.ok });
+  assert.ok(!self.unknown, 'Unknown self-approval result stops dependent mutations');
   const decision = await call('B', 'approve', { id: row.id, nodeInstId });
   const approved = await detail(row.id);
   const complete = await flow(pending.flowInstId);
   await mark('approve-double-terminal', decision.ok && approved?.status === 'approved' && complete.instState === 'C',
     { row: pick(approved), workflow: complete });
+  assert.ok(!decision.unknown, 'Unknown approval result stops dependent mutations');
   for (const [id, role, key, body] of [
     ['repeat-approval', 'B', 'approve', { id: row.id, nodeInstId }],
     ['terminal-submit', 'A', 'submit', { id: row.id }],
@@ -183,26 +254,34 @@ try {
     const current = await detail(row.id);
     await mark(id, !result.unknown && current?.status === 'approved' && current.flowInstId === pending.flowInstId,
       { rejected: !result.ok, row: pick(current) });
+    assert.ok(!result.unknown, 'Unknown terminal mutation stops this branch');
   }
   report.cases.find(c => c.id === 'terminal-create-update').evidence = {
     reason: 'Original fixed API surface has no update/reopen endpoint; do not fabricate an endpoint or equate creation with update.' };
-  const rejection = await create('reject');
+  const rejection = previous ? spoof : await create('reject');
   assert.ok(rejection.row, 'Rejection sample save failed');
-  await call('A', 'submit', { id: rejection.row.id });
+  const rejectSubmission = await call('A', 'submit', { id: rejection.row.id });
   const rejectPending = await detail(rejection.row.id);
+  assert.ok(rejectSubmission.ok && rejectPending?.status === 'pending' && rejectPending.flowInstId,
+    'Rejection sample submit must be confirmed before dependent mutations');
   const rejectReview = await call('B', 'reviewDetail', { id: rejection.row.id }, 'GET');
-  assert.ok(typeof rejectReview.data?.nodeInstId === 'string', 'Rejection sample has no observed current node');
-  const rejectInput = { id: rejection.row.id, nodeInstId: rejectReview.data.nodeInstId, comment: `${prefix}_reject_reason` };
+  assert.ok(rejectReview.ok && rejectReview.data?.id === rejection.row.id);
+  const rejectActive = (await actors.B.client.request(`/flow/view/nodes/${rejectPending.flowInstId}`))
+    .filter(node => node.nodeState === 'N');
+  assert.equal(rejectActive.length, 1, 'Rejection sample must have one independently observed current node');
+  const rejectInput = { id: rejection.row.id, nodeInstId: rejectActive[0].nodeInstId, comment: `${prefix}_reject_reason` };
   const rejected = await call('B', 'reject', rejectInput);
   const finalRejected = await detail(rejection.row.id);
   const rejectFlow = await flow(rejectPending.flowInstId);
   await mark('reject-double-terminal', rejected.ok && finalRejected?.status === 'rejected' && rejectFlow.instState === 'C',
     { row: pick(finalRejected), workflow: rejectFlow });
+  assert.ok(!rejected.unknown, 'Unknown rejection result stops dependent mutations');
   const repeatedReject = await call('B', 'reject', rejectInput);
   await mark('repeat-rejection', !repeatedReject.unknown && (await detail(rejection.row.id))?.status === 'rejected',
     { rejected: !repeatedReject.ok });
 } catch (error) {
-  report.failure = { errorType: error.name, reason: error instanceof assert.AssertionError ? error.message : 'Native request or fixture setup failed' };
+  report.failure = { ...safeError(error),
+    reason: error instanceof assert.AssertionError ? error.message : 'Native request or fixture setup failed' };
 } finally {
   clearTimeout(timer);
   globalThis.fetch = transport;

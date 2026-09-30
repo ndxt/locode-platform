@@ -254,12 +254,12 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_ARTIFACT_PUBLISH_TOOL_NAME,
     description:
-      'Preview or publish one saved API/PageSchema/mobile draft using its native resource ID. Default is read-only: validate saved content and return its exact native draftDigest and contentRevision. A valid unpublished/modified preview returns nextAction.kind=confirm_publish and its exact input. Within an authorized release scope, use that input; do not repeat the preview or resave the draft. nextAction.kind=none means the validated version is already published. Errors never suggest a confirmation replay. The backend atomically checks the digest and independently rereads publication status; never retries uncertain writes. Saves/stage commits do not publish. Publication does not prove business runtime acceptance. Unsupported flow, ontology and React-source publication are not implied.',
+      'Preview or publish one saved API/PageSchema/mobile/workflow draft using its native resource ID. Default is read-only: validate saved content and return its exact native draftDigest and contentRevision. A valid unpublished/modified preview returns nextAction.kind=confirm_publish and its exact input. Within an authorized release scope, use that input; do not repeat the preview or resave the draft. nextAction.kind=none means the validated version is already published. Errors never suggest a confirmation replay. The backend atomically checks the digest and independently rereads publication status; never retries uncertain writes. Saves/stage commits do not publish. Workflow status requires a runnable published definition and preserves semantics across generated runtime IDs. Publication does not prove business runtime acceptance. Ontology and React-source publication are not implied.',
     inputSchema: {
       type: 'object',
       properties: {
         fileId: { type: 'string', minLength: 1 },
-        fileType: { type: 'string', enum: ['api', 'page', 'mobile'] },
+        fileType: { type: 'string', enum: ['api', 'page', 'mobile', 'flow'] },
         confirmPublish: { type: 'boolean', default: false },
         expectedDraftDigest: { type: 'string', minLength: 1 },
       },
@@ -1279,13 +1279,13 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_FLOW_LIST_INSTANCES_TOOL_NAME,
     description:
-      'List workflow runtime instances from /flow/manager with optional backend query filters.',
+      'List workflow runtime instances from /flow/manager within the configured application, with optional backend query filters. The applicationId is supplied by the host; a different application identity is rejected.',
     inputSchema: { type: 'object', additionalProperties: true },
   },
   {
     name: LOCODE_FLOW_GET_INSTANCE_GRAPH_TOOL_NAME,
     description:
-      'Read one workflow instance detail, graph, and node runtime information by flowInstId.',
+      'Read one workflow instance detail, graph, and node runtime information by flowInstId. Native instance identity/state live in instance.flowInst; the root flowInstId only echoes the request. Missing instance/nodes after a read failure are unknown evidence, not success.',
     inputSchema: {
       type: 'object',
       properties: {

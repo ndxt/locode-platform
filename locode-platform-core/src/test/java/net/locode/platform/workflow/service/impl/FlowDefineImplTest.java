@@ -20,7 +20,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 /**
- * 针对 {@link FlowDefineImpl} 的 {@link FlowDefineImpl#publishFlowDef(String)}
+ * 针对 {@link FlowDefineImpl} 的 {@link FlowDefineImpl#publishFlowDef(String, String)}
  * 与 {@link FlowDefineImpl#prepareFlowCopy(FlowCopyCommand)} 两个方法的 Mockito 单元测试。
  *
  * <p>设计要点：
@@ -48,11 +48,66 @@ class FlowDefineImplTest {
     // -------------------- publishFlowDef --------------------
 
     @Test
+    void rejectsChangedReviewedDraftAfterLockWithoutPublishing() {
+        FlowInfo draft = fullDraft("reviewed", "审批", "初稿", FlowInfo.FLOW_CLASS_REGULAR);
+        String digest = net.locode.platform.workflow.service.FlowPublicationDigest.digest(draft);
+        draft.getFlowJsonDesc().getJSONArray("nodeList").getJSONObject(1).put("roleCode", "changed-role");
+        when(flowInfoDao.getFlowDefineWithReferencesById("reviewed", 0)).thenReturn(draft);
+        ObjectException failure = assertThrows(ObjectException.class,
+                () -> flowDefine.publishFlowDef("reviewed", digest));
+        assertEquals(409, failure.getExceptionCode());
+        org.mockito.InOrder order = inOrder(flowInfoDao);
+        order.verify(flowInfoDao).lockFlowDraft("reviewed");
+        order.verify(flowInfoDao).getFlowDefineWithReferencesById("reviewed", 0);
+        verifyNoMoreInteractions(flowInfoDao);
+    }
+
+    @Test
+    void reviewedPublicationKeepsDigestAcrossGeneratedIdsButDetectsSemanticChanges() {
+        FlowInfo draft = fullDraft("reviewed", "审批", "初稿", FlowInfo.FLOW_CLASS_REGULAR);
+        String originalJson = draft.getFlowJsonDesc().toJSONString();
+        String digest = net.locode.platform.workflow.service.FlowPublicationDigest.digest(draft);
+        assertEquals(originalJson, draft.getFlowJsonDesc().toJSONString());
+        when(flowInfoDao.getFlowDefineWithReferencesById("reviewed", 0)).thenReturn(draft);
+        when(flowInfoDao.getLastVersion("reviewed")).thenReturn(0);
+        assertEquals(1, flowDefine.publishFlowDef("reviewed", digest));
+        ArgumentCaptor<FlowInfo> saved = ArgumentCaptor.forClass(FlowInfo.class);
+        verify(flowInfoDao).saveNewObject(saved.capture());
+        FlowInfo published = saved.getValue();
+        assertNotNull(published.getFirstNodeId());
+        assertEquals(3, published.getNodeList().size());
+        assertNotEquals(originalJson, published.getFlowJsonDesc().toJSONString());
+        assertEquals(digest, net.locode.platform.workflow.service.FlowPublicationDigest.digest(published));
+        assertEquals(digest, net.locode.platform.workflow.service.FlowPublicationDigest.digest(draft));
+        published.getFlowJsonDesc().getJSONArray("transList").getJSONObject(0).put("condition", "changed");
+        assertNotEquals(digest, net.locode.platform.workflow.service.FlowPublicationDigest.digest(published));
+    }
+
+    @Test
+    void matchingRunnablePublicationDoesNotCreateAnotherVersion() {
+        FlowInfo draft = fullDraft("reviewed", "审批", "初稿", FlowInfo.FLOW_CLASS_REGULAR);
+        FlowInfo published = fullDraft("reviewed", "审批", "初稿", FlowInfo.FLOW_CLASS_REGULAR);
+        published.setFlowVersion(1);
+        published.setFlowState(FlowInfo.FLOW_STATE_NORMAL);
+        published.setFirstNodeId("n-opt");
+        NodeInfo node = new NodeInfo();
+        node.setNodeId("n-opt");
+        published.getNodeList().add(node);
+        when(flowInfoDao.getFlowDefineWithReferencesById("reviewed", 0)).thenReturn(draft);
+        when(flowInfoDao.getLastVersion("reviewed")).thenReturn(1);
+        when(flowInfoDao.getFlowDefineWithReferencesById("reviewed", 1)).thenReturn(published);
+        String digest = net.locode.platform.workflow.service.FlowPublicationDigest.digest(draft);
+        assertEquals(1, flowDefine.publishFlowDef("reviewed", digest));
+        verify(flowInfoDao, never()).saveNewObject(any());
+        verify(flowInfoDao, never()).updateObject(any());
+    }
+
+    @Test
     void recycledFlowCannotBePublished() {
         FlowInfo draft = new FlowInfo();
         draft.setDeleted(true);
         when(flowInfoDao.getFlowDefineWithReferencesById("recycled", 0)).thenReturn(draft);
-        assertThrows(ObjectException.class, () -> flowDefine.publishFlowDef("recycled"));
+        assertThrows(ObjectException.class, () -> flowDefine.publishFlowDef("recycled", null));
         verify(flowInfoDao).lockFlowDraft("recycled");
         verify(flowInfoDao).getFlowDefineWithReferencesById("recycled", 0);
         verifyNoMoreInteractions(flowInfoDao);
@@ -74,7 +129,7 @@ class FlowDefineImplTest {
         when(flowInfoDao.getFlowDefineWithReferencesById("flow1", 0)).thenReturn(draft);
         when(flowInfoDao.getLastVersion("flow1")).thenReturn(3);
 
-        int newVersion = flowDefine.publishFlowDef("flow1");
+        int newVersion = flowDefine.publishFlowDef("flow1", null);
 
         assertEquals(4, newVersion);
 
@@ -132,7 +187,7 @@ class FlowDefineImplTest {
         when(flowInfoDao.getLastVersion("flow2")).thenReturn(2);
         when(flowInfoDao.getFlowDefineById("flow2", 2)).thenReturn(previous);
 
-        int newVersion = flowDefine.publishFlowDef("flow2");
+        int newVersion = flowDefine.publishFlowDef("flow2", null);
 
         assertEquals(3, newVersion);
         assertEquals(FlowInfo.FLOW_STATE_INVALID, previous.getFlowState());
@@ -152,7 +207,7 @@ class FlowDefineImplTest {
         when(flowInfoDao.getFlowDefineWithReferencesById("flow-first", 0)).thenReturn(draft);
         when(flowInfoDao.getLastVersion("flow-first")).thenReturn(0);
 
-        int newVersion = flowDefine.publishFlowDef("flow-first");
+        int newVersion = flowDefine.publishFlowDef("flow-first", null);
 
         assertEquals(1, newVersion);
         // 没有老版本，不应调用 getFlowDefineById(flowCode, 0) 去找老版本
@@ -168,7 +223,7 @@ class FlowDefineImplTest {
     void publishFlowDefReturnsZeroWhenDraftNotFound() {
         when(flowInfoDao.getFlowDefineWithReferencesById("missing", 0)).thenReturn(null);
 
-        int result = flowDefine.publishFlowDef("missing");
+        int result = flowDefine.publishFlowDef("missing", null);
 
         assertEquals(0, result);
         verify(flowInfoDao, never()).saveNewObject(any());
@@ -186,7 +241,7 @@ class FlowDefineImplTest {
         draft.setFlowJsonDesc(null);
         when(flowInfoDao.getFlowDefineWithReferencesById("flow-empty", 0)).thenReturn(draft);
 
-        assertThrows(ObjectException.class, () -> flowDefine.publishFlowDef("flow-empty"));
+        assertThrows(ObjectException.class, () -> flowDefine.publishFlowDef("flow-empty", null));
         verify(flowInfoDao, never()).saveNewObject(any());
     }
 

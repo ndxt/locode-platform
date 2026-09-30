@@ -1,5 +1,10 @@
 # @locode2/mcp
 
+`artifact_publish` supports saved `flow` drafts with a fresh preview and exact reviewed digest.
+The native backend locks/checks the draft before release; readback requires the same semantic
+content and a runnable version. Uncertain publication is never replayed. Draft save is not release,
+and publication is not actor/field/dual-terminal runtime acceptance.
+
 Standalone Locode MCP server for Codex, OpenCode, Claude Code, and other MCP clients.
 
 The configuration dialog uses the repository release status to disable installation and copying
