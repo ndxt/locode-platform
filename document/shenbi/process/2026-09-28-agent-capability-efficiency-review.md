@@ -464,3 +464,8 @@ VERTICAL-API-003小枚举合法值反馈已实现，Core/MCP共用浏览器安�
 925项vendor、517项MCP及公共出口/类型/浏览器构建验证通过；1项既有MCP跳过。
 见[交付与边界](2026-09-30-tool-schema-feedback.md)。真实模型修复/保存尚待加载后验证，
 不把本批测试等同五域成功。下一批是工具返回归因与减量，继续保留全部未验收范围。
+
+CONTEXT-14已扩展Max/Pi共用的出站测量和metadata采集，完整合计加前12个结果，参数规模/指纹
+明确区分同名调用；旧Trace缺失留null。929项vendor、125项Pi、212项Agent API/Trace验证通过。
+见[归因交付](2026-09-30-context-tool-result-attribution.md)。实际工具返回減量、token收益、
+同条件质量仍未通过；下一步加载后按真实排名收束，不提前记上下文优化全部完成。

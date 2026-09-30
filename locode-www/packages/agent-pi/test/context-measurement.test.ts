@@ -86,6 +86,10 @@ test('Pi request events measure retained Skill bodies and projected references, 
     const last = usages.at(-1)!;
     assert.ok(last.sourceBreakdown!.skillEntryTokens > 0);
     assert.ok(last.sourceBreakdown!.skillReferenceTokens > 0);
+    assert.ok(last.toolResultBreakdown);
+    assert.equal(last.toolResultBreakdown.resultCount, 2);
+    assert.equal(last.toolResultBreakdown.largestResults.rank_1?.toolName, 'ReadSkillResource');
+    assert.ok(!JSON.stringify(last.toolResultBreakdown).includes('skill://guide'));
     assert.ok(last.sourceBreakdown!.historyTokens > 0);
     assert.ok(
       last.toolResultChars < resource.length * 2,

@@ -120,6 +120,33 @@ export interface ContextUsageEvent {
     historyTokens: number;
     unattributedTokens: number;
   };
+  /** Largest 12 provider-visible results, ranked by estimate; includes full denominator.
+   * Child estimates + omitted + unattributed equal breakdown.toolResultTokens.
+   * Fingerprints describe exact serialized inputs, not semantic equivalence or security.
+   * No arguments, paths, result bodies, or runtime-only metadata are retained here.
+   */
+  toolResultBreakdown?: {
+    resultCount: number;
+    projectedChars: number;
+    projectedBytes: number;
+    omittedResultCount: number;
+    omittedTokensEstimate: number;
+    unattributedTokensEstimate: number;
+    largestResults: Record<
+      string,
+      {
+        toolName: string | null;
+        toolCallIdHash: string | null;
+        inputHash: string | null;
+        inputChars: number | null;
+        inputBytes: number | null;
+        inputHashBudgetExceeded: boolean;
+        projectedChars: number;
+        projectedBytes: number;
+        tokensEstimate: number;
+      }
+    >;
+  };
   estimateSource?: 'local' | 'adapter';
   /** Observed input usage for modelRequestId; never added to the local estimate. */
   providerInputTokens?: number;

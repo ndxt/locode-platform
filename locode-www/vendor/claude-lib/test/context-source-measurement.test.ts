@@ -108,6 +108,114 @@ function withoutProvenance(projection: ModelContextProjection): ModelContextProj
 
 describe('context source attribution (estimates, not provider usage)', () => {
   it.each(['openai', 'anthropic'] as const)(
+    'attributes %s visible tool results to calls without exposing parameters or hidden bodies',
+    async (format) => {
+      const event = await measure(adapterFor(format));
+      const result = event.toolResultBreakdown!;
+      expect(result.resultCount).toBe(2);
+      const largest = Object.values(result.largestResults);
+      expect(largest.map((entry) => entry.toolName)).toEqual(['ReadMcpResource', 'Read']);
+      expect(largest.every((entry) => entry.projectedBytes >= entry.projectedChars)).toBe(true);
+      expect(largest[0]?.inputHash).not.toBe(largest[1]?.inputHash);
+      expect(largest.every((entry) => /^[0-9a-f]{16}$/.test(entry.toolCallIdHash!))).toBe(true);
+      expect(
+        largest.reduce((sum, entry) => sum + entry.tokensEstimate, 0) +
+          result.omittedTokensEstimate +
+          result.unattributedTokensEstimate,
+      ).toBe(event.breakdown!.toolResultTokens);
+      const serialized = JSON.stringify(result);
+      for (const value of [
+        referenceUri,
+        'form.json',
+        'REFERENCE_BODY_SENTINEL',
+        'PRIVATE_FULL_RESULT',
+        'PRIVATE_CREDENTIAL',
+      ]) {
+        expect(serialized).not.toContain(value);
+      }
+      expectConserved(event);
+    },
+  );
+
+  it('bounds top results, keeps the complete denominator, and separates same-name different inputs', async () => {
+    const many: RuntimeMessage[] = [
+      {
+        id: 'calls',
+        role: 'assistant',
+        content: '',
+        toolCalls: Array.from({ length: 17 }, (_, i) => ({
+          id: `c${i}`,
+          name: 'Read',
+          input: { path: i % 2 },
+        })),
+      },
+      ...Array.from(
+        { length: 17 },
+        (_, i): RuntimeMessage => ({
+          id: `r${i}`,
+          role: 'tool',
+          toolCallId: `c${i}`,
+          content: '文'.repeat(100 + i),
+          metadata: { fullResult: 'HIDDEN'.repeat(10000) },
+        }),
+      ),
+    ];
+    const countTokens = vi.fn(async () => 10000);
+    const event = await measure(
+      { ...adapterFor('openai'), countTokens },
+      { ...request, messages: many },
+    );
+    const result = event.toolResultBreakdown!;
+    expect(Object.keys(result.largestResults)).toHaveLength(12);
+    expect(result.resultCount).toBe(17);
+    expect(result.omittedResultCount).toBe(5);
+    expect(result.omittedTokensEstimate).toBeGreaterThan(0);
+    const entries = Object.values(result.largestResults);
+    expect(new Set(entries.map((entry) => entry.inputHash)).size).toBe(2);
+    expect(entries[0]!.projectedChars).toBeGreaterThan(entries.at(-1)!.projectedChars);
+    expect(
+      entries.reduce((sum, entry) => sum + entry.tokensEstimate, 0) +
+        result.omittedTokensEstimate +
+        result.unattributedTokensEstimate,
+    ).toBe(event.breakdown!.toolResultTokens);
+    expect(countTokens).toHaveBeenCalledTimes(1);
+    expectConserved(event);
+  });
+
+  it('leaves unknown call identity and oversized argument hashes explicitly unavailable', async () => {
+    const unlinked = await measure({
+      ...adapterFor('openai'),
+      contextProjection: () => ({
+        system: '',
+        tools: [],
+        messages: [{ role: 'tool', tool_call_id: 'unknown', content: 'visible' }],
+      }),
+    });
+    expect(unlinked.toolResultBreakdown!.largestResults.rank_1).toMatchObject({
+      toolName: null,
+      toolCallIdHash: null,
+      inputHash: null,
+      inputChars: null,
+    });
+    const large = await measure(adapterFor('openai'), {
+      ...request,
+      messages: [
+        {
+          id: 'a',
+          role: 'assistant',
+          content: '',
+          toolCalls: [{ id: 'big', name: 'Read', input: { secret: 'x'.repeat(100000) } }],
+        },
+        { id: 'b', role: 'tool', toolCallId: 'big', content: 'visible' },
+      ],
+    });
+    expect(large.toolResultBreakdown!.largestResults.rank_1).toMatchObject({
+      inputHash: null,
+      inputHashBudgetExceeded: true,
+    });
+    expect(JSON.stringify(large.toolResultBreakdown)).not.toContain('secret');
+  });
+  it.each(['openai', 'anthropic'] as const)(
     'partitions %s visible sources without changing existing totals or counting hidden data',
     async (format) => {
       const adapter = adapterFor(format);
@@ -383,6 +491,7 @@ describe('built-in resource source marker', () => {
       const analyzed = traces.filter((event) => event.name === 'context.analyzed').at(-1)!;
       expect(analyzed.data!.sourceBreakdown).toEqual(usage.sourceBreakdown);
       expect(analyzed.data!.breakdown).toEqual(usage.breakdown);
+      expect(analyzed.data!.toolResultBreakdown).toEqual(usage.toolResultBreakdown);
       expect(JSON.stringify(analyzed.data)).not.toMatch(/PRIVATE_REFERENCE|skill:\/\//);
       expectConserved(usage);
     } finally {

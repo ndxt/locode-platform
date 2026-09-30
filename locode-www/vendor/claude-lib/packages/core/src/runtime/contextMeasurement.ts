@@ -6,6 +6,7 @@ import type {
 } from '../adapters/types.js';
 import { projectModelContext } from '../adapters/contextProjection.js';
 import type { ContextUsageEvent } from '../protocol/events.js';
+import { toolCallDiagnosticHash } from '../adapters/modelErrors.js';
 
 type Breakdown = NonNullable<ContextUsageEvent['breakdown']>;
 type TextCategory = Exclude<keyof Breakdown, 'imageTokens'>;
@@ -64,6 +65,7 @@ export async function measureModelContext(adapter: ModelAdapter, request: ModelR
     inputTokensEstimate: Object.values(breakdown).reduce((total, count) => total + count, 0),
     breakdown,
     sourceBreakdown: apportionSourceTokens(breakdown, parts.sourceWeights),
+    toolResultBreakdown: attributeToolResults(request, parts, breakdown.toolResultTokens),
     estimateSource,
     bodyChars: text.length,
     toolResultChars: parts.toolResultChars,
@@ -104,6 +106,22 @@ function partitionProjection(projection: ModelContextProjection) {
   if (projection.tools.length) add('toolSchemaTokens', projection.tools);
   let imageCount = 0;
   let toolResultChars = 0;
+  const toolResults: Array<{ callId: unknown; chars: number; bytes: number; weight: number }> = [];
+  const addToolResult = (
+    value: Record<string, unknown>,
+    source: ModelContextSource,
+    callId: unknown,
+  ) => {
+    add('toolResultTokens', value, source);
+    const serialized = buckets.toolResultTokens.at(-1)!;
+    toolResults.push({
+      callId,
+      chars: serialized.length,
+      bytes: utf8Bytes(serialized),
+      weight: tokenWeight(serialized),
+    });
+    toolResultChars += typeof value.content === 'string' ? value.content.length : 0;
+  };
   for (const [messageIndex, value] of projection.messages.entries()) {
     const provenance = projection.messageSources?.[messageIndex];
     const source = provenance?.source ?? 'unattributed';
@@ -119,8 +137,7 @@ function partitionProjection(projection: ModelContextProjection) {
       }
     }
     if (message.role === 'tool') {
-      add('toolResultTokens', message, source);
-      toolResultChars += typeof message.content === 'string' ? message.content.length : 0;
+      addToolResult(message, source, message.tool_call_id ?? message.call_id);
       continue;
     }
     if (Array.isArray(message.content)) {
@@ -131,8 +148,11 @@ function partitionProjection(projection: ModelContextProjection) {
           return false;
         }
         if (block.type === 'tool_result') {
-          add('toolResultTokens', block, provenance?.contentSources?.[blockIndex] ?? source);
-          toolResultChars += typeof block.content === 'string' ? block.content.length : 0;
+          addToolResult(
+            block,
+            provenance?.contentSources?.[blockIndex] ?? source,
+            block.tool_use_id,
+          );
           return false;
         }
         if (block.type === 'thinking' || block.type === 'redacted_thinking') {
@@ -151,7 +171,91 @@ function partitionProjection(projection: ModelContextProjection) {
     imageCount,
     toolResultChars,
     sourceWeights,
+    toolResults,
   };
+}
+
+function attributeToolResults(
+  request: ModelRequest,
+  parts: ReturnType<typeof partitionProjection>,
+  total: number,
+): NonNullable<ContextUsageEvent['toolResultBreakdown']> {
+  const calls = new Map(
+    request.messages.flatMap((message) => message.toolCalls ?? []).map((call) => [call.id, call]),
+  );
+  const weightTotal = tokenWeight(parts.text.toolResultTokens);
+  let cumulative = 0;
+  let assigned = 0;
+  const ranked = parts.toolResults
+    .map((result) => {
+      cumulative += result.weight;
+      const target = weightTotal > 0 ? Math.round((cumulative / weightTotal) * total) : 0;
+      const tokensEstimate = target - assigned;
+      assigned = target;
+      return { ...result, tokensEstimate };
+    })
+    .sort((a, b) => b.tokensEstimate - a.tokensEstimate || b.chars - a.chars);
+  // Bound diagnostic CPU; large inputs keep sizes but no fingerprint. Never hash result bodies.
+  let hashCharsRemaining = 64 * 1024;
+  const largestResults = Object.fromEntries(
+    ranked.slice(0, 12).map((result, index) => {
+      const call = typeof result.callId === 'string' ? calls.get(result.callId) : undefined;
+      let serialized: string | undefined;
+      try {
+        if (call) serialized = JSON.stringify(call.input);
+      } catch {
+        /* explicitly unavailable */
+      }
+      const canHash =
+        serialized !== undefined &&
+        serialized.length <= 8192 &&
+        serialized.length <= hashCharsRemaining;
+      if (canHash) hashCharsRemaining -= serialized!.length;
+      return [
+        `rank_${index + 1}`,
+        {
+          toolName: call && /^[A-Za-z0-9_.:-]{1,128}$/.test(call.name) ? call.name : null,
+          toolCallIdHash: call && call.id.length <= 256 ? toolCallDiagnosticHash(call.id) : null,
+          inputHash: canHash ? toolCallDiagnosticHash(serialized!) : null,
+          inputChars: serialized?.length ?? null,
+          inputBytes: serialized === undefined ? null : utf8Bytes(serialized),
+          inputHashBudgetExceeded: serialized !== undefined && !canHash,
+          projectedChars: result.chars,
+          projectedBytes: result.bytes,
+          tokensEstimate: result.tokensEstimate,
+        },
+      ];
+    }),
+  );
+  return {
+    resultCount: ranked.length,
+    projectedChars: parts.text.toolResultTokens.length,
+    projectedBytes: utf8Bytes(parts.text.toolResultTokens),
+    omittedResultCount: Math.max(0, ranked.length - 12),
+    omittedTokensEstimate: ranked.slice(12).reduce((sum, result) => sum + result.tokensEstimate, 0),
+    unattributedTokensEstimate: total - assigned,
+    largestResults,
+  };
+}
+
+/** UTF-8 transport size without allocating a second copy of a potentially huge result. */
+function utf8Bytes(text: string): number {
+  let bytes = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    if (code <= 0x7f) bytes += 1;
+    else if (code <= 0x7ff) bytes += 2;
+    else if (
+      code >= 0xd800 &&
+      code <= 0xdbff &&
+      text.charCodeAt(i + 1) >= 0xdc00 &&
+      text.charCodeAt(i + 1) <= 0xdfff
+    ) {
+      bytes += 4;
+      i += 1;
+    } else bytes += 3;
+  }
+  return bytes;
 }
 
 function apportionTextTokens(breakdown: Breakdown, total: number): void {

@@ -1304,6 +1304,7 @@ export class PiAgentSession implements AgentSession {
           inputTokensEstimate: usage.inputTokensEstimate,
           breakdown: usage.breakdown,
           sourceBreakdown: usage.sourceBreakdown,
+          toolResultBreakdown: usage.toolResultBreakdown,
           estimateSource: usage.estimateSource,
           compacted: usage.compacted,
           maxInputTokens: usage.maxInputTokens,

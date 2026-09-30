@@ -192,6 +192,7 @@ export async function* runModelTurn(input: {
         inputTokensEstimate: contextUsage.inputTokensEstimate,
         breakdown: contextUsage.breakdown,
         sourceBreakdown: contextUsage.sourceBreakdown,
+        toolResultBreakdown: contextUsage.toolResultBreakdown,
         estimateSource: contextUsage.estimateSource,
         maxInputTokens: contextUsage.maxInputTokens,
         compacted: contextUsage.compacted,

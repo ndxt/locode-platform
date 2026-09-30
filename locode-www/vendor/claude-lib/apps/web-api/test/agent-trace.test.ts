@@ -219,6 +219,40 @@ test('metadata summarization keeps routing diagnostics but hashes payload conten
   assert.doesNotMatch(JSON.stringify(summarized), /private prompt|one|two/);
 });
 
+test('metadata retains bounded tool context ranks without exposing input or result payloads', () => {
+  const diagnostic = {
+    resultCount: 18,
+    omittedResultCount: 6,
+    omittedTokensEstimate: 200,
+    unattributedTokensEstimate: 1,
+    projectedChars: 1600,
+    projectedBytes: 1800,
+    largestResults: {
+      rank_1: {
+        toolName: 'Read',
+        inputHash: '0123456789abcdef',
+        toolCallIdHash: 'fedcba9876543210',
+        inputChars: 80,
+        inputBytes: 92,
+        projectedChars: 1000,
+        projectedBytes: 1200,
+        tokensEstimate: 400,
+        inputHashBudgetExceeded: false,
+        input: { path: '/private/business.json' },
+        resultBody: 'PRIVATE_BUSINESS_BODY',
+      },
+    },
+  };
+  const value = summarizeAgentTracePayload({ toolResultBreakdown: diagnostic }) as {
+    toolResultBreakdown: typeof diagnostic;
+  };
+  assert.equal(value.toolResultBreakdown.resultCount, 18);
+  assert.equal(value.toolResultBreakdown.largestResults.rank_1.toolName, 'Read');
+  assert.equal(value.toolResultBreakdown.largestResults.rank_1.inputHash, '0123456789abcdef');
+  assert.equal(value.toolResultBreakdown.largestResults.rank_1.tokensEstimate, 400);
+  assert.doesNotMatch(JSON.stringify(value), /PRIVATE_BUSINESS_BODY|private\/business/);
+});
+
 test('trace store serializes appends and exports metadata and detail JSONL', async () => {
   const root = await mkdtemp(join(tmpdir(), 'agent-trace-store-'));
   try {

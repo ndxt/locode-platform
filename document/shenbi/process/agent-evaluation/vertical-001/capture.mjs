@@ -20,7 +20,19 @@ const openTurns = rows.filter(r => r.name === 'model.turn.started' && !completed
 const start = rows.find(r => r.name === 'model.proxy.started');
 const end = rows.findLast(r => /^agent\.run\.(completed|failed)$/.test(r.name));
 const events = names => rows.filter(r => names.includes(r.name));
-const safeContext = ({ timestamp, data }) => ({ timestamp, inputTokensEstimate: data?.inputTokensEstimate, sourceBreakdown: data?.sourceBreakdown, breakdown: data?.breakdown });
+const safeContext = ({ timestamp, data }) => ({ timestamp, inputTokensEstimate: data?.inputTokensEstimate, sourceBreakdown: data?.sourceBreakdown, breakdown: data?.breakdown, toolResultBreakdown: safeToolResultBreakdown(data?.toolResultBreakdown) });
+function safeToolResultBreakdown(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const count = x => Number.isSafeInteger(x) && x >= 0 ? x : null;
+  const hash = x => typeof x === 'string' && /^[0-9a-f]{16}$/.test(x) ? x : null;
+  const largestResults = Object.fromEntries(Object.entries(value.largestResults ?? {}).slice(0, 12).map(([key, entry], index) => {
+    const item = entry && typeof entry === 'object' ? entry : {};
+    return [`rank_${index + 1}`, { toolName: typeof item.toolName === 'string' && /^[A-Za-z0-9_.:-]{1,128}$/.test(item.toolName) ? item.toolName : null,
+      toolCallIdHash: hash(item.toolCallIdHash), inputHash: hash(item.inputHash), inputChars: count(item.inputChars), inputBytes: count(item.inputBytes),
+      inputHashBudgetExceeded: item.inputHashBudgetExceeded === true, projectedChars: count(item.projectedChars), projectedBytes: count(item.projectedBytes), tokensEstimate: count(item.tokensEstimate) }];
+  }));
+  return Object.fromEntries(['resultCount','projectedChars','projectedBytes','omittedResultCount','omittedTokensEstimate','unattributedTokensEstimate'].map(key => [key,count(value[key])]).concat([['largestResults',largestResults]]));
+}
 const report = {
   caseId: 'VERTICAL-001', capturedAt: new Date().toISOString(),
   metadataShards: tracePaths.map(path => path.replaceAll('\\', '/').split('/').slice(-2).join('/')),
