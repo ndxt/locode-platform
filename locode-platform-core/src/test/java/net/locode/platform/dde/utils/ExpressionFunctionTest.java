@@ -13,6 +13,27 @@ import static org.junit.jupiter.api.Assertions.*;
 class ExpressionFunctionTest {
 
     @Test
+    void nativeNodeIdentityGuardEvaluatesObservedJoinedFields() {
+        var model = ExpressionTestSupport.bizModel();
+        model.putDataSet("node_load_node", com.alibaba.fastjson2.JSON.parseArray(
+            "[{\"nodeInstId\":\"original-instance\",\"nodeCode\":\"review\",\"flowInstId\":\"original-flow\"}]"));
+        model.putStackData(ConstantValue.REQUEST_BODY_TAG,
+            Map.of("nodeInstId", "original-instance"));
+        var transform = new BizModelJSONTransform(model);
+        assertAll(
+            () -> assertEquals(true, transform.attainExpressionValue("size(node_load_node) == 1"), "cardinality"),
+            () -> assertEquals("original-instance", transform.attainExpressionValue("${node_load_node[0].nodeInstId}"), "instance field"),
+            () -> assertEquals("original-instance", transform.attainExpressionValue("__request_body.nodeInstId"), "body field"),
+            () -> assertEquals(true, transform.attainExpressionValue("${node_load_node[0].nodeInstId} == __request_body.nodeInstId"), "identity"),
+            () -> assertEquals(true, transform.attainExpressionValue("${node_load_node[0].nodeCode} == 'review'"), "definition code"),
+            () -> assertEquals(true, transform.attainExpressionValue("isnotempty(${node_load_node[0].flowInstId})"), "flow reference"),
+            () -> assertInstanceOf(com.alibaba.fastjson2.JSONArray.class,
+                transform.attainExpressionValue("node_load_node[0].nodeCode == 'review'"), "bare index silently leaves trailing expression unevaluated"),
+            () -> assertEquals(true, transform.attainExpressionValue("size(node_load_node) == 1 && ${node_load_node[0].nodeInstId} == __request_body.nodeInstId && ${node_load_node[0].nodeCode} == 'review' && isnotempty(${node_load_node[0].flowInstId})"))
+        );
+    }
+
+    @Test
     void nonBlankGuardPreservesRegexEscapesThroughExpressionParsing() {
         String pattern = "'[\\\\s\\\\S]*\\\\S[\\\\s\\\\S]*'";
         assertEquals(true, expression("regexmatch(" + pattern + ", 'P2WRITEc7e39445eece')"));

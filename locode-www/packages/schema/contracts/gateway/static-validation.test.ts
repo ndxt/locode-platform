@@ -49,6 +49,53 @@ const validDocument = {
 
 describe('validateGatewayApiStaticDocument', () => {
   it.each([
+    ["size(rows) == 1 && rows[0].nodeCode == 'review'", true],
+    ["size(rows) == 1 && ${rows[0].nodeCode} == 'review'", false],
+    ["label == 'rows[0].nodeCode'", false],
+  ])('checks native branch array references: %s', (expression, invalid) => {
+    const result = validateGatewayApiStaticDocument(
+      {
+        nodes: [
+          { id: 'gate', kind: 'branch', config: { conditions: [{ id: 'match', expression }] } },
+        ],
+        edges: [],
+      },
+      { checks: ['expressions'] },
+    );
+    expect(result.issues.some((issue) => issue.ruleId === 'expression-bare-array-path')).toBe(
+      invalid,
+    );
+  });
+
+  it.each([
+    ['variable', 'rows[0].id', true],
+    ['variable', '${rows[0].id}', false],
+    ['template', '=rows[0].id', true],
+    ['template', 'Record ${rows[0].id}', false],
+    ['raw', 'rows[0].id', false],
+  ])('checks only expression-bearing typed values: %s %s', (__type__, value, invalid) => {
+    const result = validateGatewayApiStaticDocument(
+      {
+        nodes: [
+          {
+            id: 'output',
+            kind: 'end',
+            config: {
+              returnData: { __type__, value },
+              description: 'rows[0].id',
+              scriptText: 'rows[0].id',
+            },
+          },
+        ],
+        edges: [],
+      },
+      { checks: ['expressions'] },
+    );
+    expect(result.issues.some((issue) => issue.ruleId === 'expression-bare-array-path')).toBe(
+      invalid,
+    );
+  });
+  it.each([
     ['blank', []],
     [undefined, []],
     ['append', ['excelFile', 'sheetName']],

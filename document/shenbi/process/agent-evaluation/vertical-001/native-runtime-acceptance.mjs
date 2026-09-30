@@ -40,7 +40,14 @@ if (previous) {
     previous.cases.find(c => c.id === 'submit').evidence?.confirmedWriteReused === true &&
     previous.operations.filter(operation => operation.method === 'POST').every(operation =>
       operation.api === api.submit && operation.outcome === 'rejected' && operation.businessCode === 702);
-  assert.ok(initialRejected || confirmedSubmit || observedPending,
+  const rejectedDecisions = ['approve-double-terminal', 'reject-double-terminal'].every(id => {
+    const c = previous.cases.find(c => c.id === id);
+    return c.outcome === 'failed' && c.evidence?.row?.status === 'pending' &&
+      c.evidence?.workflow?.instState === 'N';
+  }) && previous.operations.filter(operation => operation.method === 'POST').every(operation =>
+    (operation.outcome === 'rejected' && operation.businessCode === 702) ||
+    (operation.api === api.submit && operation.outcome === 'response-observed'));
+  assert.ok(initialRejected || confirmedSubmit || observedPending || rejectedDecisions,
     'Only the known initial rejection or confirmed submit before a reader assertion can be resumed');
 }
 const report = { caseId: 'VERTICAL-001', startedAt: new Date().toISOString(), prefix,
@@ -52,11 +59,11 @@ const report = { caseId: 'VERTICAL-001', startedAt: new Date().toISOString(), pr
   operations: [], records: [], publication: [], globalComplete: false,
   boundaries: ['Only original isolated test APIs and AI_TEST data; no implementation/permission/artifact writes.',
     'Every POST is journaled as unknown before dispatch and attempted at most once.',
-    'Workflow C completion must accompany business approved/rejected; F force-stop is not approval evidence.',
+    'Approval requires flow C. Rejection may end C/F only with completed reject node, actual actor and matching rejected business state; F alone proves nothing.',
     'This API fixture does not establish rendered page interaction or ontology approval.'] };
 if (previous) report.resumedFrom = { path: process.argv[3], endedAt: previous.endedAt,
   sha256: createHash('sha256').update(JSON.stringify(previous)).digest('hex'),
-  reason: 'Native flow publication and SQL NULL contract changed; reuse confirmed records, never recreate them.' };
+  reason: 'Original native publication/contracts changed; reuse confirmed records, never recreate them or replay their confirmed submission.' };
 const flush = () => writeFile(output, JSON.stringify(report, null, 2) + '\n');
 const mark = async (id, ok, evidence) => {
   Object.assign(report.cases.find(c => c.id === id), { outcome: ok ? 'passed' : 'failed', evidence,
@@ -145,6 +152,20 @@ async function flow(id) {
   return { flowInstId: id, instState: instance.instState, flowCode: instance.flowCode,
     flowOptId: instance.flowOptId, flowOptTag: instance.flowOptTag,
     instanceSha256: hash(instance), source: 'native flow/manager/instance' };
+}
+async function completedDecision(flowInstId, nodeInstId, tag) {
+  const observed = await actors.B.client.request('/flow/view/nodeStats', { query: {
+    applicationId: 'TestOnt01', flowInstId, nodeInstId, queryType: 'A',
+    includeArchived: true, pageNo: 1, pageSize: 10,
+  } });
+  assert.ok(Array.isArray(observed.objList) && observed.objList.length === 1,
+    'Exactly one original decision node must be independently observed');
+  const node = observed.objList[0];
+  return { nodeInstId: node.nodeInstId, nodeId: node.nodeId, nodeState: node.nodeState,
+    nodeOptTag: node.nodeOptTag, userCode: node.userCode,
+    matched: node.nodeInstId === nodeInstId && node.flowInstId === flowInstId &&
+      node.nodeCode === 'review' && node.nodeState === 'C' && node.nodeOptTag === tag &&
+      node.userCode === actors.B.userCode };
 }
 try {
   await flush();
@@ -243,13 +264,19 @@ try {
   const decision = await call('B', 'approve', { id: row.id, nodeInstId });
   const approved = await detail(row.id);
   const complete = await flow(pending.flowInstId);
-  await mark('approve-double-terminal', decision.ok && approved?.status === 'approved' && complete.instState === 'C',
-    { row: pick(approved), workflow: complete });
+  const approvalNode = await completedDecision(pending.flowInstId, nodeInstId, 'agree');
+  const approvalComplete = decision.ok && approved?.status === 'approved' && complete.instState === 'C' && approvalNode.matched;
+  await mark('approve-double-terminal', approvalComplete,
+    { row: pick(approved), workflow: complete, node: approvalNode });
   assert.ok(!decision.unknown, 'Unknown approval result stops dependent mutations');
   for (const [id, role, key, body] of [
     ['repeat-approval', 'B', 'approve', { id: row.id, nodeInstId }],
     ['terminal-submit', 'A', 'submit', { id: row.id }],
   ]) {
+    if (!approvalComplete) {
+      report.cases.find(c => c.id === id).evidence = { reason: 'Successful terminal approval prerequisite is absent; no dependent POST dispatched.' };
+      continue;
+    }
     const result = await call(role, key, body);
     const current = await detail(row.id);
     await mark(id, !result.unknown && current?.status === 'approved' && current.flowInstId === pending.flowInstId,
@@ -260,7 +287,9 @@ try {
     reason: 'Original fixed API surface has no update/reopen endpoint; do not fabricate an endpoint or equate creation with update.' };
   const rejection = previous ? spoof : await create('reject');
   assert.ok(rejection.row, 'Rejection sample save failed');
-  const rejectSubmission = await call('A', 'submit', { id: rejection.row.id });
+  const rejectSubmission = rejection.row.status === 'pending' && rejection.row.flowInstId
+    ? { ok: true, confirmedWriteReused: true }
+    : await call('A', 'submit', { id: rejection.row.id });
   const rejectPending = await detail(rejection.row.id);
   assert.ok(rejectSubmission.ok && rejectPending?.status === 'pending' && rejectPending.flowInstId,
     'Rejection sample submit must be confirmed before dependent mutations');
@@ -273,12 +302,18 @@ try {
   const rejected = await call('B', 'reject', rejectInput);
   const finalRejected = await detail(rejection.row.id);
   const rejectFlow = await flow(rejectPending.flowInstId);
-  await mark('reject-double-terminal', rejected.ok && finalRejected?.status === 'rejected' && rejectFlow.instState === 'C',
-    { row: pick(finalRejected), workflow: rejectFlow });
+  const rejectionNode = await completedDecision(rejectPending.flowInstId, rejectInput.nodeInstId, 'reject');
+  const rejectionComplete = rejected.ok && finalRejected?.status === 'rejected' &&
+    ['C', 'F'].includes(rejectFlow.instState) && rejectionNode.matched;
+  await mark('reject-double-terminal', rejectionComplete,
+    { row: pick(finalRejected), workflow: rejectFlow, node: rejectionNode });
   assert.ok(!rejected.unknown, 'Unknown rejection result stops dependent mutations');
-  const repeatedReject = await call('B', 'reject', rejectInput);
-  await mark('repeat-rejection', !repeatedReject.unknown && (await detail(rejection.row.id))?.status === 'rejected',
-    { rejected: !repeatedReject.ok });
+  if (rejectionComplete) {
+    const repeatedReject = await call('B', 'reject', rejectInput);
+    await mark('repeat-rejection', !repeatedReject.unknown && (await detail(rejection.row.id))?.status === 'rejected',
+      { rejected: !repeatedReject.ok });
+  } else report.cases.find(c => c.id === 'repeat-rejection').evidence = {
+    reason: 'Successful terminal rejection prerequisite is absent; no dependent POST dispatched.' };
 } catch (error) {
   report.failure = { ...safeError(error),
     reason: error instanceof assert.AssertionError ? error.message : 'Native request or fixture setup failed' };

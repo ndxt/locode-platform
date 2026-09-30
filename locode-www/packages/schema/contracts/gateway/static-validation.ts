@@ -530,7 +530,35 @@ function walkValues(
 function validateExpressions(issues: GatewayApiStaticIssue[], nodes: StaticGatewayNode[]): void {
   const nodeIds = new Set(nodes.map((node) => node.id));
   for (const node of nodes) {
+    const validateArrayPath = (path: string, expression: string) => {
+      // Native VariableFormula treats a bare '[' as an array literal, ending the label.
+      // Quoted data and explicit ${path} references have different native token rules.
+      const code = expression.replace(/'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|\$\{[^}]*\}/g, '');
+      if (!/[A-Za-z_][\w.]*\s*\[/.test(code)) return;
+      addIssue(issues, {
+        ruleId: 'expression-bare-array-path',
+        category: 'expressions',
+        message: `表达式 ${path} 的裸数组下标会截断原生公式；用 \${node_query[0].fieldName} 引用完整字段路径`,
+        target: path,
+        nodeId: node.id,
+        actual: expression,
+      });
+    };
     walkValues(node.config, `${node.id}.config`, (path, value) => {
+      if (isRecord(value) && typeof value.value === 'string') {
+        if (value.__type__ === 'variable' || value.__type__ === 'variable-template') {
+          validateArrayPath(`${path}.value`, value.value);
+        } else if (value.__type__ === 'template' && value.value.startsWith('=')) {
+          validateArrayPath(`${path}.value`, value.value.slice(1));
+        }
+      }
+      if (
+        node.kind === 'branch' &&
+        /\.conditions\[\d+\]\.expression$/.test(path) &&
+        typeof value === 'string'
+      ) {
+        validateArrayPath(path, value);
+      }
       if (isRecord(value) && value.__type__ === 'constant') {
         addIssue(issues, {
           ruleId: 'expression-unsupported-constant-wrapper',

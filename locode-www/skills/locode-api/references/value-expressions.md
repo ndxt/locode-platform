@@ -104,7 +104,12 @@ Java getters such as `getUserName()` / `getUserCode()`; do not rely only on
 Supported in `variable.value`, `template` `=expr`, and `${expr}`:
 
 - Field paths: `__request_params.userName`, `__request_body.id`, `node_query.objList`
-- Array/list index: `node_sql[0].fieldName`
+- Array/list index inside formulas: `${node_sql[0].fieldName}`. The native formula lexer
+  treats bare `node_sql[0].fieldName` as a label followed by an array literal and may silently
+  leave the comparison unevaluated. This is a typed variable-path reference inside a formula;
+  it differs from whole `template.value` string substitution. For example, use
+  `${node_sql[0].nodeCode} == 'review'` in a branch and
+  `{ "__type__": "variable", "value": "${node_sql[0].flowInstId}" }` for a typed binding.
 - Operators: `+`, `-`, `*`, `/`, `%`
 - Comparisons: `>`, `>=`, `<`, `<=`, `==`, `!=`
 - Boolean operators: `&&`, `||`, `!`
