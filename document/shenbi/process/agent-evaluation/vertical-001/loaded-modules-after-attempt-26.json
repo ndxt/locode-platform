@@ -1,0 +1,26 @@
+[
+  {
+    "module": "QueryEngine",
+    "observedAt": "2026-09-30T14:30:40.1699600Z",
+    "status": 200,
+    "bytes": 297247,
+    "checkpoint": true,
+    "fileBodyReuse": false
+  },
+  {
+    "module": "Projection",
+    "observedAt": "2026-09-30T14:30:42.2384998Z",
+    "status": 200,
+    "bytes": 22565,
+    "checkpoint": false,
+    "fileBodyReuse": true
+  },
+  {
+    "module": "TodoWrite",
+    "observedAt": "2026-09-30T14:30:44.3093163Z",
+    "status": 200,
+    "bytes": 48919,
+    "checkpoint": true,
+    "fileBodyReuse": false
+  }
+]

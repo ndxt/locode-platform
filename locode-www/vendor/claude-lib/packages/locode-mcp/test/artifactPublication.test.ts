@@ -410,3 +410,55 @@ test('activity distinguishes read-only preview, observed publication, and unknow
   );
   assert.deepEqual(events[3]!.targets, []);
 });
+
+test('publication checks session skills before asking permission and rechecks after permission', async () => {
+  const readSkills = new Set<string>();
+  let calls = 0;
+  let permissions = 0;
+  const service = {
+    applicationId: 'app-1',
+    publishArtifact: async () => {
+      calls++;
+      return { ok: true, writeAttempted: false };
+    },
+  };
+  const tool = createLocodeArtifactRuntimeTools(service as never, {
+    skillProvider: { readSkills, nativeSkillsReady: () => false },
+  }).find((item) => item.name === LOCODE_ARTIFACT_PUBLISH_TOOL_NAME)!;
+  const count = () => {
+    permissions++;
+  };
+  assert.equal((await executeRuntime(tool, input, 'allow', count)).isError, undefined);
+  assert.equal(calls, 1, 'preview remains available without publication skills');
+  const missing = await executeRuntime(tool, confirmed, 'allow', count);
+  assert.equal(missing.isError, true);
+  assert.deepEqual(
+    (missing.data as { issues: Array<{ requiredSkills: string[] }> }).issues[0]!.requiredSkills,
+    ['locode', 'locode-api'],
+  );
+  assert.equal(permissions, 0);
+  assert.equal(calls, 1);
+  assert.equal(
+    (await executeRuntime(tool, { ...confirmed, fileType: 'flow' }, 'allow', count)).isError,
+    true,
+  );
+  assert.equal(permissions, 0, 'invalid publication input needs no permission');
+  readSkills.add('locode');
+  readSkills.add('locode-api');
+  assert.equal((await executeRuntime(tool, confirmed, 'deny', count)).isError, true);
+  assert.equal(calls, 1);
+  assert.equal(
+    (
+      await executeRuntime(tool, confirmed, 'allow', () => {
+        permissions++;
+        readSkills.delete('locode-api');
+      })
+    ).isError,
+    true,
+  );
+  assert.equal(calls, 1, 'a skill change while permission is pending still blocks publication');
+  readSkills.add('locode-api');
+  assert.equal((await executeRuntime(tool, confirmed, 'allow', count)).isError, undefined);
+  assert.equal(calls, 2);
+  assert.equal(permissions, 3);
+});

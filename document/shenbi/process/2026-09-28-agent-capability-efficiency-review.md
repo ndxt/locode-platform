@@ -570,3 +570,8 @@ input582865/output11599/cache-read5297792，19:05监控维护停止；不记修�
 结构相同不能替代实际约束效果。原历史attempt-25有无关图片文本和残缺TodoWrite，
 21:51监控停止；新会话attempt-26沿用原计划15/12及原ID推进限定3项，不作为成本对照。
 见[证据与未完成边界](2026-09-30-agent-database-semantic-acceptance.md)。
+
+第26次限定三项已有原生回读，但实际浏览器旧schema拒绝checkpoint，22:18监控维护停止；
+不计有界停止通过。补确认发布输入/技能前置检查，定向16/16和MCP构建通过，授权后重检仍保留。
+针对Vite原URL旧模块实际阻碍刷新加载，不将源码提交或新URL内容等同浏览器合同。
+见[真实反例和下一项](2026-09-30-agent-publication-preflight.md)。

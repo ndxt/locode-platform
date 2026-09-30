@@ -1,0 +1,269 @@
+{
+  "caseId": "VERTICAL-001",
+  "observedAt": "2026-09-30T14:30:48.681Z",
+  "pageDenominator": [
+    "6f947b7dd41af055cd4fd39061a87283",
+    "5cbf395fd649f6a735b064c721fda2ff",
+    "89cf8e132eedeacdc8d7c5c6f178d33d",
+    "5cc6abd2fcd4cb53a98579457cfe3bae"
+  ],
+  "artifacts": [
+    {
+      "fileId": "6f947b7dd41af055cd4fd39061a87283",
+      "readAt": "2026-09-30T14:30:47.645Z",
+      "contentSha256": "357f924d49b1c7f90d35baa417d98a894827a07b9eed0e3568a1ec29ad434741",
+      "readback": "observed",
+      "context": {
+        "ref": {
+          "fileId": "6f947b7dd41af055cd4fd39061a87283",
+          "fileType": "page",
+          "name": "6f947b7dd41af055cd4fd39061a87283",
+          "raw": {}
+        },
+        "page": {
+          "fileId": "6f947b7dd41af055cd4fd39061a87283",
+          "name": "6f947b7dd41af055cd4fd39061a87283"
+        },
+        "components": [
+          {
+            "id": "form-page-shell",
+            "component": "Container",
+            "propsKeys": [
+              "direction",
+              "gap",
+              "style"
+            ],
+            "eventNames": []
+          },
+          {
+            "id": "card-request-form",
+            "component": "Card",
+            "label": "新建领用申请",
+            "propsKeys": [
+              "size",
+              "style",
+              "title",
+              "variant"
+            ],
+            "eventNames": []
+          },
+          {
+            "id": "form-equipment-request",
+            "component": "Form",
+            "propsKeys": [
+              "initialValues",
+              "layout"
+            ],
+            "eventNames": [
+              "onFinish"
+            ]
+          },
+          {
+            "id": "form-item-itemName",
+            "component": "Form.Item",
+            "label": "器材名称",
+            "propsKeys": [
+              "label",
+              "name",
+              "required",
+              "rules"
+            ],
+            "eventNames": []
+          },
+          {
+            "id": "input-itemName",
+            "component": "Input",
+            "propsKeys": [
+              "maxLength",
+              "placeholder",
+              "showCount"
+            ],
+            "eventNames": []
+          },
+          {
+            "id": "form-item-quantity",
+            "component": "Form.Item",
+            "label": "领用数量",
+            "propsKeys": [
+              "extra",
+              "label",
+              "name",
+              "required"
+            ],
+            "eventNames": []
+          },
+          {
+            "id": "input-quantity",
+            "component": "InputNumber",
+            "propsKeys": [
+              "min",
+              "placeholder",
+              "precision",
+              "step",
+              "style"
+            ],
+            "eventNames": []
+          },
+          {
+            "id": "form-item-purpose",
+            "component": "Form.Item",
+            "label": "领用用途",
+            "propsKeys": [
+              "label",
+              "name",
+              "required",
+              "rules"
+            ],
+            "eventNames": []
+          },
+          {
+            "id": "input-purpose",
+            "component": "Input.TextArea",
+            "propsKeys": [
+              "maxLength",
+              "placeholder",
+              "rows",
+              "showCount"
+            ],
+            "eventNames": []
+          },
+          {
+            "id": "form-actions",
+            "component": "Flex",
+            "propsKeys": [
+              "align",
+              "gap",
+              "justify",
+              "style"
+            ],
+            "eventNames": []
+          },
+          {
+            "id": "btn-submit",
+            "component": "Button",
+            "label": "提交申请",
+            "propsKeys": [
+              "htmlType",
+              "loading",
+              "type"
+            ],
+            "eventNames": []
+          },
+          {
+            "id": "btn-reset",
+            "component": "Button",
+            "label": "重置",
+            "propsKeys": [
+              "disabled"
+            ],
+            "eventNames": [
+              "onClick"
+            ]
+          }
+        ],
+        "buttons": [
+          {
+            "id": "btn-submit",
+            "label": "提交申请",
+            "eventNames": []
+          },
+          {
+            "id": "btn-reset",
+            "label": "重置",
+            "eventNames": [
+              "onClick"
+            ]
+          }
+        ],
+        "forms": [
+          {
+            "id": "form-equipment-request",
+            "fields": [
+              {
+                "name": "itemName",
+                "component": "Input",
+                "label": "器材名称",
+                "required": true
+              },
+              {
+                "name": "quantity",
+                "component": "InputNumber",
+                "label": "领用数量",
+                "required": true
+              },
+              {
+                "name": "purpose",
+                "component": "Input.TextArea",
+                "label": "领用用途",
+                "required": true
+              }
+            ]
+          }
+        ],
+        "tables": [],
+        "dialogs": [],
+        "gatewayCalls": [
+          {
+            "path": "methods.handleSubmit.body[1]",
+            "gatewayFileId": "6367092985e478d8bb1ac7",
+            "method": "POST",
+            "hasData": true,
+            "hasParams": false
+          }
+        ],
+        "existingTests": []
+      },
+      "validation": {
+        "ref": {
+          "fileId": "6f947b7dd41af055cd4fd39061a87283",
+          "fileType": "page",
+          "name": "6f947b7dd41af055cd4fd39061a87283",
+          "raw": {}
+        },
+        "page": {
+          "fileId": "6f947b7dd41af055cd4fd39061a87283",
+          "name": "6f947b7dd41af055cd4fd39061a87283"
+        },
+        "ok": true,
+        "checkedCategories": [
+          "schema",
+          "components",
+          "events",
+          "forms",
+          "tables",
+          "dialogs",
+          "gateway",
+          "antd"
+        ],
+        "issues": []
+      },
+      "semanticAcceptance": null,
+      "runtimeAcceptance": null
+    },
+    {
+      "fileId": "5cbf395fd649f6a735b064c721fda2ff",
+      "readback": "failed",
+      "errorType": "LocodeBackendError",
+      "semanticAcceptance": null,
+      "runtimeAcceptance": null
+    },
+    {
+      "fileId": "89cf8e132eedeacdc8d7c5c6f178d33d",
+      "readback": "failed",
+      "errorType": "LocodeBackendError",
+      "semanticAcceptance": null,
+      "runtimeAcceptance": null
+    },
+    {
+      "fileId": "5cc6abd2fcd4cb53a98579457cfe3bae",
+      "readback": "failed",
+      "errorType": "LocodeBackendError",
+      "semanticAcceptance": null,
+      "runtimeAcceptance": null
+    }
+  ],
+  "boundaries": [
+    "All four original IDs retained, including unreadable/missing pages.",
+    "Fresh native read and static checks do not establish rendered interaction or backend business semantics."
+  ]
+}

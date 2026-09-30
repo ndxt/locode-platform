@@ -31,7 +31,11 @@ import {
   LOCODE_DICTIONARY_CREATE_TOOL_NAME,
   LOCODE_DICTIONARY_UPDATE_TOOL_NAME,
 } from './toolDefinitions.js';
-import { executeLocodeArtifactTool, type LocodeSkillToolProvider } from './toolHandlers.js';
+import {
+  executeLocodeArtifactTool,
+  validateArtifactPublicationSkillReadiness,
+  type LocodeSkillToolProvider,
+} from './toolHandlers.js';
 export type { LocodeSkillToolProvider } from './toolHandlers.js';
 import { sanitizeLocodeMcpMessage } from './outputSanitizer.js';
 import { LocodeWorkspaceCommitError } from './workspaceCommitFailure.js';
@@ -293,6 +297,21 @@ export function createLocodeArtifactRuntimeTools(
           }
         : {}),
       async *execute(input, context) {
+        if (definition.name === LOCODE_ARTIFACT_PUBLISH_TOOL_NAME) {
+          try {
+            const missing = await validateArtifactPublicationSkillReadiness(
+              input,
+              options.skillProviderForSession?.(context.services.sessionId) ??
+                options.skillProvider,
+            );
+            if (missing) return toolError(JSON.stringify(missing, null, 2), missing);
+          } catch (error) {
+            if (error instanceof LocodeToolInputValidationError) {
+              return toolError(error.message, { code: error.code, issues: error.issues });
+            }
+            return toolError(`${definition.name} failed: ${errorToMessage(error)}`, input);
+          }
+        }
         if (
           definition.name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME ||
           definition.name === LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME ||

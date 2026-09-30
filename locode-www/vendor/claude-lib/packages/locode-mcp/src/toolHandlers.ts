@@ -1000,9 +1000,7 @@ async function executeLocodeArtifactToolInternal(
   }
   if (name === LOCODE_ARTIFACT_PUBLISH_TOOL_NAME) {
     const parsed = input as import('./artifactPublication.js').LocodeArtifactPublicationInput;
-    const missing = parsed.confirmPublish
-      ? await validateSkillReadiness([{ fileType: parsed.fileType }], skillProvider)
-      : undefined;
+    const missing = await validateArtifactPublicationSkillReadiness(input, skillProvider);
     if (missing) return missing;
     return await service.publishArtifact(parsed);
   }
@@ -1038,8 +1036,21 @@ async function executeLocodeArtifactToolInternal(
   throw new Error(`Unknown Locode tool: ${name}`);
 }
 
+export async function validateArtifactPublicationSkillReadiness(
+  input: unknown,
+  skillProvider?: LocodeSkillToolProvider,
+) {
+  const parsed = validateLocodeToolInput(LOCODE_ARTIFACT_PUBLISH_TOOL_NAME, input);
+  return parsed.confirmPublish === true
+    ? await validateSkillReadiness(
+        [{ fileType: parsed.fileType as LocodeArtifactInput['fileType'] }],
+        skillProvider,
+      )
+    : undefined;
+}
+
 async function validateSkillReadiness(
-  artifacts: LocodeArtifactInput[],
+  artifacts: Array<Pick<LocodeArtifactInput, 'fileType'>>,
   skillProvider?: LocodeSkillToolProvider,
 ): Promise<
   | {
