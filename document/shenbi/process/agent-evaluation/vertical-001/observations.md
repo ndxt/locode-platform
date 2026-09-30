@@ -221,3 +221,11 @@ attempt-19 同 session，12:20:18.393 接续一次，Trace trace_7cdb539f-9f5d-4
 三账号登录均 verified；原生只读 list 三次 business403/HTTP200，MCP发现同样拒绝。13:00原生权限回读，A仅Rt1nu6k7tu（1成员）、B为Rpw57xz326（3成员）、U无显式角色，5个现存接口均无目标角色授权，另外2个404未知。候选源码 DoApiController.judgeUserPower 和 RolePowerController；权限配置缺口归因高，完整缓存/业务门禁另验。固定R01/R12禁止扩大原权限，不自动授权，仅挂起权限依赖并准备具体差异，继续其它生成。初版 collector 将开发工作区拒绝误记为登录失败，改成原生业务端点后重新采集；这是观测错误，不能计为Agent失败。回归要求按具体授权范围验证A/B成功及U拒绝、成员边界和服务器身份过滤。
 
 12:52:15 UI自然压缩估算192234→127097，存在减量，不是六类故障注入通过。13:01后台revision1009，8份文件均可回读，原计划/R01～R12空checks保持。单次允许评测文件Write/Edit，12:58左右允许同意API Create；metadata关联请求与时点在attempt-19-progress.evidence.json中，UI选择范围单列为单次；未选择全会话授权。25个完成轮12:58快照usage见交付记录，后续progress替代而不累加；工具参数/结果规模缺口保持null。当前Agent运行，不刷新/重启或修改被加载引擎/技能。
+
+## VERTICAL-API-002：过长说明落到 SQL 异常，修订后仍被原请求阻塞
+
+13:13～13:18 浏览器 stage 多次返回 SQLException / OPT_DESC Data too long，审批通过 API 后台仍不存在。模型报告当前说明缩短、validate 通过并猜测“陈旧缓存”；精确发送载荷/队列尚未采集，不能确认其猜测。源码 OptApiInfoManagerImpl 的 create/update 在保存前未检查 optDesc 长度；原生 draft/published 列为varchar(256)，前端已有长度静态检查。同步出站替换只处理明确 WORKSPACE_ARTIFACT_VALIDATION_FAILED，普通SQL异常不具备该回滚合同。校验缺口归因高，现场所有原因/队列载荷仍待核实；不能将任意数据库/未知错误改成可丢弃校验拒绝。
+
+13:22:22监控点击停止以加载通用修复；UI虽显示Stopped by user，本次发起者是监控维护，不是用户新暂停或网络中断。Trace trace_7cdb539f-9f5d-4afb-991b-1c6a179baa9c，最终attempt-19.evidence.json：47完成轮input1051239/output31045/cache_read5199872，失败/中断轮usage=null；最终替代同Trace progress，不相加。最后检查点05:22:24.490Z。保留本地审批API和所有既有后台身份，不重放已确认commit、不清空队列或手工改业务。
+
+运行授权最小提案已请求用户确认，尚无回复。独立采集批次由隔离工作区合入远端更新并推送be7058642；主工作区仍6dea6dbc，运行中未更新代码。维护接下来在空闲边界同步主分支，按AGENTS完整重建及依赖安装后恢复。回归标准：过长说明在写前明确拒绝并带field/长度信息，合法边界和清空保留；真实新版本保存/回读，未知提交与SQL/传输失败保护保持。

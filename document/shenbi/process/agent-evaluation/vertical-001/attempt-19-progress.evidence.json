@@ -1,6 +1,6 @@
 {
   "caseId": "VERTICAL-001",
-  "capturedAt": "2026-09-30T04:58:02.878Z",
+  "capturedAt": "2026-09-30T05:11:37.212Z",
   "metadataShards": [
     "2026-09-30/trace_7cdb539f-9f5d-4afb-991b-1c6a179baa9c.jsonl"
   ],
@@ -16,11 +16,11 @@
   "startedAt": "2026-09-30T04:20:18.393Z",
   "endedAt": null,
   "endEvent": null,
-  "completedModelTurns": 25,
+  "completedModelTurns": 30,
   "completedUsage": {
-    "input_tokens": 671944,
-    "output_tokens": 22739,
-    "cache_read_input_tokens": 2950784
+    "input_tokens": 685599,
+    "output_tokens": 24931,
+    "cache_read_input_tokens": 3552320
   },
   "incompleteTurns": [
     {
@@ -117,6 +117,41 @@
         "sha256": "410083735735a10e658a19edd1704e606c9dd112e225825b63fafeded766c8b9"
       },
       "waitMs": 224704
+    },
+    {
+      "requestedAt": "2026-09-30T04:58:43.108Z",
+      "resolvedAt": "2026-09-30T05:07:04.639Z",
+      "requestId": "7b2d072e-b227-4449-959c-a3192ff87810",
+      "toolUseId": "call_7b452eb9bdcc4d74a2d04298",
+      "tool": "Edit",
+      "choice": {
+        "kind": "string",
+        "chars": 5,
+        "sha256": "410083735735a10e658a19edd1704e606c9dd112e225825b63fafeded766c8b9"
+      },
+      "waitMs": 501531
+    },
+    {
+      "requestedAt": "2026-09-30T05:07:25.345Z",
+      "resolvedAt": "2026-09-30T05:10:51.473Z",
+      "requestId": "7ac755d8-a851-4e6f-982e-f7bfc6481545",
+      "toolUseId": "call_ff360f1f0492480287e5ae2f",
+      "tool": "Edit",
+      "choice": {
+        "kind": "string",
+        "chars": 5,
+        "sha256": "410083735735a10e658a19edd1704e606c9dd112e225825b63fafeded766c8b9"
+      },
+      "waitMs": 206128
+    },
+    {
+      "requestedAt": "2026-09-30T05:11:11.533Z",
+      "resolvedAt": null,
+      "requestId": "cb2b8233-5db8-4095-9219-bd5a73fb8488",
+      "toolUseId": "call_209f5db5650b457895d4df8b",
+      "tool": "Edit",
+      "choice": null,
+      "waitMs": null
     }
   ],
   "tools": [
@@ -315,6 +350,38 @@
     {
       "at": "2026-09-30T04:58:02.569Z",
       "tool": "Read",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T04:58:10.619Z",
+      "tool": "Edit",
+      "durationMs": null,
+      "isError": true,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T04:58:16.364Z",
+      "tool": "Read",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T05:07:13.424Z",
+      "tool": "Edit",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-30T05:11:00.612Z",
+      "tool": "Edit",
       "durationMs": null,
       "isError": false,
       "executed": true,
@@ -815,9 +882,104 @@
         "reasoningTokens": 0,
         "imageTokens": 0
       }
+    },
+    {
+      "timestamp": "2026-09-30T04:58:03.159Z",
+      "inputTokensEstimate": 145928,
+      "sourceBreakdown": {
+        "skillEntryTokens": 9380,
+        "skillReferenceTokens": 11703,
+        "toolResultTokens": 70858,
+        "historyTokens": 42533,
+        "unattributedTokens": 1005
+      },
+      "breakdown": {
+        "systemTokens": 2800,
+        "toolSchemaTokens": 7649,
+        "messageTokens": 52885,
+        "toolResultTokens": 82594,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-30T04:58:10.912Z",
+      "inputTokensEstimate": 146375,
+      "sourceBreakdown": {
+        "skillEntryTokens": 9380,
+        "skillReferenceTokens": 11703,
+        "toolResultTokens": 70950,
+        "historyTokens": 42880,
+        "unattributedTokens": 1013
+      },
+      "breakdown": {
+        "systemTokens": 2800,
+        "toolSchemaTokens": 7649,
+        "messageTokens": 53240,
+        "toolResultTokens": 82686,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-30T04:58:17.061Z",
+      "inputTokensEstimate": 157557,
+      "sourceBreakdown": {
+        "skillEntryTokens": 9379,
+        "skillReferenceTokens": 11703,
+        "toolResultTokens": 82079,
+        "historyTokens": 42926,
+        "unattributedTokens": 1021
+      },
+      "breakdown": {
+        "systemTokens": 2800,
+        "toolSchemaTokens": 7649,
+        "messageTokens": 53292,
+        "toolResultTokens": 93816,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-30T05:07:15.447Z",
+      "inputTokensEstimate": 158015,
+      "sourceBreakdown": {
+        "skillEntryTokens": 9379,
+        "skillReferenceTokens": 11703,
+        "toolResultTokens": 82125,
+        "historyTokens": 43330,
+        "unattributedTokens": 1029
+      },
+      "breakdown": {
+        "systemTokens": 2800,
+        "toolSchemaTokens": 7649,
+        "messageTokens": 53704,
+        "toolResultTokens": 93862,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-30T05:11:02.703Z",
+      "inputTokensEstimate": 158339,
+      "sourceBreakdown": {
+        "skillEntryTokens": 9380,
+        "skillReferenceTokens": 11703,
+        "toolResultTokens": 82171,
+        "historyTokens": 43600,
+        "unattributedTokens": 1036
+      },
+      "breakdown": {
+        "systemTokens": 2800,
+        "toolSchemaTokens": 7649,
+        "messageTokens": 53982,
+        "toolResultTokens": 93908,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
     }
   ],
-  "checkpointAt": "2026-09-30T04:58:02.458Z",
+  "checkpointAt": "2026-09-30T05:11:11.390Z",
   "quality": null,
   "boundaries": [
     "Completed-model usage only; engine cumulative usage and cache separate, not an invoice.",
