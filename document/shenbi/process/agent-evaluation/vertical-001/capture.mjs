@@ -36,12 +36,13 @@ function safeToolResultBreakdown(value) {
 const report = {
   caseId: 'VERTICAL-001', capturedAt: new Date().toISOString(),
   metadataShards: tracePaths.map(path => path.replaceAll('\\', '/').split('/').slice(-2).join('/')),
-  promptSha256: createHash('sha256').update((await readFile(new URL('./prompt.md', import.meta.url), 'utf8')).trim()).digest('hex'),
+  fixedTaskPromptSha256: createHash('sha256').update((await readFile(new URL('./prompt.md', import.meta.url), 'utf8')).trim()).digest('hex'),
+  runPromptSha256: null,
   traceId: start?.context?.traceId, sessionId: start?.context?.sessionId,
   runId: start?.context?.runId, provider: start?.data?.provider, model: start?.data?.model,
   observedClientBuildId: start?.context?.clientBuildId, toolRegistryFingerprint: start?.context?.toolRegistryFingerprint,
   hostInstanceId: start?.context?.hostInstanceId, startedAt: start?.timestamp, endedAt: end?.timestamp ?? null,
-  endEvent: end?.name ?? null, completedModelTurns: completed.length,
+  endEvent: end?.name ?? null, stopReason: end?.data?.stopReason ?? null, completedModelTurns: completed.length,
   completedUsage: Object.fromEntries(['input_tokens', 'output_tokens', 'cache_read_input_tokens'].map(key => [key,
     completed.length && completed.every(r => typeof r.data?.usage?.[key] === 'number')
       ? completed.reduce((n,r) => n + r.data.usage[key], 0) : null,
@@ -57,7 +58,7 @@ const report = {
   contexts: events(['context.analyzed']).map(safeContext),
   checkpointAt: rows.findLast(r=>r.name==='session.checkpoint.persisted')?.timestamp ?? null,
   quality: null,
-  boundaries: ['Completed-model usage only; engine cumulative usage and cache separate, not an invoice.', 'Tool names alone do not establish identical parameters.', 'Missing/incomplete usage and unobserved quality stay null.', 'Permission intervals are raw correlated waits; they can overlap tool durations and must not be added to them.', 'Client build ID and source commit do not prove every loaded module; require behavior evidence.'],
+  boundaries: ['Completed-model usage only; engine cumulative usage and cache separate, not an invoice.', 'Fixed task prompt hash is the original source requirement, not the current continuation prompt. Current prompt hash is unobserved and stays null.', 'Tool names alone do not establish identical parameters.', 'Missing/incomplete usage and unobserved quality stay null.', 'Permission intervals are raw correlated waits; they can overlap tool durations and must not be added to them.', 'Client build ID and source commit do not prove every loaded module; require behavior evidence.'],
 };
 await writeFile(outputPath, JSON.stringify(report,null,2)+'\n');
 console.log(JSON.stringify({traceId:report.traceId,endEvent:report.endEvent,completedModelTurns:report.completedModelTurns,completedUsage:report.completedUsage,toolCount:report.tools.length,checkpointAt:report.checkpointAt,lastContext:report.contexts.at(-1)},null,2));

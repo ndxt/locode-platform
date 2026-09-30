@@ -12,4 +12,6 @@ Vite原模块URL仍返回旧代码；新URL已读到新代码，但这不证明�
 
 22:30完成core reactor install、后台package及冻结安装，后台PID27604、Vite PID32824。原模块URL新鲜读取已包含TodoWrite检查点、QueryEngine停止分支及文件正文复用。只证明服务返回模块，不替代后续真实行为验收。独立页面回读保留四个原ID：1份已保存静态通过，3份未生成；页面交互仍未验。
 
+22:32:59 attempt-27真实浏览器成功以batch_checkpoint结束：1模型请求、1次TodoWrite，无业务工具派发，无强制续跑；input41699/output234/cache-read0。此次只抽验检查点合同，完整15/12保留机制沿用两引擎确定性与隔离模型验收，未记全任务完成。后端登录和前端API代理均通过独立只读探针。随后attempt-28仅推进原定三个缺失页面。
+
 证据：[Trace](agent-evaluation/vertical-001/attempt-26.evidence.json)、[工作区](agent-evaluation/vertical-001/snapshot-after-attempt-26.json)、[七接口](agent-evaluation/vertical-001/api-after-attempt-26.json)、[四页面](agent-evaluation/vertical-001/pages-after-attempt-26.json)、[模块](agent-evaluation/vertical-001/loaded-modules-after-attempt-26.json)。原业务监控testont01-agent保持PAUSED。下一步是真实已加载合同的检查点抽验及原范围必要能力验收，随后小规模同条件glm-5.3评测。
