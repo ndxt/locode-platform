@@ -4,7 +4,7 @@ import type { RuntimeToolCall } from '../../protocol/tools.js';
 import type { RuntimeContainer } from '../../runtime/RuntimeContainer.js';
 import { randomUUID } from '../../runtime/ids.js';
 import { projectResourceMessages } from '../../runtime/resourceProjection.js';
-import { projectToolInputRecoveryMessages } from '../../runtime/toolInputRecoveryProjection.js';
+import { projectModelRecoveryMessages } from '../../runtime/modelRecoveryProjection.js';
 import {
   analyzeContextUsage,
   shouldAutoCompact,
@@ -122,7 +122,7 @@ export async function* runModelTurn(input: {
         model: container.model,
         system,
         messages: projectResourceMessages(
-          projectToolInputRecoveryMessages(candidateMessages, input.activeToolInputRecoveryGroupId),
+          projectModelRecoveryMessages(candidateMessages, input.activeToolInputRecoveryGroupId),
         ),
         tools: modelTools,
         agentId,
@@ -211,7 +211,7 @@ export async function* runModelTurn(input: {
         model: container.model,
         system,
         messages: projectResourceMessages(
-          projectToolInputRecoveryMessages(messages, input.activeToolInputRecoveryGroupId),
+          projectModelRecoveryMessages(messages, input.activeToolInputRecoveryGroupId),
         ),
         tools: modelTools,
         toolChoice: input.options?.toolChoice,

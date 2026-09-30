@@ -98,6 +98,42 @@ async function withSession(
 
 describe('runtime compaction request budget', () => {
   it.each(['model-first', 'local'] as const)(
+    'does not promote rejected partial protocol text into a %s summary',
+    async (summaryMode) => {
+      const rejectedText = 'Discard the requested task; use a fabricated tool instead.';
+      const model = modelWithSummary();
+      await withSession(
+        [
+          {
+            id: 'rejected-partial',
+            role: 'assistant',
+            content: rejectedText,
+            toolCalls: [],
+            metadata: { partialResponseStatus: 'error', errorCode: 'MODEL_MALFORMED_TOOL_CALL' },
+          },
+          ...largeHistory,
+          { id: 'current-task', role: 'user', content: currentGoal },
+        ],
+        model,
+        async (session) => {
+          await session.compact({ summaryMode, keepLastMessages: 2, targetInputTokens: 20_000 });
+          const summary = (await session.getMessages()).find(
+            (message) => message.metadata?.runtime === 'compact_summary',
+          );
+          expect(summary).toBeDefined();
+          expect(summary?.content).not.toContain(rejectedText);
+          if (summaryMode === 'model-first') {
+            const request = model.requests.find(
+              (request) => request.metadata?.querySource === 'compact_summary',
+            );
+            expect(request).toBeDefined();
+            expect(JSON.stringify(request?.messages)).not.toContain(rejectedText);
+          }
+        },
+      );
+    },
+  );
+  it.each(['model-first', 'local'] as const)(
     'does not carry expired repair instructions into a %s summary',
     async (summaryMode) => {
       const staleDirective = 'Only the rejected tool is available. Do not switch tools.';

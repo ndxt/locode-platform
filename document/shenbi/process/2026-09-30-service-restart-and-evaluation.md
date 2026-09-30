@@ -55,3 +55,11 @@ attempt-15：session_c58509ab-83b9-4dc4-8dce-7922e80c36cb，trace_d9cff5b2-1945-
 10:04:09 向原评测会话 session_c58509ab-83b9-4dc4-8dce-7922e80c36cb 发送一次回读优先接续，传递当前检查点及未完成项，要求先完成流程和审批查询接口再按依赖推进，保留完整分母、固定ID、未知写入回读及当前授权边界。原油料业务/旧监控未恢复，没有人工补写业务成果。attempt-16 trace_5ef313fc-58d7-4bb6-bdc6-8bccf5e4b193 于10:04:10.122开始，实际glm-5.3/Max/中等思考开启/子代理关闭，clientBuildId=dda1d8b86e0c-2026-09-30T02:00:19.825Z、registry=fnv1a-110559d0。恢复提示是监控干预，不属于无辅助持续执行或同条件成本比较。
 
 10:09:28监控主动停止attempt-16，保留检查点后诊断工具恢复循环。10:27:31独立后台回读仍revision1002，5份文档同摘要、完整R01～R12且checks全空，流程未后台保存。新增LONGTASK-7通用恢复指令投影，定向35/35、vendor912/912、core/node构建及browser检查通过；[修复与停止证据](2026-09-30-tool-input-recovery-scope.md)。后续真实模型接续单独记录，未将评测记为完成。
+
+## 12:06 同步后的重建与后台保存恢复
+
+推送SYNC-RECOVERY-1时发现远端新增H2发布与ER修复，同步并推送0859dd53d后按AGENTS停原三服务、core reactor install/backend package/pnpm frozen install。首次旧centit-database SNAPSHOT缺makeModifyColumnSqls，-U刷新声明依赖至20260930.034015-6后成功，未为旧接口加分支。Maven包装跳过测试另列；显式skipTests=false的两个类共24项通过，ER四文件27项通过。LONGTASK-8 / CONTEXT-13完整vendor923项、check/browser/build通过。
+
+后台PID16852于12:06:15完成启动，3100 PID34560、5173 PID14268恢复。Agent直连health及前端Agent代理返回JSON200；新标签2直接TestOnt01自动登录、原会话恢复，原标签1租户页保留。当前源模块HTTP包含失败响应投影，仅证明模块交付，不独自证明现场模型行为；实际clientBuildId/registry以接续新Trace再采。
+
+11:52与12:10独立后台均revision1004、6文档，流程原ID c38161b2654f17c00a2e3b及模块9608a7606877b2452a1cdc保存，摘要07d0ef77dd76a82197b57ca02e3dd3e56e6311dc7883a80df764f512b08a61be不变，6项回读成功。R01～R12 checks仍空，剩余接口/四页面/本体映射和全部运行验收未完成。没有重放原油料任务、DDL或人工补齐评测业务；旧monitor保持暂停。
