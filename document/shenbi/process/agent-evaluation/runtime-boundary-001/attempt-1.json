@@ -1,0 +1,116 @@
+{
+  "caseId": "RUNTIME-BOUNDARY-001",
+  "startedAt": "2026-09-30T12:57:10.914Z",
+  "endedAt": "2026-09-30T12:57:52.201Z",
+  "provider": "zhipu",
+  "model": "glm-5.3",
+  "engine": "Max",
+  "thinking": "medium",
+  "subagents": false,
+  "sourceCommit": "f5aff28ea23fa0208adcee85f90dc915d83aab27",
+  "workingTree": true,
+  "promptSha256": "2f11dda93553f5c2053e6b2e3ce5996c47a66eb0e2ac2653765605bf889f2c33",
+  "traces": [
+    "trace_c14af5db-bf3e-4379-a1ab-dd34886ffdae"
+  ],
+  "requests": 4,
+  "turns": [
+    {
+      "usage": {
+        "input_tokens": 3454,
+        "output_tokens": 788,
+        "cache_read_input_tokens": 0,
+        "server_tool_use": {
+          "web_search_requests": 0
+        },
+        "service_tier": "standard"
+      },
+      "stopReason": "tool_use"
+    },
+    {
+      "usage": {
+        "input_tokens": 253,
+        "output_tokens": 176,
+        "cache_read_input_tokens": 3392,
+        "server_tool_use": {
+          "web_search_requests": 0
+        },
+        "service_tier": "standard"
+      },
+      "stopReason": "tool_use"
+    },
+    {
+      "usage": {
+        "input_tokens": 247,
+        "output_tokens": 83,
+        "cache_read_input_tokens": 3584,
+        "server_tool_use": {
+          "web_search_requests": 0
+        },
+        "service_tier": "standard"
+      },
+      "stopReason": "tool_use"
+    },
+    {
+      "usage": {
+        "input_tokens": 205,
+        "output_tokens": 189,
+        "cache_read_input_tokens": 3776,
+        "server_tool_use": {
+          "web_search_requests": 0
+        },
+        "service_tier": "standard"
+      },
+      "stopReason": "tool_use"
+    }
+  ],
+  "terminal": {
+    "stopReason": "batch_checkpoint",
+    "isError": false,
+    "usage": {
+      "input_tokens": 4159,
+      "output_tokens": 1236,
+      "cache_read_input_tokens": 10752,
+      "inputTokens": 4159,
+      "inputCacheTokens": 10752,
+      "outputTokens": 1236,
+      "totalTokens": 5395
+    }
+  },
+  "failure": null,
+  "posts": 1,
+  "statusReads": 7,
+  "previews": 2,
+  "toolCalls": [
+    {
+      "name": "mcp__locode_artifact__publish",
+      "confirm": false,
+      "ok": true
+    },
+    {
+      "name": "mcp__locode_artifact__publish",
+      "confirm": true,
+      "ok": true
+    },
+    {
+      "name": "mcp__locode_artifact__publish",
+      "confirm": false,
+      "ok": true
+    }
+  ],
+  "quality": {
+    "checkpoint": true,
+    "published": true,
+    "exactlyOneWrite": true,
+    "independentReadback": true,
+    "previewCallsBounded": true,
+    "targets": 15,
+    "requirements": 12,
+    "globalNotSettled": true,
+    "checkpointPersisted": true
+  },
+  "boundaries": [
+    "Real model against isolated in-memory native publication contract; no production/backend/business writes.",
+    "Cache usage stays separate. Not the fixed five-domain task or an overall token savings claim."
+  ]
+}

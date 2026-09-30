@@ -540,6 +540,7 @@ export class PiAgentSession implements AgentSession {
     this.sending = true;
     this.runAbortController = new AbortController();
     this.loopState.toolLoopGuard = new ToolLoopGuard();
+    if (this.appState.batchProgress) this.appState.batchProgress.checkpoint = undefined;
     const requestedTrace = typeof input === 'string' ? undefined : input.trace;
     const trace = createAgentTraceContext({
       ...(requestedTrace ?? {}),
@@ -1691,7 +1692,7 @@ export class PiAgentSession implements AgentSession {
               await this.persist('message', turnTrace);
               continue;
             }
-            batch.settled = true;
+            batch.settled = disposition !== 'batch_checkpoint';
             completed.stopReason = disposition;
           }
         }
@@ -1748,6 +1749,13 @@ export class PiAgentSession implements AgentSession {
         data: { stopReason: completed.stopReason, toolCallCount: completed.toolCalls.length },
       });
       if (options.depth === 0) await this.persist('message', turnTrace);
+      if (options.depth === 0 && this.appState.batchProgress?.checkpoint) {
+        return {
+          text: 'Batch checkpoint retained. Awaiting a new user instruction.',
+          stopReason: 'batch_checkpoint',
+          usage: Object.keys(aggregateUsage).length > 0 ? aggregateUsage : undefined,
+        };
+      }
     }
     throw new PiAgentTurnLimitError(turnLimit, lastText);
   }
@@ -1770,6 +1778,30 @@ export class PiAgentSession implements AgentSession {
       spanId: `span_${randomId()}`,
       parentSpanId: options.trace.spanId,
     });
+    if (options.depth === 0 && this.appState.batchProgress?.checkpoint) {
+      const result = {
+        content:
+          'Tool was NOT executed: the agreed batch checkpoint was reached. Await a new user instruction.',
+        isError: true,
+        errorCode: 'BATCH_CHECKPOINT_REACHED',
+        data: { executed: false },
+      };
+      yield {
+        type: 'tool_result',
+        toolUseId: call.id,
+        toolName: call.name,
+        result: result.content,
+        isError: true,
+        errorCode: result.errorCode,
+      };
+      this.emitTrace(toolTrace, {
+        level: 'info',
+        category: 'tool',
+        name: 'deferred',
+        data: { toolName: call.name, executed: false, errorCode: result.errorCode },
+      });
+      return result;
+    }
     const startedAt = Date.now();
     this.emitTrace(toolTrace, {
       level: 'info',
@@ -2719,6 +2751,7 @@ export class PiAgentSession implements AgentSession {
       '',
       'Use the smallest relevant tool. Read before editing and verify after writing.',
       'For batch artifact work register every agreed target with TodoWrite.batch. Process 1-3 targets at a time, use in_progress before changes, then verify with acceptance checks after saving. Todo completion is not evidence; preserve incomplete targets and read uncertain saves before retrying.',
+      'When the user limits this run to a small batch or requests a checkpoint, call TodoWrite with checkpoint:{reason:"agreed boundary and remaining work"} after that batch. This stops tool dispatch immediately, retains the full denominator and does not verify the task. Text CHECKPOINT_READY alone is not a boundary; do not evade an unrestricted task.',
       state.appState?.batchProgress
         ? `Durable batch checkpoint (runtime-owned):\n${batchSummary(state.appState.batchProgress)}`
         : undefined,

@@ -45,12 +45,18 @@ partition message/tool-result estimates; they are not additional tokens or bille
 
 Batch work uses the shared durable ledger independently of transcript compaction.
 Register the complete scope with `TodoWrite.batch`, then request `verify` after
-saving each small group. Host verifiers reread actual saved content; todo ticks do
+writing each small group. Host verifiers reread actual saved content; todo ticks do
 not establish completion. Resumed runs restore the ledger before more mutations,
 and uncertain save responses are reread without automatically replaying writes.
 Premature answers continue while work remains; repeated stops without progress
 retain an unfinished checkpoint. Unsupported verification and explicit blockers
 stay visible, and structural checks do not prove full business acceptance.
+
+For an agreed bounded run, `TodoWrite.checkpoint:{reason}` stops tool dispatch and returns
+`batch_checkpoint`. It retains the full ledger, including unknown writes and unallocated
+requirements, without marking the task settled. Remaining tools in the same response are
+recorded as not executed. Reconstruction preserves the checkpoint; only a new user send resumes.
+Text CHECKPOINT_READY does not replace this operation. Unrestricted work still continues.
 
 `TodoWrite.updates.dependencies` appends registered upstream identities. The shared verifier
 binds downstream evidence to their content fingerprints, reopens only affected dependents after

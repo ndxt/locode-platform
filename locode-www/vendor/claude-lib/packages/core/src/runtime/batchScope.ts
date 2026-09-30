@@ -27,6 +27,14 @@ export function assertBatchScope(batch: unknown): asserts batch is BatchProgress
     return reject('explicit phase scopes and target items are required');
   }
   const paths = new Set<string>();
+  if (
+    batch.checkpoint !== undefined &&
+    (!record(batch.checkpoint) ||
+      !text(batch.checkpoint.reason) ||
+      typeof batch.checkpoint.requestedAt !== 'number' ||
+      !Number.isFinite(batch.checkpoint.requestedAt))
+  )
+    return reject('execution checkpoint is invalid');
   for (const item of batch.items) {
     if (
       !record(item) ||

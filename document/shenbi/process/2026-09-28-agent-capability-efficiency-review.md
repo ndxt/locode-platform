@@ -550,3 +550,8 @@ MCP543通过/1既有跳过、包类型/构建及Skills78项通过。同原生计
 input582865/output11599/cache-read5297792，19:05监控维护停止；不记修复真实抽验通过。
 下一小批为有界执行检查点，保持15目标/R01～R12。五域、数据库/跨域语义、六类恢复和
 同条件总成本验收仍未完成。详见[预览修复与证据](2026-09-30-artifact-publication-tool.md#重复发布预览修复与-attempt-24)。
+
+第1项有界批次合同已补齐：TodoWrite.checkpoint在两引擎停止工具派发并保留完整账本，
+不记全任务完成。定向Max54/Pi17通过；真实glm-5.3隔离发布抽验4请求、2预览、1确认写入、
+独立回读及batch_checkpoint通过，15/12分母保留。input4159/output1236/cache-read10752，
+不记固定五域或整体token收益。见[本批证据与下一项](2026-09-30-agent-batch-boundary.md)。

@@ -90,6 +90,8 @@ export interface BatchProgress {
   items: BatchItem[];
   requirements?: BatchRequirements;
   settled?: boolean;
+  /** Explicit run boundary. It retains unfinished work and never verifies the task. */
+  checkpoint?: { reason: string; requestedAt: number };
   /** A rate-limited read defers the entire sweep, including explicit verify requests. */
   verificationRetryAt?: number;
 }
@@ -97,7 +99,8 @@ export interface BatchProgress {
 /** Shared completion disposition; waiting dependencies never shrink the denominator. */
 export function batchDisposition(
   batch: BatchProgress,
-): 'continue' | 'needs_decision' | 'task_verified' {
+): 'continue' | 'needs_decision' | 'task_verified' | 'batch_checkpoint' {
+  if (batch.checkpoint) return 'batch_checkpoint';
   if (
     batch.items.some(
       (item) =>
@@ -455,6 +458,13 @@ export function batchReport(batch: BatchProgress, chinese: boolean): string {
   const concerns = batch.items.filter((item) => item.concern);
   const requirements = requirementCoverage(batch);
   return [
+    ...(batch.checkpoint
+      ? [
+          chinese
+            ? `本批已停止，检查点已保留：${batch.checkpoint.reason}。全任务完成状态仍需独立复核。`
+            : `Batch stopped; checkpoint retained: ${batch.checkpoint.reason}. Full task completion still requires verification.`,
+        ]
+      : []),
     chinese
       ? `批量复核：共 ${batch.items.length} 项，已完成 ${completed.length} 项，未完成 ${unfinished.length} 项。`
       : `Batch verification: ${batch.items.length} targets, ${completed.length} completed, ${unfinished.length} unfinished.`,

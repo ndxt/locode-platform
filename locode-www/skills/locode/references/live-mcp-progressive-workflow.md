@@ -8,6 +8,13 @@ For long or multi-stage work, also follow `durable-task-workflow.md`: checkpoint
 before exhaustive discovery and synchronize the stage's documents, artifacts and updated plan
 with authoritative backend readback. The file-level receipts below feed that durable plan.
 
+When the user bounds the current run to a small batch, keep the complete TodoWrite target and
+requirement ledger. After the agreed batch (or its exact diagnostic limit), call
+`TodoWrite {"checkpoint":{"reason":"agreed boundary, observed progress and remaining work"}}`.
+This stops queued tools and the current run with `batch_checkpoint`; it does not mark the task
+complete. A text-only CHECKPOINT_READY is insufficient. Resume only on a new user instruction,
+read uncertain writes first, and never shrink the full target/requirement denominator.
+
 ## 1. Freeze Scope And Stable Ids
 
 1. Call `context_get` for the module index and full artifact counts. A business folder is not a

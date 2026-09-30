@@ -200,6 +200,8 @@ export class QueryEngine {
     this.runStartedAt = startedAt;
     this.clearToolInputRecovery();
     this.toolLoopGuard = new ToolLoopGuard();
+    const resumedBatch = !this.agentId && this.container.appState.get().batchProgress;
+    if (resumedBatch) resumedBatch.checkpoint = undefined;
     this.activatedToolNames.clear();
     for (const key of Object.keys(this.executionUsage)) delete this.executionUsage[key];
     const suppliedTrace = typeof input === 'string' ? undefined : input.trace;
@@ -847,7 +849,7 @@ export class QueryEngine {
                 continue;
               }
               finalText = assistant.text;
-              batch.settled = true;
+              batch.settled = disposition !== 'batch_checkpoint';
               completedNormally = true;
               await this.persistTranscript();
               yield makeFinalResult(finalText, false, disposition, aggregateUsage);
@@ -878,6 +880,15 @@ export class QueryEngine {
             `Parent tool execution failed: ${errorToMessage(error)}`,
           );
           throw error;
+        }
+        const checkpoint = !this.agentId && this.container.appState.get().batchProgress?.checkpoint;
+        if (checkpoint) {
+          this.messages.push(...pendingNewMessages);
+          finalText = 'Batch checkpoint retained. Awaiting a new user instruction.';
+          completedNormally = true;
+          await this.persistTranscript();
+          yield makeFinalResult(finalText, false, 'batch_checkpoint', aggregateUsage);
+          return finalText;
         }
         if (pendingNewMessages.length > 0) {
           this.messages.push(...pendingNewMessages);
@@ -1708,6 +1719,29 @@ export class QueryEngine {
     pendingNewMessages: RuntimeMessage[],
   ): AsyncGenerator<AgentStreamEvent, void> {
     for (const batch of partitionToolCalls(toolCalls)) {
+      if (!this.agentId && this.container.appState.get().batchProgress?.checkpoint) {
+        const skipped = batch.map((toolCall) => ({
+          toolCall,
+          result: {
+            content:
+              'Tool was NOT executed: the agreed batch checkpoint was reached. Await a new user instruction.',
+            isError: true,
+            errorCode: 'BATCH_CHECKPOINT_REACHED',
+            data: { executed: false },
+          },
+        }));
+        for (const { toolCall, result } of skipped)
+          yield {
+            type: 'tool_result',
+            toolUseId: toolCall.id,
+            toolName: toolCall.name,
+            result: result.content,
+            isError: true,
+            errorCode: result.errorCode,
+          };
+        await this.recordToolResults(skipped, pendingNewMessages);
+        continue;
+      }
       const executed = yield* this.executeToolCallBatch(batch, pendingNewMessages);
       await this.recordToolResults(executed, pendingNewMessages);
     }

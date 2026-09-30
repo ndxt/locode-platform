@@ -72,6 +72,7 @@ export function buildSystemPrompt(input: {
           batchSummary(input.appState.batchProgress),
         ]
       : []),
+    '- When the user limits this run to a small batch or asks for a checkpoint, call TodoWrite with checkpoint:{reason:"agreed boundary and remaining work"} after that batch. This stops tool dispatch immediately and retains the full task denominator. Text such as CHECKPOINT_READY alone is not a runtime boundary. Do not request a checkpoint to evade an unrestricted task.',
     ...(hasAgentTool
       ? [
           `- ${subagentDelegationGuidance(input.subagents?.delegationMode)}`,

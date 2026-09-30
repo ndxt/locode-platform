@@ -161,6 +161,9 @@ export function batchSummary(batch: BatchProgress, requestedPaths?: string[]): s
     projection: 'summary',
     id: batch.id,
     settled: batch.settled === true,
+    ...(batch.checkpoint
+      ? { checkpoint: { ...batch.checkpoint, reason: brief(batch.checkpoint.reason) } }
+      : {}),
     objective: brief(batch.objective),
     ...(batch.objective.length > 320 ? { objectiveTruncated: true } : {}),
     scopeCount: batch.scopes.length,

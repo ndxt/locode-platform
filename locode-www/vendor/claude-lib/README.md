@@ -135,6 +135,12 @@ Pi 引擎有独立测量链，尚未接入这项来源统计；旧记录没有�
 重复停止且没有进展会返回 `task_stalled`，轮次预算耗尽仍返回 `max_turns`，均保留未完成状态，
 不假报成功。结构校验及已登记约束不能证明 SQL／脚本的全部业务语义。
 
+用户指定本轮小批边界时，在约定工作或诊断次数结束后调用
+`TodoWrite {"checkpoint":{"reason":"本批边界、实际进展和剩余工作"}}`。
+运行时立即保留账本并返回 `batch_checkpoint`，同一模型响应里尚未派发的工具返回未执行。
+这不设置全任务 settled、不替代验收，不缩减目标或需求分母；CHECKPOINT_READY文字本身
+不会停止运行。检查点跨会话重建保留，仅下一条新用户输入恢复。无限定的任务仍按原规则继续。
+
 检查点通过现有 `StorageAdapter.writeAgentMetadata/readAgentMetadata` 独立保存，键为
 `batch-progress-<sessionId>`，包含范围、逐项证据、预期内容和疑点，不依赖聊天摘要。
 `Write/Edit` 在写入前持久化预期内容，避免后台丢字段后本地刷新掩盖差异。

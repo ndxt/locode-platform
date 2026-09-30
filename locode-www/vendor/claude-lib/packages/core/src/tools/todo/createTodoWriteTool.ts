@@ -51,6 +51,14 @@ export function createTodoWriteTool(): RuntimeTool {
     inputSchema: {
       type: 'object',
       properties: {
+        checkpoint: {
+          type: 'object',
+          description:
+            'Stop this run at the agreed batch boundary. Retains all targets, checks and unknown writes; does not claim task completion. Queued tools are not executed. Only a new user send resumes work.',
+          properties: { reason: { type: 'string', minLength: 1, maxLength: 1000 } },
+          required: ['reason'],
+          additionalProperties: false,
+        },
         list: {
           type: 'object',
           description:
@@ -150,7 +158,12 @@ export function createTodoWriteTool(): RuntimeTool {
         { required: ['inspect'], maxProperties: 1 },
         { required: ['list'], maxProperties: 1 },
         {
-          anyOf: [{ required: ['todos'] }, { required: ['batch'] }, { required: ['updates'] }],
+          anyOf: [
+            { required: ['todos'] },
+            { required: ['batch'] },
+            { required: ['updates'] },
+            { required: ['checkpoint'] },
+          ],
           not: { anyOf: [{ required: ['inspect'] }, { required: ['list'] }] },
         },
       ],
@@ -160,6 +173,7 @@ export function createTodoWriteTool(): RuntimeTool {
     // eslint-disable-next-line require-yield
     async *execute(input, context) {
       const parsed = input as {
+        checkpoint?: { reason: string };
         list?: BatchListQuery;
         inspect?: string;
         todos?: Array<{ content: string; status: string }>;
@@ -224,6 +238,15 @@ export function createTodoWriteTool(): RuntimeTool {
       }
       if (parsed.updates?.length && !batch)
         return toolError('Register the complete batch scope first.');
+      if (parsed.checkpoint) {
+        if (context.agentId || !batch)
+          return toolError(
+            'Only the root agent with a registered full task scope can request a batch checkpoint.',
+          );
+        if (!parsed.checkpoint.reason?.trim())
+          return toolError('A batch checkpoint requires a precise reason.');
+        batch.checkpoint = { reason: parsed.checkpoint.reason.trim(), requestedAt: Date.now() };
+      }
       if (batch && (parsed.batch || parsed.updates?.length)) batch.settled = false;
       for (const update of parsed.updates ?? []) {
         const item = batch!.items.find((candidate) => candidate.path === update.path);
