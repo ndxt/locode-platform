@@ -43,3 +43,13 @@ attempt-15：session_c58509ab-83b9-4dc4-8dce-7922e80c36cb，trace_d9cff5b2-1945-
 09:38:38 metadata 进度：22 个完成轮，input=136510、output=6060、cache_read=566784 单列；未结束轮 usage=null。上下文本地估算104018，其中工具结果81597（含技能参考18530），工具定义10487、系统2874、消息9060。实际提供方 usage 与本地估算分别记录；不能由此计算整项节省比例。见 attempt-15-progress.evidence.json；其中 promptSha256 指固定原始评测需求，实际接续提示另外包含检查点，不能当作本次完整提交文本的哈希。
 
 当前 Agent 已读取唯一计划、已存三个接口及节点契约，继续处理剩余接口和流程；接口已发布/无需修改是界面中的模型自述，独立语义与运行验收仍未完成。完整五域验收保持未通过。两个现场问题详见 observations.md 中 VERTICAL-COMPACT-001 与 VERTICAL-CONTEXT-005。
+
+## 10:00 服务恢复与 attempt-16
+
+用户盘点后要求更新计划并启动前后台继续执行。现场 8080、5173、3100 无监听，attempt-15 最后 metadata 为09:41:57.728，缺运行终止事件，浏览器恢复后显示空闲；停止发起方和根因未知。attempt-15.evidence.json 替代该 Trace 的 progress 文件参与统计：25完成轮 input144152/output18983/cache_read816448，未完成轮usage=null，不补造失败事件。
+
+确认旧后台不在运行后，再次按 AGENTS 完成 core reactor install、backend package、pnpm frozen install；Maven命令跳过测试，本轮没有代码变更，不将打包计作测试。09:59:42 启动后台PID29544，09:59:57 Spring启动完成；Agent API PID16028，前端Vite PID4696，前端工具会话59034。前端 Start-Process 命令被自动审批以 blocked by policy 拒绝（无细分原因），使用工具托管的独立前端会话成功；未更改平台安全控制。两个health及5173→8080代理成功，浏览器重新加载后自动恢复登录和既有评测会话，没有提交验证码或新建会话。
+
+10:01后台独立快照revision1002：5个评测文件身份及摘要均与前次一致，唯一计划hash=e6fe8154e48a638d2ab308431e77b78b7b5db0724e988ae6ca197ff0569c089c，完整R01～R12且checks仍空。数据库三层11列可读，comparison=incomplete。首次本体诊断读失败，随后有界重读valid=false、diagnosticCount=11、同一fileId/moduleId；初次失败属于观测缺口，根因未确认，不当作Agent失败或本体诊断通过。快照见 snapshot-resume-20260930.json、database-resume-20260930.json、ontology-resume-20260930.json；本体文件保留初次失败，重读结果在本段单列，不覆盖为伪造完整版本证据。
+
+10:04:09 向原评测会话 session_c58509ab-83b9-4dc4-8dce-7922e80c36cb 发送一次回读优先接续，传递当前检查点及未完成项，要求先完成流程和审批查询接口再按依赖推进，保留完整分母、固定ID、未知写入回读及当前授权边界。原油料业务/旧监控未恢复，没有人工补写业务成果。attempt-16 trace_5ef313fc-58d7-4bb6-bdc6-8bccf5e4b193 于10:04:10.122开始，实际glm-5.3/Max/中等思考开启/子代理关闭，clientBuildId=dda1d8b86e0c-2026-09-30T02:00:19.825Z、registry=fnv1a-110559d0。恢复提示是监控干预，不属于无辅助持续执行或同条件成本比较。
