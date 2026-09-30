@@ -81,7 +81,7 @@ test('ontology workspace identity and directory remain available to Agent contex
   const { service, docId } = fixture();
   const tree = await service.listFileTree();
   assert.equal(
-    tree.flatNodes.find((n) => n.id === 'model-node')?.path,
+    tree.nodes.find((n) => n.id === 'model-node')?.path,
     '/业务设计/订单模型.ontology.json',
   );
   const context = await service.getContext();

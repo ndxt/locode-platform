@@ -981,7 +981,22 @@ async function executeLocodeArtifactToolInternal(
     }
     return await service.commitMenuStage(parsed.stageId.trim());
   }
-  if (name === LOCODE_FILE_TREE_LIST_TOOL_NAME) return await service.listFileTree();
+  if (name === LOCODE_FILE_TREE_LIST_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    if (parsed.pathPrefix !== undefined && typeof parsed.pathPrefix !== 'string') {
+      throw new Error('pathPrefix must be a string.');
+    }
+    if (parsed.expectedRevision !== undefined && typeof parsed.expectedRevision !== 'string') {
+      throw new Error('expectedRevision must be a non-empty string.');
+    }
+    return await service.listFileTree({
+      ...contextPage(parsed),
+      ...(typeof parsed.pathPrefix === 'string' ? { pathPrefix: parsed.pathPrefix } : {}),
+      ...(typeof parsed.expectedRevision === 'string'
+        ? { expectedRevision: parsed.expectedRevision }
+        : {}),
+    });
+  }
   if (name === LOCODE_FILE_OPERATION_VALIDATE_TOOL_NAME) {
     return await service.validateFileOperations(readFileOperations(input));
   }

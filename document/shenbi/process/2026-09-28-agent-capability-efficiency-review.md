@@ -467,5 +467,26 @@ VERTICAL-API-003小枚举合法值反馈已实现，Core/MCP共用浏览器安�
 
 CONTEXT-14已扩展Max/Pi共用的出站测量和metadata采集，完整合计加前12个结果，参数规模/指纹
 明确区分同名调用；旧Trace缺失留null。929项vendor、125项Pi、212项Agent API/Trace验证通过。
-见[归因交付](2026-09-30-context-tool-result-attribution.md)。实际工具返回減量、token收益、
+见[归因交付](2026-09-30-context-tool-result-attribution.md)。实际工具返回减量、token收益、
 同条件质量仍未通过；下一步加载后按真实排名收束，不提前记上下文优化全部完成。
+
+### 10.5 实际加载、有效进展反例与下一批
+
+15:36:54同评测会话只接续一次，glm-5.3/Max/中等思考/子代理关闭；新Trace实际测得
+逐工具规模。首轮后53份结果中，文件树23731、四份stage53987、四份Read44182及diff11139
+估算token占主导；参数指纹区分同名调用，全文与凭据不入metadata。工具结果减量优先于
+再次全库Skills重写。服务35588/8080、9924/3100、16232/5173，native登录与新标签自动登录
+通过；未认证的真实auth代理返回JSON401，先前HTML200不计代理鉴权通过。
+
+同意原ID契约已保存并独立回读，static valid、params0/requestBody存在，但未发布。
+此后13次目录探针commit未产生新成果，revision1013→1029、成果9；15:50:30监控维护停止。
+不能按版本增加或写工具成功判定有效进展。R01～R12及全部缺口保留；当前维护推进通用
+文件树分页减量和有效进展诊断，随后恢复一次有界业务批次，不继续无限探针。
+详见[归因与加载](2026-09-30-context-tool-result-attribution.md)及
+[VERTICAL-PROGRESS-001](agent-evaluation/vertical-001/observations.md#vertical-progress-001目录写入成功却不推进已分配任务)。
+
+CONTEXT-15 文件树平铺分页已交付，删除旧重复 flatNodes/children，同步活动调用/Skills。
+MCP 521 通过、1 既有跳过，包类型/浏览器及工作区构建通过；全 vendor 类型检查在隔离环境
+受 cwd 依赖链接阻碍，保留未通过记录。同版本 133 节点三页完整身份一致，默认结果字节
+55253→11309（79.53%）；仅证明工具返回缩减，真实模型成本/质量与有效进展仍未验收。
+见[交付和测量边界](2026-09-30-file-tree-context-pagination.md)。后续顺序不变。

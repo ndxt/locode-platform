@@ -186,6 +186,7 @@ export type {
   LocodeFileSearchInput,
   LocodeFileSearchResult,
   LocodeFileTreeNode,
+  LocodeFileTreeInput,
   LocodeFileTreeResult,
   LocodeFlowGetInstanceGraphInput,
   LocodeFlowGetInstanceGraphResult,

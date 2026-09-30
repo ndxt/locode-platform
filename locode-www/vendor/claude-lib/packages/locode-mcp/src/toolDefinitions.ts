@@ -1301,8 +1301,17 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_FILE_TREE_LIST_TOOL_NAME,
     description:
-      'Read the current Locode shared file tree nodes, including directory/file node ids and paths for file operations.',
-    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+      'Read a flat page of shared file tree nodes with directory/file ids, parent ids, paths and remote ids. Default 50, max 100. pathPrefix selects that exact path and descendants, not sibling prefixes. nodePage preserves total/matched counts and nextOffset. Continue with the same filters and expectedRevision from workspaceSync.revision; restart at offset 0 if the revision changes. A page without a match is not proof of absence until nextOffset is null.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        pathPrefix: { type: 'string' },
+        offset: { type: 'integer', minimum: 0 },
+        limit: { type: 'integer', minimum: 1, maximum: 100 },
+        expectedRevision: { type: 'string', minLength: 1 },
+      },
+      additionalProperties: false,
+    },
   },
   {
     name: LOCODE_FILE_OPERATION_VALIDATE_TOOL_NAME,

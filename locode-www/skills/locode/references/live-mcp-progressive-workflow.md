@@ -30,7 +30,7 @@ with authoritative backend readback. The file-level receipts below feed that dur
 
 Process capabilities one at a time. For each capability, create only its business folder first:
 
-1. Use `file_tree_list` to verify that the target folder does not already exist. If it exists, reuse
+1. Use `file_tree_list` with a narrow `pathPrefix` to verify that the target folder does not already exist. Results contain one flat `nodes` page (default 50, max 100), preserving `parentId`, `path`, stable `id` and `remoteId`. Follow `nodePage.nextOffset` with the same filter and `expectedRevision` from `workspaceSync.revision`; restart at offset 0 if that revision changes. A missing match in one page does not establish absence. If it exists, reuse
    it only when it is already inside the confirmed scope; do not issue a duplicate `mkdir`.
 2. Call `file_operation_validate` with one `mkdir` operation.
 3. Call `file_operation_stage` with that same single operation.

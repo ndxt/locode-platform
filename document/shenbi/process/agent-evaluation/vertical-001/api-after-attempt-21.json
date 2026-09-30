@@ -1,0 +1,470 @@
+{
+  "caseId": "VERTICAL-001",
+  "observedAt": "2026-09-30T07:56:11.037Z",
+  "apiDenominator": [
+    "6367092985e478d8bb1ac7",
+    "6ee970ec815ef310114b71",
+    "d6f05a9de92ef7e83de493",
+    "adba441d42e44a31fbc274",
+    "22d3b27f0db265df9ea2ed",
+    "322857e86c216686fdae36",
+    "a611b540138b4fd0e3676e"
+  ],
+  "artifacts": [
+    {
+      "fileId": "6367092985e478d8bb1ac7",
+      "readAt": "2026-09-30T07:56:00.477Z",
+      "readback": "observed",
+      "semanticAcceptance": null,
+      "runtimeAcceptance": null,
+      "method": "POST",
+      "canonicalMetadataSha256": "658ccee9bc08ffa4c2c9c03d5824375ae56114fe373f8e14e5433efc43b6b7c8",
+      "staticValidation": {
+        "ok": true,
+        "issueCount": 0
+      },
+      "descriptors": {
+        "optDescPresent": true,
+        "parameterCount": 3,
+        "requestSchemaPresent": true,
+        "responseCount": 2,
+        "declaredErrorHttpStatusPresent": true,
+        "businessErrorContractAcceptance": null,
+        "missingResponseSchemaCount": 0,
+        "missingFieldDescriptions": [],
+        "fakeDataPresent": true
+      },
+      "inference": {
+        "warningCount": 3,
+        "unresolvedNodeCount": 2
+      },
+      "dynamicDocument": {
+        "readback": "observed",
+        "sha256": "e8fd281243f6e048bb282d93b19271c7c7c93c697e9e84aef05769c61e7bc09c",
+        "warningCount": 0
+      },
+      "mcp": {
+        "readback": "failed",
+        "errorType": "LocodeBackendError",
+        "httpStatus": 200,
+        "businessCode": 403
+      },
+      "publicationBefore": {
+        "contentRevision": "965",
+        "draftDigest": "5e151d49df2f5de9d9f26ba132684fc8f5311a7f715b1e2909b2abc71e05bc8c",
+        "hasPublishedVersion": true,
+        "optApiId": "6367092985e478d8bb1ac7",
+        "optName": "领用申请创建",
+        "publishTime": "2026-09-29 11:31:55",
+        "publishedDigest": "5e151d49df2f5de9d9f26ba132684fc8f5311a7f715b1e2909b2abc71e05bc8c",
+        "status": "published"
+      },
+      "publicationAfter": {
+        "contentRevision": "965",
+        "draftDigest": "5e151d49df2f5de9d9f26ba132684fc8f5311a7f715b1e2909b2abc71e05bc8c",
+        "hasPublishedVersion": true,
+        "optApiId": "6367092985e478d8bb1ac7",
+        "optName": "领用申请创建",
+        "publishTime": "2026-09-29 11:31:55",
+        "publishedDigest": "5e151d49df2f5de9d9f26ba132684fc8f5311a7f715b1e2909b2abc71e05bc8c",
+        "status": "published"
+      },
+      "stablePublication": true,
+      "currentPublished": true,
+      "dynamicDocumentIdentity": true,
+      "metadataAgreement": {
+        "params": true,
+        "requestBody": true,
+        "responses": true,
+        "optDesc": true,
+        "fakeData": true
+      }
+    },
+    {
+      "fileId": "6ee970ec815ef310114b71",
+      "readAt": "2026-09-30T07:56:00.480Z",
+      "readback": "observed",
+      "semanticAcceptance": null,
+      "runtimeAcceptance": null,
+      "method": "GET",
+      "canonicalMetadataSha256": "456375edfcf3bd872705efe3ef0255f2d1cdac5f363909705124d65bd3d652c5",
+      "staticValidation": {
+        "ok": true,
+        "issueCount": 0
+      },
+      "descriptors": {
+        "optDescPresent": true,
+        "parameterCount": 6,
+        "requestSchemaPresent": false,
+        "responseCount": 1,
+        "declaredErrorHttpStatusPresent": false,
+        "businessErrorContractAcceptance": null,
+        "missingResponseSchemaCount": 0,
+        "missingFieldDescriptions": [
+          "$.responses[0].schema.properties.code",
+          "$.responses[0].schema.properties.message",
+          "$.responses[0].schema.properties.data",
+          "$.responses[0].schema.properties.data.properties.objList",
+          "$.responses[0].schema.properties.data.properties.objList.items.properties.id",
+          "$.responses[0].schema.properties.data.properties.objList.items.properties.itemName",
+          "$.responses[0].schema.properties.data.properties.objList.items.properties.quantity",
+          "$.responses[0].schema.properties.data.properties.objList.items.properties.purpose",
+          "$.responses[0].schema.properties.data.properties.objList.items.properties.applicantId",
+          "$.responses[0].schema.properties.data.properties.objList.items.properties.status",
+          "$.responses[0].schema.properties.data.properties.pageDesc",
+          "$.responses[0].schema.properties.data.properties.pageDesc.properties.pageNo",
+          "$.responses[0].schema.properties.data.properties.pageDesc.properties.pageSize",
+          "$.responses[0].schema.properties.data.properties.pageDesc.properties.totalRows"
+        ],
+        "fakeDataPresent": true
+      },
+      "inference": {
+        "warningCount": 4,
+        "unresolvedNodeCount": 2
+      },
+      "dynamicDocument": {
+        "readback": "observed",
+        "sha256": "7c1ebb4acb007185bfaa59742c1fa09b05320452810bcef5557f385073d02849",
+        "warningCount": 0
+      },
+      "mcp": {
+        "readback": "failed",
+        "errorType": "LocodeBackendError",
+        "httpStatus": 200,
+        "businessCode": 403
+      },
+      "publicationBefore": {
+        "contentRevision": "966",
+        "draftDigest": "88d66628ad1b0f5da67af20de7b7e44b7d17ea1843c04a0b90f0e40bfbe77b84",
+        "hasPublishedVersion": true,
+        "optApiId": "6ee970ec815ef310114b71",
+        "optName": "我的领用申请列表",
+        "publishTime": "2026-09-29 11:31:58",
+        "publishedDigest": "88d66628ad1b0f5da67af20de7b7e44b7d17ea1843c04a0b90f0e40bfbe77b84",
+        "status": "published"
+      },
+      "publicationAfter": {
+        "contentRevision": "966",
+        "draftDigest": "88d66628ad1b0f5da67af20de7b7e44b7d17ea1843c04a0b90f0e40bfbe77b84",
+        "hasPublishedVersion": true,
+        "optApiId": "6ee970ec815ef310114b71",
+        "optName": "我的领用申请列表",
+        "publishTime": "2026-09-29 11:31:58",
+        "publishedDigest": "88d66628ad1b0f5da67af20de7b7e44b7d17ea1843c04a0b90f0e40bfbe77b84",
+        "status": "published"
+      },
+      "stablePublication": true,
+      "currentPublished": true,
+      "dynamicDocumentIdentity": true,
+      "metadataAgreement": {
+        "params": true,
+        "requestBody": null,
+        "responses": true,
+        "optDesc": true,
+        "fakeData": true
+      }
+    },
+    {
+      "fileId": "d6f05a9de92ef7e83de493",
+      "readAt": "2026-09-30T07:56:00.481Z",
+      "readback": "observed",
+      "semanticAcceptance": null,
+      "runtimeAcceptance": null,
+      "method": "GET",
+      "canonicalMetadataSha256": "470d36c95bc196748ce5560cb51f98affc231d22755b7cc83bb5833032fd827d",
+      "staticValidation": {
+        "ok": true,
+        "issueCount": 0
+      },
+      "descriptors": {
+        "optDescPresent": true,
+        "parameterCount": 1,
+        "requestSchemaPresent": false,
+        "responseCount": 1,
+        "declaredErrorHttpStatusPresent": false,
+        "businessErrorContractAcceptance": null,
+        "missingResponseSchemaCount": 0,
+        "missingFieldDescriptions": [
+          "$.responses[0].schema.properties.code",
+          "$.responses[0].schema.properties.message",
+          "$.responses[0].schema.properties.data",
+          "$.responses[0].schema.properties.data.properties.id",
+          "$.responses[0].schema.properties.data.properties.itemName",
+          "$.responses[0].schema.properties.data.properties.quantity",
+          "$.responses[0].schema.properties.data.properties.purpose",
+          "$.responses[0].schema.properties.data.properties.applicantId",
+          "$.responses[0].schema.properties.data.properties.status"
+        ],
+        "fakeDataPresent": true
+      },
+      "inference": {
+        "warningCount": 4,
+        "unresolvedNodeCount": 2
+      },
+      "dynamicDocument": {
+        "readback": "observed",
+        "sha256": "167f790ab9c752f6b3aedc5a8e06497fcb69b7bf5b665eff2b166afeb80d917d",
+        "warningCount": 0
+      },
+      "mcp": {
+        "readback": "failed",
+        "errorType": "LocodeBackendError",
+        "httpStatus": 200,
+        "businessCode": 403
+      },
+      "publicationBefore": {
+        "contentRevision": "967",
+        "draftDigest": "aa28e7b3ca55cee44ea1a4eb1daa7fcdf7c8fe4e7c9485223f876b0adab9329e",
+        "hasPublishedVersion": true,
+        "optApiId": "d6f05a9de92ef7e83de493",
+        "optName": "领用申请详情",
+        "publishTime": "2026-09-29 11:31:57",
+        "publishedDigest": "aa28e7b3ca55cee44ea1a4eb1daa7fcdf7c8fe4e7c9485223f876b0adab9329e",
+        "status": "published"
+      },
+      "publicationAfter": {
+        "contentRevision": "967",
+        "draftDigest": "aa28e7b3ca55cee44ea1a4eb1daa7fcdf7c8fe4e7c9485223f876b0adab9329e",
+        "hasPublishedVersion": true,
+        "optApiId": "d6f05a9de92ef7e83de493",
+        "optName": "领用申请详情",
+        "publishTime": "2026-09-29 11:31:57",
+        "publishedDigest": "aa28e7b3ca55cee44ea1a4eb1daa7fcdf7c8fe4e7c9485223f876b0adab9329e",
+        "status": "published"
+      },
+      "stablePublication": true,
+      "currentPublished": true,
+      "dynamicDocumentIdentity": true,
+      "metadataAgreement": {
+        "params": true,
+        "requestBody": null,
+        "responses": true,
+        "optDesc": true,
+        "fakeData": true
+      }
+    },
+    {
+      "fileId": "adba441d42e44a31fbc274",
+      "readAt": "2026-09-30T07:56:04.747Z",
+      "readback": "observed",
+      "semanticAcceptance": null,
+      "runtimeAcceptance": null,
+      "method": "GET",
+      "canonicalMetadataSha256": "4443ad79045b17f6e0373d55fa225b6aefd26e967c2b95ac85bcae050f57166e",
+      "staticValidation": {
+        "ok": true,
+        "issueCount": 0
+      },
+      "descriptors": {
+        "optDescPresent": true,
+        "parameterCount": 1,
+        "requestSchemaPresent": false,
+        "responseCount": 3,
+        "declaredErrorHttpStatusPresent": true,
+        "businessErrorContractAcceptance": null,
+        "missingResponseSchemaCount": 0,
+        "missingFieldDescriptions": [],
+        "fakeDataPresent": true
+      },
+      "inference": {
+        "warningCount": 6,
+        "unresolvedNodeCount": 4
+      },
+      "dynamicDocument": {
+        "readback": "observed",
+        "sha256": "52dbcaaca3c6baf3b26574171fe47776f33428d4876a6ae852913a8efd9a247f",
+        "warningCount": 0
+      },
+      "mcp": {
+        "readback": "failed",
+        "errorType": "LocodeBackendError",
+        "httpStatus": 200,
+        "businessCode": 403
+      },
+      "publicationBefore": {
+        "contentRevision": "1008",
+        "draftDigest": "b23a5f9dd94fae9560cdde61de42db5a4cd6e49accc15d11ed90bd81c42b0365",
+        "hasPublishedVersion": true,
+        "optApiId": "adba441d42e44a31fbc274",
+        "optName": "领用审批详情",
+        "publishTime": "2026-09-30 13:29:07",
+        "publishedDigest": "b23a5f9dd94fae9560cdde61de42db5a4cd6e49accc15d11ed90bd81c42b0365",
+        "status": "published"
+      },
+      "publicationAfter": {
+        "contentRevision": "1008",
+        "draftDigest": "b23a5f9dd94fae9560cdde61de42db5a4cd6e49accc15d11ed90bd81c42b0365",
+        "hasPublishedVersion": true,
+        "optApiId": "adba441d42e44a31fbc274",
+        "optName": "领用审批详情",
+        "publishTime": "2026-09-30 13:29:07",
+        "publishedDigest": "b23a5f9dd94fae9560cdde61de42db5a4cd6e49accc15d11ed90bd81c42b0365",
+        "status": "published"
+      },
+      "stablePublication": true,
+      "currentPublished": true,
+      "dynamicDocumentIdentity": true,
+      "metadataAgreement": {
+        "params": true,
+        "requestBody": null,
+        "responses": true,
+        "optDesc": true,
+        "fakeData": true
+      }
+    },
+    {
+      "fileId": "22d3b27f0db265df9ea2ed",
+      "readAt": "2026-09-30T07:56:04.748Z",
+      "readback": "observed",
+      "semanticAcceptance": null,
+      "runtimeAcceptance": null,
+      "method": "POST",
+      "canonicalMetadataSha256": "a9c78ffdd1d579402c50877e6ada3ddcf1e9e242145993678b6a01b3a951ff16",
+      "staticValidation": {
+        "ok": true,
+        "issueCount": 0
+      },
+      "descriptors": {
+        "optDescPresent": true,
+        "parameterCount": 1,
+        "requestSchemaPresent": true,
+        "responseCount": 3,
+        "declaredErrorHttpStatusPresent": true,
+        "businessErrorContractAcceptance": null,
+        "missingResponseSchemaCount": 0,
+        "missingFieldDescriptions": [],
+        "fakeDataPresent": true
+      },
+      "inference": {
+        "warningCount": 15,
+        "unresolvedNodeCount": 12
+      },
+      "dynamicDocument": {
+        "readback": "observed",
+        "sha256": "1386041df0e4ca98ae9b2199a840d04ec0edc696b12e8cb82c20c2a6221563f8",
+        "warningCount": 0
+      },
+      "mcp": {
+        "readback": "failed",
+        "errorType": "LocodeBackendError",
+        "httpStatus": 200,
+        "businessCode": 403
+      },
+      "publicationBefore": {
+        "contentRevision": "1009",
+        "draftDigest": "4f5203c9b39f9edd78ecc2b6b688dcd79f449e468144442218b6c675bb6b6500",
+        "hasPublishedVersion": true,
+        "optApiId": "22d3b27f0db265df9ea2ed",
+        "optName": "领用申请提交",
+        "publishTime": "2026-09-30 13:29:05",
+        "publishedDigest": "4f5203c9b39f9edd78ecc2b6b688dcd79f449e468144442218b6c675bb6b6500",
+        "status": "published"
+      },
+      "publicationAfter": {
+        "contentRevision": "1009",
+        "draftDigest": "4f5203c9b39f9edd78ecc2b6b688dcd79f449e468144442218b6c675bb6b6500",
+        "hasPublishedVersion": true,
+        "optApiId": "22d3b27f0db265df9ea2ed",
+        "optName": "领用申请提交",
+        "publishTime": "2026-09-30 13:29:05",
+        "publishedDigest": "4f5203c9b39f9edd78ecc2b6b688dcd79f449e468144442218b6c675bb6b6500",
+        "status": "published"
+      },
+      "stablePublication": true,
+      "currentPublished": true,
+      "dynamicDocumentIdentity": true,
+      "metadataAgreement": {
+        "params": true,
+        "requestBody": true,
+        "responses": true,
+        "optDesc": true,
+        "fakeData": true
+      }
+    },
+    {
+      "fileId": "322857e86c216686fdae36",
+      "readAt": "2026-09-30T07:56:04.748Z",
+      "readback": "observed",
+      "semanticAcceptance": null,
+      "runtimeAcceptance": null,
+      "method": "POST",
+      "canonicalMetadataSha256": "397b92cc4de2ec4254811616ec7661461e99cd05dc5cfd29975b5550123751b4",
+      "staticValidation": {
+        "ok": true,
+        "issueCount": 0
+      },
+      "descriptors": {
+        "optDescPresent": true,
+        "parameterCount": 0,
+        "requestSchemaPresent": true,
+        "responseCount": 3,
+        "declaredErrorHttpStatusPresent": true,
+        "businessErrorContractAcceptance": null,
+        "missingResponseSchemaCount": 0,
+        "missingFieldDescriptions": [],
+        "fakeDataPresent": true
+      },
+      "inference": {
+        "warningCount": 18,
+        "unresolvedNodeCount": 15
+      },
+      "dynamicDocument": {
+        "readback": "failed",
+        "errorType": "LocodeBackendError",
+        "httpStatus": 200,
+        "businessCode": 403
+      },
+      "mcp": {
+        "readback": "failed",
+        "errorType": "LocodeBackendError",
+        "httpStatus": 200,
+        "businessCode": 403
+      },
+      "publicationBefore": {
+        "contentRevision": "1016",
+        "draftDigest": "1094ebe2a3f815f63fd81fa7b2abdc0e3555934ec2853357432e1e7a400a67ac",
+        "hasPublishedVersion": false,
+        "optApiId": "322857e86c216686fdae36",
+        "optName": "领用审批通过",
+        "status": "unpublished"
+      },
+      "publicationAfter": {
+        "contentRevision": "1016",
+        "draftDigest": "1094ebe2a3f815f63fd81fa7b2abdc0e3555934ec2853357432e1e7a400a67ac",
+        "hasPublishedVersion": false,
+        "optApiId": "322857e86c216686fdae36",
+        "optName": "领用审批通过",
+        "status": "unpublished"
+      },
+      "stablePublication": true,
+      "currentPublished": false,
+      "dynamicDocumentIdentity": null,
+      "metadataAgreement": {
+        "params": null,
+        "requestBody": null,
+        "responses": null,
+        "optDesc": null,
+        "fakeData": null
+      }
+    },
+    {
+      "fileId": "a611b540138b4fd0e3676e",
+      "readAt": "2026-09-30T07:56:08.677Z",
+      "readback": "failed",
+      "semanticAcceptance": null,
+      "runtimeAcceptance": null,
+      "errorType": "LocodeBackendError",
+      "httpStatus": 200,
+      "businessCode": 500,
+      "publicationBefore": null,
+      "publicationAfter": null
+    }
+  ],
+  "boundaries": [
+    "All seven preallocated API IDs remain in the denominator, including missing targets.",
+    "Read-only independent backend collection; no generation, publication, permission change or business execution.",
+    "Publication before/after guards concurrent versions, not an atomic multi-artifact transaction.",
+    "Contract delivery equality and static validation do not establish contract semantics, actor permissions or runtime quality.",
+    "MCP visibility is evaluated only for the observer account; no other actor access is inferred."
+  ]
+}

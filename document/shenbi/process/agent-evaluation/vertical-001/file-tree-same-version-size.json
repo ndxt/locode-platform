@@ -1,0 +1,24 @@
+{
+  "observedAt": "2026-09-30T08:33:54.701Z",
+  "revision": "1029",
+  "nodeCount": 133,
+  "pageCount": 3,
+  "baseline": {
+    "chars": 46005,
+    "bytes": 55253
+  },
+  "defaultPage": {
+    "chars": 9533,
+    "bytes": 11309
+  },
+  "narrowPage": {
+    "chars": 2705,
+    "bytes": 2965,
+    "matched": 10,
+    "returned": 10,
+    "nextOffset": null
+  },
+  "allIdentitiesMatched": true,
+  "writes": 0,
+  "boundary": "Same live revision, isolated compiled service through read-only client adapter; not a loaded Agent result or total token saving."
+}

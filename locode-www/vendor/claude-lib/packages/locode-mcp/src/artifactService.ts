@@ -133,6 +133,7 @@ import type {
   LocodeFileSearchInput,
   LocodeFileSearchResult,
   LocodeFileTreeNode,
+  LocodeFileTreeInput,
   LocodeFileTreeResult,
   LocodeArtifactDiffInput,
   LocodeArtifactDiffResult,
@@ -1494,13 +1495,30 @@ export class LocodeArtifactService {
       .finally(() => this.invalidateApplicationContext());
   }
 
-  async listFileTree(): Promise<LocodeFileTreeResult> {
+  async listFileTree(input: LocodeFileTreeInput = {}): Promise<LocodeFileTreeResult> {
+    const page = contextPage(input);
+    if (input.pathPrefix !== undefined && typeof input.pathPrefix !== 'string') {
+      throw new Error('pathPrefix must be a string.');
+    }
+    if (
+      input.expectedRevision !== undefined &&
+      (typeof input.expectedRevision !== 'string' || !input.expectedRevision)
+    ) {
+      throw new Error('expectedRevision must be a non-empty string.');
+    }
     const application = await this.getApplicationInfo();
     const storageState = await this.readSharedFileTreeManifest();
+    if (
+      input.expectedRevision !== undefined &&
+      storageState.workspaceRevision !== input.expectedRevision
+    ) {
+      throw new Error('Workspace revision changed; restart file tree enumeration at offset 0.');
+    }
     return buildLocodeFileTreeResult(
       application,
       storageState.manifest.nodes,
       storageState.workspaceRevision,
+      { ...input, ...page },
     );
   }
 
@@ -6398,37 +6416,31 @@ function createShortId(): string {
 function buildLocodeFileTreeResult(
   application: LocodeApplicationInfo,
   nodes: SharedFileTreeNode[],
-  workspaceRevision?: string,
+  workspaceRevision: string | undefined,
+  options: LocodeFileTreeInput & { offset: number; limit: number },
 ): LocodeFileTreeResult {
   const flatNodes = nodes.map((node) => sharedNodeToFileTreeNode(node, nodes));
-  const byParent = new Map<string | null, LocodeFileTreeNode[]>();
-  for (const node of flatNodes) {
-    const parentId = node.parentId ?? null;
-    if (!byParent.has(parentId)) byParent.set(parentId, []);
-    byParent.get(parentId)!.push({ ...node, children: node.type === 'directory' ? [] : undefined });
-  }
-  for (const children of byParent.values()) {
-    children.sort((left, right) => {
-      const order = (left.sortOrder ?? 0) - (right.sortOrder ?? 0);
-      if (order !== 0) return order;
-      return left.type === right.type
-        ? left.name.localeCompare(right.name)
-        : left.type === 'directory'
-          ? -1
-          : 1;
-    });
-  }
-  const attach = (node: LocodeFileTreeNode): LocodeFileTreeNode => {
-    if (node.type !== 'directory') return node;
-    return {
-      ...node,
-      children: (byParent.get(node.id) ?? []).map(attach),
-    };
-  };
+  const prefix =
+    '/' + (options.pathPrefix ?? '').replaceAll('\\', '/').split('/').filter(Boolean).join('/');
+  const selected = flatNodes.filter(
+    (node) => prefix === '/' || node.path === prefix || node.path.startsWith(prefix + '/'),
+  );
+  // Stable identity order makes every node available exactly once in one revision.
+  selected.sort((left, right) => left.id.localeCompare(right.id));
+  const page = selected.slice(options.offset, options.offset + options.limit);
+  const nextOffset = options.offset + page.length;
   return {
     application,
-    nodes: (byParent.get(null) ?? []).map(attach),
-    flatNodes,
+    nodes: page,
+    nodePage: {
+      total: flatNodes.length,
+      matched: selected.length,
+      offset: options.offset,
+      limit: options.limit,
+      returned: page.length,
+      hasMore: nextOffset < selected.length,
+      nextOffset: nextOffset < selected.length ? nextOffset : null,
+    },
     workspaceSync: {
       mode: workspaceRevision === undefined ? 'v1' : 'v2',
       ...(workspaceRevision !== undefined ? { revision: workspaceRevision } : {}),

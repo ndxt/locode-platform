@@ -2702,9 +2702,9 @@ test('Locode file tree tools list and commit staged rename operations', async ()
   });
 
   const tree = (await executeLocodeArtifactTool(service, LOCODE_FILE_TREE_LIST_TOOL_NAME, {})) as {
-    flatNodes: Array<{ id: string; path: string }>;
+    nodes: Array<{ id: string; path: string }>;
   };
-  assert.equal(tree.flatNodes.find((node) => node.id === 'file1')?.path, '/页面/首页.page.json');
+  assert.equal(tree.nodes.find((node) => node.id === 'file1')?.path, '/页面/首页.page.json');
 
   const stage = (await executeLocodeArtifactTool(service, LOCODE_FILE_OPERATION_STAGE_TOOL_NAME, {
     operations: [{ action: 'rename', nodeId: 'file1', newName: '新首页' }],
@@ -3126,12 +3126,14 @@ test('Locode file move applies afterNodeId ordering and rejects a non-sibling an
   await harness.service.commitFileOperationStage(stage.stageId!);
 
   const tree = await harness.service.listFileTree();
-  const children = tree.nodes.find((node) => node.id === 'target')?.children ?? [];
+  const children = tree.nodes
+    .filter((node) => node.parentId === 'target')
+    .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
   assert.deepEqual(
     children.map((node) => node.id),
     ['a', 'b', 'moving', 'c'],
   );
-  assert.equal(tree.flatNodes.find((node) => node.id === 'moving')?.sortOrder, 1500);
+  assert.equal(tree.nodes.find((node) => node.id === 'moving')?.sortOrder, 1500);
 });
 
 test('Locode V2 file operation stage refuses a stale workspace revision before commit', async () => {
@@ -3904,7 +3906,7 @@ test('LocodeArtifactService creates missing fileId drafts and updates shared fil
   assert.equal(pageNode.remoteId, 'page1');
   assert.equal(readRecord(operations[1]!.draft).moduleId, undefined);
   const tree = await service.listFileTree();
-  assert.ok(tree.flatNodes.some((node) => node.id === 'empty-dir'));
+  assert.ok(tree.nodes.some((node) => node.id === 'empty-dir'));
   assert.equal(statusPosts.length, 1);
   const status = readRecord(statusPosts[0]);
   assert.equal(readRecord(status.workspaceChange).fileTreeRevision, result.revision);
@@ -6242,6 +6244,113 @@ function createV2FileOperationHarness(initialNodes: TestManifestNode[]) {
     },
   };
 }
+
+test('file tree pages retain the full denominator and every stable identity once', async () => {
+  const initial = Array.from({ length: 137 }, (_, i) =>
+    testFileNode(`file_${String(i).padStart(3, '0')}`, `Item ${i}`, 'page'),
+  );
+  const harness = createV2FileOperationHarness(initial);
+  const first = await harness.service.listFileTree();
+  assert.equal(first.nodes.length, 50);
+  assert.deepEqual(first.nodePage, {
+    total: 137,
+    matched: 137,
+    offset: 0,
+    limit: 50,
+    returned: 50,
+    hasMore: true,
+    nextOffset: 50,
+  });
+  assert.equal('flatNodes' in first, false);
+  assert.equal(
+    first.nodes.some((node) => 'children' in node),
+    false,
+  );
+  const second = await harness.service.listFileTree({ offset: 50, expectedRevision: '1' });
+  const third = await harness.service.listFileTree({
+    offset: second.nodePage.nextOffset!,
+    expectedRevision: '1',
+  });
+  assert.equal(third.nodePage.nextOffset, null);
+  assert.equal(third.nodePage.returned, 37);
+  assert.deepEqual(
+    [...first.nodes, ...second.nodes, ...third.nodes].map((n) => n.id),
+    initial.map((n) => n.id),
+  );
+  assert.equal(
+    harness.requests.some((r) => r.method !== 'GET'),
+    false,
+  );
+});
+
+test('file tree path filtering excludes siblings but retains parent and remote identities', async () => {
+  const harness = createV2FileOperationHarness([
+    testDirectoryNode('dir', 'Scope'),
+    testDirectoryNode('sibling', 'ScopeExtra'),
+    testFileNode('target', 'Item', 'page', 'dir'),
+    testFileNode('other', 'Item', 'page', 'sibling'),
+  ]);
+  const tree = (await executeLocodeArtifactTool(harness.service, LOCODE_FILE_TREE_LIST_TOOL_NAME, {
+    pathPrefix: '\\Scope\\',
+    limit: 1,
+  })) as Awaited<ReturnType<LocodeArtifactService['listFileTree']>>;
+  assert.equal(tree.nodePage.total, 4);
+  assert.equal(tree.nodePage.matched, 2);
+  assert.equal(tree.nodes[0]?.id, 'dir');
+  const next = await harness.service.listFileTree({
+    pathPrefix: '/Scope',
+    offset: 1,
+    expectedRevision: tree.workspaceSync.revision,
+  });
+  assert.deepEqual(
+    next.nodes.map((n) => [n.id, n.parentId, n.remoteId, n.path]),
+    [['target', 'dir', 'target', '/Scope/Item.page.json']],
+  );
+  const missing = await harness.service.listFileTree({ pathPrefix: '/Missing' });
+  assert.equal(missing.nodePage.total, 4);
+  assert.equal(missing.nodePage.matched, 0);
+  assert.equal(missing.nodePage.nextOffset, null);
+});
+
+test('file tree continuation refuses changed revisions rather than mixing pages', async () => {
+  const harness = createV2FileOperationHarness([testDirectoryNode('dir', 'Scope')]);
+  const first = await harness.service.listFileTree();
+  harness.advanceRevision();
+  await assert.rejects(
+    () =>
+      harness.service.listFileTree({ offset: 1, expectedRevision: first.workspaceSync.revision }),
+    /revision changed/,
+  );
+  const restarted = await harness.service.listFileTree({ expectedRevision: '2' });
+  assert.equal(restarted.workspaceSync.revision, '2');
+  assert.equal(
+    harness.requests.some((r) => r.method !== 'GET'),
+    false,
+  );
+});
+
+test('file tree invalid paging and revisions fail before backend I/O', async () => {
+  const harness = createV2FileOperationHarness([]);
+  for (const input of [
+    { offset: -1 },
+    { offset: 0.5 },
+    { limit: 0 },
+    { limit: 101 },
+    { limit: Number.MAX_SAFE_INTEGER + 1 },
+    { expectedRevision: '' },
+  ]) {
+    await assert.rejects(() => harness.service.listFileTree(input));
+  }
+  await assert.rejects(() =>
+    executeLocodeArtifactTool(harness.service, LOCODE_FILE_TREE_LIST_TOOL_NAME, { pathPrefix: 7 }),
+  );
+  await assert.rejects(() =>
+    executeLocodeArtifactTool(harness.service, LOCODE_FILE_TREE_LIST_TOOL_NAME, {
+      expectedRevision: 1,
+    }),
+  );
+  assert.equal(harness.requests.length, 0);
+});
 
 function emptyFileTree(): Record<string, unknown> {
   return {

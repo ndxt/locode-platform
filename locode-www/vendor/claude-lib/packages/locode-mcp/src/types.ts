@@ -206,13 +206,27 @@ export interface LocodeFileTreeNode {
   fileType?: LocodeArtifactType;
   remoteId?: string;
   sortOrder?: number;
-  children?: LocodeFileTreeNode[];
+}
+
+export interface LocodeFileTreeInput {
+  pathPrefix?: string;
+  offset?: number;
+  limit?: number;
+  expectedRevision?: string;
 }
 
 export interface LocodeFileTreeResult {
   application: LocodeApplicationInfo;
   nodes: LocodeFileTreeNode[];
-  flatNodes: LocodeFileTreeNode[];
+  nodePage: {
+    total: number;
+    matched: number;
+    offset: number;
+    limit: number;
+    returned: number;
+    hasMore: boolean;
+    nextOffset: number | null;
+  };
   workspaceSync: {
     mode: 'v1' | 'v2';
     revision?: string;

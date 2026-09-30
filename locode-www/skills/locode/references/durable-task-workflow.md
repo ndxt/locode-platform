@@ -34,6 +34,14 @@ all earlier targets and evidence; adding a phase never removes unfinished work f
 Checkpoint scope errors require inspecting the preserved record, never resetting it or replacing
 unfinished targets with unchecked todos.
 
+A Markdown plan is not a replacement for this runtime ledger. Register it before the first
+business batch; after recovery, inspect the preserved ledger and reconcile the plan before writing.
+Count changed target content, independent readback or new acceptance evidence as progress, not
+stage IDs, directory commits or workspace revision increments alone. Do not create/remove unrelated
+directories to probe a save channel or force a presumed cache refresh. After two diagnostic attempts
+without changed target evidence, checkpoint that blocker with the original identity and uncertain
+receipt, then continue an independent declared target or stop with the remaining scope explicit.
+
 For numbered requirements, bind the authoritative machine denominator before claiming coverage:
 read `references/cross-domain-acceptance.md` for the `task-requirements` block contract. Keep
 unallocated checks empty; do not guess field names or equate a readable table with machine coverage.
