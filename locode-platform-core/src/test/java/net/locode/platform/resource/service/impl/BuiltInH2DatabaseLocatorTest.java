@@ -1,8 +1,14 @@
 package net.locode.platform.resource.service.impl;
 
 import net.locode.platform.resource.po.DataService;
+import net.locode.platform.resource.dao.DataServiceDao;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.Mockito;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -30,23 +36,22 @@ class BuiltInH2DatabaseLocatorTest {
         assertTrue(Files.exists(databaseDirectory.resolve("h2").resolve("P23i89ce.mv.db")));
     }
 
-    @Test
-    void shouldRecognizeOnlyPlatformBuiltInH2Resources() {
-        String currentUrl = BuiltInH2DatabaseLocator.buildDatabaseUrl(
-            tempDirectory.toString(), "P23i89ce");
-        DataService builtIn = dataService(
-            "P23i89ce:H2",
-            "jdbc:h2:file:C:/Users/zhang/.locode/dbs/h2/P23i89ce;AUTO_SERVER=TRUE");
-        DataService custom = dataService(
-            "custom-h2",
-            "jdbc:h2:file:C:/data/custom");
+    @ParameterizedTest
+    @ValueSource(strings = {"P23i89ce:H2", "P23i89ce_H2", "opaque-resource-id"})
+    void shouldLoadSavedResourceByExactIdWithoutRewritingConnection(String serviceId) {
+        String savedUrl = "jdbc:h2:file:C:/data/explicit-database;AUTO_SERVER=TRUE";
+        DataService saved = dataService(serviceId, savedUrl);
+        DataServiceDao dao = Mockito.mock(DataServiceDao.class);
+        Mockito.when(dao.getDataServiceById(serviceId)).thenReturn(saved);
+        MetaDataCacheImpl cache = new MetaDataCacheImpl();
+        ReflectionTestUtils.setField(cache, "dataServiceDao", dao);
 
-        assertEquals(currentUrl + ";AUTO_SERVER=TRUE",
-            BuiltInH2DatabaseLocator.resolveRuntimeLocation(
-                builtIn, tempDirectory.toString()).getServiceUrl());
-        assertEquals("jdbc:h2:file:C:/data/custom",
-            BuiltInH2DatabaseLocator.resolveRuntimeLocation(
-                custom, tempDirectory.toString()).getServiceUrl());
+        DataService loaded = cache.getDataService(serviceId);
+
+        Assertions.assertSame(saved, loaded);
+        assertEquals(serviceId, loaded.getServiceId());
+        assertEquals(savedUrl, loaded.getServiceUrl());
+        Mockito.verify(dao).getDataServiceById(serviceId);
     }
 
     private static DataService dataService(String serviceId, String serviceUrl) {

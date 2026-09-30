@@ -2028,6 +2028,9 @@ importers:
         specifier: workspace:2.0.1
         version: link:../locode-skills
     devDependencies:
+      '@local/claude-code-agent-locode-mcp':
+        specifier: workspace:*
+        version: link:../../vendor/claude-lib/packages/locode-mcp
       '@types/node':
         specifier: ^22.10.2
         version: 22.20.0

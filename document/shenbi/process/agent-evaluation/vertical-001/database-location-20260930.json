@@ -1,0 +1,13 @@
+{
+  "caseId": "DB-LOCATION-001",
+  "at": "2026-09-30T01:27:55.849Z",
+  "authorization": "User explicitly selected local existing database in current conversation",
+  "resourceId": "TestOnt01:H2",
+  "previousUrl": "jdbc:h2:file:/Users/codefan/.locode/dbs/h2/TestOnt01",
+  "url": "jdbc:h2:file:D:/projects/RunData/locodeHome/dbs/h2/TestOnt01",
+  "readBeforeAnyRetry": true,
+  "neededWriteAfterReadback": true,
+  "existingFileBytes": 2883584,
+  "independentReadback": true,
+  "credentialsAndScopeUnchanged": true
+}

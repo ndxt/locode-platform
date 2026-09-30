@@ -1,0 +1,33 @@
+# 2026-09-30：同步 master、服务重建与评测恢复
+
+用户要求拉取 origin/master 后重启本机前后台并继续当前工作。09:09 前后从 454c97fea 快进到 57a87cdbb；检查时本机 8080、5173、3100 均无监听，没有中断运行中的 Agent。旧油料业务监控保持停止，继续的是独立 VERTICAL-001 评测，模型仍为 glm-5.3。
+
+## 重启核对
+
+按 AGENTS.md 使用 JDK 17 完成 core 及 reactor install、backend package 和 pnpm frozen-lockfile install。两次 Maven 打包均跳过测试，不能作为测试通过证据。首次后台 09:13:32 启动，09:13:49 完成 Spring 启动和数据库连接；后续修复重新加载及最终验证记录见下文。
+
+### BUILD-ORDER-001：独立 MCP 包漏声明构建依赖
+
+全量构建首次在 @locode2/mcp 失败：直接打包 vendor/claude-lib/packages/locode-mcp 源码时，新引入的 @shenbi/workflow-layout 的 dist/index.js 和 dist/geometry.js 尚未生成。该共享包自身已声明布局依赖，但独立发布包没有声明它实际打包的共享包，pnpm 因而不能确定先后顺序。
+
+修复：仅增加共享 MCP 包的 workspace 开发依赖和锁文件对应链接，随拓扑先构建共享依赖；不增加运行时兼容分支或把缺失模块 external 化。首次锁文件解析引入无关 peer 重排，已撤销这部分，仅保留一个工作区链接。回归标准为冻结安装、全量构建及打包后真实 stdio 测试。
+
+### DB-LOCATION-001：创建器与定位器的内置 H2 标识不一致
+
+重启后原生三层核验读取到同一表的 11 列草稿、11 列元数据，物理层失败、comparison=incomplete。真实绑定资源仍为 TestOnt01:H2。创建器生成 applicationId+:H2，而定位器识别 _H2，使存储的其它机器路径未被重定位到本实例配置目录。
+
+已有 BuiltInH2DatabaseLocatorTest 与 MetaDataManagerH2MetadataTest 共 4 项，显式 -DskipTests=false 执行后 1 项失败；第一次未显式覆盖仓库 skipTests 默认的命令实际跳过测试，不计验证。用户随后明确后缀仅用于创建，运行时应使用已保存的 ID。因此最终删除后缀识别、截取应用 ID 和连接路径重写，缓存及连接测试直接使用持久化资源；新建地址生成仍保留。不添加后缀兼容或迁移别名。
+
+新增三种不透明资源 ID 的回归，确认精确 DAO 查询且不改连接 URL；连同 H2 原生元数据、连接池刷新共 10 项真实测试通过。再次 core install、backend package 后 09:27:09 启动 PID5552。用户明确授权把 TestOnt01:H2 的地址切换到本机现存数据库后，独立回读确认 URL 更新且资源身份、凭据、租户和扩展属性保持不变。第一次更新过程中监控过早重启导致 ECONNRESET，属于监控操作时序错误；恢复后先回读确认仍为旧地址，才更新一次并回读成功，不把该错误算为 Agent 失败或网络不稳定。
+
+09:28 物理回读恢复：草稿、元数据、物理表各 11 列，物理唯一索引 UQ_VE20260928_REQUEST_NO 仍在；类型映射等 comparison=incomplete 及业务运行验收仍保留未通过。
+
+前端全量 pnpm build 最终成功，冻结锁文件再次安装成功，打包 CLI 的 64KB 真实 stdio Validate/Diff/Stage 测试 1/1 通过。前端5173→后台8080代理与Agent API3100直连/代理health均正常，原应用URL恢复登录并渲染本体编辑器。组合后台启动命令被自动审批以 blocked by policy 拒绝、未提供细分原因；随后以工具管理的独立进程会话正常启动，未改变平台安全控制。
+
+## VERTICAL-001 检查点
+
+attempt-13 trace_a982eeeb-365a-4fb1-97b9-d74a2576b27b 在 2026-09-29 09:23:56 失败并保存检查点；metadata 仅记录模型错误 [object Object]，根因未知，不能认定为网络或上下文溢出。109 个 completed model turns：input 4,446,767、output 45,194；cache_read 12,182,016 单列，最后失败轮 usage=null。最终 attempt-13.evidence.json 替代 progress 快照参与统计，不相加。
+
+09:15 独立后台回读 revision=1000：完整 R01～R12 仍在，checks 全为空；本体同一存储 ID、版本 15，3 个接口草稿 create/myList/detail 已保存。其余接口、页面、流程及运行验收保持未完成。本体原生诊断仍有 11 处 ONT-SEC-502 表来源范围错误，语义验收为 null。来源范围问题与 H2 物理连接失败分别记录，不能将修复一项视作另一项通过。证据见 vertical-001 的 snapshot-after-attempt-13.json、ontology-after-attempt-13.json、database-after-restart-20260930.json。文件名沿用首次发现阶段，后来发现还有 attempt-14，因此这些快照实际在两次运行结束之后采集，不能单独归因于 attempt-13。
+
+浏览器恢复后发现 09-29 09:27 的后续“继续”输入，按原 session 查 metadata 新 Trace fdeb5020-9225-4e29-b61e-f8c274b7d7fd，记录为 attempt-14：3个完成轮，input384345/output1055/cache_read1162752，09:29:38 agent.run.failed，失败轮usage=null。用户界面中出现 analyze_image 工具文本和旧快照自述，只能记为可见输出，尚不能把提供方内置调用计成已观测本地工具或凭自述认定 stage 缓存根因。最终统计文件为 attempt-14.evidence.json。
