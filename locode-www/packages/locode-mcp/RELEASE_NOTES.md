@@ -1,3 +1,32 @@
+# @locode2/mcp 3.0.0
+
+本版精确依赖 `@locode2/skills@3.0.0`，两者配套发布，仍提供 10 个技能。
+
+## 破坏性变更与迁移
+
+**从 2.0.1 升级时必须调整 `context_get`、`gateway_run` 返回值的消费代码；外置 MCP 与内置 Agent 使用相同契约，因此本次升级主版本。**
+
+- `context_get` 改为紧凑应用/模块索引、模块分页 `modulePage` 及全量工件计数 `artifactCounts.total/byType`，不再返回 `artifacts` 或草稿正文。不得继续读取 `context.artifacts`。
+- 工件枚举改用 `file_search(offset, limit)`，默认每页 50、最多 100；按 `hasMore` / `nextOffset` 取完各页，再用返回的稳定 `fileId` 调用 `file_read` 读取正文。模块列表按 `modulePage.hasMore/nextOffset` 翻页；单页不是全量清单，目录变化后重新枚举。
+- 完整应用/模块需求需显式请求 `context_get(includeDescriptions: true)`，可用 `moduleId` 缩小范围；默认摘要不带需求全文。计数和发现结果不代表发布或运行权限验收。
+- `gateway_run.data` 保留后端原始响应：后端 `{code: 0, data: {...}}` 对应 `result.data.code` 和 `result.data.data`，不再将正文自动提升到 `result.data`；无信封对象、数组和空响应仍保持原形。分别判断 `executionAttempted`、HTTP `status`、`businessCode`、`failureKind` 和 `error`，不能只看 HTTP 200，也不能二次解释业务记录内的 `code`。响应丢失不自动重放执行。
+
+## 布局、校验与恢复
+
+- 新增纯计算 `flow_layout`，外置 MCP 与内置 Agent 使用共享工作流布局引擎。返回完整候选文档、`status`、变化与保护元素、质量诊断和前后指标，不写项目、不发布流程。
+- 支持 `optimize`（默认）、`rearrange`、`route`，全图或 node/group/stage 选区。固定元素始终保留；缺少布局归属的旧坐标按手工保护，不读取迁移。`manualRoutes` 默认 `preserve`，移动端点时只适配手工路径两端；安全适配失败保留原图并报告冲突。
+- 新图显式执行全图 `rearrange` 后再校验、比较、暂存、提交、独立回读；已有图先保护预览，不因升级自动重排或保存。节点、分组、泳道的保护元数据和端口、折点在对应后台元素 `editorLayout` 中保留。
+- 新建流程拦截节点重叠、缺少路径、非法折线、连线穿过节点（含自身起终实体）及非法保护元数据；已有图可读取修复，普通保存不暗中重排。紧凑度与对称性不能覆盖固定位置、业务内容和可读性约束。
+- 工作流开始/普通业务节点最多一条出线，结束节点无出线，多出口仅限路由；分支允许零或一条 ELSE，其余出口必须有条件，保留原表达式和顺序。审批节点通过唯一出口连接分支，条件使用持久化 `_approveResult_<nodeCode>`。校验、暂存及未完成提交检查实际内容，已完成提交保持幂等回执。页面 ActionChain 不受影响。
+- 内置 Agent 将 `attrs.moduleId` 作为工作流实际业务归属，缺失时在同步前给出字段/路径诊断，再按同步后的权威内容与版本暂存。根 `moduleId`、目录及暂存参数不代填该字段。
+- 数据库草稿写入后，缺失、格式错误、过期或身份不一致的独立回读返回 `LocodePartialWriteError`，保留已完成写入的回执；先重新读取核对，不重放数据库保存。原子 Workspace 提交结果未确认时保留原 Stage/冻结请求精确重试的既有约定不变。
+
+升级后重启 MCP、重新读取配套 Skills，核对 initialize 版本、bundleVersion、摘要和新工具
+合同；连接绿灯不表示旧进程已加载新包。npm 发布不部署后端或浏览器编辑器，两者需要
+对目标环境独立部署与验收。
+
+---
+
 # @locode2/mcp 2.0.1
 
 本版精确依赖 `@locode2/skills@2.0.1`，两者配套发布。

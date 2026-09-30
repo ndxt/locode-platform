@@ -592,11 +592,17 @@ export function CodexMcpSetupDialog({
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <span style={{ color: '#64748b', fontSize: 12 }}>
-            {releaseIssue ? '候选版本' : '当前安装版本'}
+            {releaseIssue ? '候选版本' : '推荐安装版本'}
           </span>
           <antd.Tag color="blue">MCP {LOCODE_MCP_VERSION}</antd.Tag>
           <antd.Tag color="purple">Skills {LOCODE_SKILLS_VERSION}</antd.Tag>
         </div>
+
+        {!releaseIssue ? (
+          <div style={{ color: '#64748b', fontSize: 12 }}>
+            升级后请重启或重连客户端，并核验 MCP 与 Skills 版本；连接绿灯不代表升级完成。
+          </div>
+        ) : null}
 
         {releaseIssue ? <antd.Alert type="warning" showIcon message={releaseIssue} /> : null}
 

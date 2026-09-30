@@ -1,3 +1,27 @@
+# @locode2/skills 3.0.0
+
+本版与 `@locode2/mcp@3.0.0` 配套，仍包含 10 个技能，安装目录及所有权保护机制不变。
+
+**破坏性迁移：配套 MCP 的 `context_get` 与 `gateway_run` 返回契约已变化，外置 MCP 与内置 Agent 一致。**
+
+- `context_get` 仅提供紧凑应用/模块索引、模块分页与全量 `artifactCounts`，不再返回 `artifacts` 或草稿正文；停止读取 `context.artifacts`。
+- 用 `file_search` 按 `hasMore` / `nextOffset` 完整分页枚举，再按稳定 `fileId` 用 `file_read` 读取正文；模块列表按 `modulePage` 翻页。完整需求显式请求 `includeDescriptions: true`，可用 `moduleId` 限定范围。目录变化后重新枚举，单页不代表全量。
+- `gateway_run.data` 保留后端原始响应信封，标准 `{code, data}` 正文位于 `result.data.data`；无信封对象、数组和空响应不增加包装。分别判断 `executionAttempted`、HTTP `status`、`businessCode`、`failureKind` 和 `error`，不把 HTTP 200 当成业务成功，也不因响应丢失重放执行。
+
+布局、校验与恢复规则：
+
+- `locode` / `locode-flow` 使用“拓扑 → flow_layout → 校验/比较 → 暂存/提交 → 独立回读”的新建链路，明确全图 `rearrange`，不指导模型凭经验逐个填写坐标。
+- 已有图默认保护预览；支持固定节点、分组和泳道、限定选区、仅调整连线，以及显式重置手工路径。缺少归属标记视为手工，固定元素不得解锁绕过失败；候选状态不代表已保存，也不因升级自动批改其他流程。
+- 普通节点单出线、多出口使用路由；ELSE 可省略且最多一条，其余出口有条件。审批结果路由使用持久化 `_approveResult_<nodeCode>`，不把临时审批变量搬到下游，不擅自改写条件或默认去向。
+- 工作流归属必须写入实际的 `attrs.moduleId`，更新时保留既有业务模块；目录、根字段及暂存参数不能代替流程归属。
+- 便携脚本从共享几何与 Schema 合同生成，检查节点/路径穿透、含自身起终节点的回线及显式保护元数据，与 MCP 判定一致；这些规则不影响页面 ActionChain。
+- 区分数据库保存后回读失败与原子 Workspace 提交结果未确认：前者先重新读取，不重放保存；后者仍保留原 Stage 和冻结请求按恢复指令处理。静态校验、缓存或连接绿灯不代替真实回读。
+
+安装后重启 MCP 或刷新内置 Agent，重新加载 Skills，并核对配套版本与内容摘要。
+npm 包发布不部署后端或浏览器编辑器，目标环境需独立验收。
+
+---
+
 # @locode2/skills 2.0.1
 
 本版与 `@locode2/mcp@2.0.1` 配套发布，仍包含 10 个技能。

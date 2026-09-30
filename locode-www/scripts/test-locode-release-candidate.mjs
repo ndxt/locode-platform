@@ -4,8 +4,13 @@ import { createServer } from 'node:http';
 import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import test from 'node:test';
+import {
+  createSkillsBundle,
+  digestSkillFiles,
+  readSkillSourceFiles,
+} from '../packages/locode-skills/src/manifest.mjs';
 
 // Run against two locally packed tarballs installed in a fresh directory outside this repository:
 // LOCODE_MCP_TEST_INSTALL_ROOT=/tmp/locode-candidate node --test scripts/test-locode-release-candidate.mjs
@@ -14,8 +19,10 @@ const topUnit = 'candidate-tenant';
 const tools = {
   context: 'context_get',
   read: 'file_read',
+  search: 'file_search',
   skillList: 'skill_list',
   skillRead: 'skill_read',
+  layout: 'flow_layout',
   validate: 'artifact_validate',
   diff: 'artifact_diff',
   stage: 'artifact_stage',
@@ -52,9 +59,44 @@ test('installed release candidates preserve the Workspace V2 contract over real 
   assert.equal(skillPackage.version, expectedSkills.version);
   assert.equal(packageJson.dependencies['@locode2/skills'], expectedSkills.version);
   assert.equal(JSON.stringify(packageJson.dependencies).includes('workspace:'), false);
+  // Compare against canonical source, not another generated dist that could be equally stale.
+  const canonicalSkills = createSkillsBundle();
+  const installedManifest = JSON.parse(
+    await readFile(join(skillsRoot, 'dist/skills-manifest.json'), 'utf8'),
+  );
+  assert.deepEqual(installedManifest, canonicalSkills.manifest);
+  for (const skill of canonicalSkills.manifest.skills) {
+    const installedFiles = readSkillSourceFiles(join(skillsRoot, 'dist/skills', skill.name));
+    assert.equal(digestSkillFiles(installedFiles), skill.digest, `Stale bundle: ${skill.name}`);
+    assert.deepEqual(
+      installedFiles.map((file) => file.relativePath),
+      canonicalSkills.filesBySkill.get(skill.name).map((file) => file.relativePath),
+      `Missing or extra bundled resources: ${skill.name}`,
+    );
+  }
   const cli = join(packageRoot, 'dist/cli.cjs');
   const fixtureRoot = await mkdtemp(join(tmpdir(), 'locode-release-stdio-'));
   t.after(() => rm(fixtureRoot, { recursive: true, force: true }));
+  // Exercise the installed native-skill installer without touching the real user's home.
+  const installedSkills = await import(pathToFileURL(join(skillsRoot, 'dist/index.mjs')).href);
+  const skillHome = join(fixtureRoot, 'skill-home');
+  await installedSkills.installSkills({ client: 'codex', home: skillHome, cwd: fixtureRoot });
+  const installation = await installedSkills.inspectInstallation({
+    client: 'codex',
+    home: skillHome,
+    cwd: fixtureRoot,
+  });
+  assert.equal(installation.ok, true, JSON.stringify(installation));
+  assert.equal(installation.bundleVersion, expectedSkills.version);
+  for (const skill of canonicalSkills.manifest.skills) {
+    const entry = installation.installed.find((item) => item.name === skill.name);
+    assert.ok(entry?.current, `Native skill not current: ${skill.name}`);
+    assert.equal(entry.digest, skill.digest);
+    assert.equal(
+      digestSkillFiles(readSkillSourceFiles(join(skillHome, '.agents/skills', skill.name))),
+      skill.digest,
+    );
+  }
   const artifactRoot = join(fixtureRoot, 'local-artifacts');
   await mkdir(join(artifactRoot, 'API'), { recursive: true });
   const backend = createBackend();
@@ -148,6 +190,7 @@ test('installed release candidates preserve the Workspace V2 contract over real 
   assert.ok(
     listed.tools.find((tool) => tool.name === tools.stage).inputSchema.properties.localFiles,
   );
+  assertLayoutInputSchema(listed.tools.find((tool) => tool.name === tools.layout).inputSchema);
   const skillList = await callTool(rpc, tools.skillList, {});
   assert.equal(skillList.bundleVersion, expectedSkills.version);
   assert.equal(skillList.skills.length, 10);
@@ -155,17 +198,54 @@ test('installed release candidates preserve the Workspace V2 contract over real 
     skillList.skills.some((skill) => skill.name === 'locode-application-map'),
     false,
   );
-  for (const skill of skillList.skills) await callTool(rpc, tools.skillRead, { name: skill.name });
-  for (const name of ['locode', 'locode-ontology']) {
+  assert.deepEqual(
+    skillList.skills,
+    canonicalSkills.manifest.skills.map(({ resourceUri, ...skill }) => ({
+      ...skill,
+      uri: resourceUri,
+      bundleVersion: expectedSkills.version,
+    })),
+    'MCP must advertise the canonical descriptions, digests and bundle version',
+  );
+  for (const skill of skillList.skills) {
+    const read = await callTool(rpc, tools.skillRead, { name: skill.name });
+    assert.equal(read.bundleVersion, expectedSkills.version);
+    assert.equal(read.content, canonicalSkillText(canonicalSkills, skill.name, 'SKILL.md'));
+  }
+  for (const name of ['locode', 'locode-flow', 'locode-ontology']) {
     assert.ok(skillList.skills.some((skill) => skill.name === name));
   }
   const resources = await rpc.request('resources/list', {});
-  for (const name of ['locode', 'locode-ontology']) {
-    const resource = resources.resources.find((entry) => entry.uri.includes(name));
+  for (const name of ['locode', 'locode-flow', 'locode-ontology']) {
+    const uri = `locode://skills/${name}/SKILL.md`;
+    const resource = resources.resources.find((entry) => entry.uri === uri);
     assert.ok(resource, `Missing skill resource ${name}`);
     const read = await rpc.request('resources/read', { uri: resource.uri });
-    assert.ok(read.contents.some((content) => content.text?.length > 0));
+    assert.equal(read.contents[0].text, canonicalSkillText(canonicalSkills, name, 'SKILL.md'));
   }
+  for (const path of ['references/layout-workflow.md', 'scripts/workflow-layout.mjs']) {
+    const expected = canonicalSkillText(canonicalSkills, 'locode-flow', path);
+    const read = await callTool(rpc, tools.skillRead, { name: 'locode-flow', path });
+    assert.equal(read.bundleVersion, expectedSkills.version);
+    assert.equal(read.content, expected, `Missing installed layout guidance: ${path}`);
+    const resource = await rpc.request('resources/read', {
+      uri: `locode://skills/locode-flow/${path}`,
+    });
+    assert.equal(resource.contents[0].text, expected);
+  }
+  const flowGuide = canonicalSkillText(
+    canonicalSkills,
+    'locode-flow',
+    'references/layout-workflow.md',
+  );
+  for (const term of ['flow_layout', 'optimize', 'rearrange', 'scope', 'manualRoutes', 'fixed'])
+    assert.ok(flowGuide.includes(term), `Layout guidance missing ${term}`);
+  for (const name of ['locode', 'locode-flow']) {
+    const entry = canonicalSkillText(canonicalSkills, name, 'SKILL.md');
+    assert.match(entry, /flow_layout/);
+    assert.match(entry, /rearrange/);
+  }
+  const layoutChecks = await checkPureLayout(rpc, backend);
 
   // Warm context before either write so immediate readback also tests cache invalidation.
   await callTool(rpc, tools.context, { applicationId });
@@ -201,7 +281,20 @@ test('installed release candidates preserve the Workspace V2 contract over real 
     assert.equal(operation.draft.moduleId, `${applicationId}_common`);
     assert.deepEqual(operation.draft.schemaProps.gatewayEditorDocument, document);
     const context = await callTool(rpc, tools.context, { applicationId });
-    const reference = context.artifacts.find((entry) => entry.fileId === document.id);
+    assert.equal(
+      context.artifactCounts.total,
+      1,
+      'Commit must invalidate the compact context cache',
+    );
+    assert.equal(context.artifactCounts.byType.api, 1);
+    const search = await callTool(rpc, tools.search, {
+      applicationId,
+      query: document.id,
+      fileType: 'api',
+    });
+    assert.equal(search.total, 1);
+    assert.equal(search.hasMore, false);
+    const reference = search.results.find((entry) => entry.fileId === document.id);
     assert.ok(reference, 'Committed API must be present in immediate context read');
     const reread = await callTool(rpc, tools.read, { applicationId, path: reference.path });
     assert.equal(reread.content.metadata.largeText, largeText);
@@ -223,7 +316,9 @@ test('installed release candidates preserve the Workspace V2 contract over real 
       body: { sample: true },
     });
     assert.equal(draft.status, 200);
-    assert.equal(draft.data.endpoint, 'draft');
+    assert.equal(draft.executionAttempted, true);
+    assert.equal(draft.businessCode, 0);
+    assert.deepEqual(draft.data, { code: 0, data: { endpoint: 'draft' } });
     const executed = backend.requests.findLast(
       (request) => request.path === `/dde/runDraft/${document.id}`,
     );
@@ -240,7 +335,9 @@ test('installed release candidates preserve the Workspace V2 contract over real 
     );
     const published = await callTool(rpc, tools.run, { applicationId, fileId: document.id });
     assert.equal(published.status, 200);
-    assert.equal(published.data.endpoint, 'published');
+    assert.equal(published.executionAttempted, true);
+    assert.equal(published.businessCode, 0);
+    assert.deepEqual(published.data, { code: 0, data: { endpoint: 'published' } });
   }
   assert.deepEqual(
     backend.commits[0].operations.find((entry) => entry.kind === 'upsert').draft.schemaProps,
@@ -319,9 +416,167 @@ test('installed release candidates preserve the Workspace V2 contract over real 
       largeArtifactBytes: Buffer.byteLength(largeText),
       menuWrites: menuWrites.length,
       autoPublishRequests: 0,
+      canonicalSkillDigests: canonicalSkills.manifest.skills.length,
+      nativeSkillDigests: installation.installed.length,
+      layoutChecks,
     }),
   );
 });
+
+function canonicalSkillText(bundle, name, path) {
+  const file = bundle.filesBySkill.get(name)?.find((entry) => entry.relativePath === path);
+  assert.ok(file, `Canonical skill resource missing: ${name}/${path}`);
+  return file.content.toString('utf8');
+}
+
+function assertLayoutInputSchema(schema) {
+  assert.deepEqual(schema.required, ['document']);
+  assert.equal(schema.additionalProperties, false);
+  assert.deepEqual(schema.properties.operation.enum, ['optimize', 'rearrange', 'route']);
+  assert.deepEqual(schema.properties.manualRoutes.enum, ['preserve', 'reset']);
+  const scopes = schema.properties.scope.oneOf;
+  assert.equal(scopes.length, 2);
+  const all = scopes.find((entry) => entry.properties.type.const === 'all');
+  const selection = scopes.find((entry) => entry.properties.type.const === 'selection');
+  assert.ok(all);
+  assert.ok(selection);
+  for (const entry of [all, selection]) {
+    assert.deepEqual(entry.required, ['type']);
+    assert.equal(entry.additionalProperties, false);
+  }
+  for (const name of ['nodeIds', 'groupIds', 'stageIds']) {
+    assert.equal(selection.properties[name].type, 'array');
+    assert.equal(selection.properties[name].items.type, 'string');
+    assert.equal(selection.properties[name].uniqueItems, true);
+  }
+  for (const collection of ['nodes', 'groups', 'stages']) {
+    const layout = schema.properties.document.properties[collection].items.properties.layout;
+    assert.equal(layout.properties.version.const, 1);
+    assert.deepEqual(layout.properties.mode.enum, ['auto', 'manual']);
+    assert.equal(layout.properties.fixed.type, 'boolean');
+    assert.deepEqual(layout.required, ['version', 'mode']);
+    assert.equal(layout.additionalProperties, false);
+  }
+}
+
+async function checkPureLayout(rpc, backend) {
+  const requestCount = backend.requests.length;
+  const commitCount = backend.commits.length;
+  const source = {
+    id: 'candidate-layout',
+    name: '发布候选布局',
+    type: 'workflow-flow',
+    attrs: { moduleId: 'business', flowDesc: '保留业务信息' },
+    nodes: [
+      { id: 'start', type: 'start', x: 0, y: 0, properties: { nodeName: '开始' } },
+      {
+        id: 'work',
+        type: 'auto',
+        x: 0,
+        y: 0,
+        properties: { nodeName: '办理', optType: 'S', optParam: 'return true' },
+      },
+      { id: 'end', type: 'end', x: 0, y: 0, properties: { nodeName: '结束' } },
+    ],
+    edges: [
+      { id: 'a', startNodeId: 'start', endNodeId: 'work', properties: { transName: '开始办理' } },
+      { id: 'b', startNodeId: 'work', endNodeId: 'end', properties: { transName: '完成' } },
+    ],
+    variables: [{ name: 'business', token: 'caller-owned-data' }],
+    viewport: { x: 19, y: 23, zoom: 0.7 },
+  };
+  const result = await callTool(rpc, tools.layout, {
+    document: source,
+    direction: 'vertical',
+    operation: 'rearrange',
+    scope: { type: 'all' },
+    manualRoutes: 'preserve',
+  });
+  assert.equal(result.status, 'candidate');
+  assert.ok(result.changes.nodeIds.length > 0);
+  assert.ok(Array.isArray(result.protection));
+  assert.ok(Number.isFinite(result.metrics.before.area));
+  assert.ok(Number.isFinite(result.metrics.after.area));
+  assert.equal(result.quality.nodeOverlaps, 0);
+  assert.equal(result.quality.edgeNodeHits, 0);
+  assert.deepEqual(
+    result.quality.issues.filter((issue) => issue.severity === 'error'),
+    [],
+  );
+  assert.deepEqual(result.document.attrs, source.attrs);
+  assert.deepEqual(result.document.variables, source.variables);
+  assert.deepEqual(result.document.viewport, source.viewport);
+  assert.deepEqual(
+    result.document.nodes.map(({ id, type, properties }) => ({ id, type, properties })),
+    source.nodes.map(({ id, type, properties }) => ({ id, type, properties })),
+  );
+  assert.deepEqual(
+    result.document.edges.map(({ id, startNodeId, endNodeId, properties }) => ({
+      id,
+      startNodeId,
+      endNodeId,
+      properties,
+    })),
+    source.edges,
+  );
+
+  const legacy = structuredClone(result.document);
+  for (const node of legacy.nodes) delete node.layout;
+  const protectedResult = await callTool(rpc, tools.layout, { document: legacy });
+  assert.equal(protectedResult.status, 'unchanged');
+  assert.deepEqual(protectedResult.document, legacy);
+  assert.deepEqual(protectedResult.changes.nodeIds, []);
+  for (const node of legacy.nodes)
+    assert.ok(
+      protectedResult.protection.some((entry) => entry.kind === 'node' && entry.id === node.id),
+    );
+
+  const fixed = structuredClone(result.document);
+  const fixedNode = fixed.nodes.find((node) => node.id === 'work');
+  fixedNode.layout = { version: 1, mode: 'auto', fixed: true };
+  const fixedResult = await callTool(rpc, tools.layout, {
+    document: fixed,
+    operation: 'rearrange',
+    scope: { type: 'selection', nodeIds: ['work'] },
+    manualRoutes: 'reset',
+  });
+  assert.notEqual(fixedResult.status, 'blocked', JSON.stringify(fixedResult.quality.issues));
+  assert.deepEqual(
+    fixedResult.document.nodes,
+    fixed.nodes,
+    'Fixed and outside nodes must stay exact',
+  );
+  assert.deepEqual(fixedResult.document.viewport, fixed.viewport);
+  assert.deepEqual(fixedResult.changes.nodeIds, []);
+  assert.ok(
+    fixedResult.protection.some(
+      (entry) => entry.kind === 'node' && entry.id === 'work' && entry.reason === 'fixed',
+    ),
+  );
+
+  const manual = structuredClone(result.document);
+  for (const edge of manual.edges) edge.layout.mode = 'manual';
+  const routed = await callTool(rpc, tools.layout, { document: manual, operation: 'route' });
+  assert.notEqual(routed.status, 'blocked', JSON.stringify(routed.quality.issues));
+  assert.deepEqual(routed.document.nodes, manual.nodes);
+  assert.deepEqual(routed.document.edges, manual.edges);
+  assert.deepEqual(routed.changes.nodeIds, []);
+
+  const blocked = await callTool(rpc, tools.layout, {
+    document: legacy,
+    operation: 'rearrange',
+    scope: { type: 'selection', nodeIds: ['missing'] },
+  });
+  assert.equal(blocked.status, 'blocked');
+  assert.deepEqual(blocked.document, legacy, 'An unknown selection must not fall back to all');
+  assert.equal(backend.commits.length, commitCount, 'A layout candidate must never commit');
+  assert.equal(
+    backend.requests.length,
+    requestCount,
+    'Layout previews must not access the backend',
+  );
+  return { calls: 5, version: result.version, backendRequests: 0, backendWrites: 0 };
+}
 
 function apiDocument(id, largeText) {
   return {

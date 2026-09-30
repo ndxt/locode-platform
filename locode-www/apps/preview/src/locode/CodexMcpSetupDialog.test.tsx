@@ -6,8 +6,8 @@ import { CodexMcpSetupDialog } from './CodexMcpSetupDialog';
 
 const release = vi.hoisted(() => ({
   status: 'published',
-  mcpVersion: '2.0.1',
-  skillsVersion: '2.0.1',
+  mcpVersion: '3.0.0',
+  skillsVersion: '3.0.0',
 }));
 vi.mock('../../../../packages/locode-mcp/release.json', () => ({ default: release }));
 
@@ -140,6 +140,8 @@ describe('CodexMcpSetupDialog', () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
     renderDialog({ onCreateMcpToken: createToken });
+    expect(screen.getByText('候选版本')).toBeInTheDocument();
+    expect(screen.queryByText('推荐安装版本')).not.toBeInTheDocument();
     expect(screen.getByText(/候选版本尚未完成发布验证/)).toBeInTheDocument();
     await screen.findByText('历史令牌（0）');
     for (const client of ['Codex', 'OpenCode', 'Claude Code']) {
@@ -170,8 +172,15 @@ describe('CodexMcpSetupDialog', () => {
 
     expect(screen.getByRole('dialog')).toHaveTextContent('Locode MCP 配置向导');
     expect(screen.getByRole('tab', { name: /Codex/ })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByText('MCP 2.0.1')).toBeInTheDocument();
-    expect(screen.getByText('Skills 2.0.1')).toBeInTheDocument();
+    expect(screen.getByText('推荐安装版本')).toBeInTheDocument();
+    expect(screen.queryByText('当前安装版本')).not.toBeInTheDocument();
+    expect(screen.getByText('MCP 3.0.0')).toBeInTheDocument();
+    expect(screen.getByText('Skills 3.0.0')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        '升级后请重启或重连客户端，并核验 MCP 与 Skills 版本；连接绿灯不代表升级完成。',
+      ),
+    ).toBeInTheDocument();
     expect(
       await screen.findByRole('button', { name: '为 Codex 创建令牌并复制配置' }),
     ).toBeEnabled();
@@ -213,7 +222,7 @@ describe('CodexMcpSetupDialog', () => {
     expect(copiedText).toContain('"tenantBound": false');
     expect(copiedText).toContain('"applicationId": "Ppyd01tq"');
     expect(copiedText).toContain('"topUnit": "Trrpl7gb"');
-    expect(copiedText).toContain('@locode2/mcp@2.0.1');
+    expect(copiedText).toContain('@locode2/mcp@3.0.0');
     expect(copiedText).not.toContain('LOCODE_APPLICATION_ID');
     expect(screen.getByRole('dialog')).not.toHaveTextContent(createdToken.token);
     expect(messageMock.success).toHaveBeenCalledWith('令牌已创建，Codex 自动配置已复制');

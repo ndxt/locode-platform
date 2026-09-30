@@ -2025,7 +2025,7 @@ importers:
   packages/locode-mcp:
     dependencies:
       '@locode2/skills':
-        specifier: workspace:2.0.1
+        specifier: workspace:3.0.0
         version: link:../locode-skills
     devDependencies:
       '@local/claude-code-agent-locode-mcp':

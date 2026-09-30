@@ -7,17 +7,43 @@ until the exact MCP/Skills pair has been verified in the registry. It does not f
 older MCP. The npm commands below apply only after that release verification. Local candidate
 tests run the packed CLI directly. The frontend release status is not part of the npm tarball.
 
-The 2.0.1 MCP/Skills pair improves draft-commit failure reporting and recovery guidance.
-Publishing these npm packages does not deploy the backend or browser editor. The corresponding
-backend receipt/module-repair and editor recovery changes have not been deployed online with
-this package release; those capabilities require their own deployment and verification.
+The 3.0.0 MCP/Skills pair adds shared workflow layout candidates, protection for manual/fixed
+positions, bounded selection layout and consistent workflow validation. It also reports database
+draft readback failures without disguising an already completed write as a successful readback.
+Publishing these npm packages does not deploy the backend or browser editor; verify those
+components separately against the target environment.
+
+## Breaking changes: migrate from 2.0.1
+
+**3.0.0 changes the public `context_get` and `gateway_run` response contracts. Update response
+consumers before upgrading. External MCP and embedded Agent tools follow the same contracts.**
+
+- `context_get` now returns a compact application/module index, paged `modules` with
+  `modulePage`, and full-catalog `artifactCounts` (`total` / `byType`). It no longer returns
+  `artifacts` or draft bodies: consumers must stop reading `context.artifacts`.
+- Enumerate artifacts with `file_search` using `offset` / `limit` (default 50, maximum 100).
+  Follow the returned `nextOffset` while `hasMore` is true, then call `file_read` with each
+  returned stable `fileId` for content. A single page is not the complete catalog. Module
+  enumeration follows `context_get.modulePage.nextOffset` / `hasMore` similarly. These pages
+  reflect a live catalog; restart enumeration if it changes.
+- Application/module descriptions are omitted by default. For full requirements, explicitly
+  call `context_get` with `includeDescriptions: true`, optionally restricted by `moduleId`;
+  follow module pagination when requesting all modules. Counts and discovery results do not
+  establish publication or runtime permissions.
+- `gateway_run.data` now preserves the actual backend payload. For an envelope
+  `{code: 0, data: {endpoint: "/example"}}`, the endpoint is at `result.data.data.endpoint`,
+  not `result.data.endpoint`; unwrapped objects and arrays stay unwrapped. Check
+  `executionAttempted`, HTTP `status`, `businessCode`, `failureKind` and `error` separately.
+  HTTP 200 alone does not establish business success, and a lost response is not permission
+  to replay a potentially completed execution. Do not unwrap arbitrary payloads twice or
+  interpret an inner business record's `code` as the envelope status.
 
 ## Run
 
 Requires Node.js 20.19 or newer.
 
 ```bash
-npx --yes @locode2/mcp@2.0.1 serve
+npx --yes @locode2/mcp@3.0.0 serve
 ```
 
 Configure `LOCODE_BASE_URL`, `LOCODE_AUTH_MODE`, and `LOCODE_AUTH_TOKEN`. Set
@@ -46,7 +72,7 @@ or written.
 Validate a new credential before replacing an existing client configuration:
 
 ```bash
-npx --yes @locode2/mcp@2.0.1 doctor
+npx --yes @locode2/mcp@3.0.0 doctor
 ```
 
 `doctor` verifies the current user and tenant list and reports network, 401, and
@@ -88,7 +114,7 @@ from the home directory or a system temporary directory.
 Use doctor to check an explicitly configured root before restarting the MCP client:
 
 ```bash
-LOCODE_MCP_LOCAL_ARTIFACT_ROOT=/absolute/project/root npx --yes @locode2/mcp@2.0.1 doctor --offline
+LOCODE_MCP_LOCAL_ARTIFACT_ROOT=/absolute/project/root npx --yes @locode2/mcp@3.0.0 doctor --offline
 ```
 
 ## Portable skills
@@ -108,17 +134,26 @@ does not authorize a save or batch rewrite. Root/per-transition `editorLayout` p
 and routes, while per-node/group/stage `editorLayout` preserves ownership and fixed markers.
 New overlapping or unrouted graphs are rejected before writes; existing drafts receive geometry
 warnings without implicit relayout. Page ActionChains are unaffected. Reconnect local clients
-after rebuilding and verify Skill digests, tool options and result shape, not only the unchanged
-package version; local candidate builds are not npm releases.
+after upgrading. Verify MCP initialize version 3.0.0, skill_list bundleVersion 3.0.0, current
+Skill digests, tool options and result shape; a green connection indicator alone does not prove
+that the active process loaded the new package. Re-read locode and locode-flow in the new session.
 
-The 10 Locode Skills are published independently as `@locode2/skills@2.0.1`.
+Standalone workflows give start/business nodes at most one outgoing edge and end nodes none;
+multiple outlets belong to routing nodes. Branches allow zero or one ELSE, with a condition on
+each other outlet. Preserve the original expressions and branch order. Approval outcome routing
+uses an approval node's single exit to a branch and its persisted `_approveResult_<nodeCode>`.
+Set new workflows' actual business owner in `attrs.moduleId` and preserve it on updates; a root
+`moduleId`, directory or stage argument is not a substitute. Validation, staging and unfinished
+commits check the submitted topology, while completed commits keep their idempotent receipts.
+
+The 10 Locode Skills are published independently as `@locode2/skills@3.0.0`.
 The MCP server exposes the same bundle as MCP resources, prompts, and the
 `skill_list` / `skill_read` fallback tools. Install native skills before starting
 an external agent:
 
 ```bash
-npx --yes @locode2/skills@2.0.1 install --client codex
-npx --yes @locode2/skills@2.0.1 doctor --client codex
+npx --yes @locode2/skills@3.0.0 install --client codex
+npx --yes @locode2/skills@3.0.0 doctor --client codex
 ```
 
 Codex and OpenCode use `~/.agents/skills`; Claude Code uses
@@ -133,7 +168,7 @@ available and delegate to `@locode2/skills`.
 
 `tools/list` exposes short wire names such as `context_get`,
 `artifact_stage`, and `artifact_commit`. Legacy `mcp__locode_*` calls remain
-accepted in 2.0, except for the removed application-map tools. Application-map
+accepted in 3.0, except for the removed application-map tools. Application-map
 tools, the associated Skill, and map fields in generation requests are no longer supported.
 
 The metadata/dictionary tools intentionally retain their exact public names in `tools/list`:
@@ -178,6 +213,12 @@ module. The stage reports the repair; arbitrary or foreign ownership is never si
 New flows still require a business module. Previously frozen atomic requests are sent unchanged
 for backend repair and idempotent replay; commit receipts report the resolved module when supplied
 by the backend. This does not publish a runtime version.
+
+Database draft writes have a separate failure boundary: if saving succeeds but the independent
+readback is missing, malformed, stale or refers to another draft, the tool raises a partial-write
+error with the completed write receipt. Re-read the draft to resolve that state; do not repeat
+the database write merely because readback failed. This is distinct from replaying a frozen,
+idempotent Workspace transaction after an uncertain commit response.
 
 For a newly committed API, call `gateway_run` with `mode: "draft"` to use `/dde/runDraft/{fileId}`.
 The default `published` mode uses `/dde/run/{fileId}`. Draft execution requires developer access

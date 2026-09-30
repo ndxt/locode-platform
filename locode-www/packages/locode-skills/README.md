@@ -2,24 +2,46 @@
 
 Locode 的 10 个官方 Agent Skills，支持 Codex、OpenCode 和 Claude Code。
 
-安装并校验 2.0.1：
+安装并校验 3.0.0：
 
 ```powershell
-npx --yes @locode2/skills@2.0.1 install --client codex
-npx --yes @locode2/skills@2.0.1 doctor --client codex
+npx --yes @locode2/skills@3.0.0 install --client codex
+npx --yes @locode2/skills@3.0.0 doctor --client codex
 ```
 
 Codex 和 OpenCode 使用 `~/.agents/skills`，Claude Code 使用 `~/.claude/skills`。安装器按实际目标目录、技能名称及当前摘要记录所有权，只更新未被修改的受管副本。其他目录的重复副本、未知或用户修改过的目录会报告冲突，不再自动迁移；缺少 SKILL.md 的同名目录也受保护。`serve` 不会自动修改本地文件。
 
 `@locode2/mcp` 使用同一份包提供 MCP resources 和 `skill_read` 后备能力。
 
+**3.0.0 迁移要求：配套 MCP 的上下文和 Gateway 执行返回契约已变化，外置 MCP 与内置 Agent 一致。**
+`context_get` 只返回紧凑应用/模块索引、模块分页及全量 `artifactCounts`，不再提供
+`context.artifacts` 或草稿正文。用 `file_search` 的 `hasMore` / `nextOffset` 完整分页枚举，
+再按返回的稳定 `fileId` 调用 `file_read`；模块列表按 `modulePage` 翻页。需求全文显式传
+`includeDescriptions: true`，可加 `moduleId` 限定范围。不能将单页、计数或摘要当成完整需求。
+`gateway_run.data` 保留真实后端 payload；标准 `{code, data}` 信封的正文在
+`result.data.data`，无信封返回保持原形。分别判断 `executionAttempted`、HTTP `status`、
+`businessCode`、`failureKind` 和 `error`，不能只看 HTTP 200 或因响应丢失重复执行。
+
+3.0.0 与 `@locode2/mcp@3.0.0` 配套，统一独立工作流的布局与保护规则：新建图先生成拓扑，
+再明确调用 `flow_layout` 全图 `rearrange`；已有图默认 `optimize` 保护预览，可按节点、分组
+或泳道限定范围。固定标记、手动坐标和手工折线默认保留；预览成功不等于已保存，不因升级
+批量重排旧图。普通节点最多一条出线、多出口使用路由；ELSE 可省略但不能重复，其余出口
+必须有条件。审批分流引用持久化结果；流程所属模块使用实际的 `attrs.moduleId`。
+
+数据库草稿写入已完成但独立回读失败时，先重新读取并核对，不重复保存；原子 Workspace
+提交结果未确认时仍按其原 Stage 和冻结请求处理，两者不能混用。页面 ActionChain 不受
+独立工作流布局与拓扑规则影响。
+
+升级后重启 MCP、刷新内置 Agent 并重新读取 Skill。核对 MCP initialize 版本与
+`skill_list.bundleVersion` 均为 3.0.0，同时核对内容摘要；连接绿灯或旧会话的 Skill 内容
+不能证明新版本已加载。
+
 2.0.1 与 `@locode2/mcp@2.0.1` 配套，补充草稿提交失败的恢复规则：结果未确认时保留原
 Stage、操作 ID 和冻结请求精确重试；确认版本过期后才读取、比较并重新暂存。历史模块修复
 仅限已确认属于当前应用的停用内部模块，保留工件 ID；新建流程仍须指定业务模块。
 冲突恢复保留本地和远端内容，并在完成后重新读取权威草稿、检查工作区 revision。
 
-本次 npm 发布不会部署后端或浏览器编辑器。配套的后端回执、历史模块修复及编辑器恢复界面
-尚未随本次包发布上线，需要另行部署并验收。
+npm 发布不会部署后端或浏览器编辑器，目标环境的相应能力需要独立部署与验收。
 
 2.0.0 移除 `locode-application-map`（应用地图功能已从平台删除），技能集合从 11 个
 缩减为 10 个；生成工作流直接依据 modules/pages 需求上下文。Workspace 原子草稿提交

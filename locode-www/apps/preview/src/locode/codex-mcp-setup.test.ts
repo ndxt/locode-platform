@@ -24,8 +24,8 @@ import {
 
 const release = vi.hoisted(() => ({
   status: 'published',
-  mcpVersion: '2.0.1',
-  skillsVersion: '2.0.1',
+  mcpVersion: '3.0.0',
+  skillsVersion: '3.0.0',
 }));
 vi.mock('../../../../packages/locode-mcp/release.json', () => ({ default: release }));
 
@@ -46,14 +46,14 @@ const completeInput = {
 describe('codex-mcp-setup', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
-    Object.assign(release, { status: 'published', mcpVersion: '2.0.1', skillsVersion: '2.0.1' });
+    Object.assign(release, { status: 'published', mcpVersion: '3.0.0', skillsVersion: '3.0.0' });
   });
 
   it('refuses every configuration generator while the exact package pair is unpublished', () => {
     for (const state of [
-      { status: 'candidate', mcpVersion: '2.0.1', skillsVersion: '2.0.1' },
-      { status: 'published', mcpVersion: '1.7.0', skillsVersion: '2.0.1' },
-      { status: 'published', mcpVersion: '2.0.1', skillsVersion: '1.3.0' },
+      { status: 'candidate', mcpVersion: '3.0.0', skillsVersion: '3.0.0' },
+      { status: 'published', mcpVersion: '1.7.0', skillsVersion: '3.0.0' },
+      { status: 'published', mcpVersion: '3.0.0', skillsVersion: '1.3.0' },
     ]) {
       Object.assign(release, state);
       expect(getLocodeMcpReleaseIssue()).toContain('尚未完成发布验证');
@@ -77,10 +77,10 @@ describe('codex-mcp-setup', () => {
   });
 
   it('derives the public package specs from package metadata', () => {
-    expect(LOCODE_SKILLS_VERSION).toBe('2.0.1');
-    expect(LOCODE_MCP_VERSION).toBe('2.0.1');
-    expect(LOCODE_SKILLS_NPM_PACKAGE).toBe('@locode2/skills@2.0.1');
-    expect(LOCODE_MCP_NPM_PACKAGE).toBe('@locode2/mcp@2.0.1');
+    expect(LOCODE_SKILLS_VERSION).toBe('3.0.0');
+    expect(LOCODE_MCP_VERSION).toBe('3.0.0');
+    expect(LOCODE_SKILLS_NPM_PACKAGE).toBe('@locode2/skills@3.0.0');
+    expect(LOCODE_MCP_NPM_PACKAGE).toBe('@locode2/mcp@3.0.0');
   });
 
   it('builds complete Codex MCP TOML', () => {
@@ -136,9 +136,7 @@ describe('codex-mcp-setup', () => {
     expect(command).toContain(`npx --yes ${LOCODE_MCP_NPM_PACKAGE} doctor`);
     expect(command).toContain("--application-id 'Ppyd01tq'");
     expect(command).toContain(`npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} install --client codex`);
-    expect(command).toContain(
-      `npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} doctor --client codex`,
-    );
+    expect(command).toContain(`npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} doctor --client codex`);
     expect(command).not.toContain('codex mcp');
     expect(command).toContain("$env:LOCODE_BASE_URL = 'http://localhost:5173'");
     expect(command).toContain("$env:LOCODE_AUTH_MODE = 'bearer'");
@@ -184,9 +182,7 @@ describe('codex-mcp-setup', () => {
     expect(command).toContain(
       `npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} install --client claude-code`,
     );
-    expect(command).toContain(
-      `npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} doctor --client claude-code`,
-    );
+    expect(command).toContain(`npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} doctor --client claude-code`);
     expect(command).toContain('"type":"stdio"');
     expect(command).toContain('"LOCODE_AUTH_TOKEN":"token-secret-1234"');
     expect(command).toContain('"LOCODE_MCP_STATUS_SCOPE":"scope-user-app"');
@@ -222,9 +218,7 @@ describe('codex-mcp-setup', () => {
     expect(parsed.mcp.locode.environment.LOCODE_APPLICATION_ID).toBeUndefined();
     expect(parsed.mcp.locode.timeout).toBe(120000);
     expect(command).toContain(`npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} install --client opencode`);
-    expect(command).toContain(
-      `npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} doctor --client opencode`,
-    );
+    expect(command).toContain(`npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} doctor --client opencode`);
   });
 
   it('builds safe self-contained Agent setup prompts for every supported client', () => {

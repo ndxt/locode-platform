@@ -12,7 +12,7 @@ test('MCP validates the canonical skill catalog without a built skills package',
   const manifest = createSkillsManifest(skillsRoot);
 
   assert.equal(manifest.schemaVersion, 1);
-  assert.equal(manifest.bundleVersion, '2.0.1');
+  assert.equal(manifest.bundleVersion, '3.0.0');
   assert.deepEqual(
     manifest.skills.map((skill) => skill.name),
     [
@@ -44,9 +44,9 @@ test('package and Claude plugin versions stay aligned', () => {
     readFileSync(join(process.cwd(), '.claude-plugin', 'plugin.json'), 'utf8'),
   ) as { version?: string };
 
-  assert.equal(packageJson.version, '2.0.1');
+  assert.equal(packageJson.version, '3.0.0');
   assert.equal(pluginJson.version, packageJson.version);
-  assert.equal(packageJson.dependencies?.['@locode2/skills']?.replace(/^workspace:/, ''), '2.0.1');
+  assert.equal(packageJson.dependencies?.['@locode2/skills']?.replace(/^workspace:/, ''), '3.0.0');
   const release = JSON.parse(readFileSync(join(process.cwd(), 'release.json'), 'utf8'));
   assert.ok(['candidate', 'published'].includes(release.status));
   assert.equal(release.mcpVersion, packageJson.version);
