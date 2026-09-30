@@ -15,10 +15,18 @@ interface WorkspaceTestOperation {
 interface WorkspaceTestRequest {
   baseRevision: string;
   operationId: string;
+  transactionId: string;
   operations: WorkspaceTestOperation[];
 }
 
-async function fixture(options: { existing?: boolean; failFirst?: boolean; api?: boolean } = {}) {
+async function fixture(
+  options: {
+    existing?: boolean;
+    failFirst?: boolean;
+    api?: boolean;
+    receipt?: 'unknown' | 'mismatch' | 'forbidden';
+  } = {},
+) {
   const repository = new MemoryStageRepository();
   const payload = [
     {
@@ -56,7 +64,7 @@ async function fixture(options: { existing?: boolean; failFirst?: boolean; api?:
     }),
   );
   const requests: Array<{ path: string; body: WorkspaceTestRequest }> = [];
-  const service = new LocodeArtifactService({
+  const configuration: ConstructorParameters<typeof LocodeArtifactService>[0] = {
     applicationId: 'app1',
     baseUrl: 'https://example.test',
     stageRepository: repository,
@@ -121,14 +129,35 @@ async function fixture(options: { existing?: boolean; failFirst?: boolean; api?:
           },
         });
       if (path.endsWith('/commit')) {
+        assert.equal((await repository.get('stage1'))?.workspaceCommitPending, true);
         if (options.failFirst && requests.filter((r) => r.path.endsWith('/commit')).length === 1)
           throw new Error('connection lost after sending');
         return Response.json({ code: 0, data: { status: 'committed', revision: '6' } });
       }
+      if (path.includes('/operations/')) {
+        const frozen = (await repository.get('stage1'))!.preparedRequest!;
+        if (options.receipt === 'forbidden') return Response.json({ code: 403 }, { status: 403 });
+        return Response.json({
+          code: 0,
+          data: {
+            status: options.receipt === 'unknown' ? 'unknown' : 'committed',
+            applicationId: 'app1',
+            operationId: frozen.operationId,
+            result: {
+              status: 'committed',
+              applicationId: 'app1',
+              operationId: frozen.operationId,
+              transactionId: options.receipt === 'mismatch' ? 'other-write' : frozen.transactionId,
+              revision: '6',
+            },
+          },
+        });
+      }
       throw new Error(`Unexpected request: ${path}`);
     },
-  });
-  return { service, requests, repository };
+  };
+  const service = new LocodeArtifactService(configuration);
+  return { service, requests, repository, rebuild: () => new LocodeArtifactService(configuration) };
 }
 
 test('workspace artifact commit writes directories and drafts together without publishing', async () => {
@@ -170,18 +199,35 @@ test('workspace API metadata commit retains the stored node exception and log se
   assert.deepEqual(operation.draft.extProps.params, []);
 });
 
-test('workspace artifact retry reuses the exact persisted request after an uncertain response', async () => {
+test('workspace artifact retry reads the native receipt without replaying a lost response', async () => {
   const { service, requests, repository } = await fixture({ failFirst: true });
   await assert.rejects(() => service.commitStage('stage1'), /connection lost/);
   const failed = await repository.get('stage1');
   assert.equal(failed!.state, 'failed');
   assert.equal(failed!.steps[0]!.state, 'pending');
+  assert.equal(failed!.workspaceCommitPending, true);
+  const frozen = JSON.stringify(failed!.preparedRequest);
   await service.commitStage('stage1');
   const writes = requests.filter((request) => request.body);
-  assert.equal(writes.length, 2);
-  assert.deepEqual(writes[0]!.body, writes[1]!.body);
+  assert.equal(writes.length, 1);
+  assert.equal(requests.filter((request) => request.path.includes('/operations/')).length, 1);
+  assert.equal(JSON.stringify((await repository.get('stage1'))!.preparedRequest), frozen);
   assert.equal(requests.filter((request) => request.path.endsWith('/snapshot')).length, 1);
 });
+
+for (const receipt of ['unknown', 'mismatch', 'forbidden'] as const)
+  test(`uncertain workspace ${receipt} receipt retains identity and blocks every later POST`, async () => {
+    const { service, repository, requests, rebuild } = await fixture({ failFirst: true, receipt });
+    await assert.rejects(service.commitStage('stage1'), /WORKSPACE_COMMIT_UNCERTAIN/);
+    const frozen = JSON.stringify((await repository.get('stage1'))!.preparedRequest);
+    for (let i = 0; i < 2; i++) {
+      await assert.rejects(rebuild().commitStage('stage1'), /WORKSPACE_COMMIT_UNCERTAIN/);
+      assert.equal((await repository.get('stage1'))!.workspaceCommitPending, true);
+      assert.equal(JSON.stringify((await repository.get('stage1'))!.preparedRequest), frozen);
+    }
+    assert.equal(requests.filter((request) => request.path.endsWith('/commit')).length, 1);
+    assert.equal(requests.filter((request) => request.path.includes('/operations/')).length, 2);
+  });
 
 test('workspace ordinary documents preserve docType and submit text or JSON without module ownership', async () => {
   let request!: WorkspaceTestRequest;
@@ -328,10 +374,10 @@ test('confirmed CAS rejection preserves the old stage and restaging retains reso
   assert.equal(requests[1].operations[0].remoteId, 'page1');
 });
 
-test('old frozen module requests stay identical on retry and report effective backend ownership', async () => {
+test('frozen request identity and business ownership survive receipt recovery without replay', async () => {
   const repository = new MemoryStageRepository();
   const record = createStageRecord({
-    id: 'legacy',
+    id: 'frozen',
     kind: 'artifact',
     applicationId: 'app1',
     payload: [
@@ -339,15 +385,15 @@ test('old frozen module requests stay identical on retry and report effective ba
         input: { fileType: 'api' },
         fileId: 'api1',
         name: 'API',
-        moduleId: 'app1_files',
+        moduleId: 'business',
         operation: 'update',
       },
     ],
     stepIds: ['artifact:api1'],
   });
   record.preparedRequest = {
-    operationId: 'legacy',
-    transactionId: 'legacy',
+    operationId: 'frozen',
+    transactionId: 'frozen',
     baseRevision: '5',
     operations: [
       {
@@ -355,7 +401,7 @@ test('old frozen module requests stay identical on retry and report effective ba
         nodeId: 'node1',
         remoteId: 'api1',
         fileType: 'api',
-        draft: { moduleId: 'app1_files' },
+        draft: { moduleId: 'business' },
       },
     ],
   };
@@ -368,24 +414,34 @@ test('old frozen module requests stay identical on retry and report effective ba
     fetchImpl: async (url, init) => {
       if (String(url).endsWith('/commit')) {
         requests.push(JSON.parse(String(init?.body)));
-        if (requests.length === 1) throw new Error('lost receipt');
+        throw new Error('lost receipt');
+      }
+      if (String(url).endsWith('/operations/frozen')) {
         return Response.json({
           code: 0,
           data: {
             status: 'committed',
-            revision: '6',
-            artifacts: [
-              { nodeId: 'node1', remoteId: 'api1', fileType: 'api', moduleId: 'business' },
-            ],
+            applicationId: 'app1',
+            operationId: 'frozen',
+            result: {
+              status: 'committed',
+              applicationId: 'app1',
+              operationId: 'frozen',
+              transactionId: 'frozen',
+              revision: '6',
+              artifacts: [
+                { nodeId: 'node1', remoteId: 'api1', fileType: 'api', moduleId: 'business' },
+              ],
+            },
           },
         });
       }
       return Response.json({ code: 0, data: { applicationId: 'app1' } });
     },
   });
-  await assert.rejects(service.commitStage('legacy'), /WORKSPACE_COMMIT_UNCERTAIN/);
-  const result = await service.commitStage('legacy');
+  await assert.rejects(service.commitStage('frozen'), /WORKSPACE_COMMIT_UNCERTAIN/);
+  const result = await service.commitStage('frozen');
   assert.equal(result.committed[0]?.moduleId, 'business');
   assert.deepEqual(requests[0], record.preparedRequest);
-  assert.deepEqual(requests[1], record.preparedRequest);
+  assert.equal(requests.length, 1);
 });

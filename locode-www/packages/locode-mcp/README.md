@@ -206,8 +206,10 @@ Override the state location with
 
 Workspace artifact failures return a structured `error` with the stage, operation, affected
 file identity and available base/current revisions. `WORKSPACE_COMMIT_UNCERTAIN` uses
-`recovery: "retry-same-stage"`: a lost receipt or server failure may follow a successful write,
-so the exact frozen request must be replayed. A confirmed CAS rejection returns
+`recovery: "read-before-retry"`: a lost receipt or server failure may follow a successful write.
+Keep the frozen stage and read the native operation receipt and original file first. Reinvoking
+an uncertain stage only reads the receipt; missing, denied or mismatched receipts stay unknown,
+and no POST is replayed. A confirmed CAS rejection returns
 `WORKSPACE_STAGE_STALE` with `recovery: "read-diff-restage"`; retain both versions, reread and
 compare, then stage the chosen content with the original file ID. Module/validation rejections
 identify the affected file and require repair before restaging. Backend payload bodies are not
@@ -223,8 +225,8 @@ by the backend. This does not publish a runtime version.
 Database draft writes have a separate failure boundary: if saving succeeds but the independent
 readback is missing, malformed, stale or refers to another draft, the tool raises a partial-write
 error with the completed write receipt. Re-read the draft to resolve that state; do not repeat
-the database write merely because readback failed. This is distinct from replaying a frozen,
-idempotent Workspace transaction after an uncertain commit response.
+the database write merely because readback failed. Uncertain Workspace commits likewise retain
+their frozen transaction and resolve the original receipt before any later action.
 
 For a newly committed API, call `gateway_run` with `mode: "draft"` to use `/dde/runDraft/{fileId}`.
 The default `published` mode uses `/dde/run/{fileId}`. Draft execution requires developer access

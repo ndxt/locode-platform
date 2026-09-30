@@ -1235,7 +1235,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
     description:
-      'Commit a previously staged Locode artifact batch, including Markdown plans/notes, within the user-authorized scope. This saves backend drafts/documents and workspace files; it does not publish runtime versions. On retry-same-stage errors replay the same stage because the outcome is uncertain. On read-diff-restage errors preserve both versions, read and compare the latest draft, then stage the chosen content with the original fileId. Read back saved content with file_read (source for Markdown). Use gateway_run with mode: draft to test an API draft.',
+      'Commit a previously staged Locode artifact batch, including Markdown plans/notes, within the user-authorized scope. This saves backend drafts/documents and workspace files; it does not publish runtime versions. On read-before-retry errors retain the frozen stage and read the original native operation receipt and file identity first. Reinvoking an uncertain stage reads its receipt without replaying a write; unknown or mismatched receipts stay blocked. On read-diff-restage errors preserve both versions, read and compare the latest draft, then stage the chosen content with the original fileId. Read back saved content with file_read (source for Markdown). Use gateway_run with mode: draft to test an API draft.',
     inputSchema: {
       type: 'object',
       properties: {

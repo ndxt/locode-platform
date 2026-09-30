@@ -81,7 +81,7 @@ test('wrapped business rejection preserves file/module identity and gives module
   assert.equal(JSON.stringify(error.diagnostic).includes('private'), false);
 });
 
-test('lost transport and server failure never claim rollback and retry the same stage', () => {
+test('lost transport and server failure require readback before any retry', () => {
   for (const failure of [
     new Error('connection lost'),
     new LocodeBackendError('Bad gateway', 502),
@@ -90,7 +90,7 @@ test('lost transport and server failure never claim rollback and retry the same 
     const error = workspaceCommitFailure(failure, 'stage1', 'app1', request);
     assert.equal(error.diagnostic.code, 'WORKSPACE_COMMIT_UNCERTAIN');
     assert.equal(error.diagnostic.outcome, 'unknown');
-    assert.equal(error.diagnostic.recovery, 'retry-same-stage');
+    assert.equal(error.diagnostic.recovery, 'read-before-retry');
     assert.equal(error.diagnostic.operationId, 'op1');
     assert.equal(error.diagnostic.stageId, 'stage1');
   }

@@ -343,8 +343,10 @@ two context reads, approval/revision checks, and returned design evidence.
 ## Workspace and module ownership
 
 Artifact staging captures an exact Workspace V2 request before confirmation. Committing sends the drafts
-and their directory nodes in one transaction. The stage retains that request for idempotent retries,
-including after an uncertain network response; it does not automatically publish drafts.
+and their directory nodes in one transaction. Before dispatch the stage durably marks its frozen
+request uncertain. Later invocations only read the native operation receipt; a matching committed
+receipt resolves it without another POST. Unknown, denied or mismatched receipts stay unresolved.
+The exact request and original identities are retained; this does not automatically publish drafts.
 
 Workspace paths are independent of business modules. Pages have no required module. APIs keep their
 selected business module and new unclassified APIs use the application's common module. Flows require

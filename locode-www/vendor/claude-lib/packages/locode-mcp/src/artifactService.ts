@@ -1419,11 +1419,39 @@ export class LocodeArtifactService {
           }
           assertFrozenFlowTopology(stage.preparedRequest, stage.payload);
           let response: Record<string, unknown>;
+          const readingReceipt = stage.workspaceCommitPending === true;
           try {
-            const receipt = await this.client.request<unknown>(
-              `/app/workspace/${encodeURIComponent(this.applicationId)}/commit`,
-              { method: 'POST', body: stage.preparedRequest },
-            );
+            let receipt: unknown;
+            if (readingReceipt) {
+              const operationId = firstString(stage.preparedRequest, ['operationId']);
+              if (!operationId || !firstString(stage.preparedRequest, ['transactionId']))
+                throw new Error('Frozen workspace operation identity is missing.');
+              const observed = await this.client.request<unknown>(
+                `/app/workspace/${encodeURIComponent(this.applicationId)}/operations/${encodeURIComponent(operationId)}`,
+              );
+              if (
+                !isRecord(observed) ||
+                observed.status !== 'committed' ||
+                observed.applicationId !== this.applicationId ||
+                observed.operationId !== operationId ||
+                !isRecord(observed.result) ||
+                observed.result.applicationId !== this.applicationId ||
+                observed.result.operationId !== operationId ||
+                observed.result.transactionId !== stage.preparedRequest.transactionId
+              )
+                throw new Error(
+                  'Workspace receipt remains unknown or mismatched; no write was replayed.',
+                );
+              receipt = observed.result;
+            } else {
+              // Persist uncertainty before IO so runtime reconstruction cannot dispatch it again.
+              stage.workspaceCommitPending = true;
+              await this.stageRepository.update(stage);
+              receipt = await this.client.request<unknown>(
+                `/app/workspace/${encodeURIComponent(this.applicationId)}/commit`,
+                { method: 'POST', body: stage.preparedRequest },
+              );
+            }
             if (
               !isRecord(receipt) ||
               receipt.status !== 'committed' ||
@@ -1433,12 +1461,18 @@ export class LocodeArtifactService {
             }
             response = receipt;
           } catch (error) {
-            throw workspaceCommitFailure(
-              error,
+            const failure = workspaceCommitFailure(
+              readingReceipt
+                ? new Error(
+                    'Native receipt read did not resolve the original write; no write was replayed.',
+                  )
+                : error,
               stage.id,
               this.applicationId,
               stage.preparedRequest,
             );
+            if (failure.diagnostic.outcome === 'rejected') stage.workspaceCommitPending = undefined;
+            throw failure;
           }
           const committed: LocodeCommitResult['committed'] = stage.payload.map((artifact) => ({
             fileId: artifact.fileId,
@@ -1482,6 +1516,7 @@ export class LocodeArtifactService {
             ...(workspaceCheckpoint ? { revision: workspaceCheckpoint.revision } : {}),
           };
           stage.state = 'completed';
+          stage.workspaceCommitPending = undefined;
           stage.result = result;
           stage.updatedAt = new Date().toISOString();
           await this.stageRepository.update(stage);

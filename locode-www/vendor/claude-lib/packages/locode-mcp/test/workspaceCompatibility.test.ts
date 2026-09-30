@@ -129,6 +129,26 @@ function fixture() {
             throw new Error('receipt lost after commit');
           }
         }
+      } else if (path.includes('/operations/')) {
+        const operationId = path.split('/').at(-1)!;
+        const known = receipts.get(operationId);
+        const original = known ? JSON.parse(known.fingerprint) : null;
+        data = {
+          applicationId: 'app1',
+          operationId,
+          status: known ? 'committed' : 'unknown',
+          ...(known
+            ? {
+                result: {
+                  status: 'committed',
+                  applicationId: 'app1',
+                  operationId,
+                  transactionId: original.transactionId,
+                  revision: known.revision,
+                },
+              }
+            : {}),
+        };
       }
       return Response.json({ code: 0, data });
     },
@@ -382,8 +402,8 @@ test('lost receipt invalidates context and retry/replay never creates a second w
   assert.equal((await f.service.searchFiles()).results[0]?.fileId, 'new1');
   await f.service.commitStage(stageId);
   assert.equal((await f.service.commitStage(stageId)).replayed, true);
-  assert.equal(f.writes().length, 2);
-  assert.deepEqual(f.writes()[0]?.body, f.writes()[1]?.body);
+  assert.equal(f.writes().length, 1);
+  assert.equal(f.requests.filter((request) => request.path.includes('/operations/')).length, 1);
   assert.equal((await f.service.getContext()).artifacts.length, 1);
 });
 

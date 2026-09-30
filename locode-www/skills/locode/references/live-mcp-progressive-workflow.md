@@ -175,9 +175,11 @@ explicitly requested database operation through `locode-db` and its own preview/
   draft is not resolved by choosing "keep local" or "accept remote" alone. Read the returned
   file identity, error code and recovery guidance before retrying; retain both local and remote
   content until the user has chosen how to resolve an actual content difference.
-- For `WORKSPACE_COMMIT_UNCERTAIN` / `recovery: "retry-same-stage"`, the server may already
-  have committed. Retry the same `stageId` with its original frozen request. Do not allocate a
-  replacement file or stage merely because the receipt was lost.
+- For `WORKSPACE_COMMIT_UNCERTAIN` / `recovery: "read-before-retry"`, the server may already
+  have committed. Keep the original `stageId`, operation/transaction IDs and frozen request.
+  Read its native operation receipt and original file identity first. Reinvoking this stage
+  reads the receipt without another POST; an unknown, denied or mismatched receipt does not
+  prove absence and remains unresolved. Never replay a confirmed write or allocate replacement IDs.
 - For `WORKSPACE_STAGE_STALE` / `recovery: "read-diff-restage"`, the rejection is confirmed.
   Read the latest tree and remote draft, compare with the retained staged content, and resolve
   the difference before validating, diffing and staging again with the original `fileId`.

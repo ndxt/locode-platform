@@ -12,7 +12,7 @@ export interface WorkspaceCommitDiagnostic {
     | 'read-diff-restage'
     | 'select-module-restage'
     | 'repair-artifact-restage'
-    | 'retry-same-stage';
+    | 'read-before-retry';
   guidance: string;
   operationId?: string;
   transactionId?: string;
@@ -84,15 +84,15 @@ export function workspaceCommitFailure(
       : backend?.httpStatus === 409 || backend?.businessCode === 409);
   const moduleFailure = rejected && /MODULE/.test(causeCode ?? backendCode ?? '');
   const recovery = !rejected
-    ? 'retry-same-stage'
+    ? 'read-before-retry'
     : stale
       ? 'read-diff-restage'
       : moduleFailure
         ? 'select-module-restage'
         : 'repair-artifact-restage';
   const guidance =
-    recovery === 'retry-same-stage'
-      ? '提交结果尚未确认；使用相同 stageId 重试原请求，不要重新创建文件或修改已暂存请求。'
+    recovery === 'read-before-retry'
+      ? '提交结果尚未确认；先按原 operationId 只读回执并按原 fileId 回读。保留 stageId 和冻结请求；已提交不重放，回执未知或不匹配时禁止重放或重新创建。'
       : recovery === 'read-diff-restage'
         ? '保留已暂存内容；重新读取文件树和远端草稿，比较并选择保留内容后，以原 fileId 重新暂存。不要重复提交过期 stage。'
         : recovery === 'select-module-restage'

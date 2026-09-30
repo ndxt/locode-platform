@@ -27,7 +27,7 @@ npm 发布不包含后端或浏览器编辑器部署；这些组件需要独立�
   `includeDescriptions: true`，可按 `moduleId` 限定。`gateway_run.data` 保留原始后端
   payload，信封正文位于 `data.data`，分别判断执行状态、HTTP 与业务状态。外置和内置一致。
 - 已完成 Stage 保留幂等重放结果。原子请求结果未确认时，必须保留原 Stage、操作 ID、
-  transaction ID 和冻结请求，按 `retry-same-stage` 精确重试；不能因为升级或超时换 ID 重建。
+  transaction ID 和冻结请求，按 `read-before-retry` 先读原生回执和原文件；未知/不匹配时禁止再发POST，不能换 ID 重建。
   仅确认 CAS 过期时按 `read-diff-restage` 保留双版本、读取、比较并重新暂存。
   原子 Workspace 契约之前的旧 Stage 需复核后按新契约重新暂存。
 - 已确认同应用的停用内部模块才允许自动修复；外应用/任意无效模块不得自动替换，

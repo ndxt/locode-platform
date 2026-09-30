@@ -4042,8 +4042,9 @@ test('LocodeArtifactService keeps staged artifacts when workspace commit fails',
   );
 
   failCommit = false;
-  const commit = await service.commitStage(stage.stageId!);
-  assert.equal(commit.committed[0]?.published, false);
+  await assert.rejects(service.commitStage(stage.stageId!), /WORKSPACE_COMMIT_UNCERTAIN/);
+  assert.equal(requests.filter((request) => request.pathname.endsWith('/commit')).length, 1);
+  assert.equal(requests.filter((request) => request.pathname.includes('/operations/')).length, 1);
 });
 
 test('LocodeArtifactService rejects invalid api artifacts before stage', async () => {

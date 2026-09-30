@@ -21,6 +21,8 @@ export interface LocodeStageRecord<TPayload = unknown, TResult = unknown> {
   result?: TResult;
   /** Persist the exact atomic request before sending, so uncertain responses can be retried safely. */
   preparedRequest?: Record<string, unknown>;
+  /** Persisted before dispatch; a later invocation must read the native receipt, never replay. */
+  workspaceCommitPending?: true;
   error?: string;
   createdAt: string;
   updatedAt: string;
