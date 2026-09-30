@@ -2,6 +2,11 @@
 
 用于 Claude Code 风格 Agent 循环的可嵌入 TypeScript 运行时。宿主应用提供模型、工作区、权限、存储、Agent 和 Skill 适配器；运行时则暴露面向会话的流式 API，可接入任意聊天 UI。
 
+批次独立回读失败的适配器可返回结构化 `httpStatus` 和非负有限 `retryAfterMs`。
+429 会暂停本轮回读扫描；账本持久保存不早于服务端 Retry-After 的下次截止时间，
+重建会话不绕过退避。当前失败保留为 unknown，历史成功仅留档；明确暂停立即取消
+模型重试等待。Locode HTTP 客户端保留此合同，不把限流回执转换为成功。
+
 ## 安装与构建
 
 ```powershell

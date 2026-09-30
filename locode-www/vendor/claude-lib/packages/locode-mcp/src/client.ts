@@ -48,6 +48,7 @@ export class LocodeBackendError extends Error {
     readonly payload?: unknown,
     readonly businessCode?: number,
     readonly failureKind: 'http' | 'business' | 'protocol' = 'http',
+    readonly retryAfterMs?: number,
   ) {
     super(message);
     this.name = 'LocodeBackendError';
@@ -128,6 +129,8 @@ export class LocodeBackendClient {
           response.status,
           payload,
           isRecord(payload) ? normalizeResponseCode(payload.code) : undefined,
+          'http',
+          retryAfterDelay(response.headers.get('retry-after')),
         );
       }
       const data = unwrapResponseBody(payload, response.status) as T;
@@ -159,6 +162,17 @@ export class LocodeBackendClient {
     }
     return new URL(`${apiPrefix}${path.startsWith('/') ? path : `/${path}`}`, baseUrl).toString();
   }
+}
+
+function retryAfterDelay(value: string | null): number | undefined {
+  if (!value?.trim()) return undefined;
+  if (/^\d+(\.\d+)?$/.test(value.trim())) {
+    const delay = Number(value) * 1000;
+    return Number.isFinite(delay) ? delay : undefined;
+  }
+  if (!/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun), /i.test(value.trim())) return undefined;
+  const deadline = Date.parse(value);
+  return Number.isFinite(deadline) ? Math.max(0, deadline - Date.now()) : undefined;
 }
 
 export function resolveLocodeAuthCredential(

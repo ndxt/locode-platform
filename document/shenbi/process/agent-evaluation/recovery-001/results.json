@@ -1,0 +1,257 @@
+{
+  "startedAt": "2026-09-30T13:39:32.564Z",
+  "endedAt": "2026-09-30T13:39:33.226Z",
+  "baseCommit": "c9801a49d1d84f1fed58a3cba516ccd4aca59020",
+  "versions": [
+    {
+      "path": "locode-www/vendor/claude-lib/test/recovery-matrix-scenario.ts",
+      "sha256": "ac2e1980b1b3373da1a568a825284cc7a948cafe15690c22f655bcfdd0bb8fbe"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/core/src/runtime/batchProgress.ts",
+      "sha256": "bf8fa6dab9e182377d824d176892b31674a55f620cab3e122085d3cb5f77a7f2"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/locode-mcp/src/client.ts",
+      "sha256": "fa479d6d8c93a96d1f3ada891af802ef8a5cd27ec6c78ec30f968f61cdcb0e02"
+    },
+    {
+      "path": "locode-www/packages/agent-pi/src/runtime.ts",
+      "sha256": "62aec1943d4734c79a6f1c0ee4af6e327b858e7f33ccef26b62dc9b59d5a426e"
+    }
+  ],
+  "fixture": "isolated memory storage/workspace/native HTTP error injection; no business writes",
+  "model": "scripted and actual OpenAI-compatible adapter with isolated 429 transport",
+  "usage": null,
+  "exclusions": [
+    "UI reconnect/worker lifecycle",
+    "real model recovery",
+    "Pi provider summary failure (Pi uses local summary)"
+  ],
+  "results": [
+    {
+      "engine": "Max",
+      "name": "REC-01 automatic compression retains complete authoritative ledger",
+      "passed": true,
+      "elapsedMs": 96,
+      "fullTargets": 15,
+      "requirementIds": 12
+    },
+    {
+      "engine": "Max",
+      "name": "REC-01 manual compression retains unknown save (Max summary failure, Pi local)",
+      "passed": true,
+      "elapsedMs": 33,
+      "fullTargets": 15,
+      "requirementIds": 12
+    },
+    {
+      "engine": "Max",
+      "name": "REC-02 interrupted partial tool JSON across reconstruction",
+      "passed": true,
+      "elapsedMs": 18,
+      "fullTargets": 15,
+      "requirementIds": 12
+    },
+    {
+      "engine": "Max",
+      "name": "REC-03 native model 429 Retry-After pause",
+      "passed": true,
+      "elapsedMs": 41,
+      "fullTargets": 15,
+      "requirementIds": 12
+    },
+    {
+      "engine": "Max",
+      "name": "REC-03 native tool 429 preserves header deadline and old evidence",
+      "passed": true,
+      "elapsedMs": 24,
+      "fullTargets": 15,
+      "requirementIds": 12
+    },
+    {
+      "engine": "Max",
+      "name": "REC-04 lost receipt committed after owner reconstruction",
+      "passed": true,
+      "elapsedMs": 21,
+      "fullTargets": 15,
+      "requirementIds": 12
+    },
+    {
+      "engine": "Max",
+      "name": "REC-04 lost receipt not-committed after owner reconstruction",
+      "passed": true,
+      "elapsedMs": 18,
+      "fullTargets": 15,
+      "requirementIds": 12
+    },
+    {
+      "engine": "Max",
+      "name": "REC-04 lost receipt unknown after owner reconstruction",
+      "passed": true,
+      "elapsedMs": 21,
+      "fullTargets": 15,
+      "requirementIds": 12
+    },
+    {
+      "engine": "Max",
+      "name": "REC-06 version after compaction and reconstruction",
+      "passed": true,
+      "elapsedMs": 14,
+      "fullTargets": 15,
+      "requirementIds": 12
+    },
+    {
+      "engine": "Max",
+      "name": "REC-06 identity after compaction and reconstruction",
+      "passed": true,
+      "elapsedMs": 14,
+      "fullTargets": 15,
+      "requirementIds": 12
+    },
+    {
+      "engine": "Max",
+      "name": "REC-06 read-failure after compaction and reconstruction",
+      "passed": true,
+      "elapsedMs": 22,
+      "fullTargets": 15,
+      "requirementIds": 12
+    },
+    {
+      "engine": "Max",
+      "name": "REC-05 explicit pause during permission, reconstruction needs new send",
+      "passed": true,
+      "elapsedMs": 25,
+      "fullTargets": 15,
+      "requirementIds": 12
+    },
+    {
+      "engine": "Max",
+      "name": "REC-05 explicit pause during model-stream, reconstruction needs new send",
+      "passed": true,
+      "elapsedMs": 15,
+      "fullTargets": 15,
+      "requirementIds": 12
+    },
+    {
+      "engine": "Max",
+      "name": "REC-05 explicit pause during save, reconstruction needs new send",
+      "passed": true,
+      "elapsedMs": 14,
+      "fullTargets": 15,
+      "requirementIds": 12
+    },
+    {
+      "engine": "Pi",
+      "name": "REC-01 automatic compression retains complete authoritative ledger",
+      "passed": true,
+      "elapsedMs": 58,
+      "fullTargets": 15,
+      "requirementIds": 12
+    },
+    {
+      "engine": "Pi",
+      "name": "REC-01 manual compression retains unknown save (Max summary failure, Pi local)",
+      "passed": true,
+      "elapsedMs": 12,
+      "fullTargets": 15,
+      "requirementIds": 12
+    },
+    {
+      "engine": "Pi",
+      "name": "REC-02 interrupted partial tool JSON across reconstruction",
+      "passed": true,
+      "elapsedMs": 19,
+      "fullTargets": 15,
+      "requirementIds": 12
+    },
+    {
+      "engine": "Pi",
+      "name": "REC-03 native model 429 Retry-After pause",
+      "passed": true,
+      "elapsedMs": 18,
+      "fullTargets": 15,
+      "requirementIds": 12
+    },
+    {
+      "engine": "Pi",
+      "name": "REC-03 native tool 429 preserves header deadline and old evidence",
+      "passed": true,
+      "elapsedMs": 18,
+      "fullTargets": 15,
+      "requirementIds": 12
+    },
+    {
+      "engine": "Pi",
+      "name": "REC-04 lost receipt committed after owner reconstruction",
+      "passed": true,
+      "elapsedMs": 27,
+      "fullTargets": 15,
+      "requirementIds": 12
+    },
+    {
+      "engine": "Pi",
+      "name": "REC-04 lost receipt not-committed after owner reconstruction",
+      "passed": true,
+      "elapsedMs": 26,
+      "fullTargets": 15,
+      "requirementIds": 12
+    },
+    {
+      "engine": "Pi",
+      "name": "REC-04 lost receipt unknown after owner reconstruction",
+      "passed": true,
+      "elapsedMs": 23,
+      "fullTargets": 15,
+      "requirementIds": 12
+    },
+    {
+      "engine": "Pi",
+      "name": "REC-06 version after compaction and reconstruction",
+      "passed": true,
+      "elapsedMs": 13,
+      "fullTargets": 15,
+      "requirementIds": 12
+    },
+    {
+      "engine": "Pi",
+      "name": "REC-06 identity after compaction and reconstruction",
+      "passed": true,
+      "elapsedMs": 10,
+      "fullTargets": 15,
+      "requirementIds": 12
+    },
+    {
+      "engine": "Pi",
+      "name": "REC-06 read-failure after compaction and reconstruction",
+      "passed": true,
+      "elapsedMs": 10,
+      "fullTargets": 15,
+      "requirementIds": 12
+    },
+    {
+      "engine": "Pi",
+      "name": "REC-05 explicit pause during permission, reconstruction needs new send",
+      "passed": true,
+      "elapsedMs": 13,
+      "fullTargets": 15,
+      "requirementIds": 12
+    },
+    {
+      "engine": "Pi",
+      "name": "REC-05 explicit pause during model-stream, reconstruction needs new send",
+      "passed": true,
+      "elapsedMs": 14,
+      "fullTargets": 15,
+      "requirementIds": 12
+    },
+    {
+      "engine": "Pi",
+      "name": "REC-05 explicit pause during save, reconstruction needs new send",
+      "passed": true,
+      "elapsedMs": 14,
+      "fullTargets": 15,
+      "requirementIds": 12
+    }
+  ]
+}

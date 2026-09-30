@@ -423,10 +423,22 @@ export async function verifyBatchItems(
       }
       const message = error instanceof Error ? error.message : String(error);
       const failures = (item.verificationRetry?.failures ?? 0) + 1;
-      const rateLimited = /\b429\b|too many requests|rate.?limit|请求过于频繁/i.test(message);
-      const delay = Math.min(
-        300_000,
-        (rateLimited ? 60_000 : 30_000) * 2 ** Math.min(failures - 1, 4),
+      const retry =
+        error && typeof error === 'object'
+          ? (error as { httpStatus?: unknown; retryAfterMs?: unknown })
+          : undefined;
+      const rateLimited =
+        retry?.httpStatus === 429 ||
+        /\b429\b|too many requests|rate.?limit|请求过于频繁/i.test(message);
+      const serverDelay =
+        typeof retry?.retryAfterMs === 'number' &&
+        Number.isFinite(retry.retryAfterMs) &&
+        retry.retryAfterMs >= 0
+          ? retry.retryAfterMs
+          : 0;
+      const delay = Math.max(
+        serverDelay,
+        Math.min(300_000, (rateLimited ? 60_000 : 30_000) * 2 ** Math.min(failures - 1, 4)),
       );
       item.verificationRetry = { failures, nextAttemptAt: Date.now() + delay, error: message };
       item.status = 'in_progress';
