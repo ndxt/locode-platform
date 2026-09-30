@@ -1,0 +1,170 @@
+{
+  "caseId": "VERTICAL-001",
+  "capturedAt": "2026-09-30T01:30:18.294Z",
+  "metadataShards": [
+    "2026-09-29/trace_fdeb5020-9225-4e29-b61e-f8c274b7d7fd.jsonl"
+  ],
+  "promptSha256": "a63d003230b9b073664c40e569062de97c80e1baf34666acff517430c2dde69d",
+  "traceId": "trace_fdeb5020-9225-4e29-b61e-f8c274b7d7fd",
+  "sessionId": "session_78ed1e95-7915-4adf-a9ea-c9e42e903df2",
+  "runId": "run_0265d7e7-6b70-478a-bbbe-0057a52735c0",
+  "provider": "zhipu",
+  "model": "glm-5.3",
+  "observedClientBuildId": "abd52e1a06ed-2026-09-28T06:47:08.946Z",
+  "toolRegistryFingerprint": "fnv1a-9576a399",
+  "hostInstanceId": "host_8033756c-811c-49dd-a853-a01e9ba18329",
+  "startedAt": "2026-09-29T01:27:31.029Z",
+  "endedAt": "2026-09-29T01:29:38.521Z",
+  "endEvent": "agent.run.failed",
+  "completedModelTurns": 3,
+  "completedUsage": {
+    "input_tokens": 384345,
+    "output_tokens": 1055,
+    "cache_read_input_tokens": 1162752
+  },
+  "incompleteTurns": [
+    {
+      "at": "2026-09-29T01:29:31.708Z",
+      "modelRequestId": "model_0d476a4a-e983-4e4a-aab4-e5cf3d9af0b7",
+      "usage": null
+    }
+  ],
+  "transportFailures": [],
+  "engineUsage": {
+    "input_tokens": 384345,
+    "output_tokens": 1055,
+    "cache_read_input_tokens": 1162752,
+    "inputTokens": 384345,
+    "inputCacheTokens": 1162752,
+    "outputTokens": 1055,
+    "totalTokens": 385400
+  },
+  "permissions": [
+    {
+      "requestedAt": "2026-09-29T01:29:07.770Z",
+      "resolvedAt": "2026-09-29T01:29:07.770Z",
+      "requestId": "0e24115e-7338-4a69-b2ca-a042afb9858b",
+      "toolUseId": "call_1f6828d432f34c7596406fe5",
+      "tool": "Delete",
+      "choice": {
+        "kind": "string",
+        "chars": 5,
+        "sha256": "410083735735a10e658a19edd1704e606c9dd112e225825b63fafeded766c8b9"
+      },
+      "waitMs": 0
+    }
+  ],
+  "tools": [
+    {
+      "at": "2026-09-29T01:28:21.946Z",
+      "tool": "Read",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-29T01:29:08.110Z",
+      "tool": "Delete",
+      "durationMs": null,
+      "isError": true,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-29T01:29:30.984Z",
+      "tool": "Read",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    }
+  ],
+  "contexts": [
+    {
+      "timestamp": "2026-09-29T01:27:36.866Z",
+      "inputTokensEstimate": 229952,
+      "sourceBreakdown": {
+        "skillEntryTokens": 5122,
+        "skillReferenceTokens": 37213,
+        "toolResultTokens": 148872,
+        "historyTokens": 29944,
+        "unattributedTokens": 802
+      },
+      "breakdown": {
+        "systemTokens": 3180,
+        "toolSchemaTokens": 4819,
+        "messageTokens": 35842,
+        "toolResultTokens": 186111,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-29T01:28:28.777Z",
+      "inputTokensEstimate": 230520,
+      "sourceBreakdown": {
+        "skillEntryTokens": 5122,
+        "skillReferenceTokens": 37213,
+        "toolResultTokens": 149172,
+        "historyTokens": 30205,
+        "unattributedTokens": 809
+      },
+      "breakdown": {
+        "systemTokens": 3180,
+        "toolSchemaTokens": 4819,
+        "messageTokens": 36110,
+        "toolResultTokens": 186411,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-29T01:29:13.843Z",
+      "inputTokensEstimate": 231243,
+      "sourceBreakdown": {
+        "skillEntryTokens": 5122,
+        "skillReferenceTokens": 37213,
+        "toolResultTokens": 149201,
+        "historyTokens": 30891,
+        "unattributedTokens": 817
+      },
+      "breakdown": {
+        "systemTokens": 3180,
+        "toolSchemaTokens": 4819,
+        "messageTokens": 36804,
+        "toolResultTokens": 186440,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-29T01:29:38.520Z",
+      "inputTokensEstimate": 231636,
+      "sourceBreakdown": {
+        "skillEntryTokens": 5122,
+        "skillReferenceTokens": 37213,
+        "toolResultTokens": 149536,
+        "historyTokens": 30941,
+        "unattributedTokens": 825
+      },
+      "breakdown": {
+        "systemTokens": 3180,
+        "toolSchemaTokens": 4819,
+        "messageTokens": 36862,
+        "toolResultTokens": 186775,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    }
+  ],
+  "checkpointAt": "2026-09-29T01:33:14.222Z",
+  "quality": null,
+  "boundaries": [
+    "Completed-model usage only; engine cumulative usage and cache separate, not an invoice.",
+    "Tool names alone do not establish identical parameters.",
+    "Missing/incomplete usage and unobserved quality stay null.",
+    "Permission intervals are raw correlated waits; they can overlap tool durations and must not be added to them.",
+    "Client build ID and source commit do not prove every loaded module; require behavior evidence."
+  ]
+}

@@ -1,0 +1,131 @@
+{
+  "observedAt": "2026-09-30T02:36:47.554Z",
+  "fileId": "f57f68e259323e623ad0b5e256174a1f",
+  "moduleId": "TestOnt01_TestOnt01:H2",
+  "rootKeys": [
+    "type",
+    "version",
+    "resourceId",
+    "resourceName",
+    "scannedAt",
+    "format",
+    "graph",
+    "tables",
+    "resources"
+  ],
+  "targetBindings": [
+    {
+      "path": "graph.tables.4",
+      "id": "table:VE_20260928_REQUEST",
+      "tableId": null,
+      "tableName": "VE_20260928_REQUEST",
+      "resourceId": "TestOnt01:H2"
+    },
+    {
+      "path": "tables.4",
+      "id": "table:VE_20260928_REQUEST",
+      "tableId": null,
+      "tableName": "VE_20260928_REQUEST",
+      "resourceId": "TestOnt01:H2"
+    },
+    {
+      "path": "tables.4.sources.physical",
+      "id": "TestOnt01:H2:VE_20260928_REQUEST",
+      "tableId": null,
+      "tableName": "VE_20260928_REQUEST",
+      "resourceId": null
+    },
+    {
+      "path": "tables.4.sources.metadata",
+      "id": "4_yRNFbJQGeJWUrkck-lrw",
+      "tableId": null,
+      "tableName": "VE_20260928_REQUEST",
+      "resourceId": null
+    },
+    {
+      "path": "tables.4.sources.metadata.columns.0.raw",
+      "id": null,
+      "tableId": "4_yRNFbJQGeJWUrkck-lrw",
+      "tableName": null,
+      "resourceId": null
+    },
+    {
+      "path": "tables.4.sources.metadata.columns.1.raw",
+      "id": null,
+      "tableId": "4_yRNFbJQGeJWUrkck-lrw",
+      "tableName": null,
+      "resourceId": null
+    },
+    {
+      "path": "tables.4.sources.metadata.columns.2.raw",
+      "id": null,
+      "tableId": "4_yRNFbJQGeJWUrkck-lrw",
+      "tableName": null,
+      "resourceId": null
+    },
+    {
+      "path": "tables.4.sources.metadata.columns.3.raw",
+      "id": null,
+      "tableId": "4_yRNFbJQGeJWUrkck-lrw",
+      "tableName": null,
+      "resourceId": null
+    },
+    {
+      "path": "tables.4.sources.metadata.columns.4.raw",
+      "id": null,
+      "tableId": "4_yRNFbJQGeJWUrkck-lrw",
+      "tableName": null,
+      "resourceId": null
+    },
+    {
+      "path": "tables.4.sources.metadata.columns.5.raw",
+      "id": null,
+      "tableId": "4_yRNFbJQGeJWUrkck-lrw",
+      "tableName": null,
+      "resourceId": null
+    },
+    {
+      "path": "tables.4.sources.metadata.columns.6.raw",
+      "id": null,
+      "tableId": "4_yRNFbJQGeJWUrkck-lrw",
+      "tableName": null,
+      "resourceId": null
+    },
+    {
+      "path": "tables.4.sources.metadata.columns.7.raw",
+      "id": null,
+      "tableId": "4_yRNFbJQGeJWUrkck-lrw",
+      "tableName": null,
+      "resourceId": null
+    },
+    {
+      "path": "tables.4.sources.metadata.columns.8.raw",
+      "id": null,
+      "tableId": "4_yRNFbJQGeJWUrkck-lrw",
+      "tableName": null,
+      "resourceId": null
+    },
+    {
+      "path": "tables.4.sources.metadata.columns.9.raw",
+      "id": null,
+      "tableId": "4_yRNFbJQGeJWUrkck-lrw",
+      "tableName": null,
+      "resourceId": null
+    },
+    {
+      "path": "tables.4.sources.metadata.columns.10.raw",
+      "id": null,
+      "tableId": "4_yRNFbJQGeJWUrkck-lrw",
+      "tableName": null,
+      "resourceId": null
+    },
+    {
+      "path": "tables.4.sources.draft",
+      "id": "4_yRNFbJQGeJWUrkck-lrw",
+      "tableId": null,
+      "tableName": "VE_20260928_REQUEST",
+      "resourceId": null
+    }
+  ],
+  "boundary": "Read-only source membership diagnosis, not ownership authorization or semantic acceptance."
+}

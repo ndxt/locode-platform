@@ -3,6 +3,7 @@ import { normalizeDatabaseDraftIndexes, assertDatabaseDraftReadback } from '@she
 import {
   cloneDatabaseSchemaBundle,
   migrateTableDesign,
+  normalizeDatabaseDocument,
   serializeDesignDocument,
   tableIdentityKey,
   aggregateResourceBundles,
@@ -53,7 +54,7 @@ import {
   type MetadataColumnReferenceBehavior,
   type MetadataColumnReferenceType,
 } from '@shenbi/schema';
-import { LocodeApiError, resolveLocodeRequestTimeoutMs, type LocodeApiClient } from './client';
+import { resolveLocodeRequestTimeoutMs, type LocodeApiClient } from './client';
 import { encodeLocodeSecret } from './security';
 
 const clientIdentities = new WeakMap<LocodeApiClient, number>();
@@ -2731,7 +2732,24 @@ export function parseLocodeDatabaseModuleTableDesignContent(
     return undefined;
   }
   if (payload.type !== MODULE_TABLE_DESIGN_TYPE) {
-    return undefined;
+    // ErCanvas 在运行时文档缺 docId 时会把画布文档原样写盘（nodes/edges/groups +
+    // tableDesignSource）。tableDesignSource 证明它仍是数据库设计文档：先转回统一
+    // 格式再解析，使打开、反向工程等宿主链路恢复资源身份；下次保存即回归标准格式。
+    if (
+      !Array.isArray(payload.nodes) ||
+      !Array.isArray(payload.resources) ||
+      payload.resources.length === 0 ||
+      !isRecord(payload.tableDesignSource)
+    ) {
+      return undefined;
+    }
+    try {
+      return parseLocodeDatabaseModuleTableDesignContent(
+        serializeDesignDocument(normalizeDatabaseDocument(payload)),
+      );
+    } catch {
+      return undefined;
+    }
   }
   return parseUnifiedModuleTableDesignContent(payload);
 }
@@ -3504,10 +3522,10 @@ async function readSavedDatabaseDraft(
     assertDatabaseDraftReadback(expected, result);
     return result;
   } catch (error) {
-    throw Object.assign(
-      new Error('草稿写入已完成，但独立回读失败；请先读取草稿，不要重放写入。'),
-      { committed: true, cause: error },
-    );
+    throw Object.assign(new Error('草稿写入已完成，但独立回读失败；请先读取草稿，不要重放写入。'), {
+      committed: true,
+      cause: error,
+    });
   }
 }
 

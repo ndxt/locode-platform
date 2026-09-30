@@ -79,7 +79,7 @@ public class MetaTable implements TableInfo {
     private String objectTitle;
 
     @Column(name = "table_state")
-    @Schema(title = "待发布W、已发布S", description = "待发布W、已发布S")
+    @Schema(title = "待发布W、已发布S 默认为S", description = "待发布W、已发布S")
     private String tableState;
 
     @Column(name = "DELETE_TAG_FIELD")
@@ -108,6 +108,9 @@ public class MetaTable implements TableInfo {
     //@JSONField(deserialize = false, serialize = false)
     private List<MetaRelation> parents;
 
+    public String getTableState() {
+        return StringUtils.isBlank(tableState)? "S" : tableState;
+    }
     /**
      * 保存表结构前调用
      * 生成表结构摘要, 用与AI，必须在 获取列信息之后调用

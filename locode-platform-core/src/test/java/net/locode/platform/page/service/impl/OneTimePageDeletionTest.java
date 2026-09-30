@@ -7,12 +7,12 @@ import net.locode.platform.page.controller.OneTimePageController;
 import net.locode.platform.page.dao.OneTimePageDao;
 import net.locode.platform.page.po.OneTimePage;
 import net.locode.platform.page.service.OneTimePageManager;
+import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
-import org.h2.jdbcx.JdbcDataSource;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 

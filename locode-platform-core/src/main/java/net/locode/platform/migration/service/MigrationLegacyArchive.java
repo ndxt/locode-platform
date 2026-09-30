@@ -3,16 +3,19 @@ package net.locode.platform.migration.service;
 import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.migration.dao.MigrationStoreDao;
 import net.locode.platform.migration.dto.MigrationObjectType;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.sql.DataSource;
-import java.util.*;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 /** Explicit one-off upgrade. Read-only access to obsolete tables; no DDL and no source-database access. */
 @Component

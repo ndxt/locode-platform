@@ -12,7 +12,6 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.application.service.ApplicationResourcesManager;
 import net.locode.platform.framework.certification.CertificateFilter;
-import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.common.WebOptUtils;
@@ -53,22 +52,22 @@ public class TableDesignController extends BaseController {
     private MetaDataCache metaDataCache;
 
     @Autowired
-    private net.locode.platform.resource.service.TableBaselineManager tableBaselineManager;
+    private net.locode.platform.resource.service.TableBatchManager tableBatchManager;
 
-    @Operation(summary = "预览从正式元数据完整恢复设计草稿", description = "仅预览，不执行 DDL；缺少基线和仅有草稿的表跳过")
+    @Operation(summary = "预览从正式元数据完整恢复设计草稿", description = "仅预览，不执行 DDL；仅有草稿或真实表不可读的表跳过")
     @PostMapping("/revert/preview")
     @WrapUpResponseBody
     public JSONArray previewRevert(@RequestBody JSONObject form, HttpServletRequest request) {
         UserInfo user = SessionDataUtils.assertGetSessionUser(request);
-        return tableBaselineManager.previewRevert(form.getJSONArray("targets"), user.getUserCode());
+        return tableBatchManager.previewRevert(form.getJSONArray("targets"), user.getUserCode());
     }
 
-    @Operation(summary = "撤销表设计变更", description = "提交预览返回的目标及 fingerprint；正文和正式基线变化后必须重新预览")
+    @Operation(summary = "撤销表设计变更", description = "提交预览返回的目标及 fingerprint；正文、元数据或真实结构变化后必须重新预览")
     @PostMapping("/revert")
     @WrapUpResponseBody
     public JSONArray revert(@RequestBody JSONObject form, HttpServletRequest request) {
         UserInfo user = SessionDataUtils.assertGetSessionUser(request);
-        return tableBaselineManager.revert(form.getJSONArray("targets"), user.getUserCode());
+        return tableBatchManager.revert(form.getJSONArray("targets"), user.getUserCode());
     }
 
     @Operation(summary = "根据中文名称翻译表名或者字段名", description = "查询所有字典目录列表。")
@@ -193,9 +192,6 @@ public class TableDesignController extends BaseController {
             .content("修改数据表：" + tableStruct.getTableName()));
         return ResponseData.makeSuccessResponse();
     }
-
-    @Autowired
-    private net.locode.platform.resource.service.TableBatchManager tableBatchManager;
 
     @Operation(summary = "批量添加草稿字段", description = "tableIds 为草稿 ID；同名字段跳过，不覆盖，不发布")
     @PostMapping("/batchCreateColumns")

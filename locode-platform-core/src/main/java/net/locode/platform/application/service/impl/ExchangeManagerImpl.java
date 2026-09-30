@@ -246,9 +246,6 @@ public class ExchangeManagerImpl implements ExchangeManager {
         return json;
     }
 
-    @Autowired
-    private net.locode.platform.resource.dao.MetaTableBaselineDao tableBaselineDao;
-
     /** 草稿包优先读取表设计，保留尚未发布的字段、ORM 配置和关系。 */
     public JSONArray exportTableDesigns(Collection<String> tableIds, boolean published) {
         JSONArray result = new JSONArray();
@@ -277,10 +274,6 @@ public class ExchangeManagerImpl implements ExchangeManager {
             MetaTable formal = draft == null ? table : metaTableDao.getMetaTableByName(draft.getServiceId(), draft.getTableName());
             if (formal != null) {
                 json.put("metadataTableId", formal.getTableId());
-                var baseline = tableBaselineDao.getObjectById(formal.getTableId());
-                if (baseline != null) json.put("formalBaseline", JSONObject.of("metadataTableId", baseline.getTableId(),
-                        "resourceId", baseline.getServiceId(), "tableName", baseline.getTableName(),
-                        "definition", baseline.getBaselineJson(), "hash", baseline.getBaselineHash()));
             }
             json.put("sourceId", draft == null ? id : StringUtils.defaultIfBlank(draft.getSourceId(), id));
             result.add(json);
@@ -344,15 +337,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
         }
         JSONObject definition = tableJson.getJSONObject("draftDefinition");
         if (definition != null) tableStruct.setMetadataJson(JSON.parseObject(definition.toJSONString()));
-        JSONObject origin = tableJson.getJSONObject("formalBaseline");
-        if (definition == null && origin != null && origin.getJSONObject("definition") != null) {
-            JSONObject metadata = tableStruct.getMetadataJson();
-            metadata.put("indexes", origin.getJSONObject("definition").getJSONArray("indexes"));
-            metadata.put("viewSql", origin.getJSONObject("definition").getString("viewSql"));
-        }
         if (tableJson.containsKey("viewSql")) tableStruct.setViewSql(tableJson.getString("viewSql"));
-        // Never install a source database's baseline as verified target physical facts.
-        if (origin != null) tableStruct.getMetadataJson().put("importedFormalBaseline", JSON.parseObject(origin.toJSONString()));
         tableStruct.setSourceId(StringUtils.defaultIfBlank(tableJson.getString("sourceId"), metaTable.getTableId()));
         tableStruct.setTableId(newTableId);
         tableJson.put("tableId", newTableId);

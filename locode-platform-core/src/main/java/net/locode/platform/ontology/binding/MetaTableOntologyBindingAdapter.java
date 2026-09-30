@@ -1,11 +1,10 @@
 package net.locode.platform.ontology.binding;
 
-import com.centit.support.security.Md5Encoder;
-
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.BooleanBaseOpt;
 import com.centit.support.database.utils.FieldType;
+import com.centit.support.security.Md5Encoder;
 import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.service.ApplicationDocumentManager;
 import net.locode.platform.application.utils.TableDesignJsonUtils;

@@ -37,9 +37,6 @@ public class MetaDataCacheImpl implements MetaDataCache {
     @Autowired
     private MetaTableDao metaTableDao;
 
-    @Autowired
-    private BuiltInH2DatabaseLocator builtInH2DatabaseLocator;
-
     private MetaTable getTableInfoWithColumns(String tableId){
         MetaTable metaTable = this.metaTableDao.getObjectById(tableId);
         metaTableDao.fetchObjectReference(metaTable, "columns");//relations
@@ -47,8 +44,7 @@ public class MetaDataCacheImpl implements MetaDataCache {
     }
 
     protected DataService loadDataServices(String serviceId) {
-        return builtInH2DatabaseLocator.resolveRuntimeLocation(
-            dataServiceDao.getDataServiceById(serviceId));
+        return dataServiceDao.getDataServiceById(serviceId);
     }
 
     @Override

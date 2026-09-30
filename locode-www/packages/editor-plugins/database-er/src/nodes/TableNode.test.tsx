@@ -466,7 +466,7 @@ describe('TableNode', () => {
     expect(screen.queryByRole('button', { name: '同步到元数据' })).not.toBeInTheDocument();
   });
 
-  it('renders physical-missing tables as delete state without header actions', () => {
+  it('renders physical-missing tables with sync action only until rebuild is marked', () => {
     renderTableNode({
       id: 'table-physical-missing',
       selected: false,
@@ -491,7 +491,8 @@ describe('TableNode', () => {
     } as Parameters<typeof TableNode>[0]);
 
     expect(screen.getByLabelText('META_REMOVED')).toHaveClass('er-table-node--physical-missing');
-    expect(screen.queryByRole('button', { name: '同步到元数据' })).not.toBeInTheDocument();
+    // 反向工程可先标记待重建；发布需等草稿被置回新建态（publishStatus=N）。
+    expect(screen.getByRole('button', { name: '同步到元数据' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '发布修改' })).not.toBeInTheDocument();
   });
 });

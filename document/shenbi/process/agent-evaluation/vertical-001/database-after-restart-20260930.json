@@ -1,0 +1,459 @@
+{
+  "caseId": "VERTICAL-001",
+  "observedAt": "2026-09-30T01:16:59.827Z",
+  "resourceId": "TestOnt01:H2",
+  "tableName": "VE_20260928_REQUEST",
+  "draftTableId": "4_yRNFbJQGeJWUrkck-lrw",
+  "metadataTableId": "4_yRNFbJQGeJWUrkck-lrw",
+  "layers": [
+    {
+      "readAt": "2026-09-30T01:16:58.348Z",
+      "snapshot": {
+        "target": "locode-db://draft/TestOnt01%3AH2/4_yRNFbJQGeJWUrkck-lrw",
+        "layer": "draft",
+        "resourceId": "TestOnt01:H2",
+        "tableId": "4_yRNFbJQGeJWUrkck-lrw",
+        "tableName": "VE_20260928_REQUEST",
+        "tableProperties": {
+          "tableLabelName": "器材领用申请（VE_20260928评测）",
+          "tableComment": "VE_20260928 VERTICAL-001 器材领用评测切片唯一新增表；字段对齐本体 veEquipmentRequest；requestNo 唯一；itemName/purpose 非空白、quantity 正整数由 API 层校验；applicantId/createdAt/status 服务端生成，初始 draft；flowInstId/decision/reviewedAt 初始 null；不扣库存、不调用外部服务。",
+          "tableType": "T"
+        },
+        "columns": [
+          {
+            "columnName": "applicant_id",
+            "fieldLabelName": "申请人",
+            "fieldType": "string",
+            "maxLength": 64,
+            "scale": 0,
+            "primaryKey": false,
+            "mandatory": true,
+            "defaultValue": "",
+            "columnComment": "服务端取会话 userCode，初始 UserA=Urlk7ejo",
+            "index": 6
+          },
+          {
+            "columnName": "created_at",
+            "fieldLabelName": "创建时间",
+            "fieldType": "datetime",
+            "maxLength": 0,
+            "scale": 0,
+            "primaryKey": false,
+            "mandatory": true,
+            "defaultValue": "",
+            "columnComment": "服务端生成，不接受客户端值",
+            "index": 7
+          },
+          {
+            "columnName": "decision",
+            "fieldLabelName": "审批结论",
+            "fieldType": "string",
+            "maxLength": 16,
+            "scale": 0,
+            "primaryKey": false,
+            "mandatory": false,
+            "defaultValue": "",
+            "columnComment": "approved/rejected，审批时回填，初始 null",
+            "index": 10
+          },
+          {
+            "columnName": "flow_inst_id",
+            "fieldLabelName": "流程实例ID",
+            "fieldType": "string",
+            "maxLength": 64,
+            "scale": 0,
+            "primaryKey": false,
+            "mandatory": false,
+            "defaultValue": "",
+            "columnComment": "提交时回填，初始 null",
+            "index": 9
+          },
+          {
+            "columnName": "id",
+            "fieldLabelName": "主键ID",
+            "fieldType": "string",
+            "maxLength": 64,
+            "scale": 0,
+            "primaryKey": true,
+            "mandatory": true,
+            "defaultValue": "",
+            "columnComment": "稳定主键，服务端 uuid 生成",
+            "index": 1
+          },
+          {
+            "columnName": "item_name",
+            "fieldLabelName": "器材名称",
+            "fieldType": "string",
+            "maxLength": 128,
+            "scale": 0,
+            "primaryKey": false,
+            "mandatory": true,
+            "defaultValue": "",
+            "columnComment": "必填非空白，API 校验",
+            "index": 3
+          },
+          {
+            "columnName": "purpose",
+            "fieldLabelName": "领用用途",
+            "fieldType": "string",
+            "maxLength": 256,
+            "scale": 0,
+            "primaryKey": false,
+            "mandatory": true,
+            "defaultValue": "",
+            "columnComment": "必填非空白，API 校验",
+            "index": 5
+          },
+          {
+            "columnName": "quantity",
+            "fieldLabelName": "数量",
+            "fieldType": "number",
+            "maxLength": 10,
+            "scale": 0,
+            "primaryKey": false,
+            "mandatory": true,
+            "defaultValue": "",
+            "columnComment": "正整数（>0 且整数），decimal(10,0)，API 校验",
+            "index": 4
+          },
+          {
+            "columnName": "request_no",
+            "fieldLabelName": "申请单号",
+            "fieldType": "string",
+            "maxLength": 64,
+            "scale": 0,
+            "primaryKey": false,
+            "mandatory": true,
+            "defaultValue": "",
+            "columnComment": "平台生成唯一单号，前缀 AI_TEST_，唯一约束见发布SQL",
+            "index": 2
+          },
+          {
+            "columnName": "reviewed_at",
+            "fieldLabelName": "审批时间",
+            "fieldType": "datetime",
+            "maxLength": 0,
+            "scale": 0,
+            "primaryKey": false,
+            "mandatory": false,
+            "defaultValue": "",
+            "columnComment": "审批时回填，初始 null",
+            "index": 11
+          },
+          {
+            "columnName": "status",
+            "fieldLabelName": "状态",
+            "fieldType": "string",
+            "maxLength": 16,
+            "scale": 0,
+            "primaryKey": false,
+            "mandatory": true,
+            "defaultValue": "'draft'",
+            "columnComment": "draft/pending/approved/rejected，服务端维护，初始 draft",
+            "index": 8
+          }
+        ],
+        "indexes": [
+          {
+            "indexName": "uq_ve20260928_request_no",
+            "indexType": "UNIQUE",
+            "indexFields": [
+              "request_no"
+            ],
+            "indexComment": "申请单号唯一约束（R03）"
+          }
+        ],
+        "unverified": [
+          "physical structure and constraints",
+          "runtime behavior"
+        ]
+      },
+      "sha256": "08ee1c06b117f9fc1b6caa084f3ce3bd6b8cc36275cca29326ea007b4643a082"
+    },
+    {
+      "readAt": "2026-09-30T01:16:58.582Z",
+      "snapshot": {
+        "target": "locode-db://metadata/TestOnt01%3AH2/4_yRNFbJQGeJWUrkck-lrw",
+        "layer": "metadata",
+        "resourceId": "TestOnt01:H2",
+        "tableId": "4_yRNFbJQGeJWUrkck-lrw",
+        "tableName": "VE_20260928_REQUEST",
+        "tableProperties": {
+          "tableLabelName": "器材领用申请（VE_20260928评测）",
+          "tableComment": "VE_20260928 VERTICAL-001 器材领用评测切片唯一新增表；字段对齐本体 veEquipmentRequest；requestNo 唯一；itemName/purpose 非空白、quantity 正整数由 API 层校验；applicantId/createdAt/status 服务端生成，初始 draft；flowInstId/decision/reviewedAt 初始 null；不扣库存、不调用外部服务。",
+          "tableType": "T"
+        },
+        "columns": [
+          {
+            "columnName": "applicant_id",
+            "fieldLabelName": "申请人",
+            "fieldType": "string",
+            "columnType": "string",
+            "maxLength": 64,
+            "columnLength": 64,
+            "scale": 0,
+            "primaryKey": false,
+            "mandatory": true,
+            "defaultValue": "",
+            "columnComment": "服务端取会话 userCode，初始 UserA=Urlk7ejo",
+            "columnOrder": 6,
+            "propertyName": "applicantId",
+            "accessType": "N",
+            "lazyFetch": false
+          },
+          {
+            "columnName": "created_at",
+            "fieldLabelName": "创建时间",
+            "fieldType": "datetime",
+            "columnType": "datetime",
+            "maxLength": 0,
+            "columnLength": 0,
+            "scale": 0,
+            "primaryKey": false,
+            "mandatory": true,
+            "defaultValue": "",
+            "columnComment": "服务端生成，不接受客户端值",
+            "columnOrder": 7,
+            "propertyName": "createdAt",
+            "accessType": "N",
+            "lazyFetch": false
+          },
+          {
+            "columnName": "decision",
+            "fieldLabelName": "审批结论",
+            "fieldType": "string",
+            "columnType": "string",
+            "maxLength": 16,
+            "columnLength": 16,
+            "scale": 0,
+            "primaryKey": false,
+            "mandatory": false,
+            "defaultValue": "",
+            "columnComment": "approved/rejected，审批时回填，初始 null",
+            "columnOrder": 10,
+            "propertyName": "decision",
+            "accessType": "N",
+            "lazyFetch": false
+          },
+          {
+            "columnName": "flow_inst_id",
+            "fieldLabelName": "流程实例ID",
+            "fieldType": "string",
+            "columnType": "string",
+            "maxLength": 64,
+            "columnLength": 64,
+            "scale": 0,
+            "primaryKey": false,
+            "mandatory": false,
+            "defaultValue": "",
+            "columnComment": "提交时回填，初始 null",
+            "columnOrder": 9,
+            "propertyName": "flowInstId",
+            "accessType": "N",
+            "lazyFetch": false
+          },
+          {
+            "columnName": "id",
+            "fieldLabelName": "主键ID",
+            "fieldType": "string",
+            "columnType": "string",
+            "maxLength": 64,
+            "columnLength": 64,
+            "scale": 0,
+            "primaryKey": true,
+            "mandatory": true,
+            "defaultValue": "",
+            "columnComment": "稳定主键，服务端 uuid 生成",
+            "columnOrder": 1,
+            "propertyName": "id",
+            "accessType": "N",
+            "lazyFetch": false
+          },
+          {
+            "columnName": "item_name",
+            "fieldLabelName": "器材名称",
+            "fieldType": "string",
+            "columnType": "string",
+            "maxLength": 128,
+            "columnLength": 128,
+            "scale": 0,
+            "primaryKey": false,
+            "mandatory": true,
+            "defaultValue": "",
+            "columnComment": "必填非空白，API 校验",
+            "columnOrder": 3,
+            "propertyName": "itemName",
+            "accessType": "N",
+            "lazyFetch": false
+          },
+          {
+            "columnName": "purpose",
+            "fieldLabelName": "领用用途",
+            "fieldType": "string",
+            "columnType": "string",
+            "maxLength": 256,
+            "columnLength": 256,
+            "scale": 0,
+            "primaryKey": false,
+            "mandatory": true,
+            "defaultValue": "",
+            "columnComment": "必填非空白，API 校验",
+            "columnOrder": 5,
+            "propertyName": "purpose",
+            "accessType": "N",
+            "lazyFetch": false
+          },
+          {
+            "columnName": "quantity",
+            "fieldLabelName": "数量",
+            "fieldType": "number",
+            "columnType": "number",
+            "maxLength": 10,
+            "columnLength": 10,
+            "scale": 0,
+            "primaryKey": false,
+            "mandatory": true,
+            "defaultValue": "",
+            "columnComment": "正整数（>0 且整数），decimal(10,0)，API 校验",
+            "columnOrder": 4,
+            "propertyName": "quantity",
+            "accessType": "N",
+            "lazyFetch": false
+          },
+          {
+            "columnName": "request_no",
+            "fieldLabelName": "申请单号",
+            "fieldType": "string",
+            "columnType": "string",
+            "maxLength": 64,
+            "columnLength": 64,
+            "scale": 0,
+            "primaryKey": false,
+            "mandatory": true,
+            "defaultValue": "",
+            "columnComment": "平台生成唯一单号，前缀 AI_TEST_，唯一约束见发布SQL",
+            "columnOrder": 2,
+            "propertyName": "requestNo",
+            "accessType": "N",
+            "lazyFetch": false
+          },
+          {
+            "columnName": "reviewed_at",
+            "fieldLabelName": "审批时间",
+            "fieldType": "datetime",
+            "columnType": "datetime",
+            "maxLength": 0,
+            "columnLength": 0,
+            "scale": 0,
+            "primaryKey": false,
+            "mandatory": false,
+            "defaultValue": "",
+            "columnComment": "审批时回填，初始 null",
+            "columnOrder": 11,
+            "propertyName": "reviewedAt",
+            "accessType": "N",
+            "lazyFetch": false
+          },
+          {
+            "columnName": "status",
+            "fieldLabelName": "状态",
+            "fieldType": "string",
+            "columnType": "string",
+            "maxLength": 16,
+            "columnLength": 16,
+            "scale": 0,
+            "primaryKey": false,
+            "mandatory": true,
+            "defaultValue": "'draft'",
+            "columnComment": "draft/pending/approved/rejected，服务端维护，初始 draft",
+            "columnOrder": 8,
+            "propertyName": "status",
+            "accessType": "N",
+            "lazyFetch": false
+          }
+        ],
+        "relations": [],
+        "unverified": [
+          "physical structure and constraints",
+          "runtime behavior"
+        ]
+      },
+      "sha256": "f1c7e070e82355cf1e53942f6def4edf4871649a72fe244013590000a4196786"
+    },
+    {
+      "layer": "physical",
+      "tableId": "4_yRNFbJQGeJWUrkck-lrw",
+      "resourceId": "TestOnt01:H2",
+      "readAt": "2026-09-30T01:16:59.254Z",
+      "readback": "failed",
+      "errorType": "LocodeBackendError",
+      "accepted": false
+    }
+  ],
+  "comparison": {
+    "kind": "database-layer-comparison",
+    "completionEvidence": false,
+    "status": "incomplete",
+    "layers": [
+      {
+        "target": "locode-db://draft/TestOnt01%3AH2/4_yRNFbJQGeJWUrkck-lrw",
+        "status": "read",
+        "contentSha256": "eadae253d222955f7d45f52bf3c89de90142c27d88dd15fe04ccfb93151b4b3e",
+        "tableName": "VE_20260928_REQUEST",
+        "columnCount": 11,
+        "relationCount": null,
+        "unverified": [
+          "physical structure and constraints",
+          "runtime behavior"
+        ]
+      },
+      {
+        "target": "locode-db://metadata/TestOnt01%3AH2/4_yRNFbJQGeJWUrkck-lrw",
+        "status": "read",
+        "contentSha256": "55c269761be8d009f67a05a9c588f85c4d178b9656ba1e8fa64588634389cdba",
+        "tableName": "VE_20260928_REQUEST",
+        "columnCount": 11,
+        "relationCount": 0,
+        "unverified": [
+          "physical structure and constraints",
+          "runtime behavior"
+        ]
+      },
+      {
+        "target": "locode-db://physical/TestOnt01%3AH2/4_yRNFbJQGeJWUrkck-lrw",
+        "status": "unavailable",
+        "contentSha256": null,
+        "columnCount": null,
+        "relationCount": null,
+        "error": "无法完整核验物理表 VE_20260928_REQUEST，请检查数据源和 JDBC 元数据读取错误；不得将部分结构作为成功证据。"
+      }
+    ],
+    "coverage": [
+      {
+        "pair": "draft:metadata",
+        "leftColumns": 11,
+        "rightColumns": 11,
+        "matchedColumns": 11,
+        "comparedValues": 91
+      }
+    ],
+    "differenceCount": 0,
+    "differences": [],
+    "unresolvedCount": 0,
+    "unresolved": [],
+    "truncated": false,
+    "unverified": [
+      "requirements completeness and business runtime behavior",
+      "metadata relations are not physical foreign keys; verify each against its own intended contract",
+      "index/check/trigger semantics, driver type aliases and non-identical SQL default expressions",
+      "cross-layer atomicity; content digests identify reads, not a transactional database revision"
+    ],
+    "next": "Use each native layer target and complete intended checks for acceptance; read that layer for remaining differences when truncated."
+  },
+  "runtimeAcceptance": null,
+  "boundaries": [
+    "Read-only independent backend snapshots; concurrent reads are not an atomic DDL transaction.",
+    "Layer agreement is not requirements or runtime acceptance; missing layers are not passed.",
+    "Snapshot SHA256 identifies serialized evidence bytes, not a backend revision or loaded runtime."
+  ]
+}

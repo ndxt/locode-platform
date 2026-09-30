@@ -124,7 +124,7 @@ export function TableOperationPanel({
     await task(async () => {
       const fresh = await service.read();
       setRows(fresh);
-      setResults((current) => reconcileTableOperationResults(current, fresh, operation));
+      setResults((current) => reconcileTableOperationResults(current, fresh));
       setPreviews(null);
       setSyncConfirmed(false);
       setSelected((current) =>
@@ -177,7 +177,7 @@ export function TableOperationPanel({
       try {
         const fresh = await service.read();
         setRows(fresh);
-        setResults((current) => reconcileTableOperationResults(current, fresh, operation));
+        setResults((current) => reconcileTableOperationResults(current, fresh));
         setSelected((current) =>
           current.filter((key) => fresh.some((row) => row.key === key && row.eligible)),
         );

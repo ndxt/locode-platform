@@ -1145,8 +1145,8 @@ export class LocodeDatabaseService {
       );
       assertDatabaseDraftReadback(body, nextPayload);
     } catch (error) {
-      return {
-        ...createDraftMutationResult({
+      throw new LocodePartialWriteError(error, {
+        result: createDraftMutationResult({
           operation: 'save_draft_table_columns',
           confirmed: true,
           resourceId: resource.serviceId,
@@ -1160,10 +1160,9 @@ export class LocodeDatabaseService {
           method: 'PUT',
           payload: body,
         }),
-        issues: [
-          `草稿已保存，但回读失败：${error instanceof Error ? error.message : String(error)}；请重试读取，不要重复保存。`,
-        ],
-      };
+        completedCount: 1,
+        failureTarget: 'Database draft save readback; reread before retrying the confirmed write',
+      });
     }
     const nextDraft = { ...nextPayload };
     return createDraftMutationResult({

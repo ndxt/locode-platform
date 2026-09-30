@@ -170,3 +170,81 @@ ONT-M2-001 表和字段绑定适配器 的作用我能理解，因为我们需�
 
 二、接上面的场景，这是本体文件 变为待保存状态，这是正确的，但是保存（Ctrl+S）就会报错 “此文件已被其他标签页或编辑器更新，未保存修改已保留。请在同步恢复中比较版本后处理”， 显然现在就是我一个人在操作这个，不会和其他人或者后台冲突的。
 
+# 我们来讨论一下这个流程 
+
+发布流程（文档里已详述）
+
+保存 → 校验已保存草稿 → 处理诊断（error 清零）
+→ 暂存设计评审（服务端在后台草稿打 x-design-review 回执）
+→ 同步远端模型（把带回执的正文拉回本地）
+→ 重新校验 → 确认设计评审（勾选 + 必填评审说明）
+→ 发布预检（ready / blocked / confirmation-required + token）
+→ 发布新版本（快照不可变版本、重建依赖索引）
+→ 同步远端模型刷新本地
+
+这个流程是不是太复杂了。 你看我说的下面的流程是否有缺陷或者什么没有考虑的地方（也就是比现在流程减弱的地方）：
+
+1 : 保存
+2: ->同步远端模型
+3: ->设计评审（更爱为设计评审） （同时添加 评审意见）
+4: ->修改问题 （3 不提交 评审意见前可以 修改）
+5: ->保存 ，界面上再次出现设计评审，进入 3
+6: -> 发布 
+
+其中 4 和 5 是可选的， 不知道上面的 发布预检 有什么用。
+
+---------------------------------------------------------
+
+发布流程重构完成（未提交，等你验证）
+
+新流程（已实现）
+
+保存 → （自动同步 + 自动校验）→ 诊断列表 + 评审表单
+→（可选多轮"修改→保存"，列表保留标注、意见草稿保留）
+→ 提交设计评审（内部 暂存→确认 连发 → 自动同步）
+→ 发布（warning 勾选内联确认，服务端门禁兜底）→ 自动同步
+
+后端（6 文件改 + 1 删 1 增）
+
+- publication-preview 端点彻底删除：Controller 端点、Service 接口/实现、OntologyPublication.preview() 全部移除，无残留
+- token → 布尔确认位：enforce(..., boolean warningsConfirmed)，服务端两段式强制——不带确认位发布被 ONT-PUB-602 拒绝并返回诊断清单，确认后重发即过；x-publish-review 不再记 token。令牌“防内容变化”职责本就由评审回执（contentHash +
+- 编译修复：删掉的 canonical 唯一消费者是 OntologyDesignReview（hash/sameRevisions），已将同实现内联为私有方法，行为不变
+- 测试：OntologyPublicationTest（新，4 用例）替代原 PreviewTest；BusinessPilot/Closeout/DesignReview/UnboundAction/Stage5 同步改新契约，17 用例全绿
+
+前端（ModelReview.tsx 重写）
+
+- 删按钮三个：“暂存设计评审”、“同步远端模型”、“发布预检”（publication/publishAck state 与 4 个 action 一并删除，只剩 check|submit|publish）
+- 提交设计评审 = stage→approve 连发，成功后自动同步；中断恢复（暂存已落库、确认失败）时重校验后只发确认不重复暂存
+- 保存后自动校验（同一正文指纹只跑一次、失败不重试，保留“重新校验”手动入口）；校验前自动同步（远端分歧时拉回并自动重校验闭环，同指纹只试一次防震荡）
+- 发布：校验结果中的 warning（排除 ONT-BIND-121，与服务端同口径）内联列表 + 勾选后单按钮发布 {"confirmWarnings": true}
+- 评审意见草稿跨循环保留（ref 持有、onChange 零 setState，IME 安全；换文件/换连接才清空）
+- 测试 117/117 全绿（含新增：连发顺序、中断恢复、自动校验、自动同步、草稿保留、发布 body、601/602 兜底展示）
+
+文档
+
+ontology-enhancement-proposal.md §4.4 与发布入口段重写为新状态链；storage-design、diagnostics-codes（602 描述）、closeout-api（publish 协议）、test-case（DEV-02）同步更新；progress-history 属历史记录未改写。
+
+-----------------------------------
+
+与本次无关的既有问题（未处理）
+
+- OntologyBusinessPilotTest:136 NPE 与 OntologyStage5IntegrationTest SQL 路径失败在 HEAD 上同样复现（后者是 BestPractice 目录两次迁移后 9 个测试文件仍引旧路径 document/dde/BestPractice/...，实际文件在 document/workflow/Description/最佳实践/sql/）
+- locode-www 根 type-check 失败在 vendor/claude-lib/packages/locode-mcp（vendor 既有 TS 错）
+- 另发现根 pom 默认 skipTests=true，跑测试须 -DskipTests=false
+
+验证通过后告诉我“提交”即可。要不要顺手修 Stage5 那批测试的 SQL 旧路径（一行路径替换 ×9 文件），或排查你 todolist 里记录的 Ctrl+S externalConflict 问题，你定。
+
+
+# 发布流程 中 关于自动同步和自动校验 疑点确认
+
+1. 保存的时候 不需要 自动校验， 是否需要自动同步，我觉得这个需要讨论一下。 另外是否有必要添加一个手动同步。
+2. 模型校验与评审 页面上的 重新校验 名称 更改为 技术检查，在点击技术检查时 应该自动同步一下，如果有冲突 ，需要先处理冲突
+————
+不知道现在的流程是否是这样。现在的提示：
+```text
+保存后自动校验，随后提交设计评审
+保存后自动校验后台模块合并草稿（含其他分组）；提交设计评审时依次完成暂存与确认并自动同步远端。
+
+远端内容有更新，已自动同步；同步完成后将自动重新校验。
+```
+这个提示 和我上面描述的不一致，

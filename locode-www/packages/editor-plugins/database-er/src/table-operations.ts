@@ -83,22 +83,29 @@ export function buildTableOperationRows(
     const completed =
       operation === 'publish' || operation === 'revert'
         ? publishStatus === 'S'
-        : Boolean(meta && real?.status === 'matched');
+        : kind === 'physical_missing'
+          ? // 物理表已被删除：反向工程的完成态是"已标记待重建"（草稿回到新建 N），
+            // 物理表在重建发布前仍缺失属预期，不能按 matched 核验。
+            publishStatus === 'N'
+          : Boolean(meta && real?.status === 'matched');
     const eligible =
       operation === 'publish'
         ? Boolean(tableId && canPublishTable(kind, publishStatus))
         : operation === 'revert'
           ? Boolean(meta && publishStatus !== 'S')
-          : physicalExists;
+          : // 反向工程对物理表已删除的表也可执行：服务端会标记待重建而不报错。
+            physicalExists || Boolean(meta);
     const status =
-      publishStatus === 'N'
-        ? '未发布'
-        : publishStatus === 'W'
-          ? '待发布更新'
-          : kind === 'physical_only'
-            ? '仅物理表'
-            : kind === 'physical_missing'
-              ? '物理表缺失'
+      kind === 'physical_missing'
+        ? publishStatus === 'N'
+          ? '待重建'
+          : '物理表缺失'
+        : publishStatus === 'N'
+          ? '未发布'
+          : publishStatus === 'W'
+            ? '待发布更新'
+            : kind === 'physical_only'
+              ? '仅物理表'
               : real?.status === 'different'
                 ? '物理结构有变化'
                 : publishStatus === 'S'
@@ -107,16 +114,18 @@ export function buildTableOperationRows(
     const reason = eligible
       ? ''
       : operation === 'sync'
-        ? '物理表不存在，无法反向工程'
+        ? '没有物理表与元数据，无需反向工程'
         : operation === 'revert'
           ? !meta
             ? '新建草稿没有正式元数据，保留并跳过'
             : '没有待撤销变更'
           : !tableId
             ? '没有表结构草稿'
-            : publishStatus === 'S'
-              ? '没有待发布变更'
-              : '请先处理物理表与元数据差异';
+            : kind === 'physical_missing'
+              ? '物理表已删除，请先反向工程标记重建'
+              : publishStatus === 'S'
+                ? '没有待发布变更'
+                : '请先处理物理表与元数据差异';
     return {
       key: resourceId
         ? tableOperationKey(
@@ -171,7 +180,7 @@ function isDefiniteRejection(error: unknown) {
     ((status >= 400 && status < 500 && status !== 408) || status >= 600)
   );
 }
-function completed(rows: TableOperationRow[], row: TableOperationRow, operation: TableOperation) {
+function completed(rows: TableOperationRow[], row: TableOperationRow) {
   const current = rows.find((item) => item.key === row.key);
   return current?.completed === true;
 }
@@ -206,7 +215,7 @@ export async function executeTableOperation(
     writeReturned = true;
     report({ phase: 'checking', message: '核对服务端结果' });
     const rows = bundle ? service.accept(bundle) : await service.read();
-    if (!completed(rows, row, operation)) throw new Error('服务端尚未确认操作完成');
+    if (!completed(rows, row)) throw new Error('服务端尚未确认操作完成');
     return {
       phase: 'success',
       message:
@@ -223,8 +232,7 @@ export async function executeTableOperation(
     report({ phase: 'checking', message: '请求异常，正在核对服务端状态' });
     try {
       const rows = await service.read();
-      if (completed(rows, row, operation))
-        return { phase: 'success', message: '已核实服务端操作成功' };
+      if (completed(rows, row)) return { phase: 'success', message: '已核实服务端操作成功' };
     } catch {
       /* Keep the write outcome uncertain if readback is unavailable. */
     }
@@ -238,14 +246,13 @@ export async function executeTableOperation(
 export function reconcileTableOperationResults(
   results: Record<string, TableOperationResult>,
   rows: TableOperationRow[],
-  operation: TableOperation,
 ) {
   return Object.fromEntries(
     Object.entries(results).map(([key, result]) => {
       const row = rows.find((item) => item.key === key);
       return [
         key,
-        result.phase === 'uncertain' && row && completed(rows, row, operation)
+        result.phase === 'uncertain' && row && completed(rows, row)
           ? { phase: 'success', message: '已核实服务端操作成功' }
           : result,
       ];

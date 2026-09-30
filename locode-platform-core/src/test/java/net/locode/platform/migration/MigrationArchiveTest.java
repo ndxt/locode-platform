@@ -3,11 +3,16 @@ package net.locode.platform.migration;
 import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.migration.dao.MigrationStoreDao;
 import net.locode.platform.migration.dto.MigrationObjectType;
-import net.locode.platform.migration.service.*;
+import net.locode.platform.migration.service.MigrationLegacyArchive;
+import net.locode.platform.migration.service.MigrationPolicy;
+import net.locode.platform.migration.service.MigrationProjection;
 import org.h2.jdbcx.JdbcDataSource;
-import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+
 import java.util.UUID;
 
 class MigrationArchiveTest {

@@ -277,7 +277,7 @@ class MetaDataManagerImplColumnBehaviorTest {
         ReflectionTestUtils.setField(manager, "metaTableDao", mock(MetaTableDao.class));
         ReflectionTestUtils.setField(manager, "metaDataCache", cache);
         ReflectionTestUtils.setField(manager, "dictionaryManager", mock(DictionaryManager.class));
-        ReflectionTestUtils.setField(manager, "tableBaselineManager", mock(net.locode.platform.resource.service.TableBaselineManager.class));
+        ReflectionTestUtils.setField(manager, "tableBatchManager", mock(net.locode.platform.resource.service.TableBatchManager.class));
         return manager;
     }
 

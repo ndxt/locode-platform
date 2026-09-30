@@ -33,6 +33,7 @@
     "@locode2/skills": "workspace:2.0.1"
   },
   "devDependencies": {
+    "@local/claude-code-agent-locode-mcp": "workspace:*",
     "@types/node": "^22.10.2",
     "esbuild": "^0.25.0",
     "tsx": "^4.21.0",

@@ -161,3 +161,41 @@ CONTEXT-12补齐单表投影及有界完整目录/字段分页；08:39相同目�
 08:42新评测标签14恢复原会话；现有标签13在租户管理页，未接管或刷新。导航工具超时后实际页面加载成功、自动登录校验通过，未提交验证码。独立后台snapshot-before-attempt-13/ontology-before-attempt-13确认仍revision948和版本5错误。本轮尚未发送接续。
 
 页面历史技能正文和磁盘locode/SKILL.md均将根id泛化到所有文档，minimal-dsl重复；canonical本体schema无根id且拒绝附加属性。指导冲突归因高，作为模型生成错误的贡献因素，非唯一根因证明。候选路径skills/locode/{SKILL.md,references/artifact-identity.md,references/minimal-dsl.md}及locode-ontology/references/objects-actions.md；IDENTITY-2删除错误泛化、明确存储/语义身份和现有宿主分配行为，未放宽schema或手工改本体。回归：同一fileId、canonical根结构、真实诊断通过、语义及跨域运行另验。详见[交付记录](../../2026-09-29-ontology-storage-identity-guidance.md)。
+
+## VERTICAL-COMPACT-001：旧会话手动压缩未减少上下文
+
+2026-09-30 09:32:25～09:32:35，旧 session_78ed1e95-7915-4adf-a9ea-c9e42e903df2 的 `/compact` 界面反馈 231376→231376、no_token_reduction。来源为当前浏览器；本次压缩对应请求 Trace、usage、原因未完整采集，不用旧 attempt-14 Trace 冒充压缩 Trace。候选路径 vendor/claude-lib/packages/core/src/vendor/claude-code-core/transcript.ts 与 test/runtime-compaction-budget.test.ts；已确认未减量现象，尚无根因归因。
+
+恢复：保留旧历史，09:35 在同应用新建 ShenBi 会话 session_c58509ab-83b9-4dc4-8dce-7922e80c36cb，完整 R01～R12 与固定成果 ID、计划和后台检查点交接一次。Trace trace_d9cff5b2-1945-472d-96e9-cce674493311。这属于监控辅助，不是无辅助故障恢复通过。回归标准：压缩预算确实降低且保留完整分母、稳定 ID、未确认提交与下一步；无有效压缩时有界恢复，不循环调用或重复提交；真实模型完成余项并独立验收。未改运行中引擎。
+
+## VERTICAL-CONTEXT-005：新会话前四分钟工具结果占比达到约78%
+
+同 attempt-15，09:38:38.220 metadata context.analyzed 本地估算104018，toolResultTokens81597（含 skillReferenceTokens18530），toolSchemaTokens10487；不是提供方输入账单。UI 在此前显示技能参考、节点契约和三个完整接口及既有流程参考读取；尚未采集全参数、结果片段及逐项预算，不能断言同名调用重复或某次读取无必要。
+
+真实加载 buildId=57a87cdbb580-2026-09-30T01:24:39.362Z，registry=fnv1a-110559d0。候选方向是按需技能参考、契约字段投影、既有成果摘要/定向读取及保留在历史中的大结果预算；候选源码为 vendor/claude-lib 的上下文投影与运行时预算（test/context-projection.test.ts、test/context-budget.test.ts、test/runtime-compaction-budget.test.ts）。实际来源占比已确认，根因和具体冗余归因仍低置信度。成果版本以独立快照为准，不用模型自述认定发布/语义通过。
+
+恢复/回归标准：补参数和结果大小证据后定位可减少项；同模型、同完整需求、同版本、同验收比较实际完成轮 usage 与质量，不以单次估算/缓存取代评测。当前保持 Agent 执行，不热改运行时；本问题留在同条件评测前检查，不能宣称 token 目标已完成。
+
+## VERTICAL-RECOVERY-001：参数修复的临时指令泄漏到正常模型轮
+
+attempt-16 四组参数拒绝均经一次定向恢复完成，恢复后实际工具 schema 还原；但历史 user 指令仍要求只能调用原工具，QueryEngine 未对失效指令做模型投影。本体工具的 ONT-REV-702 是真实设计评审门禁，未将它当成参数错误或绕过。多次调用的字段和 inputHash 不同，不合并为同参数重复。指令泄漏归因高，现场循环全部归因仍需真实复测。
+
+监控10:09:28主动停止以修复，checkpoint02:09:28.209Z、CLIENT_ABORTED；这是监控维护，不是用户新暂停或网络失败。20个完成轮input481738/output7031/cache_read1465600，未完成轮usage=null。10:06:23本地流程Write展开diff后单次允许，没有确认后台保存。10:27:31独立快照revision1002：5份既有文档身份/摘要不变，完整R01～R12且checks全空；流程仍仅本地，未知提交先读。详细参数恢复证据、源码/修复边界和回归标准见[LONGTASK-7](../../2026-09-30-tool-input-recovery-scope.md)。定向35/35、vendor912/912、core/node编译及browser检查通过；真实模型、其余域和运行验收未完成。
+
+## VERTICAL-FLOW-001：流程模块规范字段未被技能和反馈明确指出
+
+attempt-17 已在 TodoWrite 一次参数恢复后转入工具发现及 artifact validate，LONGTASK-7 的真实恢复后工具选择得到证据。随后流程暂存多次因模块归属失败；模型写入根 moduleId，与编辑器/同步所需 attrs.moduleId 不一致。18个stage事件含6个未执行的参数拒绝，其余执行失败；未逐一取得完整参数的调用不合计为同参数重复。10:43:19监控主动停止以加载修复，不归网络或新用户暂停。
+
+流程技能/工具投影/同步前只读诊断修复与3项新增回归见 [FLOW-GEN-1](../../2026-09-30-workflow-module-contract.md)。10:55快照 revision1003，仍5份已有文档、R01～R12 checks为空，流程尚未后台确认；52完成轮input1769323/output3393/cache_read3978560，其余usage=null。缓存及本地上下文估算不当账单，progress与最终同Trace不重复累计。
+
+## VERTICAL-DB-002：合并后的回读失败被普通成功返回
+
+MCP全量回归发现10项既有数据库回读保护断言失败，源码24ca2b06f合并将独立回读异常返回为普通成功结果。恢复部分写入错误、保留已完成PUT回执和失败目标，活动记录区分写入与回读失败；无重放/伪造草稿。详见 [DB-VERIFY-7](../../2026-09-30-database-readback-failure.md)。这是通用源码及测试证据，不声称五域样本现场已发生数据丢失。
+
+## VERTICAL-FLOW-002：新草稿仍被旧拒绝请求挡住
+
+attempt-18，Trace trace_7020df85-e0fa-4b78-bd41-415f659aeb38，11:07:46.777接续，同一session_c58509ab-83b9-4dc4-8dce-7922e80c36cb、Max/glm-5.3/中等思考开启/子代理关闭。Agent单次Edit删除根moduleId、写入attrs.moduleId=9608a7606877b2452a1cdc；11:08:21.974请求、11:08:44.432单次允许，等待22458ms，授权仅该文件编辑，不证明后台保存。
+
+随后多个malformed_tool_json与正常恢复交替；局部文本出现Z.ai analyze_image占位URL，但无本地工具执行，继续沿用VERTICAL-PROTOCOL-001。11:18～11:21实际stage仍返回“请选择流程所属业务模块”，11:21:33监控停止以修复队列，checkpoint03:21:33.390Z、CLIENT_ABORTED，不归新的用户暂停或网络。34个完成轮input1290389/output2206/cache_read3191232，未完成轮usage=null；progress与最终同Trace不重复计数。11:21:59独立后台revision1003仍5份文档、无流程、R01～R12检查为空，计划hash不变。
+
+当前浏览器同步面板确认失败1/待同步2/冲突0/待恢复0及归属错误。源码严格顺序导致旧validation失败挡住后继草稿；新17项回归验证完整同身份新版本替换与并发/未知结果保护。详见 [SYNC-RECOVERY-1](../../2026-09-30-rejected-draft-recovery.md)。归因对机制高，现场完整载荷与恢复结果另验；不清空IndexedDB、不重放commit、不手工补写业务。

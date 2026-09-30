@@ -3,6 +3,7 @@ package net.locode.platform.resource.service.impl;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.algorithm.BooleanBaseOpt;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.ObjectException;
@@ -13,6 +14,7 @@ import com.centit.support.database.metadata.TableField;
 import com.centit.support.database.utils.DBType;
 import com.centit.support.database.utils.FieldType;
 import com.centit.support.database.utils.PageDesc;
+import net.locode.platform.application.service.ApplicationResourcesManager;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
@@ -23,12 +25,14 @@ import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.service.MetaDataManager;
 import net.locode.platform.resource.transaction.AbstractDBConnectPools;
 import net.locode.platform.resource.utils.JdbcTableVerification;
+import net.locode.platform.resource.utils.TableStructureState;
 import net.locode.platform.resource.vo.MetaTableCascade;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.tuple.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.BeanWrapperImpl;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,6 +52,8 @@ public class MetaDataManagerImpl implements MetaDataManager {
     private static final Logger logger = LoggerFactory.getLogger(MetaDataManagerImpl.class);
     private static final String CONTAIN_SCHEMA = "schema";
     private static final String CONTAIN_ORACLE = "oracle";
+    private static final Set<String> TABLE_PROPS = Set.of("fulltextSearch", "writeOptLog", "deleteTagField", "checkVersionField", "accessType", "objectTitle", "tableLabelName", "tableComment");
+    private static final Set<String> COLUMN_PROPS = Set.of("fieldLabelName", "columnComment", "accessType", "mandatory", "lazyFetch", "referenceType", "referenceData", "checkRuleId", "checkRuleParams", "autoCreateCondition", "autoCreateRule", "autoCreateParam", "sensitiveType");
 
     @Autowired
     private DataServiceDao dataServiceDao;
@@ -71,7 +77,10 @@ public class MetaDataManagerImpl implements MetaDataManager {
     private DictionaryManager dictionaryManager;
 
     @Autowired
-    private net.locode.platform.resource.service.TableBaselineManager tableBaselineManager;
+    private ApplicationResourcesManager applicationResourcesManager;
+
+    @Autowired
+    private net.locode.platform.resource.service.TableBatchManager tableBatchManager;
 
 
     public MetaDataManagerImpl(){
@@ -107,23 +116,21 @@ public class MetaDataManagerImpl implements MetaDataManager {
             metaTables = metaTableDao.listObjectsByProperties(Map.of("serviceId", databaseCode));
         }
 
-        // Read the complete selected scope before making any platform writes.
-        Map<String, JSONObject> baselines = tableBaselineManager.capture(databaseCode, dbTables);
         Triple<List<SimpleTableInfo>, List<Pair<MetaTable, SimpleTableInfo>>, List<MetaTable>> triple =
             compareMetaBetweenDbTables(metaTables, dbTables,  (o1, o2) ->
                     Strings.CS.compare(o1.getTableName().toUpperCase(), o2.getTableName().toUpperCase()));
-        tableBaselineManager.confirmMissing(databaseCode, triple.getRight());
+        tableBatchManager.confirmMissing(databaseCode, triple.getRight());
         if (triple.getLeft() != null && !triple.getLeft().isEmpty()) {
             addSyncData(databaseCode, recorder, triple.getLeft());
         }
         if (triple.getRight() != null && !triple.getRight().isEmpty()) {
-            deleteSyncData(triple.getRight());
+            markPendingRebuild(triple.getRight(), recorder);
         }
         if (triple.getMiddle() != null && !triple.getMiddle().isEmpty()) {
             updateSyncData(recorder, triple.getMiddle());
         }
         // 批量反向工程同步涉及多表增删改，整体 evict 最稳妥（sync 是低频管理操作）
-        tableBaselineManager.record(databaseCode, recorder, baselines, tableNames);
+        tableBatchManager.record(databaseCode, tableNames);
         metaDataCache.evictAll();
         if (tableNames == null) {
             Set<String> names = new java.util.LinkedHashSet<>();
@@ -509,12 +516,15 @@ public class MetaDataManagerImpl implements MetaDataManager {
         return metaColumn;
     }
 
-    private void deleteSyncData(List<MetaTable> deleteTables) {
-        for (MetaTable table : deleteTables) {
-            metaTableDao.deleteObjectReferences(table);
-            metaTableDao.deleteObjectById(table.getTableId());
-            //将对应的设计表格设置为 新建，这样保留的结构也可以在页面上删除
-            tableBaselineManager.remove(table);
+    /**
+     * 物理表已被外部删除：保留元数据与草稿内容，将元数据标记为待重建（table_state=W），
+     * 草稿发布状态置为新建（N）；再次发布时按新建表生成 DDL 即可重建物理表。
+     */
+    private void markPendingRebuild(List<MetaTable> missingTables, String recorder) {
+        for (MetaTable table : missingTables) {
+            table.setTableState("W");
+            table.setLastUpdator(recorder);
+            metaTableDao.updateObject(new String[]{"tableState", "lastUpdator"}, table);
             TableStruct draft = tableStructDao.getTableByName(table.getServiceId(), table.getTableName());
             if (draft != null) tableStructDao.updatePublishStatus(draft.getTableId(), "N");
         }
@@ -568,7 +578,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
     public void updateMetaTable(MetaTable metaTable) {
         metaTableDao.updateObject(metaTable);
         metaDataCache.evictTableInfo(metaTable.getTableId());
-        tableBaselineManager.refreshDraftStatus(metaTable.getTableId());
+        tableBatchManager.refreshDraftStatus(metaTable.getTableId());
     }
 
     @Override
@@ -668,7 +678,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
         validateMetaColumnBehavior(metaColumn);
         metaColumnDao.updateObject(metaColumn);
         metaDataCache.evictTableInfo(metaColumn.getTableId());
-        tableBaselineManager.refreshDraftStatus(metaColumn.getTableId());
+        tableBatchManager.refreshDraftStatus(metaColumn.getTableId());
     }
 
     @Override
@@ -677,7 +687,90 @@ public class MetaDataManagerImpl implements MetaDataManager {
         validateMetaColumnBehavior(metaColumn, true);
         metaColumnDao.updateObjectWithNullField(metaColumn);
         metaDataCache.evictTableInfo(metaColumn.getTableId());
-        tableBaselineManager.refreshDraftStatus(metaColumn.getTableId());
+        tableBatchManager.refreshDraftStatus(metaColumn.getTableId());
+    }
+
+    /** 按明确元数据 ID 批量修补表或同名汇总字段的白名单属性；列修补复用单列校验与落库路径。 */
+    @Override
+    public JSONArray patchMetadata(JSONObject form, String user, boolean columnPatch) {
+        List<MetaTable> tables = new ArrayList<>();
+        for (String id : ids(form)) {
+            MetaTable table = metaTableDao.getObjectById(id);
+            if (table == null) throw invalid("target_missing");
+            tables.add(table);
+        }
+        for (MetaTable table : tables) applicationResourcesManager.assertDataServicePower(table.getServiceId(), user);
+        JSONObject patch = form.getJSONObject("props");
+        if (patch == null || patch.isEmpty()) throw invalid("invalid_patch", "props");
+        String columnName = columnPatch ? patch.getString("columnName") : null;
+        if (columnPatch && (columnName == null || columnName.isBlank())) throw invalid("invalid_patch", "columnName");
+        Set<String> allowed = columnPatch ? COLUMN_PROPS : TABLE_PROPS;
+        for (String key : patch.keySet()) if (!(columnPatch && "columnName".equals(key)) && !allowed.contains(key)) throw invalid("invalid_patch", key);
+        JSONArray result = new JSONArray();
+        for (MetaTable original : tables) {
+            metaTableDao.listObjectsBySql("select * from F_META_TABLE where TABLE_ID = ? for update", new Object[]{original.getTableId()});
+            MetaTable table = metaTableDao.getObjectWithReferences(original.getTableId());
+            JSONObject item = identity(table.getServiceId(), table.getTableId(), table.getTableName());
+            if (columnPatch) {
+                MetaColumn column = table.getColumns().stream().filter(c -> TableStructureState.key(c.getColumnName()).equals(TableStructureState.key(columnName))).findFirst().orElse(null);
+                if (column == null) { skip(item, "column_missing"); result.add(item); continue; }
+                applyPatch(column, patch, COLUMN_PROPS);
+                // Full current record, not a default-initialized partial PO; validation runs before persistence.
+                updateMetaColumnWithNullField(column);
+            } else {
+                applyPatch(table, patch, TABLE_PROPS);
+                metaTableDao.updateObject(patch.keySet().toArray(String[]::new), table);
+                metaDataCache.evictTableInfo(table.getTableId());
+            }
+            TableStruct draft = tableStructDao.getTableByName(table.getServiceId(), table.getTableName());
+            if (draft != null) {
+                draft = tableStructDao.getObjectById(draft.getTableId());
+                tableStructDao.updatePublishStatus(draft.getTableId(), tableBatchManager.status(draft));
+            }
+            item.put("status", "updated"); result.add(item);
+        }
+        return result;
+    }
+
+    private List<String> ids(JSONObject form) {
+        JSONArray values = form.getJSONArray("tableIds");
+        if (values == null || values.isEmpty() || values.size() > 100) throw invalid("targets_required");
+        LinkedHashSet<String> ids = new LinkedHashSet<>();
+        for (Object value : values) {
+            if (!(value instanceof String id) || id.isBlank()) throw invalid("targets_required");
+            ids.add(id);
+        }
+        return ids.stream().sorted().toList();
+    }
+
+    static void applyPatch(Object target, JSONObject patch, Set<String> allowed) {
+        BeanWrapperImpl bean = new BeanWrapperImpl(target);
+        for (String property : patch.keySet()) {
+            if (!allowed.contains(property)) continue;
+            Object value = patch.get(property);
+            if (value instanceof String text && text.isBlank()) value = null;
+            if (value != null && ("fulltextSearch".equals(property) || "writeOptLog".equals(property))) {
+                Boolean flag = BooleanBaseOpt.castObjectToBoolean(value, null);
+                if (flag == null) throw invalid("invalid_patch", property);
+                value = flag ? "T" : "F";
+            }
+            if (value != null && ("mandatory".equals(property) || "lazyFetch".equals(property))) {
+                value = BooleanBaseOpt.castObjectToBoolean(value, null);
+                if (value == null) throw invalid("invalid_patch", property);
+            }
+            try { bean.setPropertyValue(property, value); }
+            catch (RuntimeException e) { throw invalid("invalid_patch", property); }
+        }
+    }
+
+    private static JSONObject identity(String resourceId, String tableId, String name) {
+        return JSONObject.of("resourceId", resourceId, "tableId", tableId, "tableName", name);
+    }
+    private static void skip(JSONObject item, String reason) {
+        item.put("status", "skipped"); item.put("reason", reason); item.put("message", I18nSupport.getMessage("error.metadata." + reason));
+    }
+    private static ObjectException invalid(String reason, Object... args) {
+        return new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.metadata." + reason, args));
     }
 
     private void normalizeMetaColumnBehavior(MetaColumn metaColumn) {

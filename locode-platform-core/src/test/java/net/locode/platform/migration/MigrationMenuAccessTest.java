@@ -1,5 +1,6 @@
 package net.locode.platform.migration;
 
+import com.centit.support.common.TreeNode;
 import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.application.dao.ModuleInfoDao;
 import net.locode.platform.application.po.ApplicationInfo;
@@ -11,7 +12,7 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.test.util.ReflectionTestUtils;
-import com.centit.support.common.TreeNode;
+
 import java.util.List;
 
 class MigrationMenuAccessTest {

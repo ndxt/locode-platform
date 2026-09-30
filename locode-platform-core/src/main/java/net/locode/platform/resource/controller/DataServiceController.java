@@ -202,7 +202,6 @@ public class DataServiceController extends BaseController {
                     I18nSupport.getMessage("error.611.unsupported_resource_type_test"));
         }
         try {
-            builtInH2DatabaseLocator.resolveRuntimeLocation(dataService);
             AbstractDBConnectPools.testConnect(dataService);
             return ResponseData.makeSuccessResponse(I18nSupport.getMessage("info.200.connect_test_success"));
         } catch (SQLException e) {

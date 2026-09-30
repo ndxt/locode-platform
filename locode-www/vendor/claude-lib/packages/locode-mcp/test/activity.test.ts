@@ -488,8 +488,9 @@ test('database row partial failure reports only rows confirmed written', async (
   assert.equal(activities[2]?.failure?.code, 'PARTIAL_WRITE');
 });
 
-test('draft column save reports the persisted table when readback fails', async () => {
+test('draft column save preserves the write receipt but reports failed readback', async () => {
   let draftReadCount = 0;
+  let writeCount = 0;
   const service = new LocodeArtifactService({
     applicationId: 'app-db-columns-partial',
     baseUrl: 'https://locode.example',
@@ -528,6 +529,7 @@ test('draft column save reports the persisted table when readback fails', async 
           : jsonResponse({ error: 'draft readback unavailable' }, 500);
       }
       if (pathname.endsWith('/res/table') && method === 'PUT') {
+        writeCount++;
         return jsonResponse({ code: 0, data: { saved: true } });
       }
       return jsonResponse({ code: 0, data: [] });
@@ -541,21 +543,26 @@ test('draft column save reports the persisted table when readback fails', async 
     return activity;
   };
 
-  const saved = await executeLocodeArtifactToolWithActivity(
-    service,
-    LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME,
-    {
+  await assert.rejects(
+    executeLocodeArtifactToolWithActivity(service, LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME, {
       resourceId: 'db-columns',
       tableId: 'draft-orders',
       columns: [{ columnName: 'id', fieldType: 'long' }],
       confirmWrite: true,
+    }),
+    (error: unknown) => {
+      assert.ok(error instanceof LocodePartialWriteError);
+      assert.equal(error.details.completedCount, 1);
+      assert.match(error.details.failureTarget ?? '', /readback/);
+      assert.equal((error.details.result as { draftTable?: unknown }).draftTable, undefined);
+      return true;
     },
   );
-  assert.match(JSON.stringify(saved), /草稿已保存，但回读失败/);
+  assert.equal(writeCount, 1);
 
   assert.deepEqual(
     activities.map((activity) => activity.phase),
-    ['started', 'succeeded'],
+    ['started', 'succeeded', 'failed'],
   );
   const target = activities[1]?.targets[0];
   assert.equal(target?.kind, 'database');

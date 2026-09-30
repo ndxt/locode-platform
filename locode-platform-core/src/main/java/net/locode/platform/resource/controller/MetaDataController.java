@@ -3,7 +3,9 @@ package net.locode.platform.resource.controller;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
-import com.centit.support.algorithm.*;
+import com.centit.support.algorithm.CollectionsOpt;
+import com.centit.support.algorithm.DatetimeOpt;
+import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.metadata.SimpleTableInfo;
 import com.centit.support.database.utils.*;
@@ -12,7 +14,6 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.application.service.ApplicationResourcesManager;
-import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.controller.BaseController;
@@ -175,7 +176,7 @@ public class MetaDataController extends BaseController {
             description = "请求体 tablesDesc 包含以下字段：\n" +
                     "- databaseId (String): 数据库资源ID，必填\n" +
                     "- tableNames (String[]): 要同步的表名数组，必填\n" +
-                    "只更新正式元数据和结构基线；保留草稿正文，仅重新计算发布状态。返回两类 ID。")
+                    "只更新正式元数据；保留草稿正文，仅依据真实结构重新计算发布状态。返回两类 ID。")
     @PostMapping("/syncTables")
     @WrapUpResponseBody
     public JSONObject syncTablesMateData(@RequestBody JSONObject tablesDesc, HttpServletRequest request) {
@@ -422,21 +423,18 @@ public class MetaDataController extends BaseController {
             .content("删除关联关系：" + relationId));
     }
 
-    @Autowired
-    private net.locode.platform.resource.service.TableBatchManager tableBatchManager;
-
     @Operation(summary = "按明确元数据 ID 批量修改表属性", description = "tableIds + props；未提交字段不修改，显式 null 清空")
     @PutMapping("/batchUpdateTable")
     @WrapUpResponseBody
     public JSONArray batchUpdateTableProps(@RequestBody JSONObject form, HttpServletRequest request) {
-        return tableBatchManager.patchMetadata(form, SessionDataUtils.assertGetSessionUser(request).getUserCode(), false);
+        return metaDataManager.patchMetadata(form, SessionDataUtils.assertGetSessionUser(request).getUserCode(), false);
     }
 
     @Operation(summary = "按明确元数据 ID 批量修改同名字段属性")
     @PutMapping("/batchUpdateColumn")
     @WrapUpResponseBody
     public JSONArray batchUpdateTableColumns(@RequestBody JSONObject form, HttpServletRequest request) {
-        return tableBatchManager.patchMetadata(form, SessionDataUtils.assertGetSessionUser(request).getUserCode(), true);
+        return metaDataManager.patchMetadata(form, SessionDataUtils.assertGetSessionUser(request).getUserCode(), true);
     }
 
     private String getTopUnitByTableId(String tableId) {

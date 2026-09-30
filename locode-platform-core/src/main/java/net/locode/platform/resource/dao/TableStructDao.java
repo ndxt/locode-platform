@@ -7,7 +7,6 @@ import com.centit.support.compiler.Lexer;
 import com.centit.support.database.jsonmaptable.GeneralJsonObjectDao;
 import com.centit.support.database.metadata.TableField;
 import com.centit.support.database.orm.JpaMetadata;
-import net.locode.platform.resource.po.MetaTable;
 import net.locode.platform.resource.po.TableStruct;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;

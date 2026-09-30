@@ -1,11 +1,9 @@
 package net.locode.platform.resource.controller;
 
 import com.alibaba.fastjson2.JSONObject;
-
 import net.locode.platform.application.service.ApplicationResourcesManager;
 import net.locode.platform.resource.service.MetaDataManager;
 import net.locode.platform.system.po.UserInfo;
-
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;

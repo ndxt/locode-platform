@@ -3,8 +3,9 @@ package net.locode.platform.migration;
 import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.migration.dto.MigrationObjectType;
 import net.locode.platform.migration.service.*;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
+
 import java.util.Map;
 
 class MigrationComparisonTest {

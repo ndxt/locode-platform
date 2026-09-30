@@ -5,12 +5,15 @@ import net.locode.platform.migration.dao.MigrationRunControl;
 import net.locode.platform.migration.service.MigrationFingerprint;
 import net.locode.platform.migration.service.MigrationPolicy;
 import org.h2.jdbcx.JdbcDataSource;
-import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.util.*;
+import java.util.List;
+import java.util.UUID;
 
 class MigrationRunControlTest {
     JdbcTemplate jdbc; MigrationRunControl controls; TransactionTemplate tx;

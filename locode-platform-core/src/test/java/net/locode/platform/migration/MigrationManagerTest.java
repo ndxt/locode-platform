@@ -5,12 +5,13 @@ import net.locode.platform.migration.dao.MigrationStoreDao;
 import net.locode.platform.migration.dto.MigrationObjectType;
 import net.locode.platform.migration.service.*;
 import org.h2.jdbcx.JdbcDataSource;
-import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
-import org.springframework.core.io.FileSystemResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
-import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;

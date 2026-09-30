@@ -2,6 +2,7 @@ package net.locode.platform.resource.utils;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+
 import java.sql.*;
 import java.util.*;
 
@@ -19,6 +20,15 @@ public final class TableBaselineReader {
         result.put("indexes", "V".equals(tableType) ? new JSONArray() : indexes(connection, catalog, schema, table, product));
         result.put("viewSql", "V".equals(tableType) ? viewSql(connection, catalog, schema, table, product) : null);
         return result;
+    }
+
+    /** Table presence and kind for a single table: "T", "V", or null when absent. */
+    public static String tableType(Connection connection, String schema, String table) throws SQLException {
+        try (ResultSet rs = connection.getMetaData().getTables(connection.getCatalog(), schema, table, new String[]{"TABLE", "VIEW"})) {
+            // H2 2.3.x reports plain tables as BASE TABLE; anything that is not a view is a table.
+            if (rs.next()) return "VIEW".equalsIgnoreCase(rs.getString("TABLE_TYPE")) ? "V" : "T";
+        }
+        return null;
     }
 
     /** JDBC visibility alone is not proof of absence; permission errors preserve metadata. */

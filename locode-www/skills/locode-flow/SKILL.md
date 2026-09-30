@@ -31,6 +31,10 @@ When ontology is part of the task, load `locode-ontology` and follow `skill://lo
 
 ## Standalone workflow topology
 
+Before writing a `.flow.json`, select its actual business module and set `attrs.moduleId`.
+Preserve the saved owner when editing. A workspace directory, root `moduleId`, or stage argument
+does not set workflow ownership; see `references/definition-workflow.md`.
+
 For `.flow.json`, ordinary nodes (including start and approval C nodes) have at most one outgoing edge; end has none and start has no incoming edge. Multiple outgoing edges belong only to route nodes. Keep operation nodes intact and insert a branch after them for conditional outcomes. This rule does not apply to page ActionChains.
 
 Branch conditions must be non-empty; ELSE is optional and unique. Preserve existing conditions and targets during repair, including when no condition matches; never choose a fallback business destination without a requirement. Read `references/workflow-nodes/route.md` and `references/approval-flow-patterns.md` before changing topology. MCP validation/staging/commit enforce the shared topology rules; do not bypass a rejection by changing artifact identity.

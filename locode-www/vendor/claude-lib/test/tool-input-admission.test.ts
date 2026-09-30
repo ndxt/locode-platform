@@ -115,6 +115,121 @@ describe('runtime tool input admission', () => {
 });
 
 describe('QueryEngine tool input recovery', () => {
+  it('restores task tools after schema repair even when execution returns a business gate', async () => {
+    const executed: string[] = [];
+    const gatedTool: RuntimeTool = {
+      ...requiredValueTool,
+      async *execute() {
+        yield* [];
+        executed.push('gated');
+        return { content: 'DESIGN_REVIEW_REQUIRED', isError: true };
+      },
+    };
+    const nextTool: RuntimeTool = {
+      ...requiredValueTool,
+      name: 'ValidateArtifact',
+      async *execute() {
+        yield* [];
+        executed.push('validate');
+        return { content: 'validated' };
+      },
+    };
+    let turn = 0;
+    const model = new ScriptedBrowserModel(async (request) => {
+      turn += 1;
+      if (turn === 2) {
+        expect(request.toolChoice).toBe('required');
+        expect(request.tools.map((tool) => tool.name)).toEqual([gatedTool.name]);
+        expect(request.messages.at(-1)?.content).toContain('Only the rejected tool');
+      }
+      if (turn >= 3) {
+        expect(request.toolChoice).toBeUndefined();
+        expect(request.tools.map((tool) => tool.name)).toEqual([gatedTool.name, nextTool.name]);
+        expect(
+          request.messages.some((message) => message.metadata?.runtime === 'tool_input_recovery'),
+        ).toBe(false);
+        expect(
+          request.messages.some((message) => message.content === 'DESIGN_REVIEW_REQUIRED'),
+        ).toBe(true);
+      }
+      return browserStreamEvents(
+        turn === 4
+          ? [
+              { type: 'text_delta', text: 'done' },
+              { type: 'message_stop', stopReason: 'stop' },
+            ]
+          : [
+              { type: 'message_start', messageId: `gate_turn_${turn}` },
+              {
+                type: 'tool_use_delta',
+                index: 0,
+                toolUseId: `gate_call_${turn}`,
+                name: turn === 3 ? nextTool.name : gatedTool.name,
+                inputDelta: turn === 1 ? '{}' : '{"value":"valid"}',
+              },
+              { type: 'message_stop', stopReason: 'tool_calls' },
+            ],
+      );
+    });
+    const workspace = createMemoryWorkspaceAdapter();
+    const runtime = await createClaudeCodeAgentRuntime({
+      adapters: {
+        model,
+        workspace,
+        permissions: browserAutoPermission(),
+        storage: createMemoryStorageAdapter(),
+      },
+      toolRegistry: { createTools: () => [gatedTool, nextTool] },
+    });
+    const session = await runtime.createSession({ cwd: workspace.cwd() });
+    const events = await collectBrowserEvents(session.send('complete independent artifacts'));
+    expect(events.at(-1)).toMatchObject({ type: 'result', isError: false });
+    expect(executed).toEqual(['gated', 'validate']);
+    expect(
+      (await session.getMessages()).some(
+        (message) => message.metadata?.runtime === 'tool_input_recovery',
+      ),
+    ).toBe(true);
+  });
+
+  it('does not reactivate a persisted repair directive when resuming a session', async () => {
+    const storage = createMemoryStorageAdapter();
+    await storage.writeTranscript!('stale_repair', [
+      { id: 'intent', role: 'user', content: 'finish all artifacts' },
+      {
+        id: 'stale',
+        role: 'user',
+        content: 'Only the rejected tool is available. Do not switch tools.',
+        metadata: {
+          runtime: 'tool_input_recovery',
+          recoveryGroupId: 'old_group',
+          toolName: requiredValueTool.name,
+        },
+      },
+    ]);
+    const model = new ScriptedBrowserModel(async (request) => {
+      expect(request.toolChoice).toBeUndefined();
+      expect(request.messages.some((message) => message.id === 'stale')).toBe(false);
+      expect(request.messages.some((message) => message.id === 'intent')).toBe(true);
+      return browserStreamEvents([
+        { type: 'text_delta', text: 'resumed' },
+        { type: 'message_stop', stopReason: 'stop' },
+      ]);
+    });
+    const workspace = createMemoryWorkspaceAdapter();
+    const runtime = await createClaudeCodeAgentRuntime({
+      adapters: { model, workspace, storage, permissions: browserAutoPermission() },
+      toolRegistry: { createTools: () => [requiredValueTool] },
+    });
+    const session = await runtime.createSession({
+      cwd: workspace.cwd(),
+      sessionId: 'stale_repair',
+      resume: true,
+    });
+    await collectBrowserEvents(session.send('continue'));
+    expect((await session.getMessages()).some((message) => message.id === 'stale')).toBe(true);
+  });
+
   it('recovers a provider-level malformed tool-call error once', async () => {
     let executions = 0;
     const tool: RuntimeTool = {
@@ -184,6 +299,16 @@ describe('QueryEngine tool input recovery', () => {
       'required',
       undefined,
     ]);
+    expect(model.requests[1]?.messages).toContainEqual(
+      expect.objectContaining({
+        metadata: expect.objectContaining({ runtime: 'tool_input_recovery' }),
+      }),
+    );
+    expect(
+      model.requests[2]?.messages.some(
+        (message) => message.metadata?.runtime === 'tool_input_recovery',
+      ),
+    ).toBe(false);
     const messages = await session.getMessages();
     expect(messages).toContainEqual(
       expect.objectContaining({

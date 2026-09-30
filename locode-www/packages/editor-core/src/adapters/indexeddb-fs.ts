@@ -2565,19 +2565,34 @@ export class IndexedDBFileSystemAdapter
             code: 'WORKSPACE_RECOVERY_LOCAL_CHANGED',
           });
       }
-      const changed = Object.entries(request.expectedLocalRevisions).some(
-        ([id, revision]) => (currentStates.get(id)?.localRevision ?? -1) !== revision,
-      );
+      const changed =
+        Object.entries(request.expectedLocalRevisions).some(
+          ([id, revision]) => (currentStates.get(id)?.localRevision ?? -1) !== revision,
+        ) ||
+        request.expectedFileStates?.some(
+          (state) => JSON.stringify(currentStates.get(state.fileId)) !== JSON.stringify(state),
+        );
       const relevant = queued.filter((record) =>
         record.aggregateIds.some((id) => affected.has(id)),
       );
       const expected = new Map(
         request.expectedOutbox.map((record) => [record.id, JSON.stringify(record)]),
       );
+      const relevantConflicts = conflicts.filter((conflict) => affected.has(conflict.fileId));
+      const expectedConflicts =
+        request.expectedConflicts &&
+        new Map(
+          request.expectedConflicts.map((conflict) => [conflict.id, JSON.stringify(conflict)]),
+        );
       if (
         changed ||
         relevant.length !== expected.size ||
-        relevant.some((record) => JSON.stringify(record) !== expected.get(record.id))
+        relevant.some((record) => JSON.stringify(record) !== expected.get(record.id)) ||
+        (expectedConflicts &&
+          (relevantConflicts.length !== expectedConflicts.size ||
+            relevantConflicts.some(
+              (conflict) => JSON.stringify(conflict) !== expectedConflicts.get(conflict.id),
+            )))
       ) {
         throw Object.assign(new Error('恢复期间本地修改或同步任务发生变化，请重新核对版本'), {
           code: 'WORKSPACE_RECOVERY_LOCAL_CHANGED',

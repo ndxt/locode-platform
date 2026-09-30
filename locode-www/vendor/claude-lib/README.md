@@ -494,6 +494,8 @@ Core runtime 默认 Agent 循环上限为 `80` 轮，可通过 runtime 或 sessi
 
 如果供应商以 `finish_reason=length` 结束响应，运行时不会再将其视为成功。它会追加一条 Claude Code 风格的恢复消息，并最多重试三次。如果模型仍无法完成，本轮会发出 `runtime_error`，最终 `result` 的 `isError=true`，日志也会标记为 `[log:error]`。
 
+工具参数修复只在对应 recoveryGroupId 的一次定向重试中限制工具选择。修复请求保留在审计 transcript，但成功、失败或中断后不会继续提交给正常模型轮；压缩摘要也不继承旧的定向指令。参数合法只代表输入恢复，工具执行返回的设计评审、权限和业务错误仍保持原样，不能据此宣布任务完成。
+
 如果不想编写 PowerShell，可用以下命令查看最新的非空示例日志：
 
 ```powershell

@@ -99,7 +99,7 @@ export interface WorkspaceSyncRecoveryBackup {
   resolution: 'keep-local' | 'accept-remote' | 'accept-deletion' | 'merged';
   /** Equivalent remote saves retire stale local jobs without replay; retain their full evidence. */
   outbox?: WorkspaceOutboxRecord[];
-  reason?: 'matching-remote';
+  reason?: 'matching-remote' | 'rejected-replaced';
   files: Array<{
     fileId: string;
     node?: FSNodeMetadata;
@@ -127,6 +127,10 @@ export interface WorkspaceRecoveryTransaction {
   expectedNodes?: FSNodeMetadata[];
   expectedLocalRevisions: Record<string, number>;
   expectedOutbox: WorkspaceOutboxRecord[];
+  /** Includes remote baselines/status when queue repair must preserve them unchanged. */
+  expectedFileStates?: WorkspaceFileSyncState[];
+  /** Automatic queue repair must also reject conflicts created during comparison. */
+  expectedConflicts?: WorkspaceConflictRecord[];
   backup: WorkspaceSyncRecoveryBackup;
   files: Array<{
     fileId: string;

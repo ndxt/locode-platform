@@ -3,7 +3,9 @@ package net.locode.platform.migration.service;
 import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.migration.dto.MigrationObjectType;
 
-import java.util.*;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 /** Matching never binds a candidate implicitly. Decisions are valid only for their exact snapshots. */
 public final class MigrationComparison {

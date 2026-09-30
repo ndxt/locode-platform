@@ -6,8 +6,10 @@ import net.locode.platform.application.po.ApplicationDocument;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
+
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class ResourceIdentityManagerTest {
     private ResourceIdentityManager manager(String nodes) {

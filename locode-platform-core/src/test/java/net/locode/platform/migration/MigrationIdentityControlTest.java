@@ -3,9 +3,13 @@ package net.locode.platform.migration;
 import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.migration.dao.MigrationRunControl;
 import net.locode.platform.migration.dto.MigrationObjectType;
-import net.locode.platform.migration.service.*;
+import net.locode.platform.migration.service.LegacyMigrationReader;
+import net.locode.platform.migration.service.MigrationNativeAdapter;
+import net.locode.platform.migration.service.MigrationPlanner;
+import net.locode.platform.migration.service.MigrationProjection;
 import org.h2.jdbcx.JdbcDataSource;
-import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 import java.util.*;

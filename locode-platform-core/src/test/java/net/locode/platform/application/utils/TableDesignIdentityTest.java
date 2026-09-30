@@ -3,7 +3,9 @@ package net.locode.platform.application.utils;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import org.junit.jupiter.api.Test;
+
 import java.util.Map;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 class TableDesignIdentityTest {

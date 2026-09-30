@@ -3,15 +3,18 @@ package net.locode.platform.migration.service;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.UuidOpt;
 import jakarta.annotation.PreDestroy;
-import net.locode.platform.migration.dao.MigrationStoreDao;
 import net.locode.platform.migration.dao.MigrationRunControl;
+import net.locode.platform.migration.dao.MigrationStoreDao;
 import net.locode.platform.migration.dto.MigrationObjectType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.*;
-import java.util.concurrent.*;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 /** Durable manual migration coordinator. API requests enqueue work, never own its lifetime. */
