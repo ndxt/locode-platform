@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { access, writeFile } from 'node:fs/promises';
+import { access, readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { connectActor } from './actor-client.mjs';
 import { canonicalJson } from './contract-verification.mjs';
 
-const [output] = process.argv.slice(2);
+const [output, affectedIds, previousPath] = process.argv.slice(2);
 assert.ok(output);
 try { await access(output); throw new Error('Preserve existing contract evidence'); }
 catch (error) { if (error.code !== 'ENOENT') throw error; }
@@ -14,6 +14,15 @@ const assignments = [
   ['22d3b27f0db265df9ea2ed', 'A'], ['322857e86c216686fdae36', 'B'],
   ['a611b540138b4fd0e3676e', 'B'],
 ];
+const affected = affectedIds ? new Set(affectedIds.split(',')) : new Set(assignments.map(([id]) => id));
+assert.ok([...affected].every(id => assignments.some(([known]) => known === id)));
+assert.ok(affected.size === assignments.length || previousPath, 'Partial verification requires prior evidence');
+const previous = previousPath ? JSON.parse(await readFile(previousPath, 'utf8')) : null;
+if (previous) {
+  assert.equal(previous.targetDenominator, 15);
+  assert.equal(previous.requirementDenominator, 12);
+  assert.deepEqual(previous.apiDenominator, assignments.map(([id]) => id));
+}
 const report = { caseId: 'VERTICAL-001', observedAt: new Date().toISOString(), targetDenominator: 15,
   requirementDenominator: 12, apiDenominator: assignments.map(([id]) => id), artifacts: [], writes: 0,
   globalComplete: false, boundary: 'Native authorized A/B and denied U observation. Schema delivery is not runtime or business semantic acceptance; no permission changes.' };
@@ -21,7 +30,15 @@ const hash = value => createHash('sha256').update(canonicalJson(value)).digest('
 const actors = {};
 for (const role of ['A', 'B', 'U']) actors[role] = await connectActor(role);
 for (const [fileId, role] of assignments) {
+  if (!affected.has(fileId)) {
+    const prior = previous.artifacts.find(a => a.fileId === fileId && a.role === role);
+    assert.ok(prior?.passed && prior.unauthorizedDenied);
+    report.artifacts.push({ ...prior, evidenceScope: 'prior-version-not-rechecked',
+      priorObservedAt: previous.observedAt, priorEvidencePath: previousPath });
+    continue;
+  }
   const record = { fileId, role, actorUserCode: actors[role].userCode, passed: false };
+  record.evidenceScope = 'current-affected-version';
   report.artifacts.push(record);
   try {
     const document = await actors[role].client.request(`/dde/meta/${fileId}`);
@@ -77,4 +94,5 @@ for (const [fileId, role] of assignments) {
 report.endedAt = new Date().toISOString();
 await writeFile(output, JSON.stringify(report, null, 2) + '\n');
 console.log(JSON.stringify({ output, passed: report.artifacts.filter(a => a.passed).length,
-  denominator: assignments.length, failures: report.artifacts.filter(a => !a.passed).map(a => ({id:a.fileId,failure:a.failure})) }));
+  denominator: assignments.length, currentVerified: affected.size, priorVersionCarried: assignments.length - affected.size,
+  failures: report.artifacts.filter(a => !a.passed).map(a => ({id:a.fileId,failure:a.failure})) }));

@@ -1,0 +1,190 @@
+{
+  "caseId": "VERTICAL-001",
+  "observedAt": "2026-09-30T21:02:45.981Z",
+  "targetDenominator": 15,
+  "requirementDenominator": 12,
+  "apiDenominator": [
+    "6367092985e478d8bb1ac7",
+    "6ee970ec815ef310114b71",
+    "d6f05a9de92ef7e83de493",
+    "adba441d42e44a31fbc274",
+    "22d3b27f0db265df9ea2ed",
+    "322857e86c216686fdae36",
+    "a611b540138b4fd0e3676e"
+  ],
+  "artifacts": [
+    {
+      "fileId": "6367092985e478d8bb1ac7",
+      "role": "A",
+      "actorUserCode": "Urlk7ejo",
+      "passed": true,
+      "documentSha256": "0aaab1b7cfba8ea386abbb21f630e7a76f0f5ff381a35c5cde8e682c88c60493",
+      "toolSha256": "ee27a4968b317a3f1a1dbcdd4adfbfa908c9735b3bea5486612ef00e36771e4e",
+      "definitionDigest": "f66bdce7356832b45b19a62e71ffac0839d8e24ce04d6bf6ebc598488cd15b74",
+      "stableDocument": true,
+      "inputFields": [
+        "body"
+      ],
+      "requiredFields": [
+        "body"
+      ],
+      "outputSchemaMatches": true,
+      "canonicalParameterConstraintsMatch": true,
+      "warnings": [],
+      "unauthorizedDenied": true,
+      "unauthorizedBusinessCode": 403,
+      "evidenceScope": "prior-version-not-rechecked",
+      "priorObservedAt": "2026-09-30T20:42:18.214Z",
+      "priorEvidencePath": "document/shenbi/process/agent-evaluation/vertical-001/actor-contract-delivery-1.json"
+    },
+    {
+      "fileId": "6ee970ec815ef310114b71",
+      "role": "A",
+      "actorUserCode": "Urlk7ejo",
+      "passed": true,
+      "evidenceScope": "current-affected-version",
+      "documentSha256": "fb6d1ae196d359ea18a36e01e1c270ef72e86a658db5b59e57c9f9d3b812af8a",
+      "toolSha256": "fb093314fb0da7b5d2194ef0944f02376e17eab8e46d7c5b7486cd6764df0e24",
+      "definitionDigest": "39ba9b655d4ce07176431d60e1c26cdd1b0830f0606a0f344aaf3d2e440e0f44",
+      "stableDocument": true,
+      "inputFields": [
+        "itemName",
+        "order",
+        "pageNo",
+        "pageSize",
+        "sort",
+        "status"
+      ],
+      "requiredFields": [],
+      "outputSchemaMatches": true,
+      "canonicalParameterConstraintsMatch": true,
+      "warnings": [],
+      "unauthorizedDenied": true,
+      "unauthorizedBusinessCode": 403
+    },
+    {
+      "fileId": "d6f05a9de92ef7e83de493",
+      "role": "A",
+      "actorUserCode": "Urlk7ejo",
+      "passed": true,
+      "evidenceScope": "current-affected-version",
+      "documentSha256": "3dac0479811f7ffa3dfaacc2c2010768a8d11487ad8767a6bcd52d81633e1726",
+      "toolSha256": "e70e0edbf6968f5bb4ce883fe31af574508a5f1486159b63abb32306299c4575",
+      "definitionDigest": "b2f692ae436fe2166dc4994f774255edace5a147481b8cf8d8cb89134f661b9e",
+      "stableDocument": true,
+      "inputFields": [
+        "id"
+      ],
+      "requiredFields": [
+        "id"
+      ],
+      "outputSchemaMatches": true,
+      "canonicalParameterConstraintsMatch": true,
+      "warnings": [],
+      "unauthorizedDenied": true,
+      "unauthorizedBusinessCode": 403
+    },
+    {
+      "fileId": "adba441d42e44a31fbc274",
+      "role": "B",
+      "actorUserCode": "Uscubjwi",
+      "passed": true,
+      "documentSha256": "de4ceb5975ed3c92ab1167425ec0f26d0f95335d118f2aa3b53020def35ce966",
+      "toolSha256": "1b3ca7b6b010a02d80bc3d1a07d57c8cea82a3a2fcf7a1799bf20c1299cbfbd0",
+      "definitionDigest": "dc8a0c031882076f1def90a705ea2076a66b76e48b342c41f8a593b54bfba623",
+      "stableDocument": true,
+      "inputFields": [
+        "id"
+      ],
+      "requiredFields": [
+        "id"
+      ],
+      "outputSchemaMatches": true,
+      "canonicalParameterConstraintsMatch": true,
+      "warnings": [],
+      "unauthorizedDenied": true,
+      "unauthorizedBusinessCode": 403,
+      "evidenceScope": "prior-version-not-rechecked",
+      "priorObservedAt": "2026-09-30T20:42:18.214Z",
+      "priorEvidencePath": "document/shenbi/process/agent-evaluation/vertical-001/actor-contract-delivery-1.json"
+    },
+    {
+      "fileId": "22d3b27f0db265df9ea2ed",
+      "role": "A",
+      "actorUserCode": "Urlk7ejo",
+      "passed": true,
+      "documentSha256": "a4d1e2b97c5196b025c13bca976b041858c6221e2c32607021c67c5d9cc8c10e",
+      "toolSha256": "5c3943677bd48d27b2bd4f2ce3f81079866c7ed891160b7e2ed438d4b12a8548",
+      "definitionDigest": "c0ff089428dc118636d22e45b63596ed04ae059b29fb808527eebaf51a6bceb1",
+      "stableDocument": true,
+      "inputFields": [
+        "body",
+        "id"
+      ],
+      "requiredFields": [
+        "body",
+        "id"
+      ],
+      "outputSchemaMatches": true,
+      "canonicalParameterConstraintsMatch": true,
+      "warnings": [],
+      "unauthorizedDenied": true,
+      "unauthorizedBusinessCode": 403,
+      "evidenceScope": "prior-version-not-rechecked",
+      "priorObservedAt": "2026-09-30T20:42:18.214Z",
+      "priorEvidencePath": "document/shenbi/process/agent-evaluation/vertical-001/actor-contract-delivery-1.json"
+    },
+    {
+      "fileId": "322857e86c216686fdae36",
+      "role": "B",
+      "actorUserCode": "Uscubjwi",
+      "passed": true,
+      "documentSha256": "85224eaed00e8ddda0bc21717bdffbe6ffb3f8a81840cd70afb169e6fa7693b0",
+      "toolSha256": "5d3fbbe311d4460dcc60e379658f63cd302957a8881cbe40ee86aa821c8f0934",
+      "definitionDigest": "213650c8a041973fec792e9be2c72a1953a250b7ff3ebdaf425ba73abdba3a91",
+      "stableDocument": true,
+      "inputFields": [
+        "body"
+      ],
+      "requiredFields": [
+        "body"
+      ],
+      "outputSchemaMatches": true,
+      "canonicalParameterConstraintsMatch": true,
+      "warnings": [],
+      "unauthorizedDenied": true,
+      "unauthorizedBusinessCode": 403,
+      "evidenceScope": "prior-version-not-rechecked",
+      "priorObservedAt": "2026-09-30T20:42:18.214Z",
+      "priorEvidencePath": "document/shenbi/process/agent-evaluation/vertical-001/actor-contract-delivery-1.json"
+    },
+    {
+      "fileId": "a611b540138b4fd0e3676e",
+      "role": "B",
+      "actorUserCode": "Uscubjwi",
+      "passed": true,
+      "documentSha256": "a4bde5a740b3591d3090694a0426b4202ef992283d594152167350509adc93f0",
+      "toolSha256": "89fc557e18e8cc79f3c78d9d7ee18e265a9f2f2934058af94b7bc66fd5b93f97",
+      "definitionDigest": "ea33d6bc369ec17a5b789b9ecc032382ac1aaa00634dc152bc4c4796e20891b1",
+      "stableDocument": true,
+      "inputFields": [
+        "body"
+      ],
+      "requiredFields": [
+        "body"
+      ],
+      "outputSchemaMatches": true,
+      "canonicalParameterConstraintsMatch": true,
+      "warnings": [],
+      "unauthorizedDenied": true,
+      "unauthorizedBusinessCode": 403,
+      "evidenceScope": "prior-version-not-rechecked",
+      "priorObservedAt": "2026-09-30T20:42:18.214Z",
+      "priorEvidencePath": "document/shenbi/process/agent-evaluation/vertical-001/actor-contract-delivery-1.json"
+    }
+  ],
+  "writes": 0,
+  "globalComplete": false,
+  "boundary": "Native authorized A/B and denied U observation. Schema delivery is not runtime or business semantic acceptance; no permission changes.",
+  "endedAt": "2026-09-30T21:02:47.047Z"
+}

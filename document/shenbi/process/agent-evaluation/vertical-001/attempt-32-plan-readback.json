@@ -1,0 +1,64 @@
+{
+  "caseId": "VERTICAL-001",
+  "observedAt": "2026-09-30T21:09:31.926Z",
+  "fileId": "65ddb66874cc4e62a28f9018efb565b5",
+  "lastUpdateTime": "2026-10-01 05:05:23",
+  "contentSha256": "9fa289eafba1083467b7f8d8666b3ef7e27fcf637db565f0b2911d161791ffbb",
+  "requirementBlocks": 1,
+  "requirements": [
+    {
+      "id": "R01",
+      "checkCount": 0
+    },
+    {
+      "id": "R02",
+      "checkCount": 0
+    },
+    {
+      "id": "R03",
+      "checkCount": 0
+    },
+    {
+      "id": "R04",
+      "checkCount": 0
+    },
+    {
+      "id": "R05",
+      "checkCount": 0
+    },
+    {
+      "id": "R06",
+      "checkCount": 0
+    },
+    {
+      "id": "R07",
+      "checkCount": 0
+    },
+    {
+      "id": "R08",
+      "checkCount": 0
+    },
+    {
+      "id": "R09",
+      "checkCount": 0
+    },
+    {
+      "id": "R10",
+      "checkCount": 0
+    },
+    {
+      "id": "R11",
+      "checkCount": 0
+    },
+    {
+      "id": "R12",
+      "checkCount": 0
+    }
+  ],
+  "targetDenominator": 15,
+  "requirementDenominator": 12,
+  "globalComplete": false,
+  "history31And32Preserved": true,
+  "sourceScope": "Native plan readback; not business/runtime acceptance",
+  "writes": 0
+}

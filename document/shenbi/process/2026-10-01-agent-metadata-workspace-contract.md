@@ -17,3 +17,11 @@
 现有A/B账号读取各自授权的七MCP工具7/7，动态输入约束/必填、正文schema和输出schema同源匹配；U七项均403。管理员观察账号的MCP403不是授权A/B失败，未扩权。见[现有身份契约交付](agent-evaluation/vertical-001/actor-contract-delivery-1.json)。这证明交付同源和当前可见性，不替代R08全部语义或页面运行验收。
 
 下一步加载修复后由同一真实模型小批继续两个原API，先GET原身份，再保存/发布/计划同步，检验新通道；真实抽验尚未完成。原两业务记录19/20恢复证据、2实例及四页面/本体采用/映射/终态禁改缺口保留，旧审批stage未知不重放。
+
+## 第32次同会话恢复抽验
+
+04:50:14–05:05:56，glm-5.3/Max/medium/思考开启/子代理关闭，原三目标完成后以真实 `batch_checkpoint` 停止。新通道两次 committed update，列表/详情 revision 1071/1072；各一次确认发布成功。独立原生回读缺失说明14/9→0/0，查询图与未审核规范字段哈希均保持不变，发布摘要分别 e166f4dd…/ae5a5291… 与当前草稿相同。原计划唯一12项清单和完整15目标保留，不计全任务完成。见[Trace](agent-evaluation/vertical-001/attempt-32-resume.evidence.json)、[原身份对照](agent-evaluation/vertical-001/metadata-save-comparison.json)、[计划回读](agent-evaluation/vertical-001/attempt-32-plan-readback.json)。
+
+25完成请求 input323915/output15998/cache-read1250816，26工具调用；这不是同条件成本比较。最大两项仍为各32593字节的原计划Read，失败Edit之间的失效保护保留，不能为减量复用未知写入前的旧证据。列表首次确认被Skill前置检查拦截、两次计划Edit被完整Read门拦截均保留。Codex拒绝一次将第31次历史替换为第32次的Edit，模型改为追加后通过；UI将该拒绝称作用户拒绝，但其来源是Codex维护，不是用户暂停。未发送额外纠正提示，输入草稿已清除。
+
+只重验受影响两个接口的A授权动态文档/MCP及U拒绝，2/2通过；其余五项明确引用旧版本证据而未重新检查，完整七接口分母保留，见[交付证据](agent-evaluation/vertical-001/actor-contract-delivery-2.json)。原UserA实际只读查询两条既有终态记录，两个真实HTTP响应均通过当前输出schema的类型/必填/结构检查；未验format或完整业务语义。两个stored fakeData均缺code/data，与schema不匹配，R08仍未通过；这是新发现，不人工改样本制造通过。见[真实查询及反例](agent-evaluation/vertical-001/query-contract-runtime-1.json)。下一批优先补共享契约诊断，再由模型修正原示例，保留提交API、四页面、采用/映射及终态禁改缺口。
