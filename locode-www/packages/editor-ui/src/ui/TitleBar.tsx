@@ -425,14 +425,14 @@ export function TitleBar({
       <TooltipButton
         label="返回租户工作台"
         onClick={onOpenTenantWorkbench}
-        className="max-w-[220px] px-2 py-1.5 rounded border-0 bg-transparent text-[13px] font-medium text-text-secondary flex items-center gap-1.5 hover:bg-bg-activity-bar hover:text-text-primary transition-colors cursor-pointer"
+        className="min-w-0 max-w-[220px] px-2 py-1.5 rounded border-0 bg-transparent text-[13px] font-medium text-text-secondary flex items-center gap-1.5 hover:bg-bg-activity-bar hover:text-text-primary transition-colors cursor-pointer"
       >
         <Building2 size={16} className="opacity-70 stroke-[1.5] shrink-0" />
         <b className="leading-none mt-[1px] truncate">{tenantLabel}</b>
       </TooltipButton>
     ) : (
       <div
-        className="max-w-[220px] px-2 py-1.5 rounded text-[13px] font-medium text-text-secondary flex items-center gap-1.5 cursor-default"
+        className="min-w-0 max-w-[220px] px-2 py-1.5 rounded text-[13px] font-medium text-text-secondary flex items-center gap-1.5 cursor-default"
         title={tenantLabel}
       >
         <Building2 size={16} className="opacity-70 stroke-[1.5] shrink-0" />
@@ -442,7 +442,7 @@ export function TitleBar({
   ) : null;
   return (
     <div className="relative z-[100] h-8 bg-bg-activity-bar border-b border-border-ide flex items-center justify-between pr-4 shrink-0 select-none">
-      <div className="flex items-center h-full">
+      <div className="flex min-w-0 items-center h-full">
         {/* ActivityBar Column Header */}
         <div className="w-12 h-full flex items-center justify-center shrink-0">
           <img src={locodeLogoUrl} alt="Locode" className="w-[28px] h-[28px] object-contain" />
@@ -452,10 +452,11 @@ export function TitleBar({
         {showTenantChipLeading ? tenantChip : null}
 
         {/* Project Switcher Dropdown */}
-        <div className="flex items-center h-full gap-2 pl-2" ref={projectDropdownRef}>
-          <div className="relative z-10 flex items-center">
+        <div className="flex min-w-0 shrink-[2] items-center h-full gap-2 pl-2" ref={projectDropdownRef}>
+          <div className="relative z-10 flex min-w-0 items-center">
             <button
-              className="flex items-center gap-2 px-2.5 py-1.5 rounded bg-transparent hover:bg-[rgba(255,255,255,0.08)] transition-colors cursor-pointer"
+              className="flex min-w-0 items-center gap-2 px-2.5 py-1.5 rounded bg-transparent hover:bg-[rgba(255,255,255,0.08)] transition-colors cursor-pointer"
+              title={switcherLabel}
               onClick={() => {
                 if (isTenantSwitcher && !canOpenTenantDropdown) {
                   return;
@@ -485,13 +486,13 @@ export function TitleBar({
                   )}
                 </div>
               )}
-              <span className="text-[13px] font-medium tracking-wide text-text-primary leading-none mt-[1px]">
+              <span className="truncate text-[13px] font-medium tracking-wide text-text-primary leading-none mt-[1px]">
                 {switcherLabel}
               </span>
               {(!isTenantSwitcher || canOpenTenantDropdown) && (
                 <ChevronDown
                   size={14}
-                  className="text-text-secondary opacity-50 stroke-[1.5] ml-0.5 mt-[1px]"
+                  className="shrink-0 text-text-secondary opacity-50 stroke-[1.5] ml-0.5 mt-[1px]"
                 />
               )}
             </button>
@@ -804,7 +805,7 @@ export function TitleBar({
 
       <div className="flex-1 text-center text-[11px] text-text-secondary font-medium"></div>
 
-      <div className="flex items-center gap-2 relative">
+      <div className="flex shrink-0 items-center gap-2 relative">
         {onImportProject ? (
           <input
             ref={projectZipInputRef}
