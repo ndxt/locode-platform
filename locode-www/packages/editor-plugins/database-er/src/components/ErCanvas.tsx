@@ -587,6 +587,12 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
   const [newDraftTableForm, setNewDraftTableForm] = useState(createDefaultNewDraftTableForm);
   const [newDraftTableSubmitError, setNewDraftTableSubmitError] = useState<string | undefined>();
   const [isCreatingDraftTable, setIsCreatingDraftTable] = useState(false);
+  useEffect(() => {
+    setNewDraftTableModalOpen(false);
+    setNewTableResourceId('');
+    setNewDraftTableSubmitError(undefined);
+    setIsCreatingDraftTable(false);
+  }, [fileId]);
   const [pendingRelationAutoLayoutSignature, setPendingRelationAutoLayoutSignature] = useState<
     string | null
   >(null);
@@ -3065,6 +3071,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
   }, [viewport.x, viewport.y, viewportSize.height, viewportSize.width]);
 
   const handleCreateDraftTableSubmit = useCallback(async () => {
+    if (isCreatingDraftTable) return;
     const validationError = validateNewDraftTableForm(newDraftTableForm, existingDraftTableNames);
     if (validationError) {
       setNewDraftTableSubmitError(validationError);
@@ -3079,19 +3086,27 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
       return;
     }
 
-    if (!newTableResourceId) {
+    const resource = tableResourceOptions.find((item) => item.serviceId === newTableResourceId);
+    if (!resource) {
       setNewDraftTableSubmitError('请选择新表所属数据库');
       return;
     }
+    const identity = operationIdentity;
+    const lifecycle = rendererLifecycleRef.current;
+    const isCurrentFile = () =>
+      activeResourceRef.current === identity && rendererLifecycleRef.current === lifecycle;
     const tableName = normalizeDatabaseIdentifier(newDraftTableForm.tableName);
     const tableLabelName = newDraftTableForm.tableLabelName.trim();
     const tableComment = newDraftTableForm.tableComment.trim();
     const position = getNewDraftTablePosition();
     const columns = buildDefaultNewDraftTableColumns(newDraftTableForm.withPrimaryKey);
+    let creationCommitted = false;
 
     setIsCreatingDraftTable(true);
     setNewDraftTableSubmitError(undefined);
     try {
+      const scope = latestDocumentRef.current.protectionScope;
+      if (scope) assertWorkspaceWritable(scope, fileId);
       let schemaBundle = (await commandAccess.execute('locode.database.createDraftTable', {
         fileId,
         resourceId: newTableResourceId,
@@ -3101,29 +3116,45 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
         columns,
         position,
       })) as DatabaseSchemaBundle | undefined;
+      creationCommitted = true;
+      if (!isCurrentFile()) return;
       if (!schemaBundle) {
         throw new Error('表结构草稿已创建，但差异结果刷新失败，请手动重新 Diff。');
       }
 
       const baseDocument = latestDocumentRef.current;
-      if (baseDocument.resources?.length)
+      let memberDocument = addDesignMembers(
+        baseDocument,
+        resource,
+        [tableName],
+        schemaBundle,
+        selectedGroupId,
+      );
+      if (memberDocument.resources!.length > 1) {
         schemaBundle = (await commandAccess.execute('locode.database.readCachedSchemaBundle', {
           fileId,
-          resourceIds: baseDocument.resources.map((ref) => ref.resourceId),
-        })) as DatabaseSchemaBundle;
-      const node = {
-        id: crypto.randomUUID(),
-        type: 'table' as const,
-        position,
-        data: {
-          resourceId: newTableResourceId,
-          tableName,
-          columns,
-          groupIds: selectedGroupId === ALL_DATABASE_GROUP_ID ? [] : [selectedGroupId],
-        },
-      };
+          resourceIds: memberDocument.resources!.map((ref) => ref.resourceId),
+        })) as DatabaseSchemaBundle | undefined;
+        if (!isCurrentFile()) return;
+        if (!schemaBundle) throw new Error('草稿已创建，但读取设计数据库失败，请刷新后核对');
+        memberDocument = addDesignMembers(
+          latestDocumentRef.current,
+          resource,
+          [tableName],
+          schemaBundle,
+          selectedGroupId,
+        );
+      }
       const nextDocument = syncDocumentWithSchemaBundle(
-        { ...baseDocument, nodes: [...baseDocument.nodes, node] },
+        {
+          ...memberDocument,
+          nodes: memberDocument.nodes.map((node) =>
+            node.data.resourceId === newTableResourceId &&
+            normalizeDatabaseIdentifier(node.data.tableName) === tableName
+              ? { ...node, position }
+              : node,
+          ),
+        },
         schemaBundle,
       );
       replaceDocument(nextDocument, { markDirty: true });
@@ -3153,7 +3184,11 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
       setNewDraftTableForm(createDefaultNewDraftTableForm());
       feedbackAccess?.notifications?.success?.(`已创建表「${tableName}」结构草稿。`);
     } catch (error) {
-      if (error && typeof error === 'object' && 'committed' in error && error.committed === true) {
+      if (!isCurrentFile()) return;
+      if (
+        creationCommitted ||
+        (error && typeof error === 'object' && 'committed' in error && error.committed === true)
+      ) {
         setNewDraftTableModalOpen(false);
         setNewDraftTableForm(createDefaultNewDraftTableForm());
         feedbackAccess?.notifications?.warning?.(
@@ -3166,7 +3201,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
       setNewDraftTableSubmitError(message);
       feedbackAccess?.notifications?.error?.(`创建表结构草稿失败：${message}`);
     } finally {
-      setIsCreatingDraftTable(false);
+      if (isCurrentFile()) setIsCreatingDraftTable(false);
     }
   }, [
     commandAccess,
@@ -3176,12 +3211,15 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
     focusTableNodeInVisibleArea,
     getNewDraftTablePosition,
     hasFileId,
+    isCreatingDraftTable,
     newDraftTableForm,
     newTableResourceId,
+    operationIdentity,
     selectedGroupId,
     replaceDocument,
     setCompareResult,
     setFocusedCompareTable,
+    tableResourceOptions,
     updateSelectedNodeId,
   ]);
 
@@ -3584,7 +3622,8 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
     : (selectedDataSource.metadata ?? null);
   const selectedMetadataTableId = selectedMetadataTable?.id?.trim() ?? '';
   useEffect(() => {
-    if (!selectedNodeId || !isLocodeResourceFile || !commandAccess) return;
+    if ((!selectedNodeId && !newDraftTableModalOpen) || !isLocodeResourceFile || !commandAccess)
+      return;
     let cancelled = false;
     void Promise.resolve(commandAccess.execute('locode.database.listResources'))
       .then((value) => {
@@ -3602,7 +3641,14 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
     return () => {
       cancelled = true;
     };
-  }, [selectedNodeId, isLocodeResourceFile, commandAccess, feedbackAccess]);
+  }, [
+    selectedNodeId,
+    newDraftTableModalOpen,
+    fileId,
+    isLocodeResourceFile,
+    commandAccess,
+    feedbackAccess,
+  ]);
   const selectedDraftTable = compareResult?.draftSnapshot.tables.find(
     (table) => table.id === selectedCompareTable?.draftTableId,
   );
@@ -4000,172 +4046,170 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
           actions={railActions}
         />
         <div className="er-canvas__topbar">
-          <div className="er-canvas__action-row">
-            <div className="er-canvas__actions" role="toolbar" aria-label="表结构操作">
-              <TooltipButton
-                label="Diff"
-                tooltipLabel="Diff：比较设计、元数据和真实数据库结构"
-                className="canvas-chrome-button"
-                disabled={preparingTableOperation || Boolean(tableOperation)}
-                onClick={() => {
-                  void runDiff(undefined, { forceRemoteScan: true });
-                }}
-              >
-                <GitCompareArrows size={16} />
-              </TooltipButton>
-              <TooltipButton
-                label="新建表"
-                tooltipLabel={`新建表：${createTableTitle}`}
-                className="canvas-chrome-button"
-                disabled={designLocked || preparingTableOperation || Boolean(tableOperation)}
-                onClick={handleCreateNewTable}
-              >
-                <PlusSquare size={16} />
-              </TooltipButton>
-              <TooltipButton
-                label={`反向工程${isLocodeResourceFile && pullPreviewCount > 0 ? ` (${pullPreviewCount})` : ''}`}
-                tooltipLabel={`反向工程：${pullTitle}`}
-                className="canvas-chrome-button"
-                disabled={preparingTableOperation || Boolean(tableOperation)}
-                onClick={() => {
-                  void executePull();
-                }}
-              >
-                <Download size={16} />
-              </TooltipButton>
-              <TooltipButton
-                label="撤销变更"
-                tooltipLabel="撤销变更：选择表，将设计草稿恢复为已发布的元数据"
-                className="canvas-chrome-button"
-                disabled={designLocked || preparingTableOperation || Boolean(tableOperation)}
-                onClick={() => void openTableOperation('revert')}
-              >
-                <RotateCcw size={16} />
-              </TooltipButton>
-              <TooltipButton
-                label={`发布${pushPreviewCount > 0 ? ` (${pushPreviewCount})` : ''}`}
-                tooltipLabel={`发布：${pushTitle}；同一窗口可切换发布关联信息`}
-                className="canvas-chrome-button"
-                disabled={designLocked || preparingTableOperation || Boolean(tableOperation)}
-                onClick={() => {
-                  void executePush();
-                }}
-              >
-                <Upload size={16} />
-              </TooltipButton>
-              {isLocodeResourceFile && (
-                <Dropdown
-                  trigger={['click']}
-                  menu={{
-                    items: Object.entries(tableBatchLabels).map(([key, label]) => ({ key, label })),
-                    onClick: ({ key }) => setBatchAction(key as TableBatchAction),
-                  }}
-                >
-                  <TooltipButton
-                    label="批量操作"
-                    tooltipLabel="批量操作：设置当前视图中的表属性、字段属性，添加或删除字段"
-                    className="canvas-chrome-button"
-                    disabled={designLocked || preparingTableOperation || Boolean(tableOperation)}
-                  >
-                    <ListChecks size={16} />
-                  </TooltipButton>
-                </Dropdown>
-              )}
-              {isLocodeResourceFile && (
-                <TooltipButton
-                  label="添加数据库 / 表"
-                  tooltipLabel="添加表到设计文件：选择数据库中的已有表，加入当前分组"
-                  className="canvas-chrome-button"
-                  disabled={designLocked || preparingTableOperation || Boolean(tableOperation)}
-                  onClick={() => setResourcePickerOpen(true)}
-                >
-                  <FolderPlus size={16} />
-                </TooltipButton>
-              )}
-            </div>
-            <div className="er-canvas__status">
-              <span className="er-canvas__group-label">当前分组：{selectedGroupName}</span>
-              {compareResult ? (
-                <span className="er-canvas__pending-badge">
-                  {isLocodeResourceFile
-                    ? `${activeDiffCount} 项元数据未对齐`
-                    : `${activeDiffCount} 项差异 / ${pullPreviewCount} 项可同步 / ${pushPreviewCount} 项可发布`}
-                </span>
-              ) : null}
-            </div>
-          </div>
-          <div className="er-canvas__view-controls">
-            {isLocodeResourceFile && (document.resources?.length ?? 0) > 1 && (
+          <div className="er-canvas__actions" role="toolbar" aria-label="表结构操作">
+            <TooltipButton
+              label="Diff"
+              tooltipLabel="Diff：比较设计、元数据和真实数据库结构"
+              className="canvas-chrome-button"
+              disabled={preparingTableOperation || Boolean(tableOperation)}
+              onClick={() => {
+                void runDiff(undefined, { forceRemoteScan: true });
+              }}
+            >
+              <GitCompareArrows size={16} />
+            </TooltipButton>
+            <TooltipButton
+              label="新建表"
+              tooltipLabel={`新建表：${createTableTitle}`}
+              className="canvas-chrome-button"
+              disabled={designLocked || preparingTableOperation || Boolean(tableOperation)}
+              onClick={handleCreateNewTable}
+            >
+              <PlusSquare size={16} />
+            </TooltipButton>
+            <TooltipButton
+              label={`反向工程${isLocodeResourceFile && pullPreviewCount > 0 ? ` (${pullPreviewCount})` : ''}`}
+              tooltipLabel={`反向工程：${pullTitle}`}
+              className="canvas-chrome-button"
+              disabled={preparingTableOperation || Boolean(tableOperation)}
+              onClick={() => {
+                void executePull();
+              }}
+            >
+              <Download size={16} />
+            </TooltipButton>
+            <TooltipButton
+              label="撤销变更"
+              tooltipLabel="撤销变更：选择表，将设计草稿恢复为已发布的元数据"
+              className="canvas-chrome-button"
+              disabled={designLocked || preparingTableOperation || Boolean(tableOperation)}
+              onClick={() => void openTableOperation('revert')}
+            >
+              <RotateCcw size={16} />
+            </TooltipButton>
+            <TooltipButton
+              label={`发布${pushPreviewCount > 0 ? ` (${pushPreviewCount})` : ''}`}
+              tooltipLabel={`发布：${pushTitle}；同一窗口可切换发布关联信息`}
+              className="canvas-chrome-button"
+              disabled={designLocked || preparingTableOperation || Boolean(tableOperation)}
+              onClick={() => {
+                void executePush();
+              }}
+            >
+              <Upload size={16} />
+            </TooltipButton>
+            {isLocodeResourceFile && (
               <Dropdown
                 trigger={['click']}
                 menu={{
-                  selectable: true,
-                  selectedKeys: [activeDatabaseFilter],
-                  items: [
-                    { key: '', label: '全部数据库' },
-                    ...(document.resources ?? []).map((ref) => ({
-                      key: ref.resourceId,
-                      label: `${ref.resourceName}${ref.available === false ? '（不可用）' : ''}`,
-                    })),
-                  ],
-                  onClick: ({ key }) => setDatabaseFilter(key),
+                  items: Object.entries(tableBatchLabels).map(([key, label]) => ({ key, label })),
+                  onClick: ({ key }) => setBatchAction(key as TableBatchAction),
                 }}
               >
                 <TooltipButton
-                  label="数据库筛选"
-                  tooltipLabel={`数据库筛选：${document.resources?.find((ref) => ref.resourceId === activeDatabaseFilter)?.resourceName ?? '全部数据库'}；筛选画布及当前视图的操作范围`}
-                  className={`canvas-chrome-button${activeDatabaseFilter ? ' canvas-chrome-button--active' : ''}`}
+                  label="批量操作"
+                  tooltipLabel="批量操作：设置当前视图中的表属性、字段属性，添加或删除字段"
+                  className="canvas-chrome-button"
+                  disabled={designLocked || preparingTableOperation || Boolean(tableOperation)}
                 >
-                  <Filter size={16} />
+                  <ListChecks size={16} />
                 </TooltipButton>
               </Dropdown>
             )}
-            <div className="er-canvas__table-search" role="search">
-              <Search size={15} aria-hidden="true" />
-              <input
-                className="er-canvas__table-search-input"
-                aria-label="搜索表"
-                placeholder="搜索表"
-                value={tableSearchText}
-                onChange={(event) => setTableSearchText(event.target.value)}
-              />
-              {isTableSearchActive ? (
-                <span className="er-canvas__table-search-count">
-                  {tableSearchResultCount}/{tableSearchTotalCount}
-                </span>
-              ) : null}
-              {isTableSearchActive ? (
-                <button
-                  type="button"
-                  className="er-canvas__table-search-clear"
-                  aria-label="清空表搜索"
-                  onClick={() => setTableSearchText('')}
-                >
-                  <X size={14} />
-                </button>
-              ) : null}
-            </div>
-            <StatusLegendControl />
-            {canvasBusyStatus ? (
-              <div className="er-canvas__busy-status" role="status" aria-live="polite">
-                <LoaderCircle size={15} className="er-canvas__busy-status-icon" />
-                <span className="er-canvas__busy-status-text">{canvasBusyStatus.message}</span>
-                {canvasBusyStatus.progressText ? (
-                  <span className="er-canvas__busy-status-count">
-                    {canvasBusyStatus.progressText}
-                  </span>
-                ) : null}
-                {canvasBusyStatus.progressPercent !== undefined ? (
-                  <span className="er-canvas__busy-progress" aria-hidden="true">
-                    <span
-                      className="er-canvas__busy-progress-fill"
-                      style={{ width: `${canvasBusyStatus.progressPercent}%` }}
-                    />
-                  </span>
-                ) : null}
-              </div>
+            {isLocodeResourceFile && (
+              <TooltipButton
+                label="添加数据库 / 表"
+                tooltipLabel="添加表到设计文件：选择数据库中的已有表，加入当前分组"
+                className="canvas-chrome-button"
+                disabled={designLocked || preparingTableOperation || Boolean(tableOperation)}
+                onClick={() => setResourcePickerOpen(true)}
+              >
+                <FolderPlus size={16} />
+              </TooltipButton>
+            )}
+          </div>
+          {isLocodeResourceFile && (document.resources?.length ?? 0) > 1 && (
+            <Dropdown
+              trigger={['click']}
+              menu={{
+                selectable: true,
+                selectedKeys: [activeDatabaseFilter],
+                items: [
+                  { key: '', label: '全部数据库' },
+                  ...(document.resources ?? []).map((ref) => ({
+                    key: ref.resourceId,
+                    label: `${ref.resourceName}${ref.available === false ? '（不可用）' : ''}`,
+                  })),
+                ],
+                onClick: ({ key }) => setDatabaseFilter(key),
+              }}
+            >
+              <TooltipButton
+                label="数据库筛选"
+                tooltipLabel={`数据库筛选：${document.resources?.find((ref) => ref.resourceId === activeDatabaseFilter)?.resourceName ?? '全部数据库'}；筛选画布及当前视图的操作范围`}
+                className={`canvas-chrome-button${activeDatabaseFilter ? ' canvas-chrome-button--active' : ''}`}
+              >
+                <Filter size={16} />
+              </TooltipButton>
+            </Dropdown>
+          )}
+          <div className="er-canvas__table-search" role="search">
+            <Search size={15} aria-hidden="true" />
+            <input
+              className="er-canvas__table-search-input"
+              aria-label="搜索表"
+              placeholder="搜索表"
+              value={tableSearchText}
+              onChange={(event) => setTableSearchText(event.target.value)}
+            />
+            {isTableSearchActive ? (
+              <span className="er-canvas__table-search-count">
+                {tableSearchResultCount}/{tableSearchTotalCount}
+              </span>
+            ) : null}
+            {isTableSearchActive ? (
+              <button
+                type="button"
+                className="er-canvas__table-search-clear"
+                aria-label="清空表搜索"
+                onClick={() => setTableSearchText('')}
+              >
+                <X size={14} />
+              </button>
             ) : null}
           </div>
+          <StatusLegendControl />
+          <div className="er-canvas__status">
+            <span className="er-canvas__group-label" title={`当前分组：${selectedGroupName}`}>
+              当前分组：{selectedGroupName}
+            </span>
+            {compareResult ? (
+              <span className="er-canvas__pending-badge">
+                {isLocodeResourceFile
+                  ? `${activeDiffCount} 项元数据未对齐`
+                  : `${activeDiffCount} 项差异 / ${pullPreviewCount} 项可同步 / ${pushPreviewCount} 项可发布`}
+              </span>
+            ) : null}
+          </div>
+          {canvasBusyStatus ? (
+            <div className="er-canvas__busy-status" role="status" aria-live="polite">
+              <LoaderCircle size={15} className="er-canvas__busy-status-icon" />
+              <span className="er-canvas__busy-status-text">{canvasBusyStatus.message}</span>
+              {canvasBusyStatus.progressText ? (
+                <span className="er-canvas__busy-status-count">
+                  {canvasBusyStatus.progressText}
+                </span>
+              ) : null}
+              {canvasBusyStatus.progressPercent !== undefined ? (
+                <span className="er-canvas__busy-progress" aria-hidden="true">
+                  <span
+                    className="er-canvas__busy-progress-fill"
+                    style={{ width: `${canvasBusyStatus.progressPercent}%` }}
+                  />
+                </span>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       </div>
 
@@ -4454,13 +4498,9 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
               onChange={(event) => setNewTableResourceId(event.target.value)}
             >
               <option value="">请选择数据库</option>
-              {document.resources?.map((ref) => (
-                <option
-                  key={ref.resourceId}
-                  value={ref.resourceId}
-                  disabled={ref.available === false}
-                >
-                  {ref.resourceName}
+              {tableResourceOptions.map((resource) => (
+                <option key={resource.serviceId} value={resource.serviceId}>
+                  {resource.serviceName}
                 </option>
               ))}
             </select>

@@ -222,6 +222,7 @@ export function DatabaseGroupPanel({ context }: DatabaseGroupPanelProps) {
           <button
             type="button"
             className={`database-group-panel__group-item ${selectedGroup === ALL_DATABASE_GROUP_ID ? 'database-group-panel__group-item--active' : ''}`}
+            title="显示设计文件中的所有表和连线（包含其他分组及未分组的表）"
             onClick={() => {
               setSelectedGroup(fileId, ALL_DATABASE_GROUP_ID);
             }}
@@ -242,28 +243,32 @@ export function DatabaseGroupPanel({ context }: DatabaseGroupPanelProps) {
               >
                 <span>{group.name}</span>
               </button>
-              <div className="database-sidebar__resource-actions">
+              <div className="database-group-panel__group-actions">
                 <button
                   type="button"
-                  className="database-sidebar__icon-button"
+                  className="database-group-panel__group-action"
                   title="重命名分组"
+                  aria-label={`重命名分组「${group.name}」`}
                   disabled={!canUpdateDocument || isSaving}
                   onClick={() => {
                     openGroupAction({ type: 'rename', groupId: group.id, groupName: group.name });
                   }}
                 >
                   <Pencil size={12} />
+                  <span>重命名</span>
                 </button>
                 <button
                   type="button"
-                  className="database-sidebar__icon-button"
+                  className="database-group-panel__group-action"
                   title="删除分组"
+                  aria-label={`删除分组「${group.name}」`}
                   disabled={!canUpdateDocument || isSaving}
                   onClick={() => {
                     openGroupAction({ type: 'delete', groupId: group.id, groupName: group.name });
                   }}
                 >
                   <Trash2 size={12} />
+                  <span>删除</span>
                 </button>
               </div>
             </div>

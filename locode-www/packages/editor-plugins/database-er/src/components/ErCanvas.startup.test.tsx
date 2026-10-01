@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CanvasRendererRenderContext } from '@shenbi/editor-plugin-api';
 import { ERCanvasRenderer } from './ErCanvas';
@@ -9,7 +9,12 @@ import { createDatabaseSchemaBundle } from '../adapters';
 import { compareDatabaseSchemas } from '../compare';
 import { serializeDesignDocument } from '../design-document-save';
 import { normalizeDatabaseDocument } from '../document';
-import type { DatabaseERDocument, DatabaseResourceDraftOpenResult } from '../types';
+import type {
+  DatabaseDraftTableCreateInput,
+  DatabaseERDocument,
+  DatabaseResourceDraftOpenResult,
+  DatabaseSchemaBundle,
+} from '../types';
 
 vi.mock('@xyflow/react', async () => ({
   ...(await vi.importActual<typeof import('@xyflow/react')>('@xyflow/react')),
@@ -104,6 +109,58 @@ function deferred<T>() {
   });
   return { promise, resolve, reject };
 }
+
+function seedNewTableDesign() {
+  const source: DatabaseERDocument = {
+    ...document('表结构设计'),
+    docId: 'design-file',
+    localRevision: 5,
+    resources: [{ resourceId: 'resource', resourceName: '数据库一' }],
+    groups: [{ id: 'business', name: '业务组', order: 10 }],
+    nodes: document().nodes.map((node) => ({
+      ...node,
+      data: {
+        ...node.data,
+        resourceId: 'resource',
+        tableName: 'USERS',
+        draftTableId: 'shared-users',
+        groupIds: ['business'],
+      },
+    })),
+  };
+  const initial = {
+    ...normalizeDatabaseDocument(serializeDesignDocument(source)),
+    docId: 'design-file',
+    localRevision: 5,
+    locodeResource: source.locodeResource!,
+  };
+  const bundle = createDatabaseSchemaBundle({
+    draft: {
+      id: 'resource',
+      name: initial.name,
+      tables: initial.nodes.map((node) => ({
+        id: 'shared-users',
+        resourceId: 'resource',
+        tableName: node.data.tableName,
+        position: node.position,
+        columns: node.data.columns,
+        publishStatus: 'N',
+      })),
+    },
+    metadata: { id: 'resource', name: initial.name, tables: [] },
+    physical: { id: 'resource', name: initial.name, tables: [] },
+  });
+  useDatabaseErStore.getState().setDocument('file', initial);
+  useDatabaseErStore.getState().setSelectedGroup('file', 'business');
+  useDatabaseErStore.getState().setCompareResult(
+    'file',
+    compareDatabaseSchemas(initial, bundle.metadata, {
+      draftSnapshot: bundle.draft,
+      physicalDrift: bundle.physicalDrift,
+    }),
+  );
+  return { initial, bundle };
+}
 beforeEach(() => {
   useDatabaseErStore.setState({
     activeDatabaseId: undefined,
@@ -118,6 +175,166 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('ER canvas startup feedback', () => {
+  it.each(['resource', 'resource-2'])(
+    'creates a shared draft in application database %s and registers its design membership',
+    async (resourceId) => {
+      const { initial, bundle } = seedNewTableDesign();
+      let created: DatabaseSchemaBundle | undefined;
+      const execute = vi.fn(async (command: string, args: unknown) => {
+        if (command === 'locode.database.listResources')
+          return {
+            resources: [
+              { serviceId: 'resource', serviceName: '数据库一' },
+              { serviceId: 'resource-2', serviceName: '数据库二' },
+            ],
+          };
+        if (command === 'locode.database.createDraftTable') {
+          const input = args as DatabaseDraftTableCreateInput;
+          created = createDatabaseSchemaBundle({
+            draft: {
+              id: resourceId,
+              name: resourceId,
+              tables: [
+                ...(resourceId === 'resource' ? bundle.draft.tables : []),
+                {
+                  id: 'shared-new-table',
+                  resourceId,
+                  tableName: input.tableName,
+                  tableLabelName: input.tableLabelName,
+                  tableComment: input.tableComment,
+                  columns: input.columns,
+                  position: input.position!,
+                  publishStatus: 'N',
+                },
+              ],
+            },
+            metadata: { id: resourceId, name: resourceId, tables: [] },
+            physical: { id: resourceId, name: resourceId, tables: [] },
+          });
+          return created;
+        }
+        if (command === 'locode.database.readCachedSchemaBundle')
+          return {
+            ...bundle,
+            draft: { ...bundle.draft, tables: [...bundle.draft.tables, ...created!.draft.tables] },
+            byResource: { resource: bundle, 'resource-2': created! },
+          };
+        return undefined;
+      });
+      const renderContext = context(initial, execute);
+      render(<ERCanvasRenderer context={renderContext} />);
+      fireEvent.click(screen.getByRole('button', { name: '新建表' }));
+      const modal = await screen.findByRole('dialog', { name: '新建表结构草稿' });
+      expect(await within(modal).findByRole('option', { name: '数据库二' })).toBeInTheDocument();
+      fireEvent.change(within(modal).getByRole('combobox', { name: '新表所属数据库' }), {
+        target: { value: resourceId },
+      });
+      const tableName = resourceId === 'resource' ? 'MiXeDorders' : 'users';
+      fireEvent.change(within(modal).getByRole('textbox', { name: '表名' }), {
+        target: { value: tableName },
+      });
+      fireEvent.change(within(modal).getByRole('textbox', { name: '中文名' }), {
+        target: { value: '  MiXeD中文名  ' },
+      });
+      fireEvent.change(within(modal).getByRole('textbox', { name: '备注' }), {
+        target: { value: '  MiXeD说明  ' },
+      });
+      fireEvent.click(within(modal).getByRole('button', { name: '创建草稿' }));
+      await waitFor(() =>
+        expect(useDatabaseErStore.getState().documentsByFileId.file!.nodes).toHaveLength(2),
+      );
+      expect(execute).toHaveBeenCalledWith(
+        'locode.database.createDraftTable',
+        expect.objectContaining({
+          fileId: 'file',
+          resourceId,
+          tableName: tableName.toUpperCase(),
+          tableLabelName: 'MiXeD中文名',
+          tableComment: 'MiXeD说明',
+          columns: [expect.objectContaining({ name: 'ID', isPrimaryKey: true })],
+        }),
+      );
+      const next = useDatabaseErStore.getState().documentsByFileId.file!;
+      expect(next.nodes.find((node) => node.data.draftTableId === 'shared-users')).toEqual(
+        initial.nodes[0],
+      );
+      expect(
+        next.nodes.find((node) => node.data.draftTableId === 'shared-new-table')?.data,
+      ).toMatchObject({
+        resourceId,
+        tableName: tableName.toUpperCase(),
+        tableLabelName: 'MiXeD中文名',
+        tableComment: 'MiXeD说明',
+        groupIds: ['business'],
+      });
+      expect(next.resources).toEqual(
+        resourceId === 'resource'
+          ? initial.resources
+          : [...initial.resources!, { resourceId: 'resource-2', resourceName: '数据库二' }],
+      );
+      if (resourceId === 'resource-2')
+        expect(execute).toHaveBeenCalledWith('locode.database.readCachedSchemaBundle', {
+          fileId: 'file',
+          resourceIds: ['resource', 'resource-2'],
+        });
+      const content = vi.mocked(renderContext.document!.replaceDocument).mock.calls.at(-1)![0];
+      expect(
+        normalizeDatabaseDocument(content).nodes.find(
+          (node) => node.data.draftTableId === 'shared-new-table',
+        )?.data.resourceId,
+      ).toBe(resourceId);
+      expect(
+        execute.mock.calls.filter(([command]) => command === 'locode.database.createDraftTable'),
+      ).toHaveLength(1);
+      expect(
+        execute.mock.calls.some(([command]) => command === 'locode.database.publishTable'),
+      ).toBe(false);
+    },
+  );
+
+  it('does not associate a late-created draft with a newly active design file', async () => {
+    const { initial, bundle } = seedNewTableDesign();
+    const pending = deferred<DatabaseSchemaBundle>();
+    const execute = vi.fn((command: string) => {
+      if (command === 'locode.database.listResources')
+        return { resources: [{ serviceId: 'resource-2', serviceName: '数据库二' }] };
+      if (command === 'locode.database.createDraftTable') return pending.promise;
+      return undefined;
+    });
+    const view = render(<ERCanvasRenderer context={context(initial, execute)} />);
+    fireEvent.click(screen.getByRole('button', { name: '新建表' }));
+    const modal = await screen.findByRole('dialog', { name: '新建表结构草稿' });
+    await within(modal).findByRole('option', { name: '数据库二' });
+    fireEvent.change(within(modal).getByRole('combobox', { name: '新表所属数据库' }), {
+      target: { value: 'resource-2' },
+    });
+    fireEvent.change(within(modal).getByRole('textbox', { name: '表名' }), {
+      target: { value: 'new_orders' },
+    });
+    fireEvent.change(within(modal).getByRole('textbox', { name: '中文名' }), {
+      target: { value: '订单' },
+    });
+    fireEvent.click(within(modal).getByRole('button', { name: '创建草稿' }));
+    expect(
+      execute.mock.calls.some(([command]) => command === 'locode.database.createDraftTable'),
+    ).toBe(true);
+    const other = { ...initial, id: 'other-design', docId: 'other-design', name: '其他设计' };
+    useDatabaseErStore.getState().setDocument('other-file', other);
+    useDatabaseErStore
+      .getState()
+      .setCompareResult(
+        'other-file',
+        compareDatabaseSchemas(other, bundle.metadata, { draftSnapshot: bundle.draft }),
+      );
+    view.rerender(<ERCanvasRenderer context={context(other, execute, 'other-file')} />);
+    await act(async () => pending.resolve(bundle));
+    expect(useDatabaseErStore.getState().documentsByFileId['other-file']!.nodes).toEqual(
+      other.nodes,
+    );
+    expect(useDatabaseErStore.getState().documentsByFileId.file!.nodes).toHaveLength(1);
+    expect(screen.queryByRole('dialog', { name: '新建表结构草稿' })).not.toBeInTheDocument();
+  });
+
   it.each([undefined, 7])(
     'reads the shared draft once on first open when file identity exists but comparison and version %s are not ready',
     async (existingVersion) => {

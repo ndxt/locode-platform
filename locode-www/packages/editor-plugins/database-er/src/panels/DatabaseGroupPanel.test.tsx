@@ -92,6 +92,28 @@ afterEach(() => {
 });
 
 describe('DatabaseGroupPanel', () => {
+  it('shows named actions for every real group and keeps all as an overview without actions', () => {
+    render(<DatabaseGroupPanel context={createContext()} />);
+    for (const name of ['业务 A', '业务 B']) {
+      const row = screen
+        .getByRole('button', { name })
+        .closest('.database-group-panel__group-item')!;
+      expect(
+        within(row as HTMLElement).getByRole('button', { name: `重命名分组「${name}」` }),
+      ).toHaveTextContent('重命名');
+      expect(
+        within(row as HTMLElement).getByRole('button', { name: `删除分组「${name}」` }),
+      ).toHaveTextContent('删除');
+      expect(row.querySelector('.database-sidebar__resource-actions')).toBeNull();
+    }
+    const overview = screen.getByRole('button', { name: '全部', exact: true });
+    expect(overview).toHaveAttribute(
+      'title',
+      '显示设计文件中的所有表和连线（包含其他分组及未分组的表）',
+    );
+    expect(overview.querySelector('.database-group-panel__group-actions')).toBeNull();
+  });
+
   it('creates and renames groups through in-page dialogs and synchronizes the saved design format', async () => {
     const original = useDatabaseErStore.getState().documentsByFileId['file-1']!;
     const otherDocument = { ...original, id: 'other-file' };

@@ -931,17 +931,11 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   right: 16px;
   z-index: 81;
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-  pointer-events: none;
-}
-
-.er-canvas__action-row,
-.er-canvas__view-controls {
-  display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 8px;
+  min-width: 0;
+  pointer-events: none;
 }
 
 .er-canvas__actions {
@@ -959,31 +953,40 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
 
 .er-canvas__status {
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
   margin-left: auto;
+  white-space: nowrap;
 }
 
-.er-canvas__view-controls > * {
+.er-canvas__topbar > * {
   pointer-events: auto;
 }
 
 .er-canvas__group-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 12px;
   color: var(--er-toolbar-muted);
 }
 
 .er-canvas__pending-badge {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 12px;
   color: var(--er-toolbar-pending);
 }
 
 .er-canvas__table-search {
   height: 40px;
-  min-width: 160px;
-  max-width: 320px;
-  flex: 0 1 260px;
+  min-width: 100px;
+  max-width: 180px;
+  flex: 1 1 180px;
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -1103,7 +1106,7 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
 .er-status-legend__panel {
   position: absolute;
   top: calc(100% + 8px);
-  left: 0;
+  right: 0;
   z-index: 90;
   width: 280px;
   padding: 12px;
@@ -1221,8 +1224,9 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
 
 .er-canvas__busy-status {
   height: 40px;
-  min-width: 220px;
-  max-width: 360px;
+  min-width: 140px;
+  max-width: 260px;
+  flex: 0 1 220px;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -3839,12 +3843,42 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   white-space: nowrap;
 }
 
-.database-group-panel__group-item .database-sidebar__resource-actions {
-  position: static;
-  transform: none;
-  opacity: 1;
-  pointer-events: auto;
+.database-group-panel__group-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
   flex: 0 0 auto;
+}
+
+.database-group-panel__group-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 3px 4px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--color-text);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.database-group-panel__group-action:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text);
+}
+
+.database-group-panel__group-action:focus-visible {
+  outline: 1px solid var(--color-primary);
+  outline-offset: 1px;
+}
+
+.database-group-panel__group-action:disabled {
+  color: var(--color-text-muted);
+  cursor: wait;
+  opacity: 0.5;
 }
 
 .database-group-panel__table-list {
