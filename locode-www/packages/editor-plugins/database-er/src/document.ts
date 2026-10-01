@@ -1,4 +1,5 @@
 import { migrateTableDesign } from './table-design-migration';
+import { readTableBusinessProperties, toTablePropertyValues } from './table-properties';
 import type {
   ColumnDef,
   DatabaseERDocument,
@@ -128,7 +129,9 @@ function normalizeColumn(value: unknown): ColumnDef | null {
   }
 
   const name =
-    typeof value.name === 'string' && value.name.trim().length > 0 ? value.name.trim() : undefined;
+    typeof value.name === 'string' && value.name.trim().length > 0
+      ? value.name.trim().toUpperCase()
+      : undefined;
   const type =
     typeof value.type === 'string' && value.type.trim().length > 0 ? value.type.trim() : undefined;
 
@@ -182,7 +185,7 @@ function normalizeTableNodeData(value: unknown): TableNodeData | null {
 
   const tableName =
     typeof value.tableName === 'string' && value.tableName.trim().length > 0
-      ? value.tableName.trim()
+      ? value.tableName.trim().toUpperCase()
       : undefined;
 
   if (!tableName) {
@@ -197,16 +200,23 @@ function normalizeTableNodeData(value: unknown): TableNodeData | null {
   const syncState = normalizeSyncState(value.syncState);
 
   return {
-    ...(typeof value.resourceId === 'string' ? { resourceId: value.resourceId } : {}),
+    ...toTablePropertyValues({
+      tableName,
+      ...(typeof value.resourceId === 'string' ? { resourceId: value.resourceId } : {}),
+      ...(typeof value.tableLabelName === 'string' ? { tableLabelName: value.tableLabelName } : {}),
+      ...(typeof value.tableComment === 'string' ? { tableComment: value.tableComment } : {}),
+      ...readTableBusinessProperties(value),
+    }),
     ...(typeof value.draftTableId === 'string' ? { draftTableId: value.draftTableId } : {}),
     ...(typeof value.metadataTableId === 'string'
       ? { metadataTableId: value.metadataTableId }
       : {}),
-    tableName,
     columns,
-    ...(typeof value.groupId === 'string' && value.groupId.trim().length > 0
-      ? { groupId: value.groupId }
-      : {}),
+    ...(Array.isArray(value.groupIds)
+      ? { groupIds: value.groupIds.filter((id): id is string => typeof id === 'string') }
+      : typeof value.groupId === 'string' && value.groupId.trim().length > 0
+        ? { groupIds: [value.groupId] }
+        : {}),
     ...(syncState ? { syncState } : {}),
   };
 }
@@ -487,10 +497,15 @@ export function normalizeDatabaseDocument(
             data: {
               resourceId: table.resourceId,
               tableName: table.tableName,
+              tableLabelName:
+                (isRecord(snapshot) ? snapshot.tableLabelName : undefined) ?? table.tableLabelName,
+              tableComment:
+                (isRecord(snapshot) ? snapshot.tableComment : undefined) ?? table.tableComment,
+              ...(isRecord(snapshot) ? readTableBusinessProperties(snapshot) : {}),
               ...(draft ? { draftTableId: draft.id } : {}),
               ...(metadata ? { metadataTableId: metadata.id } : {}),
               columns: isRecord(snapshot) ? snapshot.columns : [],
-              ...(layout?.groupId ? { groupId: layout.groupId } : {}),
+              ...(layout?.groupIds ? { groupIds: layout.groupIds } : {}),
             },
           };
         }),
@@ -560,7 +575,7 @@ export function normalizeDatabaseDocument(
 }
 
 export function getVisibleDatabaseGraph<
-  TNode extends { id: string; data: { groupId?: string } },
+  TNode extends { id: string; data: { groupIds?: string[] } },
   TEdge extends { id: string; source: string; target: string },
 >(
   document: {
@@ -580,7 +595,9 @@ export function getVisibleDatabaseGraph<
   }
 
   const visibleNodeIds = new Set(
-    document.nodes.filter((node) => node.data.groupId === selectedGroupId).map((node) => node.id),
+    document.nodes
+      .filter((node) => node.data.groupIds?.includes(selectedGroupId))
+      .map((node) => node.id),
   );
 
   return {

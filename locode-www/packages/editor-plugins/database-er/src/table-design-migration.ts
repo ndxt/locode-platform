@@ -28,8 +28,12 @@ export function migrateTableDesign(value: unknown): TableDesignV2 {
   // Resource binding used to create empty files before their first ER save.
   // Upgrade only the known empty shape; do not discard unknown non-empty structures.
   if (
-    value.version === 1 &&
-    value.format === undefined &&
+    ((value.version === 1 && value.format === undefined) ||
+      (value.version === 2 &&
+        value.managedBy === 'resource-binding' &&
+        value.format === 'unified' &&
+        record(value.graph) &&
+        value.graph.tables === undefined)) &&
     record(value.graph) &&
     ['tables', 'views', 'relations'].every(
       (key) =>
@@ -108,7 +112,16 @@ export function migrateTableDesign(value: unknown): TableDesignV2 {
           tables: value.graph.tables.map((node) => {
             if (!record(node)) throw new Error('设计文档包含无效布局');
             const table = tableByNode.get(text(node.id));
-            return { ...node, ...(table ? { resourceId: table.resourceId } : {}) };
+            const { groupId, ...layout } = node;
+            return {
+              ...layout,
+              groupIds: Array.isArray(node.groupIds)
+                ? node.groupIds
+                : text(groupId)
+                  ? [text(groupId)]
+                  : [],
+              ...(table ? { resourceId: table.resourceId } : {}),
+            };
           }),
         }
       : {}),

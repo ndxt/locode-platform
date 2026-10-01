@@ -1,4 +1,4 @@
-import type { DatabaseTablePublishPreview } from '../types';
+import type { DatabaseResourceSummary, DatabaseTablePublishPreview } from '../types';
 import { useRef, useState } from 'react';
 import { Alert, Button, Checkbox, Input, Modal, Table, Tag, Tooltip } from 'antd';
 import {
@@ -28,6 +28,8 @@ export interface TableOperationPanelProps {
   initialTableKey?: string;
   viewKeys?: string[];
   selectedKeys?: string[];
+  resources?: DatabaseResourceSummary[];
+  onOpenRelations?: (() => void) | undefined;
   service: TableOperationService;
   onClose(): void;
 }
@@ -49,6 +51,8 @@ export function TableOperationPanel({
   initialTableKey,
   viewKeys,
   selectedKeys,
+  resources,
+  onOpenRelations,
   service,
   onClose,
 }: TableOperationPanelProps) {
@@ -58,10 +62,16 @@ export function TableOperationPanel({
       .filter((r) => r.eligible && (!initialTableKey || r.key === initialTableKey))
       .map((r) => r.key),
   );
-  const [scope, setScope] = useState(initialTableKey ? 'selected' : viewKeys ? 'view' : 'database');
+  const [scope, setScope] = useState(initialTableKey ? 'selected' : 'view');
   const [resourceId, setResourceId] = useState(
-    initialRows.find((row) => row.resourceId)?.resourceId ?? '',
+    resources?.[0]?.serviceId ?? initialRows.find((row) => row.resourceId)?.resourceId ?? '',
   );
+  const groupRows = useRef(initialRows);
+  const resourceOptions =
+    resources ??
+    [...new Set(initialRows.flatMap((row) => (row.resourceId ? [row.resourceId] : [])))].map(
+      (serviceId) => ({ serviceId, serviceName: serviceId }),
+    );
   const inScope = (row: TableOperationRow) =>
     scope === 'database'
       ? !resourceId || row.resourceId === resourceId
@@ -122,7 +132,7 @@ export function TableOperationPanel({
   }
   async function refresh() {
     await task(async () => {
-      const fresh = await service.read();
+      const fresh = await readRows();
       setRows(fresh);
       setResults((current) => reconcileTableOperationResults(current, fresh));
       setPreviews(null);
@@ -130,6 +140,33 @@ export function TableOperationPanel({
       setSelected((current) =>
         current.filter((key) => fresh.some((row) => row.key === key && row.eligible)),
       );
+    });
+  }
+  async function readRows() {
+    if (operation === 'sync' && scope === 'database') {
+      if (!resourceId || !service.readDatabase) return [];
+      return service.readDatabase(resourceId);
+    }
+    const fresh = await service.read();
+    groupRows.current = fresh;
+    return fresh;
+  }
+  async function changeScope(nextScope: string, nextResourceId = resourceId) {
+    setScope(nextScope);
+    setResourceId(nextResourceId);
+    setSearch('');
+    choose([]);
+    if (operation !== 'sync' || nextScope !== 'database') {
+      setRows(groupRows.current);
+      choose(groupRows.current.filter((row) => row.eligible).map((row) => row.key));
+      return;
+    }
+    setRows([]);
+    await task(async () => {
+      if (!nextResourceId || !service.readDatabase) return;
+      const fresh = await service.readDatabase(nextResourceId);
+      setRows(fresh);
+      choose(fresh.filter((row) => row.eligible).map((row) => row.key));
     });
   }
   async function preview(scope = chosen) {
@@ -144,7 +181,9 @@ export function TableOperationPanel({
             phase: 'ready',
             message: sql[row.key]!.sql.length
               ? `${sql[row.key]!.sql.length} 条 SQL`
-              : '仅发布元数据，无需 DDL',
+              : publish
+                ? '仅发布元数据，无需 DDL'
+                : '恢复草稿，不执行 DDL',
           });
         } catch (cause) {
           report(row, {
@@ -175,7 +214,7 @@ export function TableOperationPanel({
       setPreviews(null);
       setSyncConfirmed(false);
       try {
-        const fresh = await service.read();
+        const fresh = await readRows();
         setRows(fresh);
         setResults((current) => reconcileTableOperationResults(current, fresh));
         setSelected((current) =>
@@ -233,7 +272,10 @@ export function TableOperationPanel({
       }
     >
       <p className="er-table-operations__description">
-        {resourceName} · 操作范围已冻结为下列目标，未选中的表不会被修改。
+        {resourceName} ·{' '}
+        {scope === 'database' && operation === 'sync'
+          ? '实时读取所选数据库的物理表，反向工程后关联到当前分组。'
+          : '仅操作当前范围中选中的表。'}
       </p>
       {error && <Alert type="error" showIcon message={error} />}
       {!publish && (
@@ -248,7 +290,9 @@ export function TableOperationPanel({
           description={
             operation === 'revert'
               ? '缺少完整基线的表请先反向工程；新建草稿保留并跳过。'
-              : '反向工程只重新计算草稿发布状态。'
+              : scope === 'database'
+                ? '已有表结构草稿保留；尚无草稿的表从正式元数据建立共享草稿。'
+                : '物理表缺失时保留元数据，并标记为待重建。'
           }
         />
       )}
@@ -260,32 +304,34 @@ export function TableOperationPanel({
         />
       )}
       <div className="er-table-operations__tools">
+        {publish && onOpenRelations && (
+          <Button disabled={busy} onClick={onOpenRelations}>
+            发布关联信息
+          </Button>
+        )}
         <select
           aria-label="操作范围"
           value={scope}
           disabled={busy}
-          onChange={(event) => {
-            setScope(event.target.value);
-            choose(rows.filter((row) => row.eligible).map((row) => row.key));
-          }}
+          onChange={(event) => void changeScope(event.target.value)}
         >
-          <option value="database">指定数据库全部表</option>
-          <option value="view">当前视图全部表</option>
+          <option value="view">当前分组全部表</option>
           <option value="selected">选中表</option>
+          {(operation !== 'sync' || service.readDatabase) && (
+            <option value="database">按数据库{operation === 'sync' ? '反向工程' : '操作'}</option>
+          )}
         </select>
         {scope === 'database' && (
           <select
             aria-label="目标数据库"
             value={resourceId}
             disabled={busy}
-            onChange={(event) => {
-              setResourceId(event.target.value);
-              choose(rows.filter((row) => row.eligible).map((row) => row.key));
-            }}
+            onChange={(event) => void changeScope('database', event.target.value)}
           >
-            {[...new Set(rows.map((row) => row.resourceId ?? ''))].map((id) => (
-              <option key={id} value={id}>
-                {id || resourceName}
+            {resourceOptions.length === 0 && <option value="">暂无关联数据库</option>}
+            {resourceOptions.map((resource) => (
+              <option key={resource.serviceId} value={resource.serviceId}>
+                {resource.serviceName}
               </option>
             ))}
           </select>
@@ -374,7 +420,15 @@ export function TableOperationPanel({
               </div>
             ),
           },
-          { title: '数据库', dataIndex: 'resourceId', width: 160 },
+          {
+            title: '数据库',
+            dataIndex: 'resourceId',
+            width: 160,
+            render: (id) =>
+              resourceOptions.find((resource) => resource.serviceId === id)?.serviceName ??
+              id ??
+              resourceName,
+          },
           { title: '状态', dataIndex: 'status', width: 115 },
           {
             title: '操作说明',
@@ -418,7 +472,10 @@ export function TableOperationPanel({
         ]}
       />
       {review && previews && (
-        <div className="er-table-operations__sql" aria-label="发布 SQL 预览">
+        <div
+          className="er-table-operations__sql"
+          aria-label={publish ? '发布 SQL 预览' : '草稿恢复预览'}
+        >
           <p>
             {publish
               ? '确认后逐表执行 SQL 并更新元数据；失败即停止后续表。'
@@ -431,9 +488,12 @@ export function TableOperationPanel({
                 <summary>
                   {row.tableName} · {previews[row.key]!.sql.length} 条 SQL
                 </summary>
-                <pre>{previews[row.key]!.sql.join('\n\n') || '仅发布元数据，无需执行 DDL。'}</pre>
+                <pre>
+                  {previews[row.key]!.sql.join('\n\n') ||
+                    (publish ? '仅发布元数据，无需执行 DDL。' : '仅恢复草稿，不执行 DDL。')}
+                </pre>
                 <details>
-                  <summary>元数据 / 草稿覆盖预览</summary>
+                  <summary>{publish ? '元数据 / 草稿覆盖预览' : '草稿覆盖预览'}</summary>
                   <pre>
                     {JSON.stringify(
                       {

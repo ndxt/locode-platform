@@ -121,12 +121,11 @@ export const EXPLORER_TYPE_REGISTRY: readonly ExplorerTypeEntry[] = [
     fileType: 'db',
     labelKey: 'filter.db',
     activeLabelKey: 'filter.activeDb',
-    labelZh: '数据库',
-    labelEn: 'Database',
+    labelZh: '表结构',
+    labelEn: 'Table design',
     icon: Database,
     color: '#facc15',
-    // 数据库节点只读：连接与绑定由后端资源管理，工作区树不提供新建/编辑入口
-    creatable: false,
+    creatable: true,
     filterable: true,
   },
   {

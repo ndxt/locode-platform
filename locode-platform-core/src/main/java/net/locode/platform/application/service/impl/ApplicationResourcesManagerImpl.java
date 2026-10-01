@@ -264,8 +264,12 @@ public class ApplicationResourcesManagerImpl implements ApplicationResourcesMana
         content.put("views", new JSONArray());
         content.put("relations", new JSONArray());
         JSONObject graph = new JSONObject();
-        graph.put("nodes", new JSONArray());
-        graph.put("edges", new JSONArray());
+        graph.put("id", resourceId);
+        graph.put("name", resourceName);
+        graph.put("tables", new JSONArray());
+        graph.put("tableIds", new JSONArray());
+        graph.put("relations", new JSONArray());
+        graph.put("groups", new JSONArray());
         content.put("graph", graph);
         return content.toJSONString();
     }

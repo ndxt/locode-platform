@@ -8,6 +8,44 @@ import {
 } from './document';
 
 describe('database document helpers', () => {
+  it('projects source properties and uppercases codes without changing business text or source snapshots', () => {
+    const snapshot = {
+      id: 'draft-source',
+      tableName: 'external',
+      tableLabelName: '外部MiXeD',
+      tableComment: '描述MiXeD',
+      deleteTagField: 'isValid=MiXeD',
+      checkVersionField: 'versionId',
+      fulltextSearch: 'T',
+      writeOptLog: 'T',
+      columns: [
+        { name: 'item_code', type: 'VARCHAR', propertyName: 'itemCode', defaultValue: "'MiXeD'" },
+      ],
+    };
+    const document = normalizeDatabaseDocument({
+      type: 'database-er-module-table-design',
+      format: 'unified',
+      version: 2,
+      resources: [{ resourceId: 'db' }],
+      tables: [
+        { id: 'node', resourceId: 'db', tableName: 'external', sources: { draft: snapshot } },
+      ],
+      graph: { tables: [{ id: 'node', position: { x: 0, y: 0 } }], groups: [], relations: [] },
+    });
+    expect(document.nodes[0]?.data).toMatchObject({
+      tableName: 'EXTERNAL',
+      tableLabelName: '外部MiXeD',
+      tableComment: '描述MiXeD',
+      deleteTagField: 'isValid=MiXeD',
+      checkVersionField: 'versionId',
+      fulltextSearch: 'T',
+      writeOptLog: 'T',
+      columns: [{ name: 'ITEM_CODE', propertyName: 'itemCode', defaultValue: "'MiXeD'" }],
+    });
+    expect(snapshot.tableName).toBe('external');
+    expect(snapshot.columns[0]?.name).toBe('item_code');
+  });
+
   it('keeps legacy empty documents blank without injecting demo content', () => {
     const document = normalizeDatabaseDocument({
       id: 'db-1',
@@ -128,13 +166,13 @@ describe('database document helpers', () => {
         id: 'table-a',
         type: 'table',
         position: { x: 0, y: 0 },
-        data: { tableName: 'A', columns: [], groupId: 'g-1' },
+        data: { tableName: 'A', columns: [], groupIds: ['g-1'] },
       },
       {
         id: 'table-b',
         type: 'table',
         position: { x: 0, y: 0 },
-        data: { tableName: 'B', columns: [], groupId: 'g-2' },
+        data: { tableName: 'B', columns: [], groupIds: ['g-2'] },
       },
     ];
     document.edges = [
@@ -158,19 +196,19 @@ describe('database document helpers', () => {
         id: 'table-a',
         type: 'table',
         position: { x: 0, y: 0 },
-        data: { tableName: 'A', columns: [], groupId: 'g-1' },
+        data: { tableName: 'A', columns: [], groupIds: ['g-1'] },
       },
       {
         id: 'table-b',
         type: 'table',
         position: { x: 0, y: 0 },
-        data: { tableName: 'B', columns: [], groupId: 'g-1' },
+        data: { tableName: 'B', columns: [], groupIds: ['g-1'] },
       },
       {
         id: 'table-c',
         type: 'table',
         position: { x: 0, y: 0 },
-        data: { tableName: 'C', columns: [], groupId: 'g-2' },
+        data: { tableName: 'C', columns: [], groupIds: ['g-2'] },
       },
     ];
     document.edges = [
@@ -282,7 +320,7 @@ describe('database document helpers', () => {
           position: { x: 10, y: 20 },
           data: {
             tableName: 'RUNTIME_TABLE',
-            groupId: 'g-1',
+            groupIds: ['g-1'],
             schemaStatus: 'different',
             displayStatus: 'local_only',
             highlightedColumnName: 'ID',

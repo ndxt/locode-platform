@@ -6,10 +6,68 @@ import {
   syncDocumentWithSchemaBundle,
   toRemoteDatabaseSnapshot,
 } from './adapters';
-import { compareDatabaseSchemas, createMockRemoteSnapshot } from './compare';
+import { buildDisplayNodes, compareDatabaseSchemas, createMockRemoteSnapshot } from './compare';
 import { createEmptyDatabaseDocument } from './document';
 
 describe('database schema adapters', () => {
+  it('projects complete table properties and uppercase field codes without rewriting source values', () => {
+    const table = {
+      id: 'draft',
+      resourceId: 'db',
+      tableName: 'external',
+      tableLabelName: '外部MiXeD',
+      tableComment: '描述MiXeD',
+      deleteTagField: 'isValid=MiXeD',
+      checkVersionField: 'versionId',
+      fulltextSearch: 'T',
+      writeOptLog: 'T',
+      position: { x: 0, y: 0 },
+      columns: [
+        {
+          name: 'item_code',
+          type: 'VARCHAR',
+          propertyName: 'itemCode',
+          label: '字段MiXeD',
+          defaultValue: "'MiXeD'",
+          raw: { columnName: 'item_code' },
+        },
+      ],
+    };
+    const bundle = createDatabaseSchemaBundle({
+      draft: { id: 'db', name: 'db', tables: [table] },
+      metadata: { id: 'db', name: 'db', tables: [] },
+      physical: { id: 'db', name: 'db', tables: [] },
+    });
+    const document = syncDocumentWithSchemaBundle(createEmptyDatabaseDocument('file'), bundle);
+    expect(document.nodes[0]?.data).toMatchObject({
+      tableName: 'EXTERNAL',
+      tableLabelName: '外部MiXeD',
+      tableComment: '描述MiXeD',
+      deleteTagField: 'isValid=MiXeD',
+      checkVersionField: 'versionId',
+      fulltextSearch: 'T',
+      writeOptLog: 'T',
+      columns: [
+        {
+          name: 'ITEM_CODE',
+          propertyName: 'itemCode',
+          label: '字段MiXeD',
+          defaultValue: "'MiXeD'",
+          raw: { columnName: 'item_code' },
+        },
+      ],
+    });
+    const displayed = buildDisplayNodes(
+      document,
+      compareDatabaseSchemas(document, bundle.metadata, { draftSnapshot: bundle.draft }),
+    );
+    expect(displayed[0]?.data.columns[0]).toMatchObject({
+      name: 'ITEM_CODE',
+      displayName: 'itemCode',
+    });
+    expect(bundle.draft.tables[0]?.columns[0]?.name).toBe('item_code');
+  });
+
   it('normalizes different wire payload styles into the same remote snapshot', () => {
     const camelPayload = {
       id: 'remote-1',
@@ -19,7 +77,7 @@ describe('database schema adapters', () => {
         {
           id: 'table-1',
           tableName: 'CUSTOMER',
-          groupId: 'group-trade',
+          groupIds: ['group-trade'],
           position: { x: 10, y: 20 },
           columns: [
             {
@@ -43,7 +101,7 @@ describe('database schema adapters', () => {
         {
           table_id: 'table-1',
           table_name: 'CUSTOMER',
-          group_id: 'group-trade',
+          group_ids: ['group-trade'],
           pos_x: 10,
           pos_y: 20,
           fields: [

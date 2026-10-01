@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.resource.dao.MetaColumnDao;
 import net.locode.platform.resource.dao.MetaTableDao;
+import net.locode.platform.resource.dao.TableStructDao;
 import net.locode.platform.resource.po.DataCatalog;
 import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.po.MetaColumn;
@@ -275,6 +276,7 @@ class MetaDataManagerImplColumnBehaviorTest {
         MetaDataManagerImpl manager = new MetaDataManagerImpl();
         ReflectionTestUtils.setField(manager, "metaColumnDao", metaColumnDao);
         ReflectionTestUtils.setField(manager, "metaTableDao", mock(MetaTableDao.class));
+        ReflectionTestUtils.setField(manager, "tableStructDao", mock(TableStructDao.class));
         ReflectionTestUtils.setField(manager, "metaDataCache", cache);
         ReflectionTestUtils.setField(manager, "dictionaryManager", mock(DictionaryManager.class));
         ReflectionTestUtils.setField(manager, "tableBatchManager", mock(net.locode.platform.resource.service.TableBatchManager.class));

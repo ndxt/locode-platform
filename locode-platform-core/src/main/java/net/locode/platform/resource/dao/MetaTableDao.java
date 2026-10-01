@@ -82,7 +82,6 @@ public class MetaTableDao extends BaseDaoImpl<MetaTable, String> {
         this.updateObject(new String[]{"tableLabelName", "tableComment", "accessType", "fulltextSearch", "writeOptLog", "objectTitle",
                 "deleteTagField", "checkVersionField"},
                 metaTable);
-        this.saveObjectReference(metaTable, "relations");
         if(metaTable.getColumns()!=null) {
             for (MetaColumn col : metaTable.getColumns()){
                 DatabaseOptUtils.doExecuteSql(this,
@@ -91,8 +90,8 @@ public class MetaTableDao extends BaseDaoImpl<MetaTable, String> {
                                 "REFERENCE_TYPE = ?, REFERENCE_DATA = ?, CHECK_RULE_ID = ?, " +
                                 "CHECK_RULE_PARAMS = ?, AUTO_CREATE_RULE = ?, AUTO_CREATE_PARAM = ?, " +
                                 "AUTO_CREATE_CONDITION= ?, SENSITIVE_TYPE = ? " +
-                                "where TABLE_ID = ? and COLUMN_NAME = ? ",
-                        new Object[]{col.getFieldLabelName(), col.getLazyFetch(), col.getColumnComment(), col.getColumnOrder(),
+                                "where TABLE_ID = ? and lower(COLUMN_NAME) = lower(?) ",
+                        new Object[]{col.getFieldLabelName(), col.getLazyFetch() == null ? null : col.isLazyFetch() ? "T" : "F", col.getColumnComment(), col.getColumnOrder(),
                                 col.getReferenceType(), col.getReferenceData(), col.getCheckRuleId(),
                                         col.getCheckRuleParams(), col.getAutoCreateRule(), col.getAutoCreateParam(),
                                         col.getAutoCreateCondition(), col.getSensitiveType(),

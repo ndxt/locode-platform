@@ -77,7 +77,7 @@ class MetadataLayersH2Test {
         for (Field field : type.getDeclaredFields()) {
             Column column = field.getAnnotation(Column.class); if(column==null) continue;
             Class<?> c = field.getType();
-            String sqlType = c == JSONObject.class ? "clob" : c == java.util.Date.class ? "timestamp" : c == Integer.class ? "int" : c == Boolean.class ? "boolean" : "varchar(2000)";
+            String sqlType = c == JSONObject.class ? "clob" : c == java.util.Date.class ? "timestamp" : c == Integer.class ? "int" : c == Boolean.class ? "char(1)" : "varchar(2000)";
             fields.add(column.name() + " " + sqlType);
             if (field.isAnnotationPresent(Id.class)) primary.add(column.name());
         }
@@ -118,6 +118,69 @@ class MetadataLayersH2Test {
         assertEquals(1, restored.fetchIndexes().size());
     }
 
+    @Test void ormPersistenceWritesSingleCharacterFlagsAndMatchesColumnCodesIgnoringCase() throws Exception {
+        ddl("create table ORM_FLAGS (ID bigint primary key, TITLE varchar(40))");
+        MetaTable table = reverse("ORM_FLAGS");
+        // Exercise the actual metadata schema and DAO path, not Boolean-typed fixture columns.
+        jdbc.update("update F_META_COLUMN set COLUMN_NAME = 'title' where TABLE_ID = ? and COLUMN_NAME = 'TITLE'", table.getTableId());
+        MetaTable pending = meta.getObjectWithReferences(table.getTableId());
+        MetaColumn title = pending.findFieldByColumn("TITLE");
+        title.setColumnName("TITLE");
+        title.setLazyFetch(true);
+        title.setFieldLabelName("标题MiXeD");
+        meta.updateOrmConfigField(pending);
+        assertEquals("T", jdbc.queryForObject("select LAZY_FETCH from F_META_COLUMN where TABLE_ID = ? and COLUMN_NAME = 'title'", String.class, table.getTableId()));
+        assertEquals("标题MiXeD", jdbc.queryForObject("select FIELD_LABEL_NAME from F_META_COLUMN where TABLE_ID = ? and COLUMN_NAME = 'title'", String.class, table.getTableId()));
+        title.setLazyFetch(false);
+        title.setReferenceType("1"); title.setReferenceData("title_dictionary");
+        meta.updateOrmConfigField(pending);
+        assertEquals("F", jdbc.queryForObject("select LAZY_FETCH from F_META_COLUMN where TABLE_ID = ? and COLUMN_NAME = 'title'", String.class, table.getTableId()));
+        assertEquals("title_dictionary", jdbc.queryForObject("select REFERENCE_DATA from F_META_COLUMN where TABLE_ID = ? and COLUMN_NAME = 'title'", String.class, table.getTableId()));
+        assertEquals(1, jdbc.queryForObject("select count(*) from F_META_COLUMN where TABLE_ID = ? and lower(COLUMN_NAME) = 'title'", Integer.class, table.getTableId()));
+    }
+
+    @Test void firstPublicationCompletesOrmPersistenceAgainstCharacterFlagColumns() {
+        TableStruct draft = draft("FIRST_CHAR_FLAGS");
+        draft.getMetadataJson().getJSONArray("columns").getJSONObject(0).put("lazyFetch", false);
+        draft.getMetadataJson().put("orm", JSONObject.of("writeOptLog", "T", "checkVersionField", "id"));
+        drafts.updateObject(draft);
+        JSONObject preview = design.previewPublish(draft.getTableId());
+        net.locode.platform.system.po.UserInfo user = new net.locode.platform.system.po.UserInfo(); user.setUserCode("tester");
+        assertEquals(0, design.publishReviewed(draft.getTableId(), preview.getString("fingerprint"), user).getCode());
+        MetaTable table = meta.getMetaTableByName(resource.getServiceId(), "FIRST_CHAR_FLAGS");
+        assertEquals("F", jdbc.queryForObject("select LAZY_FETCH from F_META_COLUMN where TABLE_ID = ? and COLUMN_NAME = 'ID'", String.class, table.getTableId()));
+        assertEquals("T", meta.getObjectById(table.getTableId()).getWriteOptLog());
+        assertEquals("id", meta.getObjectById(table.getTableId()).getCheckVersionField());
+        assertEquals("S", drafts.getObjectById(draft.getTableId()).getPublishStatus());
+    }
+
+    @Test void restoreNormalizesCodesAndPreservesBusinessTextForNewAndExistingDrafts() {
+        MetaTable source = new MetaTable(); source.setTableId("official"); source.setTableName(" external ");
+        source.setTableLabelName("外部MiXeD"); source.setDeleteTagField("isValid=MiXeD");
+        MetaColumn column = new MetaColumn(); column.setColumnName("item_code");
+        column.setFieldType(FieldType.STRING);
+        column.setDefaultValue("'MiXeD'"); column.setFieldLabelName("字段MiXeD");
+        source.setColumns(List.of(column));
+        JSONObject supplement = JSONObject.of("indexes", JSONArray.of(JSONObject.of(
+            "indexName", " ix_item ", "indexFields", JSONArray.of("item_code"))));
+        TableStruct original = new TableStruct(); original.setTableId("draft-stable");
+        for (TableStruct existing : new TableStruct[]{null, original}) {
+            TableStruct restored = TableStructureState.restore(source, supplement, existing);
+            assertEquals(existing == null ? "official" : "draft-stable", restored.getTableId());
+            assertEquals("EXTERNAL", restored.getTableName());
+            JSONObject restoredColumn = restored.getMetadataJson().getJSONArray("columns").getJSONObject(0);
+            assertEquals("ITEM_CODE", restoredColumn.getString("columnName"));
+            assertEquals(column.getPropertyName(), restored.toTableInfo(resource.getDBType()).getColumns().get(0).getPropertyName());
+            assertEquals("'MiXeD'", restoredColumn.getString("defaultValue"));
+            assertEquals("字段MiXeD", restoredColumn.getString("fieldLabelName"));
+            assertEquals("外部MiXeD", restored.getTableLabelName());
+            assertEquals("isValid=MiXeD", restored.getMetadataJson().getJSONObject("orm").getString("deleteTagField"));
+        }
+        assertEquals(" external ", source.getTableName());
+        assertEquals("item_code", column.getColumnName());
+        assertEquals(" ix_item ", supplement.getJSONArray("indexes").getJSONObject(0).getString("indexName"));
+    }
+
     @Test void revertChecksFingerprintAndKeepsExistingDraftId() throws Exception {
         ddl("create table SAMPLE (ID bigint primary key)"); TableStruct d=draft("SAMPLE"); reverse("SAMPLE");
         JSONArray preview=batch.previewRevert(JSONArray.of(ref(d)), "tester");
@@ -155,9 +218,13 @@ class MetadataLayersH2Test {
 
     @Test void batchAddSkipsDuplicatesAndDeleteOnlyTouchesDraft() {
         TableStruct d=draft("NEW_DRAFT");
-        JSONObject form=JSONObject.of("tableIds",JSONArray.of(d.getTableId()),"columns",JSONObject.of("columns",JSONArray.of(JSONObject.of("columnName","id","fieldType",FieldType.STRING),JSONObject.of("columnName","TITLE","fieldType",FieldType.STRING))));
+        JSONObject form=JSONObject.of("tableIds",JSONArray.of(d.getTableId()),"columns",JSONObject.of("columns",JSONArray.of(JSONObject.of("columnName","id","fieldType",FieldType.STRING),JSONObject.of("columnName"," title ","fieldType",FieldType.STRING,"fieldLabelName","中文名称","defaultValue","'MiXeD'"))));
         JSONObject result=batch.changeDraftColumns(form,"tester",false).getJSONObject(0); assertEquals(1,result.getIntValue("changed")); assertEquals(1,result.getIntValue("skipped"));
         assertEquals(FieldType.LONG,drafts.getObjectById(d.getTableId()).getMetadataJson().getJSONArray("columns").getJSONObject(0).getString("fieldType"));
+        JSONObject added = drafts.getObjectById(d.getTableId()).getMetadataJson().getJSONArray("columns").getJSONObject(1);
+        assertEquals("TITLE", added.getString("columnName"));
+        assertEquals("中文名称", added.getString("fieldLabelName"));
+        assertEquals("'MiXeD'", added.getString("defaultValue"));
         result=batch.changeDraftColumns(JSONObject.of("tableIds",JSONArray.of(d.getTableId()),"columnName","title"),"tester",true).getJSONObject(0);
         assertEquals(1,result.getIntValue("changed")); assertNull(meta.getMetaTableByName(resource.getServiceId(),"NEW_DRAFT"));
     }
@@ -191,6 +258,95 @@ class MetadataLayersH2Test {
         reverse.patchMetadata(JSONObject.of("tableIds",JSONArray.of(m.getTableId()),"props",JSONObject.of("columnName","id","fieldLabelName","标识","sensitiveType",null)),"tester",true);
         MetaColumn after=columns.getObjectById(new MetaColumn(m.getTableId(),"ID")); assertTrue(after.isPrimaryKey()); assertTrue(after.isMandatory()); assertNull(after.getSensitiveType()); assertEquals("标识",after.getFieldLabelName());
         assertThrows(ObjectException.class,()->reverse.patchMetadata(JSONObject.of("filter",new JSONObject(),"props",JSONObject.of("writeOptLog",true)),"tester",false));
+    }
+
+    @Test void fieldBusinessUpdatesSurviveStructurePublicationAndMissingTableRebuild() throws Exception {
+        for (boolean rebuild : new boolean[]{false, true}) {
+            String name = rebuild ? "FIELD_REBUILD" : "FIELD_PUBLISH";
+            ddl("create table " + name + " (ID bigint primary key, TITLE varchar(40) default 'MiXeD', OTHER varchar(30))");
+            TableStruct draft = draft(name); MetaTable table = reverse(name);
+            batch.revert(batch.previewRevert(JSONArray.of(ref(draft)), "tester"), "tester");
+            draft = drafts.getObjectById(draft.getTableId());
+            JSONArray savedColumns = draft.getMetadataJson().getJSONArray("columns");
+            JSONObject titleDraft = savedColumns.stream().map(value -> (JSONObject)value)
+                    .filter(value -> "TITLE".equals(value.getString("columnName"))).findFirst().orElseThrow();
+            JSONObject otherDraft = savedColumns.stream().map(value -> (JSONObject)value)
+                    .filter(value -> "OTHER".equals(value.getString("columnName"))).findFirst().orElseThrow();
+            titleDraft.put("maxLength", 80);
+            titleDraft.put("columnComment", "尚未发布的MiXeD说明");
+            otherDraft.put("fieldLabelName", "尚未提交的字段名");
+            drafts.updateObject(draft);
+
+            if (rebuild) {
+                MetaColumn submitted = columns.getObjectById(new MetaColumn(table.getTableId(), "TITLE"));
+                submitted.setFieldLabelName("标题MiXeD"); submitted.setAutoCreateRule("C");
+                submitted.setAutoCreateCondition("N"); submitted.setAutoCreateParam("MiXeD");
+                reverse.updateMetaColumnWithNullField(submitted);
+            } else {
+                reverse.patchMetadata(JSONObject.of("tableIds", JSONArray.of(table.getTableId()), "props",
+                        JSONObject.of("columnName", "title", "fieldLabelName", "标题MiXeD", "autoCreateRule", "C",
+                                "autoCreateCondition", "N", "autoCreateParam", "MiXeD")), "tester", true);
+            }
+            TableStruct updated = drafts.getObjectById(draft.getTableId());
+            JSONObject updatedTitle = updated.getMetadataJson().getJSONArray("columns").stream().map(value -> (JSONObject)value)
+                    .filter(value -> "TITLE".equals(value.getString("columnName"))).findFirst().orElseThrow();
+            assertEquals(80, updatedTitle.getIntValue("maxLength"));
+            assertEquals("尚未发布的MiXeD说明", updatedTitle.getString("columnComment"));
+            assertEquals("'MiXeD'", updatedTitle.getString("defaultValue"));
+            assertEquals("标题MiXeD", updatedTitle.getString("fieldLabelName"));
+            assertEquals("MiXeD", updatedTitle.getString("autoCreateParam"));
+            if (rebuild) {
+                ddl("drop table " + name);
+                reverse.syncDb(resource.getServiceId(), "tester", new String[]{name});
+                assertEquals("N", drafts.getObjectById(draft.getTableId()).getPublishStatus());
+            }
+            JSONObject preview = design.previewPublish(draft.getTableId());
+            net.locode.platform.system.po.UserInfo user = new net.locode.platform.system.po.UserInfo(); user.setUserCode("tester");
+            assertEquals(0, design.publishReviewed(draft.getTableId(), preview.getString("fingerprint"), user).getCode());
+            MetaColumn publishedTitle = columns.getObjectById(new MetaColumn(table.getTableId(), "TITLE"));
+            assertEquals("标题MiXeD", publishedTitle.getFieldLabelName());
+            assertEquals("C", publishedTitle.getAutoCreateRule());
+            assertEquals("MiXeD", publishedTitle.getAutoCreateParam());
+            assertEquals(80, publishedTitle.getColumnLength());
+            assertEquals("尚未发布的MiXeD说明", publishedTitle.getColumnComment());
+            assertEquals("尚未提交的字段名", columns.getObjectById(new MetaColumn(table.getTableId(), "OTHER")).getFieldLabelName());
+            assertEquals("S", drafts.getObjectById(draft.getTableId()).getPublishStatus());
+        }
+    }
+
+    @Test void relationPublicationIsIdempotentAndSurvivesReverseAndTablePublication() throws Exception {
+        ddl("create table REL_PARENT (ID bigint primary key, TITLE varchar(40))");
+        ddl("create table REL_CHILD (ID bigint primary key, PARENT_ID bigint)");
+        TableStruct draft = draft("REL_PARENT");
+        MetaTable parent = reverse("REL_PARENT"); MetaTable child = reverse("REL_CHILD");
+        batch.revert(batch.previewRevert(JSONArray.of(ref(draft)), "tester"), "tester");
+        assertEquals("S", batch.status(drafts.getObjectById(draft.getTableId())));
+        for (int i = 0; i < 2; i++) {
+            MetaRelation relation = new MetaRelation();
+            relation.setParentTableId(parent.getTableId()); relation.setChildTableId(child.getTableId());
+            relation.setRelationName("DETAILS"); relation.setRelationDetail(JSONObject.of("ID", "PARENT_ID"));
+            relation.setRelationComment("关联MiXeD");
+            reverse.createRelation(relation);
+        }
+        assertEquals(1, jdbc.queryForObject("select count(*) from F_META_RELATION where PARENT_TABLE_ID = ? and CHILD_TABLE_ID = ? and RELATION_NAME = 'DETAILS'", Integer.class, parent.getTableId(), child.getTableId()));
+        reverse("REL_PARENT");
+        assertEquals(1, jdbc.queryForObject("select count(*) from F_META_RELATION where PARENT_TABLE_ID = ?", Integer.class, parent.getTableId()));
+        assertEquals("S", batch.status(drafts.getObjectById(draft.getTableId())), "独立发布关联不能使表草稿变为待发布");
+        assertFalse(batch.previewRevert(JSONArray.of(ref(draft)), "tester").getJSONObject(0).getJSONArray("changedFields").contains("relations"));
+
+        draft = drafts.getObjectById(draft.getTableId());
+        JSONObject title = draft.getMetadataJson().getJSONArray("columns").stream().map(value -> (JSONObject)value)
+                .filter(value -> "TITLE".equals(value.getString("columnName"))).findFirst().orElseThrow();
+        title.put("maxLength", 80);
+        design.updateTableStruct(draft);
+        JSONObject preview = design.previewPublish(draft.getTableId());
+        net.locode.platform.system.po.UserInfo user = new net.locode.platform.system.po.UserInfo(); user.setUserCode("tester");
+        net.locode.platform.framework.common.ResponseData published = design.publishReviewed(draft.getTableId(), preview.getString("fingerprint"), user);
+        assertEquals(0, published.getCode(), JSONObject.toJSONString(published));
+        assertEquals(1, jdbc.queryForObject("select count(*) from F_META_RELATION where PARENT_TABLE_ID = ?", Integer.class, parent.getTableId()));
+        assertEquals("关联MiXeD", jdbc.queryForObject("select RELATION_COMMENT from F_META_RELATION where PARENT_TABLE_ID = ?", String.class, parent.getTableId()));
+        assertEquals(80, columns.getObjectById(new MetaColumn(parent.getTableId(), "TITLE")).getColumnLength());
+        assertEquals("S", drafts.getObjectById(draft.getTableId()).getPublishStatus());
     }
 
     @Test void publishPreviewsIndexOnlyChanges() throws Exception {
@@ -391,6 +547,65 @@ class MetadataLayersH2Test {
         assertEquals(0, design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), user).getCode(),
                 JSON.toJSONString(design.previewPublish(d.getTableId())));
         assertEquals("S", batch.status(drafts.getObjectById(d.getTableId())));
+    }
+
+    @Test void publishingRequiresReverseEngineeringAfterExternalColumnChanges() throws Exception {
+        ddl("create table DRIFT (ID bigint primary key, NAME varchar(40) default '升')");
+        TableStruct d = draft("DRIFT"); reverse("DRIFT");
+        batch.revert(batch.previewRevert(JSONArray.of(ref(d)), "tester"), "tester");
+        assertTrue(design.previewPublish(d.getTableId()).getJSONArray("sql").isEmpty());
+        ddl("alter table DRIFT add column EXTERNAL varchar(30)");
+        assertThrows(ObjectException.class, () -> design.previewPublish(d.getTableId()));
+        reverse("DRIFT");
+        assertTrue(design.previewPublish(d.getTableId()).getJSONArray("sql").stream()
+                .anyMatch(sql -> sql.toString().toLowerCase().contains("drop column")));
+        ddl("alter table DRIFT drop column NAME");
+        assertThrows(ObjectException.class, () -> design.previewPublish(d.getTableId()));
+        reverse("DRIFT");
+        assertDoesNotThrow(() -> design.previewPublish(d.getTableId()));
+    }
+
+    @Test void canonicalComparisonRetainsQuotedWhitespaceDefaults() throws Exception {
+        ddl("create table SPACE_DEFAULT (ID bigint primary key, MARK varchar(4) default ' ')");
+        MetaTable m = reverse("SPACE_DEFAULT");
+        MetaTable changed = TableStructureState.snapshot(meta.getObjectWithReferences(m.getTableId())).toJavaObject(MetaTable.class);
+        JSONObject before = TableStructureState.canonical(changed, null);
+        changed.findFieldByColumn("MARK").setDefaultValue(null);
+        assertNotEquals(before, TableStructureState.canonical(changed, null));
+    }
+
+    @Test void rebuildingMissingTablePreservesDraftFieldsAndBusinessProperties() throws Exception {
+        ddl("create table REBUILD (ID bigint primary key, TITLE varchar(40))");
+        TableStruct d = draft("REBUILD"); MetaTable m = reverse("REBUILD");
+        batch.revert(batch.previewRevert(JSONArray.of(ref(d)), "tester"), "tester");
+        d = drafts.getObjectById(d.getTableId());
+        d.setTableLabelName("器材记录");
+        JSONObject orm = d.getMetadataJson().getJSONObject("orm");
+        orm.put("writeOptLog", "T"); orm.put("objectTitle", "title");
+        JSONObject title = d.getMetadataJson().getJSONArray("columns").getJSONObject(1);
+        title.put("autoCreateRule", "C"); title.put("autoCreateParam", "'默认标题'");
+        title.put("referenceType", "1"); title.put("referenceData", "equipment-title");
+        drafts.updateObject(d);
+        String bodyBefore = d.getMetadataJson().toJSONString();
+        ddl("drop table REBUILD"); reverse("REBUILD");
+        assertEquals("W", meta.getObjectById(m.getTableId()).getTableState());
+        TableStruct preserved = drafts.getObjectById(d.getTableId());
+        assertEquals("N", preserved.getPublishStatus());
+        assertEquals(bodyBefore, preserved.getMetadataJson().toJSONString());
+        JSONObject preview = design.previewPublish(d.getTableId());
+        assertTrue(preview.getJSONArray("sql").stream().anyMatch(sql -> sql.toString().toLowerCase().contains("create table")));
+        net.locode.platform.system.po.UserInfo user = new net.locode.platform.system.po.UserInfo(); user.setUserCode("tester");
+        assertEquals(0, design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), user).getCode());
+        MetaTable rebuilt = meta.getObjectWithReferences(m.getTableId());
+        assertEquals("S", rebuilt.getTableState());
+        assertEquals("器材记录", rebuilt.getTableLabelName());
+        assertEquals("T", rebuilt.getWriteOptLog());
+        assertEquals("title", rebuilt.getObjectTitle());
+        assertEquals("C", rebuilt.findFieldByColumn("TITLE").getAutoCreateRule());
+        assertEquals("'默认标题'", rebuilt.findFieldByColumn("TITLE").getAutoCreateParam());
+        assertEquals("equipment-title", rebuilt.findFieldByColumn("TITLE").getReferenceData());
+        assertNotNull(reverse.getRealTableWithColumns(resource.getServiceId(), "REBUILD").findFieldByColumn("TITLE"));
+        assertEquals("S", drafts.getObjectById(d.getTableId()).getPublishStatus());
     }
 
     @Test void publishStatusFieldStaysPublishedAcrossSequentialPublishes() throws Exception {

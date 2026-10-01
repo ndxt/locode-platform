@@ -60,6 +60,13 @@ import {
 import { syncDocumentWithSchemaBundle } from '../adapters';
 import { canPublishTable as canPublishTableByKind, canSyncMetadata } from '../compare-kind';
 import { RelationEdge } from '../edges/RelationEdge';
+import { RelationManager } from '../panels/RelationManager';
+import { RelationPublishPanel } from './RelationPublishPanel';
+import {
+  buildRelationPublishRows,
+  updateDocumentRelation,
+  type RelationPublishRow,
+} from '../relation-properties';
 import { resolveTableDataSource } from './er-table-data-source';
 import type { TableDataPanelProps, TableDataLeaveGuard, TableDataRow } from './TableDataPanel';
 import {
@@ -76,6 +83,8 @@ import {
   type TableManagerProps,
 } from '../panels/TableManager';
 import { TableOperationPanel, type TableOperationPanelProps } from './TableOperationPanel';
+import { addDesignMembers } from '../design-members';
+import { toTablePropertyValues } from '../table-properties';
 import {
   buildTableOperationRows,
   normalizeTablePublishPreview,
@@ -96,9 +105,12 @@ import type {
   DatabaseERDisplayDocument,
   DatabaseERDocument,
   DatabaseResourceDraftOpenResult,
+  DatabaseResourceSummary,
   DisplaySchemaStatus,
   DatabaseTableDataReadResult,
   MetadataTableSnapshot,
+  MetadataRelationSnapshot,
+  TablePropertyValues,
   DisplayTableNode,
   InteractiveRelationEdge,
   InteractiveTableNode,
@@ -444,7 +456,7 @@ function buildDefaultNewDraftTableColumns(withPrimaryKey: boolean): ColumnDef[] 
   }
   return [
     {
-      name: 'id',
+      name: 'ID',
       type: 'long',
       fieldType: 'long',
       label: 'ID',
@@ -550,6 +562,10 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
   const [selectedTableDataActive, setSelectedTableDataActive] = useState(false);
   const [pendingConnection, setPendingConnection] = useState<Connection | null>(null);
   const [selectedRelationEdgeId, setSelectedRelationEdgeId] = useState<string | null>(null);
+  const [relationPublish, setRelationPublish] = useState<{
+    identity: string;
+    rows: RelationPublishRow[];
+  } | null>(null);
   const [hoveredEdgeId, setHoveredEdgeId] = useState<string | null>(null);
   const [hoveredColumn, setHoveredColumn] = useState<{ nodeId: string; columnName: string } | null>(
     null,
@@ -569,6 +585,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
   const [fieldTypeLabels, setFieldTypeLabels] = useState<FieldTypeLabelMap>({});
   const [batchAction, setBatchAction] = useState<TableBatchAction>();
   const [resourcePickerOpen, setResourcePickerOpen] = useState(false);
+  const [tableResourceOptions, setTableResourceOptions] = useState<DatabaseResourceSummary[]>([]);
   const [databaseFilter, setDatabaseFilter] = useState('');
   const [newTableResourceId, setNewTableResourceId] = useState('');
   const [newDraftTableModalOpen, setNewDraftTableModalOpen] = useState(false);
@@ -717,6 +734,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
     return () => {
       tableFocusRequestIdRef.current += 1;
       rendererLifecycleRef.current += 1;
+      tableDesignPersistPromiseRef.current = null;
     };
   }, [fileId]);
 
@@ -748,7 +766,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
       locodeResourceFileIdsRef.current.add(fileId);
     }
     setIsLocodeResourceFile(isKnownResourceFile);
-  }, [currentDocument?.locodeResource?.serviceId, fileId, hasFileId]);
+  }, [currentDocument?.docId, currentDocument?.locodeResource?.serviceId, fileId, hasFileId]);
 
   useEffect(() => {
     if (!hasFileId) {
@@ -763,7 +781,15 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
     }
     let cancelled = false;
     void waitForErCanvasPaint().then(() => {
-      if (!cancelled) setDocument(fileId, normalizeDatabaseDocument(context.content, fallbackName));
+      if (cancelled) return;
+      const normalized = normalizeDatabaseDocument(context.content, fallbackName);
+      const stored = useDatabaseErStore.getState().documentsByFileId[fileId];
+      setDocument(fileId, {
+        ...normalized,
+        ...(stored?.docId ? { docId: stored.docId } : {}),
+        ...(stored?.localRevision !== undefined ? { localRevision: stored.localRevision } : {}),
+        ...(stored?.protectionScope ? { protectionScope: stored.protectionScope } : {}),
+      });
     });
     return () => {
       cancelled = true;
@@ -988,6 +1014,12 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
         : null,
     [selectedRelationEdgeId, visibleGraph.edges],
   );
+  const selectedRelationParent = selectedRelationEdge
+    ? document.nodes.find((node) => node.id === selectedRelationEdge.source)
+    : undefined;
+  const selectedRelationChild = selectedRelationEdge
+    ? document.nodes.find((node) => node.id === selectedRelationEdge.target)
+    : undefined;
   const selectedNodeRelationEdges = useMemo(
     () =>
       selectedNodeId
@@ -1235,8 +1267,21 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
               (compareResultRef.current || latestDocumentRef.current.nodes.length > 0),
             );
           const comparisonDocument = preserveDocumentAtCommit
-            ? latestDocumentRef.current
+            ? {
+                ...latestDocumentRef.current,
+                ...(!latestDocumentRef.current.docId && nextDocument.docId
+                  ? { docId: nextDocument.docId }
+                  : {}),
+                ...(latestDocumentRef.current.localRevision === undefined &&
+                nextDocument.localRevision !== undefined
+                  ? { localRevision: nextDocument.localRevision }
+                  : {}),
+                ...(!latestDocumentRef.current.protectionScope && nextDocument.protectionScope
+                  ? { protectionScope: nextDocument.protectionScope }
+                  : {}),
+              }
             : nextDocument;
+          if (preserveDocumentAtCommit) setDocument(result.fileId, comparisonDocument);
           if (!preserveDocumentAtCommit) {
             setDocument(result.fileId, nextDocument);
             setActiveDatabaseId(result.fileId);
@@ -1490,9 +1535,15 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
   );
 
   useEffect(() => {
+    // The first file probe can precede host command registration.
+    if (latestDocumentRef.current.tableDesignSource && commandAccess?.canExecute())
+      autoDiffFileIdsRef.current.delete(fileId);
+  }, [commandAccess, fileId]);
+
+  useEffect(() => {
     if (currentDocument?.docId) {
-      autoDiffFileIdsRef.current.add(fileId);
-      return;
+      locodeResourceFileIdsRef.current.add(fileId);
+      setIsLocodeResourceFile(true);
     }
     if (!hasFileId || !currentDocument || autoDiffFileIdsRef.current.has(fileId)) {
       return;
@@ -1686,8 +1737,9 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
     };
   }, [document.protectionScope, fileId, hasFileId]);
   const resourceIdentity = `${fileId}:${document.resources?.map((ref) => ref.resourceId).join(',') ?? document.locodeResource?.serviceId ?? ''}`;
-  const activeResourceRef = useRef(resourceIdentity);
-  activeResourceRef.current = resourceIdentity;
+  const operationIdentity = `${fileId}:${document.docId ?? ''}`;
+  const activeResourceRef = useRef(operationIdentity);
+  activeResourceRef.current = operationIdentity;
   const [tableOperation, setTableOperation] = useState<Omit<
     TableOperationPanelProps,
     'onClose'
@@ -1697,18 +1749,19 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
   const preparingTableOperationRef = useRef(false);
   const [preparingTableOperation, setPreparingTableOperation] = useState(false);
   useEffect(() => {
-    activeResourceRef.current = resourceIdentity;
+    activeResourceRef.current = operationIdentity;
     setTableOperation(null);
+    setRelationPublish(null);
     tableEditStateRef.current = { dirty: false, saving: false };
     return () => {
       activeResourceRef.current = '';
     };
-  }, [resourceIdentity]);
+  }, [operationIdentity]);
 
   const openTableOperation = useCallback(
     async (operation: TableOperation, tableName?: string, resourceId?: string) => {
       if (preparingTableOperationRef.current || tableOperation) return;
-      const identity = resourceIdentity;
+      const identity = operationIdentity;
       const defaultResourceId =
         latestDocumentRef.current.resources?.length === 1
           ? latestDocumentRef.current.resources[0]!.resourceId
@@ -1736,6 +1789,11 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
         setPreparingTableOperation(true);
         const read = async () => {
           assertReady();
+          if (
+            !latestDocumentRef.current.resources?.length &&
+            !latestDocumentRef.current.locodeResource
+          )
+            return [];
           const result = await enqueueResourceDiffScan({
             force: true,
             updateFocus: false,
@@ -1752,11 +1810,19 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
           return operationRows(result);
         };
         const initialRows = await read();
+        const resources =
+          (
+            (await commandAccess.execute('locode.database.listResources')) as
+              | { resources: DatabaseResourceSummary[] }
+              | undefined
+          )?.resources ?? [];
+        let didAssociate = false;
         assertReady();
         setTableOperation({
           operation,
           resourceName: latestDocumentRef.current.name,
           initialRows,
+          resources,
           ...(tableName
             ? {
                 initialTableKey: tableOperationKey(
@@ -1780,6 +1846,25 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
           service: {
             assertReady,
             read,
+            readDatabase: async (id) => {
+              assertReady();
+              const rows = (await commandAccess.execute('locode.database.listPhysicalTables', {
+                fileId,
+                resourceId: id,
+              })) as Array<{ tableName: string; label?: string }>;
+              assertReady();
+              return rows.map((table) => ({
+                key: tableOperationKey(table.tableName, id),
+                resourceId: id,
+                tableName: table.tableName,
+                label: table.label ?? '',
+                associate: true,
+                pendingDraft: false,
+                status: '数据库物理表',
+                eligible: true,
+                reason: '',
+              }));
+            },
             preview: async (row) => {
               assertReady();
               if (operation === 'publish' && !row.tableId)
@@ -1807,7 +1892,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
                 row.tableName,
                 row.resourceId,
               );
-              await commandAccess.execute(
+              const written = await commandAccess.execute(
                 operation === 'publish'
                   ? 'locode.database.publishTable'
                   : operation === 'revert'
@@ -1820,6 +1905,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
                   metadataTableId: row.metadataTableId,
                   fingerprint: preview?.fingerprint,
                   tableName: row.tableName,
+                  ...(row.associate ? { ensureDraft: true } : {}),
                   ...(operation === 'publish'
                     ? { tableId: row.tableId }
                     : position
@@ -1827,6 +1913,31 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
                       : {}),
                 },
               );
+              if (row.associate) {
+                try {
+                  assertReady();
+                  const resource = resources.find((item) => item.serviceId === row.resourceId);
+                  if (!resource || !written)
+                    throw new Error('反向工程已执行，设计关联结果读取失败，请刷新后核对');
+                  const next = addDesignMembers(
+                    latestDocumentRef.current,
+                    resource,
+                    [row.tableName],
+                    written as DatabaseSchemaBundle,
+                    selectedGroupId,
+                  );
+                  latestDocumentRef.current = next;
+                  didAssociate = true;
+                  replaceDocument(next, { markDirty: true });
+                } catch (cause) {
+                  throw Object.assign(
+                    new Error(cause instanceof Error ? cause.message : String(cause)),
+                    {
+                      code: 'DATABASE_IMPORT_INCOMPLETE',
+                    },
+                  );
+                }
+              }
               return (await commandAccess.execute('locode.database.readCachedSchemaBundle', {
                 fileId,
                 resourceIds: latestDocumentRef.current.resources?.map((ref) => ref.resourceId),
@@ -1837,7 +1948,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
               // Read the latest document after each response, preserving layout and other table updates.
               const next = syncDocumentWithSchemaBundle(latestDocumentRef.current, bundle);
               latestDocumentRef.current = next;
-              replaceDocument(next, { markDirty: false });
+              replaceDocument(next, { markDirty: didAssociate });
               const result = compareDatabaseSchemas(next, bundle.metadata, {
                 draftSnapshot: bundle.draft,
                 physicalDrift: bundle.physicalDrift,
@@ -1864,7 +1975,8 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
       fileId,
       hasFileId,
       replaceDocument,
-      resourceIdentity,
+      operationIdentity,
+      selectedGroupId,
       setCompareResult,
       tableOperation,
     ],
@@ -2146,8 +2258,9 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
       buildInteractiveRelationEdges(visibleGraph.edges, {
         emphasizedEdgeIds,
         hasHoverFocus,
+        nodes: visibleGraph.nodes,
       }),
-    [emphasizedEdgeIds, hasHoverFocus, visibleGraph.edges],
+    [emphasizedEdgeIds, hasHoverFocus, visibleGraph.edges, visibleGraph.nodes],
   );
   const [canvasNodes, setCanvasNodes] = useState<InteractiveTableNode[]>(interactiveNodes);
   const latestCanvasNodesRef = useRef<InteractiveTableNode[]>(canvasNodes);
@@ -2181,6 +2294,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
       }
 
       const sourceDocument = latestDocumentRef.current;
+      const lifecycleAtSave = rendererLifecycleRef.current;
       const documentForPersist = isTableSearchActive
         ? latestDocumentRef.current
         : applyCanvasNodePositionsToDocument(
@@ -2207,6 +2321,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
             ...(result?.localRevision !== undefined ? { localRevision: result.localRevision } : {}),
             ...(result?.content ? { tableDesignSource: result.content } : {}),
           };
+          if (rendererLifecycleRef.current !== lifecycleAtSave) return;
           const changedDuringSave = latestDocumentRef.current !== sourceDocument;
           const nextDocument = changedDuringSave
             ? {
@@ -2232,7 +2347,8 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
           throw error;
         })
         .finally(() => {
-          tableDesignPersistPromiseRef.current = null;
+          if (tableDesignPersistPromiseRef.current === persistPromise)
+            tableDesignPersistPromiseRef.current = null;
         });
       tableDesignPersistPromiseRef.current = persistPromise;
       return persistPromise;
@@ -2965,7 +3081,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
       setNewDraftTableSubmitError('请选择新表所属数据库');
       return;
     }
-    const tableName = newDraftTableForm.tableName.trim();
+    const tableName = newDraftTableForm.tableName.trim().toUpperCase();
     const tableLabelName = newDraftTableForm.tableLabelName.trim();
     const tableComment = newDraftTableForm.tableComment.trim();
     const position = getNewDraftTablePosition();
@@ -2997,7 +3113,12 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
         id: crypto.randomUUID(),
         type: 'table' as const,
         position,
-        data: { resourceId: newTableResourceId, tableName, columns },
+        data: {
+          resourceId: newTableResourceId,
+          tableName,
+          columns,
+          groupIds: selectedGroupId === ALL_DATABASE_GROUP_ID ? [] : [selectedGroupId],
+        },
       };
       const nextDocument = syncDocumentWithSchemaBundle(
         { ...baseDocument, nodes: [...baseDocument.nodes, node] },
@@ -3055,6 +3176,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
     hasFileId,
     newDraftTableForm,
     newTableResourceId,
+    selectedGroupId,
     replaceDocument,
     setCompareResult,
     setFocusedCompareTable,
@@ -3079,7 +3201,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
           position: { x: viewport.x * -1 + 240, y: viewport.y * -1 + 180 },
           data: {
             tableName: 'NEW_TABLE',
-            ...(selectedGroupId === ALL_DATABASE_GROUP_ID ? {} : { groupId: selectedGroupId }),
+            groupIds: selectedGroupId === ALL_DATABASE_GROUP_ID ? [] : [selectedGroupId],
             columns: [
               { name: 'ID', type: 'INT', isPrimaryKey: true, syncState: 'added', comment: '主键' },
             ],
@@ -3111,7 +3233,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
         return;
       }
       const tableName = event.dataTransfer.getData('application/shenbi-table-name');
-      const droppedTableName = tableName || 'NEW_TABLE';
+      const droppedTableName = tableName.trim().toUpperCase() || 'NEW_TABLE';
       if (
         !reactFlowWrapper.current ||
         document.nodes.some((node: PersistedTableNode) => node.data.tableName === droppedTableName)
@@ -3134,7 +3256,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
             position,
             data: {
               tableName: droppedTableName,
-              ...(selectedGroupId === ALL_DATABASE_GROUP_ID ? {} : { groupId: selectedGroupId }),
+              groupIds: selectedGroupId === ALL_DATABASE_GROUP_ID ? [] : [selectedGroupId],
               columns: [{ name: 'ID', type: 'INT', isPrimaryKey: true, syncState: 'added' }],
               syncState: 'added',
             },
@@ -3460,6 +3582,113 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
     : (selectedDataSource.metadata ?? null);
   const selectedMetadataTableId = selectedMetadataTable?.id?.trim() ?? '';
   const resolvedSelectedMetadataTableId = selectedMetadataTable?.id?.trim() ?? '';
+  useEffect(() => {
+    if (!selectedNodeId || !isLocodeResourceFile || !commandAccess) return;
+    let cancelled = false;
+    void Promise.resolve(commandAccess.execute('locode.database.listResources'))
+      .then((value) => {
+        if (!cancelled)
+          setTableResourceOptions(
+            (value as { resources?: DatabaseResourceSummary[] } | undefined)?.resources ?? [],
+          );
+      })
+      .catch((error: unknown) => {
+        if (!cancelled)
+          feedbackAccess?.notifications?.warning?.(
+            error instanceof Error ? error.message : String(error),
+          );
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedNodeId, isLocodeResourceFile, commandAccess, feedbackAccess]);
+  const selectedDraftTable = compareResult?.draftSnapshot.tables.find(
+    (table) => table.id === selectedCompareTable?.draftTableId,
+  );
+  const selectedTableProperties = selectedNode
+    ? {
+        ...toTablePropertyValues(
+          selectedNode.data.publishStatus === 'N' && !selectedMetadataTable
+            ? (selectedDraftTable ?? selectedNode.data)
+            : (selectedMetadataTable ?? selectedDraftTable ?? selectedNode.data),
+        ),
+        ...(selectedNode.data.resourceId ? { resourceId: selectedNode.data.resourceId } : {}),
+      }
+    : undefined;
+  const handleSaveTableProperties = useCallback(
+    async (values: TablePropertyValues) => {
+      if (!commandAccess || !selectedNode || !hasFileId)
+        throw new Error('当前环境不支持保存表属性');
+      const identity = operationIdentity;
+      const sourceResourceId = selectedNode.data.resourceId ?? document.locodeResource?.serviceId;
+      const targetResourceId = values.resourceId ?? sourceResourceId;
+      const bundle = (await commandAccess.execute('locode.database.saveTableProperties', {
+        fileId,
+        resourceId: sourceResourceId,
+        tableName: selectedNode.data.tableName,
+        draftTableId: selectedCompareTable?.draftTableId,
+        metadataTableId: selectedMetadataTableId || undefined,
+        values,
+      })) as DatabaseSchemaBundle | undefined;
+      if (activeResourceRef.current !== identity)
+        throw new Error('表属性已保存，请在原设计文件重新读取');
+      if (!bundle) throw new Error('表属性已保存，但读取结果失败，请刷新后核对');
+      const source = latestDocumentRef.current;
+      const resource = tableResourceOptions.find((item) => item.serviceId === targetResourceId);
+      const identityChanged =
+        targetResourceId !== sourceResourceId ||
+        normalizeTableNameForCompare(values.tableName) !==
+          normalizeTableNameForCompare(selectedNode.data.tableName);
+      const nextSource = {
+        ...source,
+        ...(resource && !source.resources?.some((item) => item.resourceId === targetResourceId)
+          ? {
+              resources: [
+                ...(source.resources ?? []),
+                { resourceId: resource.serviceId, resourceName: resource.serviceName },
+              ],
+            }
+          : {}),
+        nodes: source.nodes.map((node) =>
+          node.id === selectedNode.id
+            ? {
+                ...node,
+                data: {
+                  ...node.data,
+                  tableName: values.tableName.trim().toUpperCase(),
+                  ...(targetResourceId ? { resourceId: targetResourceId } : {}),
+                },
+              }
+            : node,
+        ),
+      };
+      const next = syncDocumentWithSchemaBundle(nextSource, bundle);
+      latestDocumentRef.current = next;
+      replaceDocument(next, { markDirty: identityChanged });
+      setCompareResult(
+        fileId,
+        compareDatabaseSchemas(next, bundle.metadata, {
+          draftSnapshot: bundle.draft,
+          physicalDrift: bundle.physicalDrift,
+          scannedAt: bundle.scannedAt,
+        }),
+      );
+      setSelectedFreshMetadata(null);
+    },
+    [
+      commandAccess,
+      selectedNode,
+      hasFileId,
+      operationIdentity,
+      document.locodeResource?.serviceId,
+      fileId,
+      selectedCompareTable?.draftTableId,
+      selectedMetadataTableId,
+      tableResourceOptions,
+      replaceDocument,
+      setCompareResult,
+    ],
+  );
   const handleConfigureMetadataColumn = useCallback(
     async (column: ColumnDef, values: MetadataColumnBehaviorPersistenceFields) => {
       if (!hasFileId || !selectedNode || !resolvedSelectedMetadataTableId) {
@@ -3685,7 +3914,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
       !freshMetadataChecked
     )
       return undefined;
-    const identity = resourceIdentity;
+    const identity = operationIdentity;
     const nodeId = selectedNode.id;
     const mutate = async (command: string, payload: Record<string, unknown>) => {
       if (activeResourceRef.current !== identity || selectedNodeIdRef.current !== nodeId) {
@@ -3725,7 +3954,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
     document.locodeResource?.serviceId,
     handleSelectedTableDataQueryChange,
     isLocodeResourceFile,
-    resourceIdentity,
+    operationIdentity,
     selectedMetadataTableId,
     selectedMetadataTable,
     freshMetadataChecked,
@@ -3744,7 +3973,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
     compareResult?.tables.filter((table) => table.status !== 'synced').length ?? 0;
   const createTableTitle = isLocodeResourceFile ? '创建表结构草稿' : '新建表';
   const pullTitle = isLocodeResourceFile
-    ? '选择表，批量同步物理结构到元数据和草稿'
+    ? '按分组或数据库，将真实结构更新到元数据，保留已有设计草稿'
     : '同步真实库结构到画布';
   const pushTitle = isLocodeResourceFile ? '选择表，批量发布表结构草稿' : '发布画布结构到真实库';
   const canvasBusyStatus = useMemo(
@@ -4169,46 +4398,9 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
           execute={commandAccess.execute}
           onClose={() => setResourcePickerOpen(false)}
           onAdd={(resource, names, bundle) => {
-            const current = latestDocumentRef.current;
-            const resources = current.resources?.some(
-              (ref) => ref.resourceId === resource.serviceId,
-            )
-              ? current.resources
-              : [
-                  ...(current.resources ?? []),
-                  { resourceId: resource.serviceId, resourceName: resource.serviceName },
-                ];
-            const keys = new Set(
-              current.nodes.map((node) =>
-                tableIdentityKey(node.data.resourceId ?? '', node.data.tableName),
-              ),
+            replaceDocument(
+              addDesignMembers(latestDocumentRef.current, resource, names, bundle, selectedGroupId),
             );
-            const nodes = names
-              .filter((name) => !keys.has(tableIdentityKey(resource.serviceId, name)))
-              .map((tableName, i) => {
-                const table = [
-                  ...bundle.draft.tables,
-                  ...bundle.metadata.tables,
-                  ...bundle.physical.tables,
-                ].find((item) => item.tableName.toUpperCase() === tableName.toUpperCase());
-                return {
-                  id: crypto.randomUUID(),
-                  type: 'table' as const,
-                  position: { x: i * 300, y: 0 },
-                  data: {
-                    resourceId: resource.serviceId,
-                    tableName,
-                    columns: table?.columns ?? [],
-                    draftTableId: bundle.draft.tables.find(
-                      (t) => t.tableName.toUpperCase() === tableName.toUpperCase(),
-                    )?.id,
-                    metadataTableId: bundle.metadata.tables.find(
-                      (t) => t.tableName.toUpperCase() === tableName.toUpperCase(),
-                    )?.id,
-                  },
-                };
-              });
-            replaceDocument({ ...current, resources, nodes: [...current.nodes, ...nodes] });
           }}
         />
       )}
@@ -4266,7 +4458,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
                 setNewDraftTableSubmitError(undefined);
                 setNewDraftTableForm((current) => ({
                   ...current,
-                  tableName: event.target.value,
+                  tableName: event.target.value.toUpperCase(),
                 }));
               }}
             />
@@ -4314,7 +4506,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
                 }));
               }}
             />
-            <span>自动生成主键字段 id</span>
+            <span>自动生成主键字段 ID</span>
           </label>
           {newDraftTableVisibleError ? (
             <div className="er-new-table-modal__error">{newDraftTableVisibleError}</div>
@@ -4323,7 +4515,75 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
       </Modal>
 
       {tableOperation && (
-        <TableOperationPanel {...tableOperation} onClose={() => setTableOperation(null)} />
+        <TableOperationPanel
+          {...tableOperation}
+          onOpenRelations={
+            tableOperation.operation === 'publish' && commandAccess
+              ? () => {
+                  setTableOperation(null);
+                  setRelationPublish({
+                    identity: activeResourceRef.current,
+                    rows: buildRelationPublishRows(
+                      latestDocumentRef.current,
+                      compareResult?.metadataSnapshot.tables ?? [],
+                    ),
+                  });
+                }
+              : undefined
+          }
+          onClose={() => setTableOperation(null)}
+        />
+      )}
+
+      {relationPublish && commandAccess && (
+        <RelationPublishPanel
+          rows={relationPublish.rows}
+          onClose={() => setRelationPublish(null)}
+          onPublish={async (row) => {
+            if (activeResourceRef.current !== relationPublish.identity || designLocked)
+              throw new Error('设计文档已切换或锁定，请重新打开发布关联信息');
+            const saved = (await commandAccess.execute('locode.database.saveMetadataRelation', {
+              fileId,
+              resourceId: row.resourceId,
+              relationId: row.edge.data?.metadataRelationId,
+              parentTableId: row.parentTableId,
+              childTableId: row.childTableId,
+              relationName: row.relationName,
+              relationDetail: row.relationDetail,
+              relationComment: row.edge.data?.relationComment,
+            })) as { relation?: MetadataRelationSnapshot } | undefined;
+            if (activeResourceRef.current !== relationPublish.identity)
+              throw new Error('关联已发布，设计文档已切换，请在原文档刷新核对');
+            if (!saved?.relation) throw new Error('关联已提交，但未取得发布结果，请刷新核对');
+            return saved.relation;
+          }}
+          onPublished={(edgeId, relation) => {
+            if (activeResourceRef.current !== relationPublish.identity) return;
+            replaceDocument(
+              updateDocumentRelation(latestDocumentRef.current, edgeId, {
+                metadataRelationId: relation.relationId,
+              }),
+            );
+          }}
+        />
+      )}
+
+      {selectedRelationEdge && selectedRelationParent && selectedRelationChild && (
+        <RelationManager
+          key={`${fileId}:${selectedRelationEdge.id}`}
+          edge={selectedRelationEdge}
+          parent={selectedRelationParent}
+          child={selectedRelationChild}
+          readOnly={designLocked}
+          initialHeight={tableDrawerHeight}
+          onHeightChange={handleTableDrawerHeightChange}
+          onClose={() => setSelectedRelationEdgeId(null)}
+          onSave={(values) =>
+            replaceDocument(
+              updateDocumentRelation(latestDocumentRef.current, selectedRelationEdge.id, values),
+            )
+          }
+        />
       )}
 
       {selectedNode ? (
@@ -4346,6 +4606,17 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
           tableDataUnavailableReason={selectedTableDataError ?? selectedDataSource.reason}
           tableDataActions={selectedTableDataActions}
           metadataColumns={selectedMetadataTable?.columns}
+          tableProperties={selectedTableProperties}
+          resourceName={
+            document.resources?.find((item) => item.resourceId === selectedNode.data.resourceId)
+              ?.resourceName ??
+            document.locodeResource?.serviceName ??
+            selectedNode.data.resourceId ??
+            ''
+          }
+          resourceOptions={tableResourceOptions}
+          canEditTableIdentity={selectedNode.data.publishStatus === 'N' && !selectedMetadataTableId}
+          onSaveProperties={isLocodeResourceFile ? handleSaveTableProperties : undefined}
           onConfigureMetadataColumn={
             resolvedSelectedMetadataTableId ? handleConfigureMetadataColumn : undefined
           }

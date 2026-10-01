@@ -179,6 +179,8 @@ public class TableDesignController extends BaseController {
             @Parameter(description = "表结构信息", required = true) @RequestBody TableStruct tableStruct,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        TableStruct existing = tableStructManager.getTableStruct(tableStruct.getTableId());
+        if (existing != null) applicationResourcesManager.assertDataServicePower(existing.getServiceId(), currentUser.getUserCode());
         applicationResourcesManager.assertDataServicePower(tableStruct.getServiceId(), currentUser.getUserCode());
         tableStruct.setLastUpdator(currentUser.getUserCode());
         tableStruct.setLastUpdateTime(DatetimeOpt.currentUtilDate());

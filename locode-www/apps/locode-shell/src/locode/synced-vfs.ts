@@ -1200,6 +1200,7 @@ function isFlowDocument(content: unknown): content is FlowDocumentSchema {
   return isRecord(content) && content.type === 'workflow-flow' && Array.isArray(content.nodes);
 }
 function getNodeName(node: FSNodeMetadata, content: FileContent): string {
+  if (isRecord(content) && content.type === 'database-er-module-table-design') return node.name;
   if (
     node.fileType === 'db' &&
     isRecord(content) &&

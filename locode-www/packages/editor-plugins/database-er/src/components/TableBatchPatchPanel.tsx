@@ -75,7 +75,7 @@ export function TableBatchPatchPanel({
       return;
     }
     const props: Record<string, unknown> =
-      action === 'tableProps' ? {} : { columnName: columnName.trim() };
+      action === 'tableProps' ? {} : { columnName: columnName.trim().toUpperCase() };
     if (metadata) props[property] = clear ? null : value;
     if (action === 'addColumn') props.fieldType = columnType;
     setBusy(true);
@@ -121,7 +121,7 @@ export function TableBatchPatchPanel({
           aria-label="字段名"
           placeholder="字段名"
           value={columnName}
-          onChange={(event) => setColumnName(event.target.value)}
+          onChange={(event) => setColumnName(event.target.value.toUpperCase())}
         />
       )}
       {action === 'addColumn' && (

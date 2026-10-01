@@ -91,7 +91,12 @@ function createMarkers(id: string, strokeColor: string) {
           markerHeight="10"
           orient="auto"
         >
-          <path d="M 10 3 L 10 17 M 14 3 L 14 17" fill="none" stroke={strokeColor} strokeWidth="1.35" />
+          <path
+            d="M 10 3 L 10 17 M 14 3 L 14 17"
+            fill="none"
+            stroke={strokeColor}
+            strokeWidth="1.35"
+          />
         </marker>
         <marker
           id={`marker-many-${id}`}
@@ -144,7 +149,8 @@ export function RelationEdge({
   const targetLabelPosition = getEndpointLabelPosition(targetX, targetY, targetPosition);
   const computedStyle = getComputedStyle(document.documentElement);
   const defaultStroke = computedStyle.getPropertyValue('--er-edge-color').trim() || '#5f8fbe';
-  const selectedStroke = computedStyle.getPropertyValue('--er-edge-color-selected').trim() || '#79b8ff';
+  const selectedStroke =
+    computedStyle.getPropertyValue('--er-edge-color-selected').trim() || '#79b8ff';
   const emphasized = isRelationEdgeEmphasized(selected, data);
   const dimmed = Boolean(data?.isDimmed);
   const strokeColor = selected || emphasized ? selectedStroke : defaultStroke;
@@ -165,6 +171,7 @@ export function RelationEdge({
           stroke: strokeColor,
           strokeWidth,
           opacity,
+          strokeDasharray: data?.isCrossDatabase ? '6 4' : undefined,
           transition: 'stroke 0.18s ease, stroke-width 0.18s ease, opacity 0.18s ease',
         }}
       />
@@ -198,7 +205,9 @@ export function RelationEdge({
             'er-relation-edge__label',
             selected || emphasized ? 'er-relation-edge__label--selected' : '',
             dimmed ? 'er-relation-edge__label--dimmed' : '',
-          ].filter(Boolean).join(' ')}
+          ]
+            .filter(Boolean)
+            .join(' ')}
           style={{
             transform: `translate(-50%, -50%) translate(${sourceLabelPosition.x}px, ${sourceLabelPosition.y}px)`,
           }}
@@ -210,7 +219,9 @@ export function RelationEdge({
             'er-relation-edge__label',
             selected || emphasized ? 'er-relation-edge__label--selected' : '',
             dimmed ? 'er-relation-edge__label--dimmed' : '',
-          ].filter(Boolean).join(' ')}
+          ]
+            .filter(Boolean)
+            .join(' ')}
           style={{
             transform: `translate(-50%, -50%) translate(${targetLabelPosition.x}px, ${targetLabelPosition.y}px)`,
           }}

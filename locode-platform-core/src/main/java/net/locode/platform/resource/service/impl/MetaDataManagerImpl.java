@@ -648,14 +648,39 @@ public class MetaDataManagerImpl implements MetaDataManager {
 
     @Override
     public void createRelation(MetaRelation relation) {
-        metaRelationDao.saveNewObject(relation);
+        assertRelationTables(relation);
+        // Serialize publication on the parent row so repeated documents cannot create duplicates.
+        metaTableDao.listObjectsBySql("select * from F_META_TABLE where TABLE_ID = ? for update",
+                new Object[]{relation.getParentTableId()});
+        MetaRelation existing = metaRelationDao.getRelationByName(relation.getParentTableId(),
+                relation.getChildTableId(), relation.getRelationName());
+        if (existing == null) {
+            metaRelationDao.saveNewObject(relation);
+        } else {
+            relation.setRelationId(existing.getRelationId());
+            metaRelationDao.updateObject(relation);
+        }
         metaDataCache.evictTableInfo(relation.getParentTableId());
     }
 
     @Override
     public void updateRelation(MetaRelation relation) {
+        assertRelationTables(relation);
+        MetaRelation existing = metaRelationDao.getRelationByName(relation.getParentTableId(),
+                relation.getChildTableId(), relation.getRelationName());
+        if (existing != null && !StringUtils.equals(existing.getRelationId(), relation.getRelationId())) {
+            throw invalid("invalid_patch", "relationName");
+        }
         metaRelationDao.updateObject(relation);
         metaDataCache.evictTableInfo(relation.getParentTableId());
+    }
+
+    private void assertRelationTables(MetaRelation relation) {
+        MetaTable parent = metaTableDao.getObjectById(relation.getParentTableId());
+        MetaTable child = metaTableDao.getObjectById(relation.getChildTableId());
+        if (parent == null || child == null) throw invalid("target_missing");
+        if (!StringUtils.equals(parent.getServiceId(), child.getServiceId()))
+            throw invalid("relation_cross_database");
     }
 
     @Override
@@ -675,8 +700,9 @@ public class MetaDataManagerImpl implements MetaDataManager {
     @Override
     public void updateMetaColumn(MetaColumn metaColumn) {
         normalizeMetaColumnBehavior(metaColumn);
-        validateMetaColumnBehavior(metaColumn);
+        MetaColumn persisted = validateMetaColumnBehavior(metaColumn);
         metaColumnDao.updateObject(metaColumn);
+        copyChangedColumnBusinessProperties(persisted, metaColumn, false);
         metaDataCache.evictTableInfo(metaColumn.getTableId());
         tableBatchManager.refreshDraftStatus(metaColumn.getTableId());
     }
@@ -684,10 +710,40 @@ public class MetaDataManagerImpl implements MetaDataManager {
     @Override
     public void updateMetaColumnWithNullField(MetaColumn metaColumn) {
         normalizeMetaColumnBehavior(metaColumn);
-        validateMetaColumnBehavior(metaColumn, true);
+        MetaColumn persisted = validateMetaColumnBehavior(metaColumn, true);
         metaColumnDao.updateObjectWithNullField(metaColumn);
+        copyChangedColumnBusinessProperties(persisted, metaColumn, true);
         metaDataCache.evictTableInfo(metaColumn.getTableId());
         tableBatchManager.refreshDraftStatus(metaColumn.getTableId());
+    }
+
+    /** Keep submitted business changes in the shared draft so later publication cannot undo them. */
+    private void copyChangedColumnBusinessProperties(MetaColumn before, MetaColumn after, boolean complete) {
+        JSONObject changes = new JSONObject();
+        BeanWrapperImpl oldValues = new BeanWrapperImpl(before);
+        BeanWrapperImpl newValues = new BeanWrapperImpl(after);
+        for (String property : COLUMN_PROPS) {
+            // Mandatory is a physical structure property; leave the saved draft's structure intact.
+            if ("mandatory".equals(property)) continue;
+            Object value = newValues.getPropertyValue(property);
+            if ((complete || value != null) && !Objects.equals(oldValues.getPropertyValue(property), value))
+                changes.put(property, value);
+        }
+        if (changes.isEmpty()) return;
+        MetaTable table = metaDataCache.getTableInfo(after.getTableId());
+        TableStruct existing = tableStructDao.getTableByName(table.getServiceId(), table.getTableName());
+        if (existing == null) return;
+        TableStruct draft = tableStructDao.lockById(existing.getTableId());
+        JSONArray columns = draft.getMetadataJson() == null ? null : draft.getMetadataJson().getJSONArray("columns");
+        if (columns == null) return;
+        for (Object value : columns) {
+            if (value instanceof JSONObject column && TableStructureState.key(column.getString("columnName"))
+                    .equals(TableStructureState.key(after.getColumnName()))) {
+                column.putAll(changes);
+                tableStructDao.updateObject(new String[]{"metadataJson"}, draft);
+                return;
+            }
+        }
     }
 
     /** 按明确元数据 ID 批量修补表或同名汇总字段的白名单属性；列修补复用单列校验与落库路径。 */
@@ -725,6 +781,18 @@ public class MetaDataManagerImpl implements MetaDataManager {
             TableStruct draft = tableStructDao.getTableByName(table.getServiceId(), table.getTableName());
             if (draft != null) {
                 draft = tableStructDao.getObjectById(draft.getTableId());
+                if (!columnPatch) {
+                    JSONObject definition = draft.getMetadataJson() == null ? new JSONObject() : draft.getMetadataJson();
+                    JSONObject orm = definition.getJSONObject("orm");
+                    if (orm == null) orm = new JSONObject();
+                    BeanWrapperImpl bean = new BeanWrapperImpl(table);
+                    for (String property : patch.keySet()) orm.put(property, bean.getPropertyValue(property));
+                    definition.put("orm", orm);
+                    draft.setMetadataJson(definition);
+                    if (patch.containsKey("tableLabelName")) draft.setTableLabelName(table.getTableLabelName());
+                    if (patch.containsKey("tableComment")) draft.setTableComment(table.getTableComment());
+                    tableStructDao.updateObject(new String[]{"metadataJson", "tableLabelName", "tableComment"}, draft);
+                }
                 tableStructDao.updatePublishStatus(draft.getTableId(), tableBatchManager.status(draft));
             }
             item.put("status", "updated"); result.add(item);
@@ -788,9 +856,9 @@ public class MetaDataManagerImpl implements MetaDataManager {
         }
     }
 
-    private void validateMetaColumnBehavior(MetaColumn submitted) { validateMetaColumnBehavior(submitted, false); }
+    private MetaColumn validateMetaColumnBehavior(MetaColumn submitted) { return validateMetaColumnBehavior(submitted, false); }
 
-    private void validateMetaColumnBehavior(MetaColumn submitted, boolean complete) {
+    private MetaColumn validateMetaColumnBehavior(MetaColumn submitted, boolean complete) {
         if (submitted == null || StringUtils.isAnyBlank(
                 submitted.getTableId(), submitted.getColumnName())) {
             throw validationError("字段元数据标识不能为空");
@@ -828,6 +896,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
         validateReferenceBehavior(table, dataService,
                 StringUtils.defaultIfBlank(submitted.getPropertyName(), persisted.getPropertyName()),
                 referenceType, referenceData);
+        return persisted;
     }
 
     private void validateAutoCreateBehavior(MetaColumn submitted, MetaColumn persisted,

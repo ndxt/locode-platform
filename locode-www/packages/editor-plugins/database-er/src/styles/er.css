@@ -4155,3 +4155,39 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   > td.ant-table-cell-row-hover {
   background: color-mix(in srgb, var(--er-status-remote-missing-bg) 76%, transparent);
 }
+.er-properties-panel {
+  padding: 12px 16px;
+  color: var(--color-text);
+}
+.er-properties-panel__fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(160px, 1fr));
+  gap: 10px 16px;
+}
+.er-properties-panel__fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.er-properties-panel__fields small {
+  color: var(--color-text-secondary);
+  font-size: 11px;
+}
+.er-properties-panel__flags {
+  align-self: center;
+}
+.er-properties-panel__description {
+  grid-column: 1 / -1;
+}
+.er-properties-panel__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+@media (max-width: 800px) {
+  .er-properties-panel__fields {
+    grid-template-columns: repeat(2, minmax(120px, 1fr));
+  }
+}

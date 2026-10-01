@@ -11,6 +11,7 @@ import {
   createLocodeDatabaseAiTableContextContents,
   createLocodeDatabaseDraftTable,
   createLocodeDatabaseResource,
+  createLocodeDatabaseResourceApi,
   createLocodeDatabaseModuleTableDesignContent,
   getLocodeDatabaseResourceDetail,
   listLocodeFieldTypeLabels,
@@ -21,6 +22,7 @@ import {
   calculateLocodeExpression,
   readLocodeDatabaseDraftSchema,
   readLocodeDatabaseDraftTableSchema,
+  readLocodeDatabaseDraftTableById,
   readLocodeDatabaseMetadataSchema,
   readLocodeDatabaseMetadataTableSnapshot,
   readLocodeDatabasePhysicalSchema,
@@ -57,6 +59,45 @@ type ModuleTableDesignBodyForTest = Record<string, unknown> & {
 };
 
 describe('database resources adapters', () => {
+  it('reads current shared draft identity directly by stable table ID', async () => {
+    const request = vi.fn(async () => ({
+      tableId: 'stable-draft-id',
+      serviceId: 'new-db',
+      tableName: 'NEW_ORDERS',
+      tableLabelName: '新订单',
+      publishStatus: 'N',
+      metadataJson: { columns: [{ columnName: 'ID', columnType: 'BIGINT' }] },
+    }));
+    const identity = await readLocodeDatabaseDraftTableById(
+      { request } as unknown as LocodeApiClient,
+      { tableId: 'stable-draft-id' },
+    );
+    expect(identity).toMatchObject({
+      resourceId: 'new-db',
+      draft: {
+        id: 'stable-draft-id',
+        tableName: 'NEW_ORDERS',
+        publishStatus: 'N',
+      },
+    });
+    expect(request).toHaveBeenCalledExactlyOnceWith('/res/table/stable-draft-id');
+  });
+  it('offers only shared design drafts when adding existing tables to a group', async () => {
+    const request = vi.fn(async () => ({
+      objList: [
+        { tableId: 'draft-orders', tableName: 'ORDERS', tableLabelName: '订单' },
+        { tableId: 'draft-users', tableName: 'USERS' },
+      ],
+    }));
+    const api = createLocodeDatabaseResourceApi({ request } as unknown as LocodeApiClient);
+    expect(await api.listDesignTables!({ serviceId: 'bound-db', serviceName: '业务库' })).toEqual([
+      { tableName: 'ORDERS', label: '订单' },
+      { tableName: 'USERS' },
+    ]);
+    expect(request).toHaveBeenCalledExactlyOnceWith('/res/table/list/bound-db', {
+      query: { pageSize: -1 },
+    });
+  });
   beforeEach(() => {
     clearLocodeModuleListCache();
   });
@@ -488,7 +529,7 @@ describe('database resources adapters', () => {
       method: 'POST',
       body: expect.objectContaining({
         serviceId: 'svc-create-1',
-        tableName: 'users',
+        tableName: 'USERS',
         tableLabelName: '用户表',
         tableComment: '新建用户表',
         tableType: 'T',
@@ -496,7 +537,7 @@ describe('database resources adapters', () => {
           indexes: [{ indexName: 'uq_users_id', indexType: 'UNIQUE', indexFields: ['id'] }],
           columns: [
             expect.objectContaining({
-              columnName: 'id',
+              columnName: 'ID',
               fieldLabelName: 'ID',
               fieldType: 'long',
               primaryKey: true,
@@ -511,14 +552,14 @@ describe('database resources adapters', () => {
     expect(result).toEqual(
       expect.objectContaining({
         id: 'draft-users',
-        tableName: 'users',
+        tableName: 'USERS',
         tableLabelName: '用户表',
         tableComment: '新建用户表',
         publishStatus: 'N',
         position: { x: 320, y: 240 },
         columns: [
           expect.objectContaining({
-            name: 'id',
+            name: 'ID',
             fieldType: 'long',
             isPrimaryKey: true,
             notNull: true,
@@ -616,6 +657,7 @@ describe('database resources adapters', () => {
           comment: '用户编码',
           raw: {
             persistedFlag: 'kept',
+            propertyName: 'userCode',
           },
         },
       ],
@@ -646,7 +688,8 @@ describe('database resources adapters', () => {
         columns: [
           expect.objectContaining({
             persistedFlag: 'kept',
-            columnName: 'user_code',
+            columnName: 'USER_CODE',
+            propertyName: 'userCode',
             fieldLabelName: '用户编码',
             fieldType: 'long',
             maxLength: 18,
@@ -662,13 +705,47 @@ describe('database resources adapters', () => {
     );
     expect(result?.columns[0]).toEqual(
       expect.objectContaining({
-        name: 'user_code',
+        name: 'USER_CODE',
         fieldType: 'long',
         length: 18,
         scale: 0,
       }),
     );
   });
+
+  it.each(['addColumn', 'deleteColumn', 'columnProps'] as const)(
+    'normalizes the field code for %s without changing property values',
+    async (action) => {
+      const request = vi.fn(async (_path: string, _options?: { body?: unknown }) => []);
+      const api = createLocodeDatabaseResourceApi({ request } as unknown as LocodeApiClient);
+      await api.batchPatch!({
+        action,
+        targets: [
+          {
+            resourceId: 'resource',
+            tableName: 'TABLE',
+            tableId: 'draft',
+            metadataTableId: 'metadata',
+          },
+        ],
+        props: {
+          columnName: ' item_Code ',
+          fieldLabelName: '中文Name',
+          autoCreateParam: "'MiXeD'",
+        },
+      });
+      const options = request.mock.calls[0]?.[1] as { body: Record<string, unknown> };
+      const field =
+        action === 'addColumn'
+          ? (options.body.columns as { columns: Array<Record<string, unknown>> }).columns[0]
+          : action === 'columnProps'
+            ? options.body.props
+            : options.body;
+      expect(field).toMatchObject({ columnName: 'ITEM_CODE' });
+      if (action !== 'deleteColumn')
+        expect(field).toMatchObject({ fieldLabelName: '中文Name', autoCreateParam: "'MiXeD'" });
+    },
+  );
 
   it('updates metadata column behavior through its dedicated endpoint only', async () => {
     const client = {
@@ -1758,6 +1835,54 @@ describe('database resources adapters', () => {
     ]);
   });
 
+  it('uses the ER semantic comparator for scanned physical defaults and ignores metadata business comments', async () => {
+    const client = {
+      request: vi
+        .fn()
+        .mockResolvedValueOnce([{ tableName: 'CJK' }])
+        .mockResolvedValueOnce({
+          tableName: 'CJK',
+          columns: [
+            {
+              columnName: 'UNIT',
+              fieldType: 'string',
+              maxLength: 16,
+              defaultValue: "U&'\\5347'",
+              columnComment: '物理库说明',
+            },
+          ],
+        })
+        .mockResolvedValueOnce({ objList: [] })
+        .mockResolvedValueOnce({ objList: [{ tableId: 'meta-cjk', tableName: 'CJK' }] })
+        .mockResolvedValueOnce({ tableId: 'meta-cjk', tableName: 'CJK' })
+        .mockResolvedValueOnce({
+          objList: [
+            {
+              columnName: 'UNIT',
+              fieldType: 'string',
+              columnLength: 16,
+              defaultValue: "'升'",
+              columnComment: '业务字段说明',
+              autoCreateRule: 'C',
+            },
+          ],
+        }),
+    } as unknown as LocodeApiClient;
+    const result = await scanLocodeDatabaseSchemaBundle(
+      client,
+      {
+        serviceId: 'svc-unicode-default',
+        serviceName: '语义比较',
+        dbtype: 'h2',
+      },
+      { concurrency: 1 },
+    );
+    expect(result.physicalDrift.matchedCount).toBe(1);
+    expect(result.physicalDrift.driftedColumnCount).toBe(0);
+    expect(result.metadata.tables[0]?.columns[0]?.comment).toBe('业务字段说明');
+    expect(result.physical.tables[0]?.columns[0]?.defaultValue).toBe("U&'\\5347'");
+  });
+
   it('continues the full schema scan when a physical table detail is empty', async () => {
     const client = {
       request: vi
@@ -2560,7 +2685,7 @@ describe('database resources adapters', () => {
             id: 'meta-users',
             tableName: 'users',
             tableLabelName: '用户表',
-            groupId: 'group-core',
+            groupIds: ['group-core'],
             position: { x: 10, y: 20 },
             columns: [
               {
@@ -2672,13 +2797,13 @@ describe('database resources adapters', () => {
           id: 'node-users',
           type: 'table' as const,
           position: { x: 10, y: 20 },
-          data: { tableName: 'users', groupId: 'group-core', columns: [] },
+          data: { tableName: 'users', groupIds: ['group-core'], columns: [] },
         },
         {
           id: 'node-orders',
           type: 'table' as const,
           position: { x: 360, y: 20 },
-          data: { tableName: 'orders', groupId: 'group-core', columns: [] },
+          data: { tableName: 'orders', groupIds: ['group-core'], columns: [] },
         },
       ],
       edges: [
@@ -2734,13 +2859,13 @@ describe('database resources adapters', () => {
               id: 'node-users',
               tableName: 'users',
               position: { x: 10, y: 20 },
-              groupId: 'group-core',
+              groupIds: ['group-core'],
             }),
             expect.objectContaining({
               id: 'node-orders',
               tableName: 'orders',
               position: { x: 360, y: 20 },
-              groupId: 'group-core',
+              groupIds: ['group-core'],
             }),
           ],
           relations: [
@@ -2785,9 +2910,9 @@ describe('database resources adapters', () => {
     );
     expect(usersTableContent.sources.physical).not.toHaveProperty('position');
     expect(usersTableContent.sources.metadata).not.toHaveProperty('position');
-    expect(usersTableContent.sources.metadata).not.toHaveProperty('groupId');
+    expect(usersTableContent.sources.metadata).not.toHaveProperty('groupIds');
     expect(usersTableContent.sources.draft).not.toHaveProperty('position');
-    expect(usersTableContent.sources.draft).not.toHaveProperty('groupId');
+    expect(usersTableContent.sources.draft).not.toHaveProperty('groupIds');
     expect(usersTableContent.sources.metadata.columns[0]).toEqual(
       expect.objectContaining({
         name: 'id',
@@ -3440,7 +3565,7 @@ it('recognizes runtime-shaped design documents written back without docId', () =
   const parsed = parseLocodeDatabaseModuleTableDesignContent(runtimeShaped)!;
   expect(parsed.resourceId).toBe('svc-1');
   expect(parsed.byResource['svc-1']).toBeTruthy();
-  expect(parsed.metadata.tables.map((table) => table.tableName)).toEqual(['users']);
+  expect(parsed.metadata.tables.map((table) => table.tableName)).toEqual(['USERS']);
   expect(parsed.raw.type).toBe('database-er-module-table-design');
   // 无 tableDesignSource 的普通画布文档不应被误判为数据库设计文档。
   expect(

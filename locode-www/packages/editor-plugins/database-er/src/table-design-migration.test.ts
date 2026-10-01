@@ -12,7 +12,9 @@ const legacy = {
   graph: {
     id: 'document',
     viewport: { zoom: 0.6 },
-    tables: [{ id: 'canvas', tableName: 'ORDERS', position: { x: 17, y: 23 }, groupId: 'group' }],
+    tables: [
+      { id: 'canvas', tableName: 'ORDERS', position: { x: 17, y: 23 }, groupIds: ['group'] },
+    ],
     relations: [{ source: 'canvas', target: 'other' }],
   },
   tables: [
@@ -26,6 +28,33 @@ const legacy = {
 };
 
 describe('table design V2 migration', () => {
+  it('repairs the malformed current binding document and preserves its resource and extensions', () => {
+    const input = {
+      type: 'database-er-module-table-design',
+      version: 2,
+      format: 'unified',
+      managedBy: 'resource-binding',
+      resources: [{ resourceId: 'db', resourceName: '测试库' }],
+      tables: [],
+      graph: { nodes: [], edges: [], viewport: { zoom: 0.7 } },
+    };
+    const before = JSON.stringify(input);
+    const result = migrateTableDesign(input);
+    expect(result.graph).toMatchObject({
+      tables: [],
+      tableIds: [],
+      relations: [],
+      viewport: { zoom: 0.7 },
+    });
+    expect(result.resources).toEqual(input.resources);
+    expect(JSON.stringify(input)).toBe(before);
+    expect(() =>
+      migrateTableDesign({ ...input, graph: { nodes: [{ id: 'keep' }], edges: [] } }),
+    ).not.toThrow();
+    expect(
+      migrateTableDesign({ ...input, graph: { nodes: [{ id: 'keep' }], edges: [] } }).graph.tables,
+    ).toBeUndefined();
+  });
   it('preserves independent identities, graph, snapshots and extensions without mutating the old file', () => {
     const before = JSON.stringify(legacy);
     const migrated = migrateTableDesign(legacy);

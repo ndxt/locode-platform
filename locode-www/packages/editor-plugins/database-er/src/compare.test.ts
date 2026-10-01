@@ -78,7 +78,7 @@ function createCompareFixtureMetadataSnapshot() {
       {
         id: 'meta-remote-only',
         tableName: 'REMOTE_ONLY_TABLE',
-        groupId: 'remote-group',
+        groupIds: ['remote-group'],
         position: { x: 1120, y: 520 },
         columns: [
           { name: 'ID', type: 'INT', isPrimaryKey: true, notNull: true },
@@ -90,6 +90,197 @@ function createCompareFixtureMetadataSnapshot() {
 }
 
 describe('database compare helpers', () => {
+  it.each([
+    ['tableLabelName', '器材领用'],
+    ['tableComment', '数据库表说明'],
+    ['deleteTagField', 'DELETED=1'],
+    ['checkVersionField', 'VERSION'],
+    ['fulltextSearch', 'T'],
+    ['writeOptLog', 'T'],
+  ])('marks table-only property changes as pending without physical drift: %s', (key, value) => {
+    const table = {
+      id: 'business-table',
+      tableName: 'BUSINESS_TABLE',
+      position: { x: 0, y: 0 },
+      columns: [{ name: 'ID', type: 'BIGINT', isPrimaryKey: true }],
+    };
+    const metadata = { tables: [table] };
+    const document = {
+      ...createBlankDatabaseDocument('table properties'),
+      nodes: [
+        {
+          id: table.id,
+          type: 'table' as const,
+          position: table.position,
+          data: { tableName: table.tableName, columns: table.columns, [key]: value },
+        },
+      ],
+    };
+    const physicalDrift = computePhysicalDrift(metadata, { tables: [table] });
+    const compared = compareDatabaseSchemas(document, metadata, { physicalDrift });
+    expect(compared.tables[0]?.compareKind).toBe('different');
+    expect(compared.tables[0]?.columns[0]?.compareKind).toBe('synced');
+    expect(physicalDrift.driftedTableCount).toBe(0);
+    const published = { tables: [{ ...table, [key]: value }] };
+    expect(
+      compareDatabaseSchemas(document, published, { physicalDrift }).tables[0]?.compareKind,
+    ).toBe('synced');
+  });
+
+  it('compares table properties on authoritative snapshots without including group membership or positions', () => {
+    const table = {
+      id: 'business-table',
+      tableName: 'BUSINESS_TABLE',
+      position: { x: 0, y: 0 },
+      columns: [{ name: 'ID', type: 'BIGINT' }],
+    };
+    const document = { ...createBlankDatabaseDocument('table properties'), nodes: [] };
+    const metadata = { tables: [{ ...table, writeOptLog: 'F', groupIds: ['other'] }] };
+    const physicalDrift = computePhysicalDrift(metadata, { tables: [table] });
+    const draftSnapshot = {
+      id: document.id,
+      name: document.name,
+      tables: [
+        {
+          ...table,
+          writeOptLog: 'T',
+          publishStatus: 'W' as const,
+          groupIds: ['first', 'second'],
+          position: { x: 300, y: 100 },
+        },
+      ],
+    };
+    expect(
+      compareDatabaseSchemas(document, metadata, { draftSnapshot, physicalDrift }).tables[0]
+        ?.compareKind,
+    ).toBe('different');
+    draftSnapshot.tables[0]!.writeOptLog = 'F';
+    expect(
+      compareDatabaseSchemas(document, metadata, { draftSnapshot, physicalDrift }).tables[0]
+        ?.compareKind,
+    ).toBe('synced');
+  });
+
+  it('keeps table comparisons synced when independently published relations differ from draft snapshots', () => {
+    const table = {
+      id: 'relation-parent',
+      tableName: 'REL_PARENT',
+      position: { x: 0, y: 0 },
+      columns: [{ name: 'ID', type: 'BIGINT', isPrimaryKey: true }],
+    };
+    const document = createBlankDatabaseDocument('independent relations');
+    const relation = {
+      relationId: 'published-details',
+      relationName: 'DETAILS',
+      parentTableId: table.id,
+      childTableId: 'relation-child',
+      relationDetail: { ID: 'PARENT_ID' },
+    };
+    const metadata = {
+      tables: [{ ...table, orm: { relations: [relation] } }],
+      relations: [relation],
+    };
+    const draftSnapshot = {
+      id: document.id,
+      name: document.name,
+      tables: [{ ...table, publishStatus: 'S' as const, orm: { relations: [] } }],
+    };
+    const physicalDrift = computePhysicalDrift(metadata, { tables: [table] });
+    const compared = compareDatabaseSchemas(document, metadata, { draftSnapshot, physicalDrift });
+    expect(compared.tables[0]?.compareKind).toBe('synced');
+    expect(compared.tables[0]?.publishStatus).toBe('S');
+    expect(physicalDrift.driftedTableCount).toBe(0);
+    expect(draftSnapshot.tables[0]?.orm.relations).toEqual([]);
+    expect(metadata.relations).toEqual([relation]);
+  });
+
+  it.each([
+    ["'升'", "U&'\\5347'", '升'],
+    ["'O''Brien'", "U&'O''Brien'", "O'Brien"],
+    ["'C:\\files'", "U&'C:\\\\files'", 'C:\\files'],
+    [' 0 ', '0', ' 0'],
+    [' CURRENT_TIMESTAMP ', 'CURRENT_TIMESTAMP', 'CURRENT_TIMESTAMP '],
+  ])(
+    'aligns draft, metadata and physical default semantics: %s',
+    (draftValue, metadataValue, physicalValue) => {
+      const table = {
+        id: 'default-table',
+        tableName: 'DEFAULT_TABLE',
+        position: { x: 0, y: 0 },
+        columns: [{ name: 'VALUE', type: 'VARCHAR(32)', defaultValue: metadataValue }],
+      };
+      const metadata = { tables: [table] };
+      const physical = {
+        tables: [{ ...table, columns: [{ ...table.columns[0]!, defaultValue: physicalValue }] }],
+      };
+      const document = {
+        ...createBlankDatabaseDocument('defaults'),
+        nodes: [
+          {
+            id: table.id,
+            type: 'table' as const,
+            position: table.position,
+            data: {
+              tableName: table.tableName,
+              columns: [{ ...table.columns[0]!, defaultValue: draftValue }],
+            },
+          },
+        ],
+      };
+      const physicalDrift = computePhysicalDrift(metadata, physical);
+      expect(physicalDrift.driftedColumnCount).toBe(0);
+      const compared = compareDatabaseSchemas(document, metadata, { physicalDrift });
+      expect(compared.tables[0]?.compareKind).toBe('synced');
+      // Comparison must preserve the original SQL text used for DDL and editor input.
+      expect(document.nodes[0]?.data.columns[0]?.defaultValue).toBe(draftValue);
+      expect(metadata.tables[0]?.columns[0]?.defaultValue).toBe(metadataValue);
+    },
+  );
+
+  it('keeps actual default changes and expression case visible in both comparison paths', () => {
+    const table = {
+      id: 'default-table',
+      tableName: 'DEFAULT_TABLE',
+      position: { x: 0, y: 0 },
+      columns: [{ name: 'VALUE', type: 'VARCHAR(32)', defaultValue: "'升'" }],
+    };
+    const metadata = { tables: [table] };
+    const physical = {
+      tables: [{ ...table, columns: [{ ...table.columns[0]!, defaultValue: "U&'\\964d'" }] }],
+    };
+    const physicalDrift = computePhysicalDrift(metadata, physical);
+    expect(physicalDrift.driftedColumnCount).toBe(1);
+    const document = {
+      ...createBlankDatabaseDocument('defaults'),
+      nodes: [
+        {
+          id: table.id,
+          type: 'table' as const,
+          position: table.position,
+          data: {
+            tableName: table.tableName,
+            columns: [{ ...table.columns[0]!, defaultValue: "'降'" }],
+          },
+        },
+      ],
+    };
+    expect(compareDatabaseSchemas(document, metadata).tables[0]?.compareKind).toBe('different');
+    expect(
+      computePhysicalDrift(
+        {
+          tables: [
+            { ...table, columns: [{ ...table.columns[0]!, defaultValue: 'CURRENT_TIMESTAMP' }] },
+          ],
+        },
+        {
+          tables: [
+            { ...table, columns: [{ ...table.columns[0]!, defaultValue: 'current_timestamp' }] },
+          ],
+        },
+      ).driftedColumnCount,
+    ).toBe(1);
+  });
+
   it('builds mock compare result with all schema states', () => {
     const document = createCompareFixtureDocument();
     const compareResult = compareDatabaseSchemas(document, createCompareFixtureMetadataSnapshot());
@@ -404,13 +595,13 @@ describe('database compare helpers', () => {
     ]);
     expect(compareResult.pushPreview).toEqual([]);
     expect(displayNode?.data.schemaStatus).toBe('synced');
-    expect(displayNode?.data.columns.find((column) => column.name === 'login_name')?.type).toBe(
+    expect(displayNode?.data.columns.find((column) => column.name === 'LOGIN_NAME')?.type).toBe(
       'VARCHAR',
     );
-    expect(displayNode?.data.columns.find((column) => column.name === 'new_not_exist')).toBe(
+    expect(displayNode?.data.columns.find((column) => column.name === 'NEW_NOT_EXIST')).toBe(
       undefined,
     );
-    expect(displayNode?.data.columns.find((column) => column.name === 'legacy_code')).toMatchObject(
+    expect(displayNode?.data.columns.find((column) => column.name === 'LEGACY_CODE')).toMatchObject(
       {
         type: 'VARCHAR',
         schemaStatus: 'synced',
@@ -1038,7 +1229,7 @@ describe('database compare helpers', () => {
     });
     expect(displayNode?.data.physicalDriftStatus).toBeUndefined();
     expect(displayNode?.data.columns[0]).toMatchObject({
-      name: 'Column1',
+      name: 'COLUMN1',
       type: 'VARCHAR',
       schemaStatus: 'synced',
     });

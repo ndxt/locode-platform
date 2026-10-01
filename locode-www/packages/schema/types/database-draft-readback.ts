@@ -14,21 +14,29 @@ function parseOptionalJsonObject(value: unknown): Record<string, unknown> | unde
 }
 
 /** Backend-added fields are allowed; every submitted field and array entry must survive. */
-function containsExpected(expected: unknown, actual: unknown): boolean {
+function containsExpected(expected: unknown, actual: unknown, key?: string): boolean {
   if (Array.isArray(expected)) {
     return (
       Array.isArray(actual) &&
       expected.length === actual.length &&
-      expected.every((value, index) => containsExpected(value, actual[index]))
+      expected.every((value, index) => containsExpected(value, actual[index], key))
     );
   }
   if (isRecord(expected)) {
     return (
       isRecord(actual) &&
       Object.entries(expected).every(
-        ([key, value]) => Object.hasOwn(actual, key) && containsExpected(value, actual[key]),
+        ([field, value]) =>
+          Object.hasOwn(actual, field) && containsExpected(value, actual[field], field),
       )
     );
+  }
+  if (
+    typeof expected === 'string' &&
+    typeof actual === 'string' &&
+    ['columnName', 'indexName', 'indexFields', 'tableName'].includes(key ?? '')
+  ) {
+    return expected.trim().toUpperCase() === actual.trim().toUpperCase();
   }
   return Object.is(expected, actual);
 }
@@ -41,9 +49,9 @@ export function assertDatabaseDraftReadback(
   if (
     !isRecord(actual) ||
     actual.tableId !== expected.tableId ||
-    ['serviceId', 'tableName'].some(
-      (key) => expected[key] !== undefined && actual[key] !== expected[key],
-    ) ||
+    ['serviceId'].some((key) => expected[key] !== undefined && actual[key] !== expected[key]) ||
+    (expected.tableName !== undefined &&
+      !containsExpected(expected.tableName, actual.tableName, 'tableName')) ||
     !Array.isArray(definition?.columns) ||
     !definition.columns.every(isRecord) ||
     !containsExpected(expected.metadataJson, definition)

@@ -7,7 +7,7 @@ import {
 import { FolderTree, Pencil, Plus, Trash2 } from 'lucide-react';
 import { ALL_DATABASE_GROUP_ID, normalizeDatabaseDocument } from '../document';
 import { useDatabaseErStore } from '../store';
-import type { DatabaseERDocument, TableNode as TypedTableNode, TableNodeData } from '../types';
+import type { DatabaseERDocument } from '../types';
 import '../styles/er.css';
 
 export interface DatabaseGroupPanelProps {
@@ -27,12 +27,14 @@ export function DatabaseGroupPanel({ context }: DatabaseGroupPanelProps) {
     [pluginContext],
   );
 
-  const document = useDatabaseErStore((state) => (
-    hasFileId ? state.documentsByFileId[fileId] : undefined
-  ));
-  const selectedGroup = useDatabaseErStore((state) => (
-    hasFileId ? (state.selectedGroupByFileId[fileId] ?? ALL_DATABASE_GROUP_ID) : ALL_DATABASE_GROUP_ID
-  ));
+  const document = useDatabaseErStore((state) =>
+    hasFileId ? state.documentsByFileId[fileId] : undefined,
+  );
+  const selectedGroup = useDatabaseErStore((state) =>
+    hasFileId
+      ? (state.selectedGroupByFileId[fileId] ?? ALL_DATABASE_GROUP_ID)
+      : ALL_DATABASE_GROUP_ID,
+  );
   const setDocument = useDatabaseErStore((state) => state.setDocument);
   const setSelectedGroup = useDatabaseErStore((state) => state.setSelectedGroup);
   const setActiveDatabaseId = useDatabaseErStore((state) => state.setActiveDatabaseId);
@@ -50,30 +52,20 @@ export function DatabaseGroupPanel({ context }: DatabaseGroupPanelProps) {
     }
 
     let canceled = false;
-    void storageAccess.filesystem.readFile(fileId).then((content) => {
-      if (canceled || useDatabaseErStore.getState().documentsByFileId[fileId]) {
-        return;
-      }
-      setDocument(fileId, normalizeDatabaseDocument(content));
-    }).catch(() => undefined);
+    void storageAccess.filesystem
+      .readFile(fileId)
+      .then((content) => {
+        if (canceled || useDatabaseErStore.getState().documentsByFileId[fileId]) {
+          return;
+        }
+        setDocument(fileId, normalizeDatabaseDocument(content));
+      })
+      .catch(() => undefined);
 
     return () => {
       canceled = true;
     };
   }, [document, fileId, hasFileId, setDocument, storageAccess]);
-
-  const applyGroupAssignment = (node: TypedTableNode, groupId: string | undefined): TypedTableNode => {
-    const nextData: TableNodeData = groupId
-      ? { ...node.data, groupId }
-      : (() => {
-          const { groupId: _groupId, ...rest } = node.data;
-          return rest;
-        })();
-    return {
-      ...node,
-      data: nextData,
-    };
-  };
 
   const updateDocument = async (nextDocument: DatabaseERDocument) => {
     if (!hasFileId) {
@@ -95,16 +87,20 @@ export function DatabaseGroupPanel({ context }: DatabaseGroupPanelProps) {
     if (!nextName) {
       return;
     }
-    const nextOrder = document.groups.length === 0
-      ? 10
-      : Math.max(...document.groups.map((group) => group.order)) + 10;
+    const nextOrder =
+      document.groups.length === 0
+        ? 10
+        : Math.max(...document.groups.map((group) => group.order)) + 10;
     await updateDocument({
       ...document,
-      groups: [...document.groups, {
-        id: `group-${Date.now()}`,
-        name: nextName,
-        order: nextOrder,
-      }],
+      groups: [
+        ...document.groups,
+        {
+          id: `group-${Date.now()}`,
+          name: nextName,
+          order: nextOrder,
+        },
+      ],
     });
   };
 
@@ -118,9 +114,9 @@ export function DatabaseGroupPanel({ context }: DatabaseGroupPanelProps) {
     }
     await updateDocument({
       ...document,
-      groups: document.groups.map((group) => (
-        group.id === groupId ? { ...group, name: nextName } : group
-      )),
+      groups: document.groups.map((group) =>
+        group.id === groupId ? { ...group, name: nextName } : group,
+      ),
     });
   };
 
@@ -134,9 +130,14 @@ export function DatabaseGroupPanel({ context }: DatabaseGroupPanelProps) {
     await updateDocument({
       ...document,
       groups: document.groups.filter((group) => group.id !== groupId),
-      nodes: document.nodes.map((node) => (
-        node.data.groupId === groupId ? applyGroupAssignment(node, undefined) : node
-      )),
+      nodes: document.nodes.map((node) =>
+        node.data.groupIds?.includes(groupId)
+          ? {
+              ...node,
+              data: { ...node.data, groupIds: node.data.groupIds.filter((id) => id !== groupId) },
+            }
+          : node,
+      ),
     });
     setSelectedGroup(fileId, ALL_DATABASE_GROUP_ID);
   };

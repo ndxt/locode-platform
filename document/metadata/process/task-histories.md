@@ -165,7 +165,7 @@ locode-platform-core/src/main/java/net/locode/platform/application/controller/Ap
 
 # 属性编辑 与 发布关联关系
 
-一、 在编辑框的右侧添加一个属性编辑侧边栏，可以编辑  表的属性 和 连线的属性。
+一、 在下方的  表结构、数据、DDL 的 面板中 的 最前面添加一个属性 tab ，可以编辑  表的属性 和 连线的属性。
 表的属性包括（f_meta_table）：
 所属数据库（这个不可编辑）
 表名 （只有 新建 N 状态可以编辑）
@@ -186,8 +186,16 @@ locode-platform-core/src/main/java/net/locode/platform/application/controller/Ap
 
 编辑的时候不写入 f_meta_relation 表，仅仅写在数据库文档中，格式可以参加 MetaRelation对象的 relationDetail 字段
 
-二、 连线发布
+二、 连线发布 
+和 表一样 也要有一个 属性编辑面板，可以同样放到下方
 发布页面上，添加 发布连接信息， 列表中显示所有的 实线（同数据库表）的 关联名称，发布就是 将相关信息 写入到 f_meta_relation 表中；
 这儿要注意避免保存重复关联信息
 
-# IDE 文件中 新建文件，添加一个新建 表结构 类型的文件，现在无法新建表结构文件，只有关联数据库时自动添加一个表结构文件。
+
+# 测试用例
+1. 测试正常 新建表格， 发布表格
+2. 测试在 业务数据库中 直接 新建表格，然后 反向工程
+3. 测试 在业务数据库中 删除 表格，然后调用 Diff, 调用反向工程
+4. 测试 在业务数据库中 手动 添加字段、删除字段，然后 Diff 和 反向工程 
+
+

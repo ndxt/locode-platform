@@ -39,6 +39,45 @@ function service(overrides: Partial<TableOperationService> = {}): TableOperation
 }
 
 describe('table operations', () => {
+  it('keeps a timed-out database import failed even when metadata is already aligned', async () => {
+    const host = service({
+      write: vi.fn(async () => {
+        throw new Error('导入请求超时');
+      }),
+      read: vi.fn(async () => [published]),
+    });
+    expect(
+      await executeTableOperation(
+        host,
+        'sync',
+        { ...pending, associate: true },
+        undefined,
+        vi.fn(),
+      ),
+    ).toMatchObject({ phase: 'failed', message: '导入请求超时' });
+    expect(host.read).not.toHaveBeenCalled();
+  });
+
+  it('does not report an import as complete when metadata sync succeeded but draft association failed', async () => {
+    const host = service({
+      write: vi.fn(async () => {
+        throw Object.assign(new Error('元数据已同步，但导入未完成'), {
+          code: 'DATABASE_IMPORT_INCOMPLETE',
+        });
+      }),
+      read: vi.fn(async () => [published]),
+    });
+    expect(
+      await executeTableOperation(
+        host,
+        'sync',
+        { ...pending, associate: true },
+        undefined,
+        vi.fn(),
+      ),
+    ).toMatchObject({ phase: 'failed', message: '元数据已同步，但导入未完成' });
+    expect(host.read).not.toHaveBeenCalled();
+  });
   it('includes all resource tables and counts pending metadata-only changes independently of SQL', () => {
     const tables = ['orders', 'outside-group', 'physical-only'].map((tableName) => ({
       id: tableName,

@@ -45,7 +45,11 @@ import type {
   DisplayTableNode,
   StructureColumnKey,
   TableNode,
+  TablePropertyValues,
+  DatabaseResourceSummary,
 } from '../types';
+import { TablePropertiesPanel } from './TablePropertiesPanel';
+import { toTablePropertyValues } from '../table-properties';
 import { MetadataColumnConfigDialog } from './MetadataColumnConfigDialog';
 import { TableDataPanel, type TableDataPanelProps } from '../components/TableDataPanel';
 import 'react-data-grid/lib/styles.css';
@@ -87,6 +91,11 @@ export interface TableManagerProps {
   onDataLeaveGuardChange?: TableDataPanelProps['onLeaveGuardChange'];
   onUpdateColumns: (nodeId: string, columns: ColumnDef[]) => void;
   onUpdateTableName: (nodeId: string, name: string) => void;
+  tableProperties?: TablePropertyValues | undefined;
+  resourceName?: string | undefined;
+  resourceOptions?: DatabaseResourceSummary[] | undefined;
+  canEditTableIdentity?: boolean | undefined;
+  onSaveProperties?: ((values: TablePropertyValues) => void | Promise<void>) | undefined;
   fieldTypeLabels?: FieldTypeLabelMap | undefined;
   onSaveColumns?: ((nodeId: string, columns: ColumnDef[]) => void | Promise<void>) | undefined;
   canSaveColumns?: boolean | undefined;
@@ -598,7 +607,7 @@ function toPersistedColumns(columns: readonly EditableDisplayColumn[]): ColumnDe
       const fieldType = normalizeDisplayText(column.fieldType) ?? resolveColumnFieldType(column);
       const label = normalizeDisplayText(column.label);
       const nextColumn: ColumnDef = {
-        name: normalizeDisplayText(column.name) ?? `new_column_${index + 1}`,
+        name: (normalizeDisplayText(column.name) ?? `NEW_COLUMN_${index + 1}`).toUpperCase(),
         type: fieldType,
         fieldType,
         isPrimaryKey: Boolean(column.isPrimaryKey),
@@ -743,6 +752,11 @@ export function TableManager({
   onSyncMetadata,
   metadataColumns,
   onConfigureMetadataColumn,
+  tableProperties,
+  resourceName,
+  resourceOptions,
+  canEditTableIdentity,
+  onSaveProperties,
 }: TableManagerProps) {
   const [activeTab, setActiveTab] = useDatabaseEditState(editSession, 'activeTab', 'structure');
   const dataTabVisited = useRef(false);
@@ -798,18 +812,40 @@ export function TableManager({
     dirty: false,
     saving: false,
   });
+  const [propertyEditState, setPropertyEditState] = useState<TableManagerEditState>({
+    dirty: false,
+    saving: false,
+  });
   const hasDataColumnLayoutChanges = false;
-  const sourceStructureRows = useMemo(
-    () =>
-      hasPersistentSource ? displayColumns.filter((column) => !column.isProjected) : displayColumns,
-    [displayColumns, hasPersistentSource],
-  );
+  const sourceStructureRows = useMemo(() => {
+    if (!documentNode) return displayColumns;
+    // The document owns draft membership. A compare refresh may temporarily mark every
+    // display row as a projection; that must not erase persisted draft columns.
+    const displayedByName = new Map(
+      displayColumns.map((column) => [column.name.trim().toUpperCase(), column]),
+    );
+    return documentNode.data.columns.map<DisplayColumn>((column) => {
+      const displayed = displayedByName.get(column.name.trim().toUpperCase());
+      const comparison = displayed && !displayed.isProjected ? displayed : displayNode.data;
+      return {
+        ...displayed,
+        ...column,
+        schemaStatus: comparison.schemaStatus,
+        displayStatus: comparison.displayStatus,
+        compareKind: comparison.compareKind,
+        isProjected: false,
+      };
+    });
+  }, [displayColumns, documentNode, displayNode.data]);
   const structureRowsSignature = useMemo(
     () => serializeEditableColumns(sourceStructureRows.map(normalizeEditableColumn)),
     [sourceStructureRows],
   );
   const sourceStructureRowsRef = useRef(sourceStructureRows);
   sourceStructureRowsRef.current = sourceStructureRows;
+  const appliedStructureSourceRef = useRef<
+    { nodeId: string; signature: string; session: DatabaseEditSession | undefined } | undefined
+  >(undefined);
   const savedRowsById = useMemo(
     () => new Map(savedRows.map((row) => [row.__editId, row])),
     [savedRows],
@@ -825,14 +861,15 @@ export function TableManager({
   useEffect(() => {
     editSession?.report('structure', { dirty: hasStructureChanges, saving: isSavingColumns });
     onEditStateChange?.({
-      dirty: hasStructureChanges || dataEditState.dirty,
-      saving: isSavingColumns || dataEditState.saving,
+      dirty: hasStructureChanges || dataEditState.dirty || propertyEditState.dirty,
+      saving: isSavingColumns || dataEditState.saving || propertyEditState.saving,
     });
   }, [
     draftRows,
     hasStructureChanges,
     isSavingColumns,
     dataEditState,
+    propertyEditState,
     onEditStateChange,
     editSession,
   ]);
@@ -872,6 +909,8 @@ export function TableManager({
     canEditStructure &&
     canPublishTable &&
     !hasStructureChanges &&
+    !propertyEditState.dirty &&
+    !propertyEditState.saving &&
     !isSavingColumns &&
     !isPublishingTable &&
     Boolean(onPublishTable);
@@ -895,8 +934,20 @@ export function TableManager({
     // Canvas layout and selection recreate display rows without changing their content.
     // Only a semantic source change may replace the drawer's working copy.
     // Keep pending buffers across tab switches and remote source refreshes.
-    if (draftRows.some((row) => row.__editStatus !== 'clean')) return;
+    if (hasStructureChanges || isSavingColumns) return;
+    const applied = appliedStructureSourceRef.current;
+    if (
+      applied?.nodeId === displayNode.id &&
+      applied.signature === structureRowsSignature &&
+      applied.session === editSession
+    )
+      return;
     const nextRows = sourceStructureRowsRef.current.map(normalizeEditableColumn);
+    appliedStructureSourceRef.current = {
+      nodeId: displayNode.id,
+      signature: structureRowsSignature,
+      session: editSession,
+    };
     setDraftRows(nextRows);
     setSavedRows(nextRows);
     setStructureSaveError(undefined);
@@ -904,7 +955,7 @@ export function TableManager({
       current && nextRows.some((row) => row.__editId === current) ? current : null,
     );
     setPendingNameEditRowId(null);
-  }, [displayNode.id, structureRowsSignature]);
+  }, [displayNode.id, structureRowsSignature, editSession, hasStructureChanges, isSavingColumns]);
 
   useEffect(() => {
     setSqlQuery(`SELECT * FROM ${displayNode.data.tableName} LIMIT 100;`);
@@ -978,7 +1029,14 @@ export function TableManager({
         if (row.__editId !== rowId || isReadonlyColumn(row, true, effectiveReadOnly)) {
           return row;
         }
-        const nextRow = applyRowEditState({ ...row, ...changes }, savedRowsById.get(row.__editId));
+        const nextRow = applyRowEditState(
+          {
+            ...row,
+            ...changes,
+            ...(changes.name !== undefined ? { name: changes.name.toUpperCase() } : {}),
+          },
+          savedRowsById.get(row.__editId),
+        );
         return nextRow;
       }),
     );
@@ -1024,10 +1082,10 @@ export function TableManager({
     }
     setDraftRows((current) => {
       const existingNames = new Set(current.map((row) => row.name.trim().toLowerCase()));
-      let nextName = 'new_column';
+      let nextName = 'NEW_COLUMN';
       let suffix = 2;
       while (existingNames.has(nextName.toLowerCase())) {
-        nextName = `new_column_${suffix}`;
+        nextName = `NEW_COLUMN_${suffix}`;
         suffix += 1;
       }
 
@@ -1233,7 +1291,12 @@ export function TableManager({
           ),
         editable: (row) =>
           isStructureColumnNameEditable(row, hasPersistentSource, effectiveReadOnly),
-        renderEditCell: renderTextEditor,
+        renderEditCell: (props) =>
+          renderTextEditor({
+            ...props,
+            onRowChange: (row, commitChanges) =>
+              props.onRowChange({ ...row, name: row.name.toUpperCase() }, commitChanges),
+          }),
         renderCell: ({ row }) => renderReadonlyCell(row.name),
       },
       {
@@ -1510,7 +1573,10 @@ export function TableManager({
         return applyRowEditState(
           {
             ...currentRow,
-            [structureColumnKey]: nextRow[columnKey as keyof EditableDisplayColumn],
+            [structureColumnKey]:
+              columnKey === 'name'
+                ? nextRow.name.toUpperCase()
+                : nextRow[columnKey as keyof EditableDisplayColumn],
           },
           savedRowsById.get(currentRow.__editId),
         );
@@ -1954,51 +2020,76 @@ export function TableManager({
             ) : null}
           </div>
         }
-        tabs={
-          singlePaneMode && !useRemoteTableData
-            ? undefined
-            : [
+        tabs={[
+          {
+            id: 'properties',
+            label: (
+              <>
+                <Settings2 size={14} />
+                属性
+              </>
+            ),
+          },
+          {
+            id: 'structure',
+            label: (
+              <>
+                <TableProperties size={14} />
+                表结构
+              </>
+            ),
+          },
+          ...(canShowRemoteDataTab
+            ? [
                 {
-                  id: 'structure',
+                  id: 'data',
                   label: (
                     <>
-                      <TableProperties size={14} />
-                      表结构
+                      <Database size={14} />
+                      表数据
                     </>
                   ),
                 },
-                ...(canShowRemoteDataTab
-                  ? [
-                      {
-                        id: 'data',
-                        label: (
-                          <>
-                            <Database size={14} />
-                            表数据
-                          </>
-                        ),
-                      },
-                    ]
-                  : []),
-                ...(!singlePaneMode
-                  ? [
-                      {
-                        id: 'ddl',
-                        label: (
-                          <>
-                            <FileCode2 size={14} />
-                            DDL
-                          </>
-                        ),
-                      },
-                    ]
-                  : []),
               ]
-        }
+            : []),
+          ...(!singlePaneMode
+            ? [
+                {
+                  id: 'ddl',
+                  label: (
+                    <>
+                      <FileCode2 size={14} />
+                      DDL
+                    </>
+                  ),
+                },
+              ]
+            : []),
+        ]}
         tabsLabel="表详情"
         activeTab={activeTab}
         onTabChange={setActiveTab}
       >
+        <div
+          hidden={activeTab !== 'properties'}
+          style={{
+            flex: 1,
+            minHeight: 0,
+            overflow: 'auto',
+            display: activeTab === 'properties' ? 'block' : 'none',
+          }}
+        >
+          <TablePropertiesPanel
+            editSession={editSession}
+            values={tableProperties ?? toTablePropertyValues(displayNode.data)}
+            resourceName={resourceName ?? displayNode.data.resourceId ?? '当前数据库'}
+            resourceOptions={resourceOptions}
+            canRename={canEditTableIdentity ?? displayNode.data.publishStatus === 'N'}
+            readOnly={Boolean(readOnly)}
+            onSave={onSaveProperties}
+            onEditStateChange={setPropertyEditState}
+          />
+        </div>
         {dataTabVisited.current && useRemoteTableData ? (
           <div
             hidden={activeTab !== 'data'}
@@ -2013,7 +2104,7 @@ export function TableManager({
             {dataPanel}
           </div>
         ) : null}
-        {activeTab !== 'data' || !useRemoteTableData
+        {activeTab !== 'properties' && (activeTab !== 'data' || !useRemoteTableData)
           ? singlePaneMode && !useRemoteTableData
             ? structurePanel
             : activePanel

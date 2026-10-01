@@ -102,9 +102,11 @@ export type StructureColumnKey =
 
 export interface TableNodeData extends Record<string, unknown> {
   resourceId?: string;
+  draftTableId?: string;
+  metadataTableId?: string;
   tableName: string;
   columns: ColumnDef[];
-  groupId?: string;
+  groupIds?: string[];
   syncState?: SyncState;
 }
 
@@ -118,6 +120,8 @@ export interface RelationEdgeData extends Record<string, unknown> {
   relationName?: string;
   relationComment?: string;
   relationDetail?: Record<string, string>;
+  /** Computed by the canvas; never used as the persisted database identity. */
+  isCrossDatabase?: boolean;
 }
 
 export interface RelationEdge extends Edge<RelationEdgeData, 'relation'> {
@@ -258,19 +262,33 @@ export interface PhysicalColumnSnapshot extends SchemaColumnSnapshot {
   lazyFetch?: boolean;
 }
 
-export interface DraftTableSnapshot {
+export interface TableBusinessProperties {
+  deleteTagField?: string;
+  checkVersionField?: string;
+  fulltextSearch?: string;
+  writeOptLog?: string;
+}
+
+export interface TablePropertyValues extends TableBusinessProperties {
+  resourceId?: string;
+  tableName: string;
+  tableLabelName: string;
+  tableComment: string;
+}
+
+export interface DraftTableSnapshot extends TableBusinessProperties {
   resourceId?: string;
   id: string;
   tableName: string;
   tableLabelName?: string;
   tableComment?: string;
-  groupId?: string;
+  groupIds?: string[];
   position: { x: number; y: number };
   columns: DraftColumnSnapshot[];
   publishStatus?: DraftPublishStatus;
 }
 
-export interface MetadataTableSnapshot {
+export interface MetadataTableSnapshot extends TableBusinessProperties {
   resourceId?: string;
   id: string;
   tableName: string;
@@ -278,7 +296,7 @@ export interface MetadataTableSnapshot {
   tableType?: string;
   tableLabelName?: string;
   tableComment?: string;
-  groupId?: string;
+  groupIds?: string[];
   position: { x: number; y: number };
   columns: MetadataColumnSnapshot[];
 }
@@ -457,7 +475,7 @@ export interface DatabaseSchemaReadTableDto {
   name: string;
   tableLabelName?: string;
   tableComment?: string;
-  groupId?: string;
+  groupIds?: string[];
   position: { x: number; y: number };
   columns: DatabaseSchemaReadColumnDto[];
 }
@@ -483,7 +501,7 @@ export interface DatabaseSchemaApplyColumnDto {
 export interface DatabaseSchemaApplyTableDto {
   id: string;
   tableName: string;
-  groupId?: string;
+  groupIds?: string[];
   position: { x: number; y: number };
   columns: DatabaseSchemaApplyColumnDto[];
 }
@@ -517,7 +535,7 @@ export interface TableCompareState {
   localNodeId?: string;
   draftTableId?: string;
   metadataTableId?: string;
-  groupId?: string;
+  groupIds?: string[];
   columns: ColumnCompareState[];
   displayStatus: DisplaySchemaStatus;
   compareKind: DatabaseCompareKind;
@@ -633,6 +651,8 @@ export interface DatabaseSingleTableSchemaReadResult {
 export interface DatabaseSingleTableMetadataSyncInput extends DatabaseSchemaBundleReadInput {
   tableName: string;
   position?: { x: number; y: number };
+  /** Importing physical tables creates the shared draft only when it does not exist. */
+  ensureDraft?: boolean;
 }
 
 export interface DatabaseTablePublishPreview {
@@ -669,6 +689,14 @@ export interface DatabaseDraftTableColumnsSaveInput extends DatabaseSchemaBundle
   tableName: string;
   columns: ColumnDef[];
   indexes?: DatabaseDraftIndex[];
+}
+
+export interface DatabaseTablePropertiesSaveInput extends DatabaseSchemaBundleReadInput {
+  resourceId: string;
+  tableName: string;
+  draftTableId?: string;
+  metadataTableId?: string;
+  values: TablePropertyValues;
 }
 
 export interface DatabaseMetadataRelationSaveInput extends DatabaseSchemaBundleReadInput {

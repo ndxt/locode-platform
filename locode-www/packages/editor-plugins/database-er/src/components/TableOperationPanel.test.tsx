@@ -26,6 +26,109 @@ function host(): TableOperationService {
 afterEach(cleanup);
 
 describe('TableOperationPanel', () => {
+  it('opens relation publishing from the table publish panel without submitting table writes', () => {
+    const service = host();
+    const onOpenRelations = vi.fn();
+    render(
+      <TableOperationPanel
+        operation="publish"
+        resourceName="测试库"
+        initialRows={rows}
+        service={service}
+        onClose={vi.fn()}
+        onOpenRelations={onOpenRelations}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '发布关联信息' }));
+    expect(onOpenRelations).toHaveBeenCalledOnce();
+    expect(service.write).not.toHaveBeenCalled();
+    expect(service.preview).not.toHaveBeenCalled();
+  });
+  it('defaults to current group across databases and excludes tables outside the group', () => {
+    const scopedRows = [
+      { ...rows[0]!, key: 'db-a::ORDERS', resourceId: 'db-a' },
+      { ...rows[0]!, key: 'db-b::ORDERS', resourceId: 'db-b' },
+      { ...rows[1]!, key: 'db-a::OUTSIDE', resourceId: 'db-a' },
+    ];
+    render(
+      <TableOperationPanel
+        operation="sync"
+        resourceName="混合分组"
+        initialRows={scopedRows}
+        viewKeys={['db-a::ORDERS', 'db-b::ORDERS']}
+        service={host()}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('combobox', { name: '操作范围' })).toHaveValue('view');
+    expect(screen.getAllByRole('checkbox', { name: '选择表 orders' })).toHaveLength(2);
+    expect(screen.queryByRole('checkbox', { name: '选择表 outside' })).toBeNull();
+    expect(screen.getByRole('button', { name: '确认反向工程（2）' })).toBeDisabled();
+  });
+
+  it('loads live physical tables from application resources in an empty group and reloads on switching', async () => {
+    const service = host();
+    service.readDatabase = vi.fn(async (resourceId) => [
+      { ...rows[0]!, key: `${resourceId}::ORDERS`, resourceId, associate: true },
+    ]);
+    render(
+      <TableOperationPanel
+        operation="sync"
+        resourceName="空分组"
+        initialRows={[]}
+        viewKeys={[]}
+        resources={[
+          { serviceId: 'db-a', serviceName: '数据库 A' },
+          { serviceId: 'db-b', serviceName: '数据库 B' },
+        ]}
+        service={service}
+        onClose={vi.fn()}
+      />,
+    );
+    fireEvent.change(screen.getByRole('combobox', { name: '操作范围' }), {
+      target: { value: 'database' },
+    });
+    await screen.findByRole('checkbox', { name: '选择表 orders' });
+    expect(service.readDatabase).toHaveBeenCalledWith('db-a');
+    expect(service.read).not.toHaveBeenCalled();
+    expect(screen.getByRole('option', { name: '数据库 B' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '刷新状态' }));
+    await waitFor(() => expect(service.readDatabase).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByRole('combobox', { name: '目标数据库' })).toBeEnabled());
+    fireEvent.change(screen.getByRole('combobox', { name: '目标数据库' }), {
+      target: { value: 'db-b' },
+    });
+    await waitFor(() => expect(service.readDatabase).toHaveBeenLastCalledWith('db-b'));
+    expect(await screen.findByRole('button', { name: '确认反向工程（1）' })).toBeDisabled();
+    fireEvent.change(screen.getByRole('combobox', { name: '操作范围' }), {
+      target: { value: 'view' },
+    });
+    await waitFor(() =>
+      expect(screen.queryByRole('checkbox', { name: '选择表 orders' })).toBeNull(),
+    );
+  });
+
+  it('reports live JDBC failures without displaying stale physical tables', async () => {
+    const service = host();
+    service.readDatabase = vi.fn(async () => {
+      throw new Error('数据库连接失败');
+    });
+    render(
+      <TableOperationPanel
+        operation="sync"
+        resourceName="设计"
+        initialRows={rows}
+        resources={[{ serviceId: 'db-a', serviceName: '数据库 A' }]}
+        service={service}
+        onClose={vi.fn()}
+      />,
+    );
+    fireEvent.change(screen.getByRole('combobox', { name: '操作范围' }), {
+      target: { value: 'database' },
+    });
+    expect(await screen.findByText('数据库连接失败')).toBeTruthy();
+    expect(screen.queryByRole('checkbox', { name: '选择表 orders' })).toBeNull();
+  });
   it('selects the resource pending tables and preserves hidden selections when searching', async () => {
     const service = host();
     render(

@@ -172,7 +172,7 @@ function areTableNodePropsEqual(previousProps: TableNodeProps, nextProps: TableN
     previousData.tableName === nextData.tableName &&
     previousData.tableLabelName === nextData.tableLabelName &&
     previousData.tableComment === nextData.tableComment &&
-    previousData.groupId === nextData.groupId &&
+    previousData.groupIds === nextData.groupIds &&
     previousData.syncState === nextData.syncState &&
     previousData.schemaStatus === nextData.schemaStatus &&
     previousData.displayStatus === nextData.displayStatus &&

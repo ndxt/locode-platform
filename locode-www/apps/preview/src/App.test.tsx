@@ -4,11 +4,12 @@ import {
   createContext,
   createElement,
   isValidElement,
+  StrictMode,
   useContext,
   useRef,
 } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { PageSchema } from '@shenbi/schema';
 import type {
@@ -30,11 +31,18 @@ import {
   selectTitleBarTenantApplications,
   shouldNotifyRendererSave,
   shouldRestoreProjectShellTab,
+  useLocodeDatabaseWorkspaceContext,
   type PreviewShellAppProps,
 } from './App';
 
 import { cloneSchema, createInitialScenarioState } from './editor/previewSchemaUtils';
 import type { RuntimeProjectListItem } from './project-catalog';
+import type { PluginFileSystemService } from '@shenbi/editor-plugin-api';
+import type { LocodeDatabaseResourceApi } from '../../locode-shell/src/locode/database-resources';
+import {
+  openLocodeTableDesignDocumentDraft,
+  type LocodeDatabaseCommandContext,
+} from '../../locode-shell/src/locode/database-resource-host';
 
 const modeSwitchLabel = /^(模式切换|Mode switch)$/;
 const scenarioSwitchLabel = /^(场景切换|Scenario switch)$/;
@@ -73,6 +81,126 @@ const { messageMock, notificationMock } = vi.hoisted(() => ({
 
 const TEST_PROJECT_ID = 'preview-test-project';
 const TEST_PAGE_ID = 'user-management.page.json';
+
+describe('database workspace command context', () => {
+  afterEach(cleanup);
+
+  function designContent(name: string) {
+    return {
+      type: 'database-er-module-table-design',
+      version: 2,
+      format: 'unified',
+      resources: [],
+      tables: [],
+      graph: { id: 'design-file', name, tables: [], tableIds: [], relations: [], groups: [] },
+    };
+  }
+
+  function services(name: string): LocodeDatabaseCommandContext {
+    const filesystem: PluginFileSystemService = {
+      queryFileOptions: () => [{ label: 'Design', rawValue: 'design-file' }],
+      readFile: vi.fn(async () => designContent(name)),
+      createFile: vi.fn(async () => {
+        throw new Error('Unexpected file creation');
+      }),
+      writeFile: vi.fn(async () => {
+        throw new Error('Unexpected file write');
+      }),
+      deleteFile: vi.fn(async () => {
+        throw new Error('Unexpected file deletion');
+      }),
+    };
+    return {
+      applicationId: 'lifecycle-app',
+      topUnit: 'unit',
+      userCode: 'admin',
+      filesystem,
+      isActive: () => true,
+      openTab: vi.fn(async () => undefined),
+    };
+  }
+
+  function pendingApi() {
+    let resolve!: () => void;
+    const pending = new Promise<[]>((done) => {
+      resolve = () => done([]);
+    });
+    const listResources = vi.fn().mockReturnValueOnce(pending).mockResolvedValue([]);
+    return {
+      api: { listResources } as unknown as LocodeDatabaseResourceApi,
+      listResources,
+      resolve,
+    };
+  }
+
+  it('finishes an old renderer read after Save rebuilds providers in the same workspace', async () => {
+    const first = services('before Save');
+    const { result, rerender } = renderHook(
+      ({ scope, next }) => useLocodeDatabaseWorkspaceContext(scope, next),
+      { initialProps: { scope: 'workspace-a', next: first } },
+    );
+    const boundContext = result.current!;
+    const { api, listResources, resolve } = pendingApi();
+    const opening = openLocodeTableDesignDocumentDraft(boundContext, api, { docId: 'design-file' });
+    await waitFor(() => expect(listResources).toHaveBeenCalledTimes(1));
+    const saved = services('after Save');
+    rerender({ scope: 'workspace-a', next: saved });
+    resolve();
+    await expect(opening).resolves.toMatchObject({ fileId: 'design-file' });
+    expect(result.current).toBe(boundContext);
+    expect(boundContext.isActive?.()).toBe(true);
+    expect(saved.openTab).toHaveBeenCalledWith('design-file');
+    expect(first.openTab).not.toHaveBeenCalled();
+    await expect(
+      openLocodeTableDesignDocumentDraft(boundContext, api, { docId: 'design-file' }),
+    ).resolves.toMatchObject({ document: { name: 'after Save' } });
+    expect(saved.filesystem?.readFile).toHaveBeenCalledWith('design-file');
+  });
+
+  it('rejects late results on a real workspace switch and does not reactivate them when switching back', async () => {
+    const first = services('workspace A');
+    const { result, rerender } = renderHook(
+      ({ scope, next }) => useLocodeDatabaseWorkspaceContext(scope, next),
+      { initialProps: { scope: 'workspace-a', next: first } },
+    );
+    const oldContext = result.current!;
+    const { api, listResources, resolve } = pendingApi();
+    const opening = openLocodeTableDesignDocumentDraft(oldContext, api, { docId: 'design-file' });
+    await waitFor(() => expect(listResources).toHaveBeenCalledTimes(1));
+    rerender({ scope: 'workspace-b', next: services('workspace B') });
+    expect(result.current).not.toBe(oldContext);
+    expect(oldContext.isActive?.()).toBe(false);
+    resolve();
+    await expect(opening).rejects.toThrow('工作区已切换');
+    expect(first.openTab).not.toHaveBeenCalled();
+    rerender({ scope: 'workspace-a', next: services('workspace A again') });
+    expect(result.current?.isActive?.()).toBe(true);
+    expect(oldContext.isActive?.()).toBe(false);
+    await expect(
+      openLocodeTableDesignDocumentDraft(oldContext, api, { docId: 'design-file' }),
+    ).rejects.toThrow('工作区已切换');
+    await expect(
+      openLocodeTableDesignDocumentDraft(result.current!, api, { docId: 'design-file' }),
+    ).resolves.toMatchObject({ document: { name: 'workspace A again' } });
+  });
+
+  it('retains the current context through StrictMode effect replay and releases it on unmount', async () => {
+    const { result, unmount } = renderHook(
+      () => useLocodeDatabaseWorkspaceContext('strict-workspace', services('Strict workspace')),
+      { wrapper: StrictMode },
+    );
+    const context = result.current!;
+    const api = { listResources: vi.fn(async () => []) } as unknown as LocodeDatabaseResourceApi;
+    await expect(
+      openLocodeTableDesignDocumentDraft(context, api, { docId: 'design-file' }),
+    ).resolves.toMatchObject({ fileId: 'design-file' });
+    unmount();
+    expect(context.isActive?.()).toBe(false);
+    await expect(
+      openLocodeTableDesignDocumentDraft(context, api, { docId: 'design-file' }),
+    ).rejects.toThrow('工作区已切换');
+  });
+});
 
 describe('hasReachedWorkspaceRevision', () => {
   it('accepts equal, newer numeric, and newer timestamp revisions', () => {

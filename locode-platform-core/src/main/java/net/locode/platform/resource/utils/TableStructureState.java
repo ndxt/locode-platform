@@ -97,7 +97,7 @@ public final class TableStructureState {
             String defaultValue = item.getString("defaultValue");
             if (defaultValue != null) {
                 String normalized = TableDdlDefaults.normalizeDefaultValue(defaultValue);
-                if (normalized.isBlank()) item.remove("defaultValue");
+                if (normalized.isEmpty()) item.remove("defaultValue");
                 else item.put("defaultValue", normalized);
             }
             // 字段类型按语义归一（datetime 与 timestamp 互为数据库别名），
@@ -117,12 +117,7 @@ public final class TableStructureState {
         }
         columns.sort(Comparator.comparing(x -> ((JSONObject) x).getString("columnName")));
         result.put("columns", columns);
-        JSONArray relations = new JSONArray();
-        if (table.getRelations() != null) for (var relation : table.getRelations()) {
-            relations.add(fields(persistentFields(relation), List.of("relationName", "childTableId", "relationDetail", "relationComment", "relationType")));
-        }
-        relations.sort(Comparator.comparing(TableStructureState::hash));
-        result.put("relations", relations);
+        // 关联由独立入口发布，表草稿不拥有它们；旧草稿中的关联快照不影响表发布状态。
         JSONArray indexes = new JSONArray();
         JSONArray source = supplement == null ? null : supplement.getJSONArray("indexes");
         if (source != null) for (Object value : source) {
@@ -147,14 +142,21 @@ public final class TableStructureState {
         return item;
     }
 
+    /** JDBC 与正式元数据共同可表达的物理结构；不包含业务属性和展示顺序。 */
     public static JSONObject physical(com.centit.support.database.metadata.TableInfo table) {
         JSONObject result = new JSONObject();
-        result.put("tableName", key(table.getTableName())); result.put("tableType", table.getTableType());
+        result.put("tableName", key(table.getTableName())); result.put("tableType", key(table.getTableType()));
         JSONArray columns = new JSONArray();
         if (table.getColumns() != null) for (var field : table.getColumns()) {
-            columns.add(JSONObject.of("name", key(field.getColumnName()), "type", field.getFieldType(),
-                    "length", field.getMaxLength(), "scale", field.getScale(), "mandatory", field.isMandatory(),
-                    "primaryKey", field.isPrimaryKey(), "default", field.getDefaultValue()));
+            JSONObject column = JSONObject.of("name", key(field.getColumnName()),
+                    "type", FieldType.normalizeFieldType(field.getFieldType()),
+                    "mandatory", field.isMandatory(), "primaryKey", field.isPrimaryKey(),
+                    "default", TableDdlDefaults.normalizeDefaultValue(field.getDefaultValue()));
+            if (FieldType.precisionMatters(field.getFieldType())) {
+                column.put("length", field.getMaxLength() == null ? 0 : field.getMaxLength());
+                column.put("scale", field.getScale() == null ? 0 : field.getScale());
+            }
+            columns.add(column);
         }
         columns.sort(Comparator.comparing(x -> ((JSONObject)x).getString("name")));
         result.put("columns", columns);
@@ -178,6 +180,7 @@ public final class TableStructureState {
         result.getMetadataJson().put("viewSql", extra.getString("viewSql"));
         result.setViewSql(extra.getString("viewSql"));
         result.setPublishStatus("S");
+        result.normalizeIdentifiersToUppercase();
         return result;
     }
 }

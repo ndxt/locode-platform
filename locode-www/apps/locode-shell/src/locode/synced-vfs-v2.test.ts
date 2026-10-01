@@ -2038,8 +2038,24 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
     {
       fileType: 'db' as const,
       docType: 'tableDesign',
-      original: { tables: [] },
-      updated: { tables: [{ name: 'orders' }] },
+      original: {
+        type: 'database-er-module-table-design',
+        version: 2,
+        format: 'unified',
+        resources: [{ resourceId: 'bound-db', resourceName: '关联数据库' }],
+        resourceName: '关联数据库',
+        graph: { id: 'design', name: '画布名称', tables: [], relations: [] },
+        tables: [],
+      },
+      updated: {
+        type: 'database-er-module-table-design',
+        version: 2,
+        format: 'unified',
+        resources: [{ resourceId: 'bound-db', resourceName: '数据库新名称' }],
+        resourceName: '数据库新名称',
+        graph: { id: 'design', name: '画布新名称', tables: [], relations: [] },
+        tables: [],
+      },
     },
     {
       fileType: 'ontology' as const,
@@ -2057,7 +2073,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
         type: 'file',
         fileType,
         docType,
-        name: 'Design',
+        name: fileType === 'db' ? '我的独立表结构.db.json' : 'Design',
         parentId: 'models-dir',
         createdAt: 1,
         updatedAt: 1,
@@ -2159,6 +2175,20 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
           typeof updated === 'string' ? updated : JSON.stringify(updated),
         );
         expect(saved.publish).toBe(false);
+        if (fileType === 'db') {
+          expect((await adapter.getNode('project-doc', id))?.name).toBe(node.name);
+          expect((await adapter.listTree('project-doc')).find((item) => item.id === id)?.name).toBe(
+            node.name,
+          );
+          expect(saved.node?.name).toBe(node.name);
+          expect(saved.draft?.docName).toBe(node.name);
+          await adapter.rename('project-doc', id, '重命名表结构.db.json');
+          await adapter.flushPendingChanges('project-doc');
+          expect((await adapter.getNode('project-doc', id))?.name).toBe('重命名表结构.db.json');
+          expect(commits.flatMap((command) => command.operations).at(-1)?.draft?.docName).toBe(
+            '重命名表结构.db.json',
+          );
+        }
         if (fileType === 'ontology') {
           const created = await adapter.createFile(
             'project-doc',

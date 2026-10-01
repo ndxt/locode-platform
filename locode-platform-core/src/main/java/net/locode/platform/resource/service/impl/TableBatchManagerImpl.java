@@ -81,7 +81,11 @@ public class TableBatchManagerImpl implements TableBatchManager {
                 for (Object value : fields) present.add(TableStructureState.key(((JSONObject)value).getString("columnName")));
                 for (Object value : additions) {
                     JSONObject col = (JSONObject)value;
-                    if (present.add(TableStructureState.key(col.getString("columnName")))) { fields.add(JSON.parseObject(col.toJSONString())); changed++; }
+                    if (present.add(TableStructureState.key(col.getString("columnName")))) {
+                        JSONObject added = JSON.parseObject(col.toJSONString());
+                        added.put("columnName", TableStructureState.key(col.getString("columnName")));
+                        fields.add(added); changed++;
+                    }
                     else skipped++;
                 }
                 if (skipped > 0) { item.put("reason", "duplicate_column"); item.put("message", I18nSupport.getMessage("error.metadata.duplicate_column")); }
@@ -168,7 +172,7 @@ public class TableBatchManagerImpl implements TableBatchManager {
         DataService database = metaDataCache.getDataService(draft.getServiceId());
         MetaTable pending = draft.toTableInfo(database.getDBType());
         boolean noPendingDdl = makeAlterTableSqlList(database, draft, pending).isEmpty();
-        // DDL 看不见的回写面（展示属性、ORM 配置、关系）单独比对元数据。
+        // DDL 看不见的回写面（展示属性、ORM 配置）单独比对元数据；关联由独立入口发布。
         boolean sameMetadata = TableStructureState.hash(TableStructureState.canonical(pending, null))
                 .equals(TableStructureState.hash(TableStructureState.canonical(meta, null)));
         return noPendingDdl && sameMetadata ? "S" : "W";

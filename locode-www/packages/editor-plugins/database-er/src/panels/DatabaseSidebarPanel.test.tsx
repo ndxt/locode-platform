@@ -490,16 +490,22 @@ describe('DatabaseSidebarPanel', () => {
   });
 
   it('creates a blank design through the file lifecycle instead of creating a connection', async () => {
-    vi.spyOn(window, 'prompt').mockReturnValue('订单设计');
+    const prompt = vi.spyOn(window, 'prompt').mockReturnValue('订单设计');
+    const documentList = createDeferred<DatabaseTableDesignDocumentListResult>();
     executeMock.mockImplementation(async (command: string) => {
       if (command === 'locode.database.listResources') return { resources: [], canCreate: true };
-      if (command === 'locode.database.listTableDesignDocuments')
-        return { documents: [], canCreate: true };
+      if (command === 'locode.database.listTableDesignDocuments') return documentList.promise;
       return undefined;
     });
     render(<DatabaseSidebarPanel context={createContext()} />);
     const button = await screen.findByRole('button', { name: '新建设计文档' });
+    expect(button).toBeDisabled();
+    await act(async () => {
+      documentList.resolve({ documents: [], canCreate: true });
+    });
+    await waitFor(() => expect(button).toBeEnabled());
     fireEvent.click(button);
+    expect(prompt).toHaveBeenCalledExactlyOnceWith('请输入设计文件名称', '未命名设计');
     await waitFor(() =>
       expect(executeMock).toHaveBeenCalledWith('locode.database.createTableDesignDocument', {
         docName: '订单设计',
@@ -512,7 +518,7 @@ describe('DatabaseSidebarPanel', () => {
   });
 
   it('does not create a design when its name dialog is cancelled', async () => {
-    vi.spyOn(window, 'prompt').mockReturnValue(null);
+    const prompt = vi.spyOn(window, 'prompt').mockReturnValue(null);
     executeMock.mockImplementation(async (command: string) => {
       if (command === 'locode.database.listResources') return { resources: [], canCreate: true };
       if (command === 'locode.database.listTableDesignDocuments')
@@ -520,7 +526,10 @@ describe('DatabaseSidebarPanel', () => {
       return undefined;
     });
     render(<DatabaseSidebarPanel context={createContext()} />);
-    fireEvent.click(await screen.findByRole('button', { name: '新建设计文档' }));
+    const button = await screen.findByRole('button', { name: '新建设计文档' });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    expect(prompt).toHaveBeenCalledExactlyOnceWith('请输入设计文件名称', '未命名设计');
     expect(
       executeMock.mock.calls.some(
         ([command]) => command === 'locode.database.createTableDesignDocument',

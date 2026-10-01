@@ -9,6 +9,7 @@ import { ERCanvasRenderer } from './ErCanvas';
 import { compareDatabaseSchemas, computePhysicalDrift, createMockRemoteSnapshot } from '../compare';
 import { createDatabaseSchemaBundle } from '../adapters';
 import { useDatabaseErStore } from '../store';
+import { serializeDesignDocument } from '../design-document-save';
 import type { DatabaseERDocument } from '../types';
 
 type SaveRequestCallback = () => void | Promise<void>;
@@ -340,12 +341,13 @@ function createContext(
     markDirty?: ReturnType<typeof vi.fn>;
     replaceDocument?: ReturnType<typeof vi.fn>;
     saveCallbacks?: SaveRequestCallback[];
+    fileId?: string;
     isDirty?: boolean;
   },
 ): CanvasRendererRenderContext {
   return {
     file: {
-      id: 'db-search-guard-file',
+      id: overrides?.fileId ?? 'db-search-guard-file',
       name: document.name,
       type: 'db',
       ...(overrides?.isDirty !== undefined ? { isDirty: overrides.isDirty } : {}),
@@ -2008,6 +2010,90 @@ describe('ER canvas search guard', () => {
     expect(markDirty).toHaveBeenLastCalledWith(false);
   });
 
+  it('saves the next file independently and keeps its pending save when the previous save finishes', async () => {
+    const first = createLocodeResourceDocument({
+      ...createDocument(),
+      docId: 'doc-first',
+      resources: [{ resourceId: 'resource-1' }],
+    });
+    const second = { ...first, id: 'second-design', docId: 'doc-second', name: '第二个设计' };
+    const firstSaved = createDeferred<{
+      localRevision: number;
+      content: Record<string, unknown>;
+    }>();
+    const secondSaved = createDeferred<{
+      localRevision: number;
+      content: Record<string, unknown>;
+    }>();
+    const commands = {
+      execute: vi.fn((command: string, input?: { fileId?: string }) => {
+        if (command === 'locode.database.persistTableDesign')
+          return input?.fileId === 'first-file' ? firstSaved.promise : secondSaved.promise;
+        return undefined;
+      }),
+    };
+    useDatabaseErStore.setState({
+      documentsByFileId: { 'first-file': first, 'second-file': second },
+      compareResultsByFileId: {
+        'first-file': compareDatabaseSchemas(first, createMockRemoteSnapshot(first)),
+        'second-file': compareDatabaseSchemas(second, createMockRemoteSnapshot(second)),
+      },
+    });
+    const firstCallbacks: SaveRequestCallback[] = [];
+    const secondCallbacks: SaveRequestCallback[] = [];
+    const view = render(
+      <ERCanvasRenderer
+        context={createContext(first, {
+          commands,
+          fileId: 'first-file',
+          saveCallbacks: firstCallbacks,
+        })}
+      />,
+    );
+    await waitFor(() => expect(firstCallbacks).toHaveLength(1));
+    const firstSave = firstCallbacks[0]!();
+    view.rerender(
+      <ERCanvasRenderer
+        context={createContext(second, {
+          commands,
+          fileId: 'second-file',
+          saveCallbacks: secondCallbacks,
+        })}
+      />,
+    );
+    await waitFor(() => expect(secondCallbacks).toHaveLength(1));
+    const secondSave = secondCallbacks[0]!();
+    expect(
+      commands.execute.mock.calls.filter(
+        ([command]) => command === 'locode.database.persistTableDesign',
+      ),
+    ).toHaveLength(2);
+    const firstContent = serializeDesignDocument(first);
+    const secondContent = serializeDesignDocument(second);
+    await act(async () => {
+      firstSaved.resolve({ localRevision: 1, content: firstContent });
+      await firstSave;
+    });
+    expect(
+      useDatabaseErStore.getState().documentsByFileId['second-file']?.tableDesignSource,
+    ).not.toEqual(firstContent);
+    expect(secondCallbacks[0]!()).toBe(secondSave);
+    expect(
+      commands.execute.mock.calls.filter(
+        ([command]) => command === 'locode.database.persistTableDesign',
+      ),
+    ).toHaveLength(2);
+    await act(async () => {
+      secondSaved.resolve({ localRevision: 2, content: secondContent });
+      await secondSave;
+    });
+    expect(useDatabaseErStore.getState().documentsByFileId['second-file']).toMatchObject({
+      docId: 'doc-second',
+      localRevision: 2,
+      tableDesignSource: secondContent,
+    });
+  });
+
   it('does not persist temporary search positions during explicit Locode save', async () => {
     const document = createDocument();
     const commands = {
@@ -2551,6 +2637,77 @@ describe('ER canvas search guard', () => {
 });
 
 describe('ER table data source integration', () => {
+  it.each(['create', 'update', 'delete'] as const)(
+    'writes %s using the active document identity and live table identity',
+    async (operation) => {
+      const doc = { ...createLocodeResourceDocument(), docId: 'design-document' };
+      seedLocodeResourceStore(doc);
+      const metadata = {
+        id: 'actual-published-id',
+        tableName: 'APPLY_USERINFO',
+        position: { x: 0, y: 0 },
+        columns: [
+          { name: 'USERID', propertyName: 'userId', type: 'VARCHAR', isPrimaryKey: true },
+          { name: 'NAME', propertyName: 'name', type: 'VARCHAR' },
+        ],
+      };
+      const commands = {
+        execute: vi.fn((command: string) => {
+          if (command === 'locode.database.resolveTableDataSource')
+            return Promise.resolve(metadata);
+          if (command === 'locode.database.readTableData')
+            return Promise.resolve({
+              rows: [{ userId: 'u1', name: '原名称' }],
+              pageNo: 1,
+              pageSize: 20,
+              total: 1,
+            });
+          return Promise.resolve(undefined);
+        }),
+      };
+      const { container } = renderCanvas({ document: doc, commands });
+      initializeReactFlow();
+      await waitFor(() => expect((reactFlowMockState.props?.nodes as unknown[])?.length).toBe(3));
+      const node = (reactFlowMockState.props?.nodes as Array<{ id: string }>).find(
+        (item) => item.id === 'table-users',
+      );
+      await act(async () => {
+        (reactFlowMockState.props?.onNodeClick as (event: unknown, node: unknown) => void)(
+          { target: container.querySelector('.er-canvas') },
+          node,
+        );
+      });
+      fireEvent.click(screen.getByRole('tab', { name: '表数据' }));
+      await screen.findByText('原名称');
+      if (operation === 'create') {
+        fireEvent.click(screen.getByRole('button', { name: '新增记录' }));
+        fireEvent.change(screen.getByLabelText('userId 值'), { target: { value: 'u2' } });
+        fireEvent.keyDown(screen.getByLabelText('userId 值'), { key: 'Enter' });
+      } else if (operation === 'update') {
+        fireEvent.doubleClick(container.querySelector('[data-data-cell][data-field="name"]')!);
+        fireEvent.change(screen.getByLabelText('name 值'), { target: { value: '新名称' } });
+        fireEvent.keyDown(screen.getByLabelText('name 值'), { key: 'Enter' });
+      } else {
+        fireEvent.click(screen.getByRole('button', { name: '删除记录' }));
+      }
+      fireEvent.click(screen.getByRole('button', { name: '保存修改' }));
+      await waitFor(() =>
+        expect(commands.execute).toHaveBeenCalledWith(
+          `locode.database.${operation}TableData`,
+          expect.objectContaining({
+            resourceId: 'resource-1',
+            tableId: 'actual-published-id',
+            tableName: 'APPLY_USERINFO',
+            ...(operation === 'create'
+              ? { values: { userId: 'u2' } }
+              : { primaryKey: { userId: 'u1' } }),
+            ...(operation === 'update' ? { values: { name: '新名称' } } : {}),
+          }),
+        ),
+      );
+    },
+  );
+
   it('resolves live metadata for a cached blue table before reading data, without syncing schema', async () => {
     const doc = createLocodeResourceDocument();
     seedLocodeResourceStore(doc);

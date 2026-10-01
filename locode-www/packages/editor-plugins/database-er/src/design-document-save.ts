@@ -1,6 +1,7 @@
 import type { DatabaseERDocument } from './types';
 import { migrateTableDesign, type TableDesignV2 } from './table-design-migration';
 import { tableIdentityKey } from './table-identity';
+import { readTableBusinessProperties } from './table-properties';
 
 /** Host-visible working content, including inactive-tab saves. Contains no live editor buffers. */
 export function serializeDesignDocument(document: DatabaseERDocument): TableDesignV2 {
@@ -18,11 +19,19 @@ export function serializeDesignDocument(document: DatabaseERDocument): TableDesi
       throw new Error(`表 ${node.data.tableName} 缺少明确的数据库身份`);
     const original = originals.get(tableIdentityKey(resourceId, node.data.tableName));
     const sources = { ...original?.sources };
-    if (!sources.draft && node.data.draftTableId)
+    if (node.data.draftTableId)
       sources.draft = {
+        ...(sources.draft as Record<string, unknown> | undefined),
         id: node.data.draftTableId,
         tableName: node.data.tableName,
-        columns: node.data.columns,
+        ...(typeof node.data.tableLabelName === 'string'
+          ? { tableLabelName: node.data.tableLabelName }
+          : {}),
+        ...(typeof node.data.tableComment === 'string'
+          ? { tableComment: node.data.tableComment }
+          : {}),
+        ...readTableBusinessProperties(node.data),
+        columns: node.data.columns.map((column) => ({ ...column })),
       };
     if (!sources.metadata && node.data.metadataTableId)
       sources.metadata = {
@@ -56,7 +65,7 @@ export function serializeDesignDocument(document: DatabaseERDocument): TableDesi
         resourceId: tables[i]!.resourceId,
         tableName: node.data.tableName,
         position: node.position,
-        ...(node.data.groupId ? { groupId: node.data.groupId } : { groupId: null }),
+        groupIds: node.data.groupIds ?? [],
       })),
       relations: document.edges.map((edge) => ({
         ...(Array.isArray(previous?.graph.relations)

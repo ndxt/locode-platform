@@ -94,6 +94,44 @@ describe('derived workspace metadata', () => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
+  it('keeps a table design file name independent from its database and graph names across save and reopen', async () => {
+    const adapter = new IndexedDBFileSystemAdapter();
+    const body = {
+      type: 'database-er-module-table-design',
+      format: 'unified',
+      version: 2,
+      resourceName: '关联数据库',
+      resources: [{ resourceId: 'shared-db', resourceName: '关联数据库' }],
+      graph: { id: 'design', name: '画布名称', tables: [], relations: [] },
+      tables: [],
+    };
+    const file = await adapter.createFile('table-design-names', null, '独立表结构', 'db', body);
+    expect(file.name).toBe('独立表结构');
+    expect(file.displayName).toBeUndefined();
+    await adapter.rename('table-design-names', file.id, '我的表结构');
+    await adapter.writeFile('table-design-names', file.id, {
+      ...body,
+      resourceName: '数据库新名称',
+      graph: { ...body.graph, name: '画布新名称' },
+    });
+    const versioned = await adapter.readFileVersioned('table-design-names', file.id);
+    await adapter.writeFileAtomic('table-design-names', file.id, body, {
+      expectedLocalRevision: versioned.localRevision,
+    });
+    expect(await adapter.getNode('table-design-names', file.id)).toMatchObject({
+      name: '我的表结构',
+      path: '/我的表结构.db.json',
+    });
+    expect((await adapter.getNode('table-design-names', file.id))?.displayName).toBeUndefined();
+    adapter.dispose();
+    const reopened = new IndexedDBFileSystemAdapter();
+    expect(await reopened.getNode('table-design-names', file.id)).toMatchObject({
+      name: '我的表结构',
+    });
+    expect((await reopened.getNode('table-design-names', file.id))?.displayName).toBeUndefined();
+    reopened.dispose();
+  });
+
   it('projects API trigger metadata on create and save without retaining stale types', async () => {
     const adapter = new IndexedDBFileSystemAdapter();
     const node = await adapter.createFile('api-types', null, '接口', 'api', {

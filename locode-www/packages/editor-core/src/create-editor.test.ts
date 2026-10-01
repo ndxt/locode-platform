@@ -2040,7 +2040,7 @@ describe('createEditor', () => {
     expect(requirement.docType).toBe('requirement');
   });
 
-  it('creates db files with the blank database document shape', async () => {
+  it('creates db files with the persisted table design shape', async () => {
     const vfs = createMemoryVFS(createSchema('page-a'));
     const editor = createEditor({
       initialSchema: createSchema('empty'),
@@ -2057,15 +2057,21 @@ describe('createEditor', () => {
     const content = await vfs.readFile('project-1', created.id);
     expect(created.fileType).toBe('db');
     expect(content).toMatchObject({
-      name: '订单库',
-      databaseType: 'mysql',
-      nodes: [],
-      edges: [],
-      groups: [],
-      templateVersion: 'blank-v1',
-      viewport: { x: 0, y: 0, zoom: 1 },
+      type: 'database-er-module-table-design',
+      version: 2,
+      format: 'unified',
+      resources: [],
+      tables: [],
+      graph: {
+        name: '订单库',
+        tables: [],
+        tableIds: [],
+        relations: [],
+        groups: [],
+        viewport: { x: 0, y: 0, zoom: 1 },
+      },
     });
-    expect(String((content as { id?: unknown }).id)).toMatch(/^db-\d+$/);
+    expect(String((content as { graph: { id: string } }).graph.id)).toMatch(/^db-\d+$/);
     expect((content as { component?: unknown }).component).toBeUndefined();
   });
 

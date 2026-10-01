@@ -1,3 +1,4 @@
+import { isCrossDatabaseRelation } from './relation-properties';
 import type {
   DisplayTableNode,
   InteractiveRelationEdge,
@@ -64,12 +65,14 @@ export function buildInteractiveRelationEdges(
   options: {
     emphasizedEdgeIds: Set<string>;
     hasHoverFocus: boolean;
+    nodes?: readonly Pick<DisplayTableNode, 'id' | 'data'>[];
   },
 ): InteractiveRelationEdge[] {
   return edges.map((edge) => ({
     ...edge,
     data: {
       ...edge.data,
+      ...(options.nodes ? { isCrossDatabase: isCrossDatabaseRelation(edge, options.nodes) } : {}),
       isEmphasized: options.emphasizedEdgeIds.has(edge.id),
       isDimmed: options.hasHoverFocus && !options.emphasizedEdgeIds.has(edge.id),
     },

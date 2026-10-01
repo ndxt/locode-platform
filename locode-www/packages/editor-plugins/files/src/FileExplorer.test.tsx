@@ -631,8 +631,7 @@ describe('FileExplorer', () => {
     expect(screen.getByText('React 模块')).toBeInTheDocument();
     expect(screen.getByText('手机')).toBeInTheDocument();
     expect(screen.getByText('模型')).toBeInTheDocument();
-    // 数据库节点只读，新建菜单不提供数据库入口
-    expect(screen.queryByText('数据库')).not.toBeInTheDocument();
+    expect(screen.getByText('表结构')).toBeInTheDocument();
     expect(screen.getByText('需求')).toBeInTheDocument();
     expect(screen.getByText('计划')).toBeInTheDocument();
     expect(screen.queryByText('字典')).not.toBeInTheDocument();
@@ -888,7 +887,7 @@ describe('FileExplorer', () => {
       'API',
       '流程',
       '模型',
-      '数据库',
+      '表结构',
       '需求',
       '计划',
     ]) {

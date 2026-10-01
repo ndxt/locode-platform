@@ -58,3 +58,8 @@ export { aggregateResourceBundles } from './resource-partitions';
 export { DatabaseEditSessions } from './edit-sessions';
 
 export { serializeDesignDocument } from './design-document-save';
+export {
+  readTableBusinessProperties,
+  tableBusinessPropertyKeys,
+  toTablePropertyValues,
+} from './table-properties';

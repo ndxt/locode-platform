@@ -55,7 +55,7 @@ describe('mock database resources', () => {
           position: { x: 100, y: 100 },
           data: {
             tableName: 'LEGACY_TABLE',
-            groupId: 'legacy-group',
+            groupIds: ['legacy-group'],
             columns: [],
           },
         },

@@ -1,5 +1,6 @@
 import { resourceDocument } from './resource-partitions';
 import { normalizeDatabaseType } from './document';
+import { toTablePropertyValues } from './table-properties';
 import type {
   ColumnDef,
   DatabaseCompareResult,
@@ -139,7 +140,7 @@ function normalizeReadColumnDto(value: unknown): DatabaseSchemaReadColumnDto | n
   ]);
 
   return {
-    name,
+    name: name.toUpperCase(),
     type,
     ...(primaryKey ? { primaryKey: true } : {}),
     ...(foreignKey ? { foreignKey: true } : {}),
@@ -166,7 +167,9 @@ function normalizeReadTableDto(value: unknown, index: number): DatabaseSchemaRea
   }
 
   const id = pickString(value, ['id', 'tableId', 'table_id']) ?? `remote-table-${index + 1}`;
-  const groupId = pickString(value, ['groupId', 'group_id']);
+  const groupIds = pickArray(value, ['groupIds', 'group_ids']).filter(
+    (id): id is string => typeof id === 'string',
+  );
   const tableLabelName = pickString(value, ['tableLabelName', 'table_label_name', 'label']);
   const tableComment = pickString(value, [
     'tableComment',
@@ -180,10 +183,10 @@ function normalizeReadTableDto(value: unknown, index: number): DatabaseSchemaRea
 
   return {
     id,
-    name,
+    name: name.toUpperCase(),
     ...(tableLabelName ? { tableLabelName } : {}),
     ...(tableComment ? { tableComment } : {}),
-    ...(groupId ? { groupId } : {}),
+    ...(groupIds ? { groupIds } : {}),
     position: toPosition(value),
     columns,
   };
@@ -240,7 +243,7 @@ function clonePhysicalColumnDriftState(column: PhysicalColumnDriftState): Physic
 
 function toRemoteColumnSnapshot(column: DatabaseSchemaReadColumnDto): RemoteColumnSnapshot {
   return {
-    name: column.name,
+    name: column.name.trim().toUpperCase(),
     type: column.type,
     ...(column.primaryKey ? { isPrimaryKey: true } : {}),
     ...(column.foreignKey ? { isForeignKey: true } : {}),
@@ -258,7 +261,7 @@ function toRemoteColumnSnapshot(column: DatabaseSchemaReadColumnDto): RemoteColu
 
 function toApplyColumnDto(column: ColumnDef): DatabaseSchemaApplyColumnDto {
   return {
-    name: column.name,
+    name: column.name.trim().toUpperCase(),
     type: column.type,
     ...(column.isPrimaryKey ? { isPrimaryKey: true } : {}),
     ...(column.isForeignKey ? { isForeignKey: true } : {}),
@@ -274,7 +277,7 @@ function toApplyTableDto(
   table: {
     id: string;
     tableName: string;
-    groupId?: string;
+    groupIds?: string[];
     position: { x: number; y: number };
     columns: ColumnDef[];
   },
@@ -282,7 +285,7 @@ function toApplyTableDto(
   return {
     id: table.id,
     tableName: table.tableName,
-    ...(table.groupId ? { groupId: table.groupId } : {}),
+    ...(table.groupIds ? { groupIds: table.groupIds } : {}),
     position: { ...table.position },
     columns: table.columns.map(toApplyColumnDto),
   };
@@ -339,7 +342,7 @@ export function toRemoteDatabaseSnapshot(
       tableName: table.name,
       ...(table.tableLabelName ? { tableLabelName: table.tableLabelName } : {}),
       ...(table.tableComment ? { tableComment: table.tableComment } : {}),
-      ...(table.groupId ? { groupId: table.groupId } : {}),
+      ...(table.groupIds ? { groupIds: table.groupIds } : {}),
       position: { ...table.position },
       columns: table.columns.map(toRemoteColumnSnapshot),
     })),
@@ -528,14 +531,8 @@ function toPersistedColumnSnapshot(
   column: DraftColumnSnapshot | MetadataColumnSnapshot | PhysicalColumnSnapshot,
 ): ColumnDef {
   return {
-    name: column.name,
-    type: column.type,
-    ...(column.isPrimaryKey ? { isPrimaryKey: true } : {}),
-    ...(column.isForeignKey ? { isForeignKey: true } : {}),
-    ...(column.comment ? { comment: column.comment } : {}),
-    ...(column.notNull ? { notNull: true } : {}),
-    ...(column.autoIncrement ? { autoIncrement: true } : {}),
-    ...(column.defaultValue ? { defaultValue: column.defaultValue } : {}),
+    ...cloneSchemaColumn(column),
+    name: column.name.trim().toUpperCase(),
   };
 }
 
@@ -562,7 +559,10 @@ function resolveBaseSnapshotTables(
   };
 
   appendMissingTables(bundle.metadata.tables);
-  appendMissingTables(bundle.draft.tables);
+  // The saved draft owns the document structure; other snapshots remain comparison baselines.
+  for (const table of bundle.draft.tables) {
+    tableByName.set(normalizeSnapshotTableName(table.tableName), table);
+  }
   appendMissingTables(bundle.physical.tables);
 
   if (tableByName.size > 0) {
@@ -618,7 +618,8 @@ export function syncDocumentWithSchemaBundle(
   );
   const nextNodes = baseTables.map((table, index) => {
     const existingNode = existingNodeByName.get(normalizeSnapshotTableName(table.tableName));
-    const groupId = existingNode?.data.groupId ?? ('groupId' in table ? table.groupId : undefined);
+    const groupIds =
+      existingNode?.data.groupIds ?? ('groupIds' in table ? table.groupIds : undefined);
     return {
       id: existingNode?.id ?? table.id ?? `table-${index + 1}`,
       type: 'table' as const,
@@ -644,9 +645,10 @@ export function syncDocumentWithSchemaBundle(
               )!.id,
             }
           : {}),
-        tableName: table.tableName,
+        ...toTablePropertyValues(table),
+        tableName: table.tableName.trim().toUpperCase(),
         columns: table.columns.map((column) => toPersistedColumnSnapshot(column)),
-        ...(groupId ? { groupId } : {}),
+        ...(groupIds ? { groupIds } : {}),
       },
     };
   });
@@ -673,7 +675,7 @@ export function createDatabaseSchemaApplyRequest(
       position: { x: number; y: number };
       data: {
         tableName: string;
-        groupId?: string;
+        groupIds?: string[];
         columns: ColumnDef[];
       };
     }>;
@@ -694,7 +696,7 @@ export function createDatabaseSchemaApplyRequest(
         {
           id: node.id,
           tableName: node.data.tableName,
-          ...(node.data.groupId ? { groupId: node.data.groupId } : {}),
+          ...(node.data.groupIds ? { groupIds: node.data.groupIds } : {}),
           position: { ...node.position },
           columns: node.data.columns,
         },

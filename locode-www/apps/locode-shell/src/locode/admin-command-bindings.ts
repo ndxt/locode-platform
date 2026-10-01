@@ -26,6 +26,7 @@ import type {
   DatabaseDraftTableCreateInput,
   DatabaseMetadataSyncInput,
   DatabaseDraftTableColumnsSaveInput,
+  DatabaseTablePropertiesSaveInput,
   DatabaseMetadataColumnBehaviorUpdateInput,
   DatabaseMetadataRelationSaveInput,
   DatabaseResourceCreateInput,
@@ -96,6 +97,7 @@ import {
   previewLocodeDatabaseDraftTablePublishSql,
   previewLocodeDatabaseTableRevert,
   listLocodeDesignTables,
+  listLocodePhysicalTables,
   batchPatchLocodeDatabaseTables,
   loadLocodeDesignTables,
   revertLocodeDatabaseTable,
@@ -107,6 +109,7 @@ import {
   resolveLocodeDatabaseTableDataSource,
   readCachedLocodeDatabaseSchemaBundle,
   saveLocodeDatabaseDraftTableColumns,
+  saveLocodeDatabaseTableProperties,
   saveLocodeDatabaseMetadataRelation,
   syncLocodeDatabaseMetadataTables,
   syncLocodeDatabaseSingleTableMetadata,
@@ -2727,6 +2730,12 @@ export function createLocodeAdminCommandBindings({
               locodeDatabaseApi,
               (payload ?? {}) as DatabaseMetadataColumnBehaviorUpdateInput,
             ),
+          'locode.database.saveTableProperties': (payload: unknown) =>
+            saveLocodeDatabaseTableProperties(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              payload as DatabaseTablePropertiesSaveInput,
+            ),
           'locode.database.saveMetadataRelation': (payload: unknown) =>
             saveLocodeDatabaseMetadataRelation(
               locodeDatabaseCommandContext,
@@ -2741,6 +2750,12 @@ export function createLocodeAdminCommandBindings({
             ),
           'locode.database.listDesignTables': (payload: unknown) =>
             listLocodeDesignTables(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              payload as DatabaseSchemaBundleReadInput,
+            ),
+          'locode.database.listPhysicalTables': (payload: unknown) =>
+            listLocodePhysicalTables(
               locodeDatabaseCommandContext,
               locodeDatabaseApi,
               payload as DatabaseSchemaBundleReadInput,

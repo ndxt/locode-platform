@@ -14,7 +14,7 @@ export function erBatchFixture() {
     tableName: name!,
     tableLabelName: label!,
     publishStatus: status as 'N' | 'W' | 'S',
-    groupId: groupId!,
+    groupIds: [groupId!],
     position: { x: 60 + index * 420, y: 170 },
     columns: [{ name: 'id', type: 'INT', fieldType: 'int', label: '编号', isPrimaryKey: true }],
   }));
@@ -68,7 +68,7 @@ export function erBatchFixture() {
       data: {
         tableName: t.tableName,
         ...(t.tableLabelName ? { tableLabelName: t.tableLabelName } : {}),
-        ...(t.groupId ? { groupId: t.groupId } : {}),
+        ...(t.groupIds ? { groupIds: t.groupIds } : {}),
         columns: t.columns,
       },
     })),
@@ -107,7 +107,7 @@ export function erMultiBatchFixture() {
         id: `draft-${resourceId}`,
         resourceId,
         publishStatus: 'W' as const,
-        groupId: 'group-1',
+        groupIds: ['group-1'],
         position: { x: 60 + i * 420, y: 170 },
       };
       const metadata = { ...draft, id: `meta-${resourceId}` };
@@ -156,7 +156,7 @@ export function erMultiBatchFixture() {
         columns: t.columns,
         draftTableId: t.id,
         metadataTableId: `meta-${t.resourceId}`,
-        groupId: 'group-1',
+        groupIds: ['group-1'],
       },
     })),
   };

@@ -1,6 +1,7 @@
 import type { DatabaseDraftIndex } from '@shenbi/schema';
 import { normalizeDatabaseDraftIndexes, assertDatabaseDraftReadback } from '@shenbi/schema';
 import {
+  computePhysicalDrift,
   cloneDatabaseSchemaBundle,
   migrateTableDesign,
   normalizeDatabaseDocument,
@@ -10,6 +11,8 @@ import {
   type DatabaseTablePublishPreview,
   type DatabaseTableRevertInput,
   type DatabaseTableBatchInput,
+  readTableBusinessProperties,
+  type TablePropertyValues,
   type DatabaseDesignResource,
   cloneDraftDatabaseSnapshot,
   cloneMetadataDatabaseSnapshot,
@@ -118,7 +121,7 @@ export interface LocodeDatabaseModuleTableDesignTableLayout {
   id: string;
   tableName: string;
   position: { x: number; y: number };
-  groupId?: string;
+  groupIds?: string[];
 }
 
 export interface LocodeDatabaseModuleTableDesignRelation {
@@ -148,11 +151,11 @@ export interface LocodeDatabaseModuleTableDesignGraph {
 export type LocodeDatabaseModulePhysicalTableContent = Omit<PhysicalTableSnapshot, 'position'>;
 export type LocodeDatabaseModuleMetadataTableContent = Omit<
   MetadataTableSnapshot,
-  'position' | 'groupId'
+  'position' | 'groupIds'
 >;
 export type LocodeDatabaseModuleDraftTableContent = Omit<
   DraftTableSnapshot,
-  'position' | 'groupId'
+  'position' | 'groupIds'
 >;
 
 export interface LocodeDatabaseModuleUnifiedTableSources {
@@ -894,10 +897,13 @@ function normalizeTableStructDetail(
   const publishStatus = (pickString(value, ['publishStatus']) ?? fallback.publishStatus) as
     | DraftPublishStatus
     | undefined;
+  const definition = pickRecord(value, ['metadataJson']) ?? {};
+  const orm = isRecord(definition.orm) ? definition.orm : {};
 
   return {
     id: tableId,
     tableName,
+    ...readTableBusinessProperties(orm),
     ...(tableLabelName ? { tableLabelName } : {}),
     ...(tableComment ? { tableComment } : {}),
     position,
@@ -971,6 +977,7 @@ function normalizeMetadataTableDetail(
   return {
     id: tableId,
     tableName,
+    ...readTableBusinessProperties(detail),
     ...(accessType ? { accessType } : {}),
     ...(tableType ? { tableType } : {}),
     ...(tableLabelName ? { tableLabelName } : {}),
@@ -1107,137 +1114,6 @@ function metadataTableToContextSchema(table: MetadataTableSnapshot): ContextValu
 
 function normalizeLookupName(value: string): string {
   return value.trim().toUpperCase();
-}
-
-function findColumnByName<T extends { name: string }>(
-  columns: T[],
-  columnName: string,
-): T | undefined {
-  const lookupName = normalizeLookupName(columnName);
-  return columns.find((column) => normalizeLookupName(column.name) === lookupName);
-}
-
-function areMetadataAndPhysicalColumnsEquivalent(
-  metadataColumn: MetadataColumnSnapshot,
-  physicalColumn: PhysicalColumnSnapshot,
-): boolean {
-  return (
-    normalizeLookupName(metadataColumn.name) === normalizeLookupName(physicalColumn.name) &&
-    metadataColumn.type === physicalColumn.type &&
-    Boolean(metadataColumn.isPrimaryKey) === Boolean(physicalColumn.isPrimaryKey) &&
-    Boolean(metadataColumn.isForeignKey) === Boolean(physicalColumn.isForeignKey) &&
-    Boolean(metadataColumn.notNull) === Boolean(physicalColumn.notNull) &&
-    Boolean(metadataColumn.autoIncrement) === Boolean(physicalColumn.autoIncrement) &&
-    (metadataColumn.defaultValue ?? '') === (physicalColumn.defaultValue ?? '') &&
-    (metadataColumn.comment ?? '') === (physicalColumn.comment ?? '')
-  );
-}
-
-function computePhysicalDrift(
-  metadata: MetadataDatabaseSnapshot,
-  physical: PhysicalDatabaseSnapshot,
-): PhysicalDriftResult {
-  const metadataByName = new Map(
-    metadata.tables.map((table) => [normalizeLookupName(table.tableName), table]),
-  );
-  const physicalByName = new Map(
-    physical.tables.map((table) => [normalizeLookupName(table.tableName), table]),
-  );
-  const matchedPhysicalNames = new Set<string>();
-  const tables: PhysicalDriftResult['tables'] = [];
-
-  for (const metadataTable of metadata.tables) {
-    const physicalTable = physicalByName.get(normalizeLookupName(metadataTable.tableName));
-    if (physicalTable) {
-      matchedPhysicalNames.add(normalizeLookupName(metadataTable.tableName));
-      const seenColumns = new Set<string>();
-      const orderedColumnNames = [
-        ...metadataTable.columns.map((column) => normalizeLookupName(column.name)),
-        ...physicalTable.columns.map((column) => normalizeLookupName(column.name)),
-      ].filter((columnName) => {
-        if (seenColumns.has(columnName)) {
-          return false;
-        }
-        seenColumns.add(columnName);
-        return true;
-      });
-      const columns = orderedColumnNames.map((columnName) => {
-        const metadataColumn = findColumnByName(metadataTable.columns, columnName);
-        const physicalColumn = findColumnByName(physicalTable.columns, columnName);
-        if (metadataColumn && physicalColumn) {
-          return {
-            columnName: metadataColumn.name,
-            status: areMetadataAndPhysicalColumnsEquivalent(metadataColumn, physicalColumn)
-              ? ('matched' as const)
-              : ('different' as const),
-            metadataColumn,
-            physicalColumn,
-          };
-        }
-        if (metadataColumn) {
-          return {
-            columnName: metadataColumn.name,
-            status: 'metadata_missing_in_physical' as const,
-            metadataColumn,
-          };
-        }
-        return {
-          columnName: physicalColumn!.name,
-          status: 'physical_only' as const,
-          physicalColumn: physicalColumn!,
-        };
-      });
-      const columnDriftCount = columns.filter((column) => column.status !== 'matched').length;
-      tables.push({
-        tableName: metadataTable.tableName,
-        status: columnDriftCount > 0 ? 'different' : 'matched',
-        metadataTable,
-        physicalTable,
-        columns,
-        columnDriftCount,
-      });
-      continue;
-    }
-    tables.push({
-      tableName: metadataTable.tableName,
-      status: 'metadata_missing_in_physical',
-      metadataTable,
-      columns: metadataTable.columns.map((column) => ({
-        columnName: column.name,
-        status: 'metadata_missing_in_physical' as const,
-        metadataColumn: column,
-      })),
-      columnDriftCount: metadataTable.columns.length,
-    });
-  }
-
-  for (const physicalTable of physical.tables) {
-    const lookupKey = normalizeLookupName(physicalTable.tableName);
-    if (matchedPhysicalNames.has(lookupKey) || metadataByName.has(lookupKey)) {
-      continue;
-    }
-    tables.push({
-      tableName: physicalTable.tableName,
-      status: 'physical_only',
-      physicalTable,
-      columns: physicalTable.columns.map((column) => ({
-        columnName: column.name,
-        status: 'physical_only' as const,
-        physicalColumn: column,
-      })),
-      columnDriftCount: physicalTable.columns.length,
-    });
-  }
-
-  return {
-    tables,
-    matchedCount: tables.filter((table) => table.status === 'matched').length,
-    metadataMissingCount: tables.filter((table) => table.status === 'metadata_missing_in_physical')
-      .length,
-    physicalOnlyCount: tables.filter((table) => table.status === 'physical_only').length,
-    driftedTableCount: tables.filter((table) => table.status !== 'matched').length,
-    driftedColumnCount: tables.reduce((sum, table) => sum + table.columnDriftCount, 0),
-  };
 }
 
 async function mapWithConcurrency<TInput, TOutput>(
@@ -1379,6 +1255,11 @@ export interface SaveLocodeDatabaseDraftTableColumnsInput {
   indexes?: DatabaseDraftIndex[];
 }
 
+export interface SaveLocodeDatabaseDraftTablePropertiesInput {
+  tableId: string;
+  values: TablePropertyValues;
+}
+
 export interface UpdateLocodeDatabaseMetadataColumnInput {
   tableId: string;
   columnName: string;
@@ -1416,6 +1297,13 @@ export interface LocodeExpressionCalculateInput {
 }
 
 export interface LocodeDatabaseResourceApi {
+  readDraftTableById?: (input: { tableId: string }) => Promise<
+    | {
+        resourceId: string;
+        draft: DraftTableSnapshot;
+      }
+    | undefined
+  >;
   batchPatch?: (input: DatabaseTableBatchInput) => Promise<unknown>;
   listDesignTables?: (
     resource: DatabaseResourceSummary,
@@ -1472,6 +1360,9 @@ export interface LocodeDatabaseResourceApi {
   saveDraftTableColumns?: (
     input: SaveLocodeDatabaseDraftTableColumnsInput,
   ) => Promise<DraftTableSnapshot | undefined>;
+  saveDraftTableProperties?: (
+    input: SaveLocodeDatabaseDraftTablePropertiesInput,
+  ) => Promise<DraftTableSnapshot>;
   updateMetadataColumn?: (input: UpdateLocodeDatabaseMetadataColumnInput) => Promise<void>;
   listMetadataRelations?: (input: { tableId: string }) => Promise<MetadataRelationSnapshot[]>;
   createMetadataRelation?: (
@@ -1526,7 +1417,7 @@ function hasLegacyDemoTableDesignMarkers(graph: LocodeDatabaseModuleTableDesignG
     graph.tables.some(
       (table) =>
         LEGACY_DEMO_TABLE_IDS.has(table.id) ||
-        Boolean(table.groupId && LEGACY_DEMO_GROUP_IDS.has(table.groupId)),
+        Boolean(table.groupIds?.some((id) => LEGACY_DEMO_GROUP_IDS.has(id))),
     ) ||
     graph.relations.some((relation) => LEGACY_DEMO_EDGE_IDS.has(relation.id))
   );
@@ -1535,11 +1426,11 @@ function hasLegacyDemoTableDesignMarkers(graph: LocodeDatabaseModuleTableDesignG
 function isLegacyDemoTableDesignTable(input: {
   id?: string;
   tableName: string;
-  groupId?: string;
+  groupIds?: string[];
 }): boolean {
   return (
     Boolean(input.id && LEGACY_DEMO_TABLE_IDS.has(input.id)) ||
-    Boolean(input.groupId && LEGACY_DEMO_GROUP_IDS.has(input.groupId)) ||
+    Boolean(input.groupIds?.some((id) => LEGACY_DEMO_GROUP_IDS.has(id))) ||
     LEGACY_DEMO_TABLE_NAMES.has(normalizeTableDesignName(input.tableName))
   );
 }
@@ -1713,9 +1604,9 @@ function createMetadataTableDesignContent(
 ): LocodeDatabaseModuleMetadataTableContent {
   const content = { ...table } as Partial<MetadataTableSnapshot>;
   delete content.position;
-  delete content.groupId;
+  delete content.groupIds;
   return {
-    ...(content as Omit<MetadataTableSnapshot, 'position' | 'groupId'>),
+    ...(content as Omit<MetadataTableSnapshot, 'position' | 'groupIds'>),
     columns: table.columns.map((column) => serializeTableDesignColumn(column)),
   };
 }
@@ -1725,9 +1616,9 @@ function createDraftTableDesignContent(
 ): LocodeDatabaseModuleDraftTableContent {
   const content = { ...table } as Partial<DraftTableSnapshot>;
   delete content.position;
-  delete content.groupId;
+  delete content.groupIds;
   return {
-    ...(content as Omit<DraftTableSnapshot, 'position' | 'groupId'>),
+    ...(content as Omit<DraftTableSnapshot, 'position' | 'groupIds'>),
     columns: table.columns.map((column) => serializeTableDesignColumn(column)),
   };
 }
@@ -1782,7 +1673,7 @@ function createUnifiedTableDesignGraph(
     const metadataTable = metadataByName.get(normalizedName);
     const physicalTable = physicalByName.get(normalizedName);
     const draftTable = draftByName.get(normalizedName);
-    const groupId = documentNode?.data.groupId ?? metadataTable?.groupId ?? draftTable?.groupId;
+    const groupIds = documentNode?.data.groupIds ?? metadataTable?.groupIds ?? draftTable?.groupIds;
     return {
       id: documentNode?.id ?? tableIdentityKey(bundle.metadata.id, tableName),
       resourceId: bundle.metadata.id,
@@ -1795,7 +1686,7 @@ function createUnifiedTableDesignGraph(
           draftTable?.position ??
           buildPhysicalTablePosition(index),
       ),
-      ...(groupId ? { groupId } : {}),
+      ...(groupIds ? { groupIds } : {}),
     };
   });
 
@@ -2080,6 +1971,7 @@ export function createLocodeDatabaseModuleTableDesignContent(
         },
       );
     });
+    if (parts.length === 1) return parts[0]!;
     const first = parts[0];
     const canonical = serializeDesignDocument(document);
     const graph = {
@@ -2325,13 +2217,15 @@ function parseModuleTableDesignGraph(
       if (!tableId || !tableName) {
         return undefined;
       }
-      const groupId = pickString(item, ['groupId']);
+      const groupIds = Array.isArray(item.groupIds)
+        ? item.groupIds.filter((id): id is string => typeof id === 'string')
+        : undefined;
       return {
         id: tableId,
         ...(typeof item.resourceId === 'string' ? { resourceId: item.resourceId } : {}),
         tableName,
         position: parseTableDesignPosition(item.position, index),
-        ...(groupId ? { groupId } : {}),
+        ...(groupIds ? { groupIds } : {}),
       };
     })
     .filter((table): table is LocodeDatabaseModuleTableDesignTableLayout => Boolean(table));
@@ -2418,6 +2312,7 @@ function parseMetadataTableDesignContent(
   return {
     id,
     tableName,
+    ...readTableBusinessProperties(value),
     ...(tableLabelName ? { tableLabelName } : {}),
     ...(tableComment ? { tableComment } : {}),
     columns: parseTableDesignColumns<MetadataColumnSnapshot>(value.columns, 'metadata'),
@@ -2441,6 +2336,7 @@ function parseDraftTableDesignContent(
   return {
     id,
     tableName,
+    ...readTableBusinessProperties(value),
     ...(tableLabelName ? { tableLabelName } : {}),
     ...(tableComment ? { tableComment } : {}),
     ...(publishStatus === 'N' || publishStatus === 'W' || publishStatus === 'S'
@@ -2609,7 +2505,7 @@ function buildMetadataSnapshotFromUnifiedTableDesign(
       return {
         ...metadata,
         resourceId: table.resourceId,
-        ...(layout?.groupId ? { groupId: layout.groupId } : {}),
+        ...(layout?.groupIds ? { groupIds: layout.groupIds } : {}),
         position: layout
           ? cloneTableDesignPosition(layout.position)
           : buildPhysicalTablePosition(index),
@@ -2641,7 +2537,7 @@ function buildDraftSnapshotFromUnifiedTableDesign(
       return {
         ...draft,
         resourceId: table.resourceId,
-        ...(layout?.groupId ? { groupId: layout.groupId } : {}),
+        ...(layout?.groupIds ? { groupIds: layout.groupIds } : {}),
         position: layout
           ? cloneTableDesignPosition(layout.position)
           : buildPhysicalTablePosition(index),
@@ -3498,7 +3394,7 @@ function serializeDraftColumnForTableStruct(
   const fieldType = column.fieldType?.trim() || column.type.trim();
   return {
     ...raw,
-    columnName: column.name,
+    columnName: column.name.trim().toUpperCase(),
     fieldLabelName: column.label ?? '',
     fieldType,
     maxLength: column.length ?? 0,
@@ -3534,7 +3430,7 @@ export async function createLocodeDatabaseDraftTable(
   input: CreateLocodeDatabaseDraftTableInput,
 ): Promise<DraftTableSnapshot | undefined> {
   const databaseId = input.databaseId.trim();
-  const tableName = input.tableName.trim();
+  const tableName = input.tableName.trim().toUpperCase();
   const tableLabelName = input.tableLabelName.trim();
   if (!databaseId) {
     throw new Error('缺少数据库资源ID');
@@ -3659,6 +3555,49 @@ export async function saveLocodeDatabaseDraftTableColumns(
       ...(publishStatus ? { publishStatus: publishStatus as DraftPublishStatus } : {}),
     }) ?? undefined
   );
+}
+
+export async function saveLocodeDatabaseDraftTableProperties(
+  client: LocodeApiClient,
+  input: SaveLocodeDatabaseDraftTablePropertiesInput,
+): Promise<DraftTableSnapshot> {
+  const current = await client.request<unknown>(`/res/table/${encodeURIComponent(input.tableId)}`);
+  if (!isRecord(current)) throw new Error('表结构草稿不存在');
+  const oldName = pickString(current, ['tableName']) ?? '';
+  const tableName = input.values.tableName.trim().toUpperCase();
+  if (!tableName) throw new Error('请输入表名');
+  if (
+    current.publishStatus !== 'N' &&
+    (oldName.toUpperCase() !== tableName ||
+      (input.values.resourceId && input.values.resourceId !== current.serviceId))
+  )
+    throw new Error('只有新建且未发布的表可以修改表名或所属数据库');
+  const metadataJson = pickRecord(current, ['metadataJson']);
+  if (!metadataJson) throw new Error('表结构草稿缺少字段定义');
+  const body = {
+    ...current,
+    tableId: input.tableId,
+    serviceId: input.values.resourceId ?? current.serviceId,
+    tableName,
+    tableLabelName: input.values.tableLabelName,
+    tableComment: input.values.tableComment,
+    metadataJson: {
+      ...metadataJson,
+      orm: {
+        ...(isRecord(metadataJson.orm) ? metadataJson.orm : {}),
+        ...readTableBusinessProperties(input.values as unknown as Record<string, unknown>),
+      },
+    },
+  };
+  await client.request('/res/table', { method: 'PUT', body });
+  const saved = await readSavedDatabaseDraft(client, body);
+  const normalized = normalizeTableStructDetail(saved, 0, { tableId: input.tableId, tableName });
+  if (!normalized)
+    throw Object.assign(new Error('属性已保存，但草稿回读失败；请刷新核对'), { committed: true });
+  return {
+    ...normalized,
+    ...(typeof body.serviceId === 'string' ? { resourceId: body.serviceId } : {}),
+  };
 }
 
 export async function updateLocodeDatabaseMetadataColumn(
@@ -3886,6 +3825,19 @@ export async function readLocodeDatabaseDraftTableSchema(
 
   const detailPayload = await client.request<unknown>(`/res/table/${table.tableId}`);
   return normalizeTableStructDetail(detailPayload, 0, table) ?? undefined;
+}
+
+export async function readLocodeDatabaseDraftTableById(
+  client: LocodeApiClient,
+  input: { tableId: string },
+): Promise<{ resourceId: string; draft: DraftTableSnapshot } | undefined> {
+  const payload = await client.request<unknown>(`/res/table/${encodeURIComponent(input.tableId)}`);
+  if (!isRecord(payload)) return undefined;
+  const resourceId = pickString(payload, ['serviceId']);
+  const table = normalizeTableStructListItem(payload);
+  if (!resourceId || !table) return undefined;
+  const draft = normalizeTableStructDetail(payload, 0, table);
+  return draft ? { resourceId, draft } : undefined;
 }
 
 export async function readLocodeDatabaseSingleTableSchema(
@@ -4302,6 +4254,7 @@ export function createLocodeDatabaseResourceApi(
   client: LocodeApiClient,
 ): LocodeDatabaseResourceApi {
   return {
+    readDraftTableById: (input) => readLocodeDatabaseDraftTableById(client, input),
     listFieldTypeLabels: (input) => listLocodeFieldTypeLabels(client, input),
     listResources: (input) => listLocodeDatabaseResources(client, input),
     listMetadataTableOptions: (resource, options) =>
@@ -4335,6 +4288,7 @@ export function createLocodeDatabaseResourceApi(
     syncTables: (input) => syncLocodeDatabaseMetadataTables(client, input),
     createDraftTable: (input) => createLocodeDatabaseDraftTable(client, input),
     saveDraftTableColumns: (input) => saveLocodeDatabaseDraftTableColumns(client, input),
+    saveDraftTableProperties: (input) => saveLocodeDatabaseDraftTableProperties(client, input),
     updateMetadataColumn: (input) => updateLocodeDatabaseMetadataColumn(client, input),
     listMetadataRelations: (input) => listLocodeDatabaseMetadataRelations(client, input),
     createMetadataRelation: (input) => createLocodeDatabaseMetadataRelation(client, input),
@@ -4352,11 +4306,17 @@ export function createLocodeDatabaseResourceApi(
         addColumn: '/res/table/batchCreateColumns',
         deleteColumn: '/res/table/batchDeleteColumn',
       };
+      const props = {
+        ...input.props,
+        ...(typeof input.props.columnName === 'string'
+          ? { columnName: input.props.columnName.trim().toUpperCase() }
+          : {}),
+      };
       const body = metadata
-        ? { tableIds, props: input.props }
+        ? { tableIds, props }
         : input.action === 'addColumn'
-          ? { tableIds, columns: { columns: [input.props] } }
-          : { tableIds, columnName: input.props.columnName };
+          ? { tableIds, columns: { columns: [props] } }
+          : { tableIds, columnName: props.columnName };
       try {
         return await client.request(routes[input.action], {
           method: input.action === 'addColumn' ? 'POST' : 'PUT',
@@ -4367,15 +4327,10 @@ export function createLocodeDatabaseResourceApi(
       }
     },
     listDesignTables: async (resource) => {
-      const [physical, metadata, draft] = await Promise.all([
-        readLocodeDatabasePhysicalSchema(client, resource, { includeColumns: false }),
-        client.request<unknown>(`/res/meta/tables/${encodeURIComponent(resource.serviceId)}`, {
-          query: { pageSize: -1 },
-        }),
-        client.request<unknown>(`/res/table/list/${encodeURIComponent(resource.serviceId)}`, {
-          query: { pageSize: -1 },
-        }),
-      ]);
+      const draft = await client.request<unknown>(
+        `/res/table/list/${encodeURIComponent(resource.serviceId)}`,
+        { query: { pageSize: -1 } },
+      );
       const records = (value: unknown): Record<string, unknown>[] =>
         Array.isArray(value)
           ? value.filter(isRecord)
@@ -4383,7 +4338,7 @@ export function createLocodeDatabaseResourceApi(
             ? value.objList.filter(isRecord)
             : [];
       const names = new Map<string, { tableName: string; label?: string }>();
-      for (const item of [...physical.tables, ...records(metadata), ...records(draft)]) {
+      for (const item of records(draft)) {
         const tableName = typeof item.tableName === 'string' ? item.tableName : '';
         if (tableName)
           names.set(tableName.toUpperCase(), {

@@ -1282,20 +1282,24 @@ function createDefaultMarkdownContent(name: string, docType?: string | undefined
 }
 
 /**
- * Blank DatabaseERDocument, mirroring `createEmptyDatabaseDocument` from
- * @locode-plugins/database-er (kept as a literal to avoid a cross-package
- * dependency from editor-core).
+ * Persisted tableDesign document. No database is selected until the user adds one.
  */
 function createDefaultDbContent(name: string): Record<string, unknown> {
   return {
-    id: `db-${Date.now()}`,
-    name,
-    databaseType: 'mysql',
-    nodes: [],
-    edges: [],
-    groups: [],
-    templateVersion: 'blank-v1',
-    viewport: { x: 0, y: 0, zoom: 1 },
+    type: 'database-er-module-table-design',
+    format: 'unified',
+    version: 2,
+    resources: [],
+    tables: [],
+    graph: {
+      id: `db-${Date.now()}`,
+      name,
+      tables: [],
+      tableIds: [],
+      relations: [],
+      groups: [],
+      viewport: { x: 0, y: 0, zoom: 1 },
+    },
   };
 }
 

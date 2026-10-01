@@ -78,8 +78,21 @@ public class TableStructManagerImpl implements TableStructManager {
 
     @Override
     public void updateTableStruct(TableStruct tableStruct) {
-        //编辑保存与新建同样统一标识符大写；先归一再查库内同名草稿
         tableStruct.normalizeIdentifiersToUppercase();
+        TableStruct original = tableStructDao.getObjectById(tableStruct.getTableId());
+        boolean identityChanged = original != null
+                && (!StringUtils.equalsIgnoreCase(original.getTableName(), tableStruct.getTableName())
+                    || !StringUtils.equals(original.getServiceId(), tableStruct.getServiceId()));
+        if (identityChanged && (!"N".equals(original.getPublishStatus())
+                || metaTableDao.getMetaTableByName(original.getServiceId(), original.getTableName()) != null)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.metadata.table_rename_requires_new"));
+        }
+        if (identityChanged && metaTableDao.getMetaTableByName(tableStruct.getServiceId(), tableStruct.getTableName()) != null) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.702.table_already_exists", tableStruct.getTableName()));
+        }
+        //编辑保存与新建同样统一标识符大写；先归一再查库内同名草稿
         tableStruct.normalizeFieldTypes();
         TableStruct dbStruct = tableStructDao.getTableByName(tableStruct.getServiceId(), tableStruct.getTableName());
         if(dbStruct == null) {
@@ -92,10 +105,6 @@ public class TableStructManagerImpl implements TableStructManager {
         if(!Strings.CS.equals(dbStruct.getTableId(), tableStruct.getTableId())){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.702.table_already_exists", tableStruct.getTableName()));
-        }
-        if (!Strings.CS.equals(tableStruct.getServiceId(), dbStruct.getServiceId())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    I18nSupport.getMessage("error.702.table_cannot_change_database", tableStruct.getTableName()));
         }
         tableStruct.setPublishStatus(tableBatchManager.status(tableStruct));
         tableStructDao.updateObject(tableStruct);
@@ -331,6 +340,9 @@ public class TableStructManagerImpl implements TableStructManager {
         // 正式元数据与真实表的存续必须一致，否则说明库被外部改动，须先反向工程；
         // 例外：物理表已被删除且元数据标记待重建（tableState=W）时，允许按新建发布重建。
         if (meta == null && physical != null || meta != null && physical == null && !"W".equals(meta.getTableState()))
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.metadata.physical_changed"));
+        // 元数据必须先反映物理列结构，草稿只能在这个基准上发布；业务配置不参与物理比对。
+        if (meta != null && physical != null && !TableStructureState.physical(meta).equals(TableStructureState.physical(physical)))
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.metadata.physical_changed"));
         List<String> sql = makePublishSqlList(tableId);
         // 自愈发生在指纹计算之前，预览与确认发布两次计算的指纹才一致。

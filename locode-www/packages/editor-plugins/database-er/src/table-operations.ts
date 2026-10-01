@@ -10,6 +10,8 @@ export type TableOperation = 'sync' | 'revert' | 'publish';
 export interface TableOperationRow {
   key: string;
   resourceId?: string;
+  /** Physical database import: also associate this shared table with the current group. */
+  associate?: boolean;
   metadataTableId?: string;
   completed?: boolean;
   tableName: string;
@@ -163,6 +165,7 @@ export function normalizeTablePublishPreview(value: unknown): DatabaseTablePubli
 export interface TableOperationService {
   assertReady(): void;
   read(): Promise<TableOperationRow[]>;
+  readDatabase?(resourceId: string): Promise<TableOperationRow[]>;
   preview(row: TableOperationRow): Promise<DatabaseTablePublishPreview>;
   write(
     row: TableOperationRow,
@@ -224,6 +227,9 @@ export async function executeTableOperation(
           : '已完成并核对',
     };
   } catch (error) {
+    // Metadata readback cannot confirm that a physical table was added to this design/group.
+    if (row.associate || (error as { code?: string })?.code === 'DATABASE_IMPORT_INCOMPLETE')
+      return { phase: 'failed', message: errorMessage(error) };
     if ((error as { code?: string })?.code === 'DATABASE_TARGET_PROTECTED')
       // 本地编辑保护（未保存的表结构/设计文件修改）不允许静默跳过：明确判为失败，
       // 提示操作人员先保存；保存确认后可用面板的"仅重试失败项"继续执行。

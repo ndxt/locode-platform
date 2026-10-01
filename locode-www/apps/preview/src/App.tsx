@@ -606,6 +606,50 @@ export function shouldRestoreProjectShellTab(tab: TabState): boolean {
   return !isWorkbenchTabState(tab) || !tab.viewId.startsWith('admin.');
 }
 
+/** Keep renderer command bindings alive while providers refresh within the same workspace. */
+export function useLocodeDatabaseWorkspaceContext(
+  workspaceScope: string,
+  nextContext: LocodeDatabaseCommandContext | undefined,
+): LocodeDatabaseCommandContext | undefined {
+  const latestContextRef = useRef(nextContext);
+  latestContextRef.current = nextContext;
+  const activeContextRef = useRef<LocodeDatabaseCommandContext | undefined>(undefined);
+  const hasContext = Boolean(nextContext);
+  const binding = useMemo(() => {
+    const initial = latestContextRef.current;
+    if (!initial) return undefined;
+    const services = { current: initial };
+    const scoped: LocodeDatabaseCommandContext = {
+      ...initial,
+      isActive: () =>
+        activeContextRef.current === scoped && (services.current.isActive?.() ?? true),
+    };
+    return { context: scoped, services };
+  }, [workspaceScope, hasContext]);
+  const context = binding?.context;
+  if (binding && nextContext) {
+    binding.services.current = nextContext;
+    for (const key of Object.keys(binding.context) as Array<keyof LocodeDatabaseCommandContext>) {
+      if (key !== 'isActive' && !(key in nextContext)) delete binding.context[key];
+    }
+    Object.assign(binding.context, nextContext, { isActive: binding.context.isActive });
+  }
+  activeContextRef.current = context;
+  useEffect(() => {
+    if (context) {
+      activeContextRef.current = context;
+      retainLocodeDatabaseContext(context);
+    }
+    return () => {
+      if (context) {
+        if (activeContextRef.current === context) activeContextRef.current = undefined;
+        releaseLocodeDatabaseContext(context);
+      }
+    };
+  }, [context]);
+  return context;
+}
+
 function isAdminShellReady(input: {
   projectBootstrap: { status: string; urlProjectIdOverride?: string | null | undefined };
   selectedTopUnit?: string | undefined;
@@ -1220,11 +1264,13 @@ function PreviewShellAppContent({
             const rendererDispatch = activeRendererDispatchRef.current;
             if (rendererDispatch) {
               await rendererDispatch.save();
-              const saved = fileEditor.sessions?.getSession(
-                activeDocumentTab.fileId,
-              )?.persistedContent;
+              const savedSession = fileEditor.sessions?.getSession(activeDocumentTab.fileId);
+              const saved = savedSession?.persistedContent;
               if (
                 activeDocumentTab.fileType === 'db' &&
+                savedSession &&
+                !savedSession.dirty &&
+                savedSession.savedRevision === savedSession.revision &&
                 saved &&
                 typeof saved === 'object' &&
                 'type' in saved &&
@@ -2029,10 +2075,15 @@ function PreviewShellAppContent({
         : undefined,
     [locodeDatabaseApiClient, locodeHostTopUnit],
   );
-  const databaseWorkspaceScope = `${locodeHostTopUnit ?? ''}:${locodeHostUserCode ?? ''}:${locodeHostApplicationId ?? ''}`;
+  const databaseWorkspaceScope = JSON.stringify([
+    locodeHostTopUnit ?? '',
+    locodeHostUserCode ?? '',
+    locodeHostApplicationId ?? '',
+    workspaceProjectId,
+  ]);
   const activeDatabaseWorkspaceScopeRef = useRef(databaseWorkspaceScope);
   activeDatabaseWorkspaceScopeRef.current = databaseWorkspaceScope;
-  const locodeDatabaseCommandContext = useMemo<LocodeDatabaseCommandContext | undefined>(
+  const nextLocodeDatabaseCommandContext = useMemo<LocodeDatabaseCommandContext | undefined>(
     () =>
       stableLocodeDatabaseHost
         ? {
@@ -2113,13 +2164,10 @@ function PreviewShellAppContent({
       workspaceState.filesystemService,
     ],
   );
-  useEffect(() => {
-    const context = locodeDatabaseCommandContext;
-    if (context) retainLocodeDatabaseContext(context);
-    return () => {
-      if (context) releaseLocodeDatabaseContext(context);
-    };
-  }, [locodeDatabaseCommandContext]);
+  const locodeDatabaseCommandContext = useLocodeDatabaseWorkspaceContext(
+    databaseWorkspaceScope,
+    nextLocodeDatabaseCommandContext,
+  );
   const locodeFlowCommandContext = useMemo<LocodeFlowCommandContext | undefined>(
     () =>
       stableLocodeDatabaseHost

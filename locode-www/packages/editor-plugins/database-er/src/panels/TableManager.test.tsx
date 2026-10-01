@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { TableManager } from './TableManager';
 import type { DisplayTableNode, TableNode } from '../types';
+import { DatabaseEditSession } from '../edit-sessions';
 
 if (!Element.prototype.scrollIntoView) {
   Element.prototype.scrollIntoView = vi.fn();
@@ -24,6 +25,125 @@ if (!globalThis.IntersectionObserver) {
 }
 
 describe('TableManager', () => {
+  it('rehydrates structure rows when a rename changes the edit session but retains the node and columns', () => {
+    const makeNode = (name: string): TableNode => ({
+      id: 'stable-draft-node',
+      type: 'table',
+      position: { x: 0, y: 0 },
+      data: {
+        tableName: name,
+        resourceId: 'db',
+        columns: [
+          { name: 'ID', type: 'BIGINT' },
+          { name: 'VERSION', type: 'INT' },
+        ],
+      },
+    });
+    const makeDisplay = (node: TableNode): DisplayTableNode => ({
+      ...node,
+      data: {
+        ...node.data,
+        columns: node.data.columns.map((column) => ({
+          ...column,
+          schemaStatus: 'different',
+          displayStatus: 'local_only',
+          compareKind: 'draft_only',
+        })),
+        schemaStatus: 'different',
+        displayStatus: 'local_only',
+        compareKind: 'draft_only',
+        statusOrigin: 'metadata',
+        publishStatus: 'N',
+      },
+    });
+    const before = makeNode('OLD');
+    const after = makeNode('RENAMED');
+    const sessionBefore = new DatabaseEditSession(
+      () => true,
+      () => {},
+      () => {},
+    );
+    const sessionAfter = new DatabaseEditSession(
+      () => true,
+      () => {},
+      () => {},
+    );
+    const props = { onClose: () => {}, onUpdateColumns: () => {}, onUpdateTableName: () => {} };
+    const view = render(
+      <TableManager
+        {...props}
+        editSession={sessionBefore}
+        documentNode={before}
+        displayNode={makeDisplay(before)}
+      />,
+    );
+    expect(screen.getByText('VERSION')).toBeInTheDocument();
+    view.rerender(
+      <TableManager
+        {...props}
+        editSession={sessionAfter}
+        documentNode={after}
+        displayNode={makeDisplay(after)}
+      />,
+    );
+    expect(screen.getByText('VERSION')).toBeInTheDocument();
+    expect(
+      sessionAfter.get<Array<{ name: string }>>('structureRows')?.map((column) => column.name),
+    ).toEqual(['ID', 'VERSION']);
+  });
+
+  it('keeps saved draft members visible during a projected compare refresh and respects a genuinely empty draft', async () => {
+    let documentNode: TableNode = {
+      id: 'refresh-draft',
+      type: 'table',
+      position: { x: 0, y: 0 },
+      data: { tableName: 'SAMPLE', resourceId: 'db', columns: [{ name: 'ID', type: 'BIGINT' }] },
+    };
+    const display = (projected: boolean): DisplayTableNode => ({
+      ...documentNode,
+      data: {
+        ...documentNode.data,
+        columns: documentNode.data.columns.map((column) => ({
+          ...column,
+          schemaStatus: 'different',
+          displayStatus: 'local_only',
+          compareKind: 'draft_only',
+          isProjected: projected,
+        })),
+        schemaStatus: 'different',
+        displayStatus: 'local_only',
+        compareKind: 'draft_only',
+        statusOrigin: 'metadata',
+        publishStatus: 'N',
+      },
+    });
+    const onSave = vi.fn(async (_id, columns) => {
+      documentNode = { ...documentNode, data: { ...documentNode.data, columns } };
+    });
+    const props = {
+      onClose: () => {},
+      onUpdateColumns: () => {},
+      onUpdateTableName: () => {},
+      onSaveColumns: onSave,
+    };
+    const view = render(
+      <TableManager {...props} documentNode={documentNode} displayNode={display(false)} />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '新增字段' }));
+    expect(await screen.findByDisplayValue('NEW_COLUMN')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: '保存' })).toBeDisabled());
+    view.rerender(
+      <TableManager {...props} documentNode={documentNode} displayNode={display(true)} />,
+    );
+    expect(screen.getByText('ID')).toBeInTheDocument();
+    expect(screen.getByText('NEW_COLUMN')).toBeInTheDocument();
+    const projection = display(true);
+    documentNode = { ...documentNode, data: { ...documentNode.data, columns: [] } };
+    view.rerender(<TableManager {...props} documentNode={documentNode} displayNode={projection} />);
+    expect(screen.queryByText('NEW_COLUMN')).not.toBeInTheDocument();
+    expect(screen.queryByText('ID')).not.toBeInTheDocument();
+  });
   function inferCompareKind(item: {
     schemaStatus?: string;
     displayStatus?: string;
@@ -61,6 +181,57 @@ describe('TableManager', () => {
       },
     };
   }
+
+  it('places properties first and retains its edits while switching from the default structure tab', async () => {
+    const documentNode: TableNode = {
+      id: 'table-properties',
+      type: 'table',
+      position: { x: 0, y: 0 },
+      data: { tableName: 'ORDERS', columns: [] },
+    };
+    const displayNode: DisplayTableNode = {
+      ...documentNode,
+      data: {
+        ...documentNode.data,
+        columns: [],
+        schemaStatus: 'synced',
+        displayStatus: 'synced',
+        compareKind: 'synced',
+        statusOrigin: 'both',
+        writeOptLog: 'T',
+      },
+    };
+    const save = vi.fn(async () => undefined);
+    render(
+      <TableManager
+        documentNode={documentNode}
+        displayNode={displayNode}
+        onSaveProperties={save}
+        onClose={() => {}}
+        onUpdateColumns={() => {}}
+        onUpdateTableName={() => {}}
+      />,
+    );
+    expect(screen.getAllByRole('tab')[0]).toHaveTextContent('属性');
+    expect(screen.getByRole('tab', { name: '表结构' })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(screen.getByRole('tab', { name: '属性' }));
+    expect(screen.getByRole('checkbox', { name: '操作日志' })).toBeChecked();
+    fireEvent.change(screen.getByLabelText('中文名'), { target: { value: '订单MiXeD' } });
+    fireEvent.click(screen.getByRole('tab', { name: '表结构' }));
+    fireEvent.click(screen.getByRole('tab', { name: '属性' }));
+    expect(screen.getByLabelText('中文名')).toHaveValue('订单MiXeD');
+    expect(save).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '保存属性' }));
+    await waitFor(() =>
+      expect(save).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          tableName: 'ORDERS',
+          tableLabelName: '订单MiXeD',
+          writeOptLog: 'T',
+        }),
+      ),
+    );
+  });
 
   it('renders persisted columns and ignores projected display rows', () => {
     const documentNode: TableNode = {
@@ -725,7 +896,7 @@ describe('TableManager', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '新增字段' }));
 
-    const nameInput = await screen.findByDisplayValue('new_column');
+    const nameInput = await screen.findByDisplayValue('NEW_COLUMN');
     expect(nameInput).toHaveFocus();
     expect(nameInput.closest('.er-table-drawer__row')).toHaveClass(
       'er-table-drawer__row--selected',
@@ -733,6 +904,8 @@ describe('TableManager', () => {
     expect(nameInput.closest('[role="gridcell"]')).not.toHaveClass(
       'er-table-drawer__rdg-cell--readonly',
     );
+    fireEvent.change(nameInput, { target: { value: 'item_Code' } });
+    expect(screen.getByDisplayValue('ITEM_CODE')).toBeInTheDocument();
   });
 
   it('clears row and cell focus when clicking outside the structure grid', async () => {
@@ -850,7 +1023,7 @@ describe('TableManager', () => {
     expect(screen.getByRole('button', { name: '保存' })).toBeDisabled();
 
     fireEvent.click(screen.getByRole('button', { name: '新增字段' }));
-    expect(await screen.findByDisplayValue('new_column')).toBeInTheDocument();
+    expect(await screen.findByDisplayValue('NEW_COLUMN')).toBeInTheDocument();
     expect(onEditStateChange).toHaveBeenLastCalledWith({ dirty: true, saving: false });
     rerender(
       <TableManager
@@ -864,7 +1037,7 @@ describe('TableManager', () => {
         onUpdateTableName={() => {}}
       />,
     );
-    expect(screen.getByDisplayValue('new_column')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('NEW_COLUMN')).toBeInTheDocument();
 
     expect(onUpdateColumns).not.toHaveBeenCalled();
 
@@ -876,7 +1049,7 @@ describe('TableManager', () => {
         'table-save-1',
         expect.arrayContaining([
           expect.objectContaining({
-            name: 'new_column',
+            name: 'NEW_COLUMN',
             fieldType: 'string',
             length: 100,
             isPrimaryKey: false,
@@ -954,7 +1127,7 @@ describe('TableManager', () => {
     await waitFor(() =>
       expect(onSaveColumns).toHaveBeenCalledWith(
         'table-delete-save-1',
-        expect.arrayContaining([expect.objectContaining({ name: 'goods_code' })]),
+        expect.arrayContaining([expect.objectContaining({ name: 'GOODS_CODE' })]),
       ),
     );
     expect(onSaveColumns.mock.calls[0]?.[1]).not.toEqual(

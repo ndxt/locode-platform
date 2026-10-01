@@ -3231,6 +3231,7 @@ function contentDerivedMetadata(
   if (fileType !== 'db') return {};
   const record =
     typeof content === 'object' && content !== null ? (content as Record<string, unknown>) : {};
+  if (record.type === 'database-er-module-table-design') return { displayName: undefined };
   const name = typeof record.name === 'string' ? record.name.trim() : '';
   const resourceName = typeof record.resourceName === 'string' ? record.resourceName.trim() : '';
   return { displayName: name || resourceName || undefined };

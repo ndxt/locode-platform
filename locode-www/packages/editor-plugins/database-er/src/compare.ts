@@ -1,6 +1,11 @@
 import { resourceDocument } from './resource-partitions';
 import { cloneDraftDatabaseSnapshot, cloneMetadataDatabaseSnapshot } from './adapters';
 import { rehydrateMockDatabaseDocument } from './mock-data';
+import {
+  readTableBusinessProperties,
+  tableBusinessPropertyKeys,
+  toTablePropertyValues,
+} from './table-properties';
 import type {
   ColumnCompareState,
   ColumnDef,
@@ -309,7 +314,7 @@ function toDisplayColumn(
   const label = 'label' in column && typeof column.label === 'string' ? column.label : undefined;
 
   return {
-    name: column.name,
+    name: column.name.trim().toUpperCase(),
     type: formatColumnTypeForDisplay(column),
     ...(options.displayName ? { displayName: options.displayName } : {}),
     ...(column.isPrimaryKey ? { isPrimaryKey: true } : {}),
@@ -353,7 +358,12 @@ function toMetadataTable(node: TableNode): MetadataTableSnapshot {
   return {
     id: node.id,
     tableName: node.data.tableName,
-    ...(node.data.groupId ? { groupId: node.data.groupId } : {}),
+    ...readTableBusinessProperties(node.data),
+    ...(typeof node.data.tableLabelName === 'string'
+      ? { tableLabelName: node.data.tableLabelName }
+      : {}),
+    ...(typeof node.data.tableComment === 'string' ? { tableComment: node.data.tableComment } : {}),
+    ...(node.data.groupIds ? { groupIds: node.data.groupIds } : {}),
     position: { ...node.position },
     columns: node.data.columns.map((column) => ({ ...toDraftColumn(column) })),
   };
@@ -369,6 +379,22 @@ function normalizeLookupName(value: string): string {
   return value.trim().toUpperCase();
 }
 
+// Keep literal semantics aligned with backend TableDdlDefaults: H2 Unicode literals,
+// SQL-escaped quotes and MySQL bare values describe the same default.
+function normalizeDefaultValue(value: string | undefined): string {
+  let normalized = (value ?? '').trim();
+  if (/^u&'.*'$/is.test(normalized)) {
+    normalized = `'${normalized
+      .slice(3, -1)
+      .replace(/\\\\|\\([0-9a-f]{4})/gi, (escape, hex) =>
+        hex ? String.fromCharCode(Number.parseInt(hex, 16)) : escape.slice(0, 1),
+      )}'`;
+  }
+  return normalized.startsWith("'") && normalized.endsWith("'") && normalized.length >= 2
+    ? normalized.slice(1, -1).replace(/''/g, "'")
+    : normalized;
+}
+
 function findColumn<T extends { name: string }>(columns: T[], columnName: string) {
   const targetKey = normalizeLookupName(columnName);
   return columns.find((column) => normalizeLookupName(column.name) === targetKey);
@@ -379,13 +405,7 @@ function createDraftSnapshotFromDocument(document: DatabaseERDocument): DraftDat
     id: document.id,
     name: document.name,
     ...(document.databaseType ? { databaseType: document.databaseType } : {}),
-    tables: document.nodes.map<DraftTableSnapshot>((node) => ({
-      id: node.id,
-      tableName: node.data.tableName,
-      ...(node.data.groupId ? { groupId: node.data.groupId } : {}),
-      position: { ...node.position },
-      columns: node.data.columns.map(toDraftColumn),
-    })),
+    tables: document.nodes.map(toMetadataTable),
   };
 }
 
@@ -573,7 +593,8 @@ function areColumnsEquivalent(
     Boolean(localColumn.isForeignKey) === Boolean(remoteColumn.isForeignKey) &&
     Boolean(localColumn.notNull) === Boolean(remoteColumn.notNull) &&
     Boolean(localColumn.autoIncrement) === Boolean(remoteColumn.autoIncrement) &&
-    (localColumn.defaultValue ?? '') === (remoteColumn.defaultValue ?? '') &&
+    normalizeDefaultValue(localColumn.defaultValue) ===
+      normalizeDefaultValue(remoteColumn.defaultValue) &&
     (localColumn.comment ?? '') === (remoteColumn.comment ?? '')
   );
 }
@@ -629,7 +650,10 @@ function getDraftMetadataColumnDifferenceKeys(
   if (Boolean(localColumn.autoIncrement) !== Boolean(remoteColumn.autoIncrement)) {
     differenceKeys.push('autoIncrement');
   }
-  if ((localColumn.defaultValue ?? '') !== (remoteColumn.defaultValue ?? '')) {
+  if (
+    normalizeDefaultValue(localColumn.defaultValue) !==
+    normalizeDefaultValue(remoteColumn.defaultValue)
+  ) {
     differenceKeys.push('defaultValue');
   }
   if ((localColumn.comment ?? '') !== (remoteColumn.comment ?? '')) {
@@ -753,7 +777,10 @@ function getPhysicalMetadataColumnDifferenceKeys(
   if (Boolean(metadataColumn.autoIncrement) !== Boolean(physicalColumn.autoIncrement)) {
     differenceKeys.push('autoIncrement');
   }
-  if ((metadataColumn.defaultValue ?? '') !== (physicalColumn.defaultValue ?? '')) {
+  if (
+    normalizeDefaultValue(metadataColumn.defaultValue) !==
+    normalizeDefaultValue(physicalColumn.defaultValue)
+  ) {
     differenceKeys.push('defaultValue');
   }
   return differenceKeys;
@@ -937,7 +964,8 @@ function areMetadataAndPhysicalColumnsEquivalent(
     Boolean(metadataColumn.isForeignKey) === Boolean(physicalColumn.isForeignKey) &&
     Boolean(metadataColumn.notNull) === Boolean(physicalColumn.notNull) &&
     Boolean(metadataColumn.autoIncrement) === Boolean(physicalColumn.autoIncrement) &&
-    (metadataColumn.defaultValue ?? '') === (physicalColumn.defaultValue ?? '')
+    normalizeDefaultValue(metadataColumn.defaultValue) ===
+      normalizeDefaultValue(physicalColumn.defaultValue)
   );
 }
 
@@ -1038,7 +1066,15 @@ function compareTable(
       metadataTable.columns,
       deleteIntentActions,
     );
-    const status = columns.some((column) => column.status !== 'synced') ? 'different' : 'synced';
+    const localProperties = toTablePropertyValues(localTable);
+    const metadataProperties = toTablePropertyValues(metadataTable);
+    const propertiesMatch = (
+      ['tableLabelName', 'tableComment', ...tableBusinessPropertyKeys] as const
+    ).every((key) => localProperties[key] === metadataProperties[key]);
+    const status =
+      propertiesMatch && columns.every((column) => column.status === 'synced')
+        ? 'synced'
+        : 'different';
     const presentation = resolveComparePresentation(
       status,
       deleteIntentActions,
@@ -1054,10 +1090,11 @@ function compareTable(
       ...(localNodeId ? { localNodeId } : {}),
       draftTableId: localTable.id,
       metadataTableId: metadataTable.id,
-      ...((('groupId' in localTable ? localTable.groupId : undefined) ?? metadataTable.groupId)
+      ...((('groupIds' in localTable ? localTable.groupIds : undefined) ?? metadataTable.groupIds)
         ? {
-            groupId:
-              ('groupId' in localTable ? localTable.groupId : undefined) ?? metadataTable.groupId,
+            groupIds:
+              ('groupIds' in localTable ? localTable.groupIds : undefined) ??
+              metadataTable.groupIds,
           }
         : {}),
       columns,
@@ -1082,7 +1119,7 @@ function compareTable(
       ...(localNodeId ? { localNodeId } : {}),
       draftTableId: localTable.id,
       hasDraftTable: true,
-      ...('groupId' in localTable && localTable.groupId ? { groupId: localTable.groupId } : {}),
+      ...('groupIds' in localTable && localTable.groupIds ? { groupIds: localTable.groupIds } : {}),
       ...('publishStatus' in localTable && localTable.publishStatus
         ? { publishStatus: localTable.publishStatus }
         : {}),
@@ -1116,7 +1153,7 @@ function compareTable(
     ...presentation,
     source: 'metadata',
     ...(metadataTable?.id ? { metadataTableId: metadataTable.id } : {}),
-    ...(metadataTable?.groupId ? { groupId: metadataTable.groupId } : {}),
+    ...(metadataTable?.groupIds ? { groupIds: metadataTable.groupIds } : {}),
     columns: (metadataTable?.columns ?? []).map((column) => ({
       tableName: remoteTableName,
       columnName: column.name,
@@ -1982,12 +2019,12 @@ function buildAllDisplayNodes(
       type: 'table',
       position: { ...sourceTable.position },
       data: {
-        tableName: sourceTable.tableName,
+        tableName: sourceTable.tableName.trim().toUpperCase(),
         ...(tableLabelName ? { tableLabelName } : {}),
         ...(tableComment ? { tableComment } : {}),
         columns: displayColumns.length > 0 ? displayColumns : fallbackColumns,
-        ...('groupId' in sourceTable && sourceTable.groupId
-          ? { groupId: sourceTable.groupId }
+        ...('groupIds' in sourceTable && sourceTable.groupIds
+          ? { groupIds: sourceTable.groupIds }
           : {}),
         schemaStatus: table.status,
         displayStatus: table.displayStatus,
@@ -2064,6 +2101,7 @@ export function applyPullToDocument(
       ...node,
       data: {
         ...node.data,
+        ...toTablePropertyValues(remoteTable),
         columns: nextColumns,
       },
     };
@@ -2084,7 +2122,7 @@ export function applyPullToDocument(
       position: { ...remoteTable.position },
       data: {
         tableName: remoteTable.tableName,
-        ...(remoteTable.groupId ? { groupId: remoteTable.groupId } : {}),
+        ...(remoteTable.groupIds ? { groupIds: remoteTable.groupIds } : {}),
         columns: remoteTable.columns.map(toPersistedColumn),
       },
     });
@@ -2138,6 +2176,8 @@ export function applyPushToRemoteSnapshot(
       nextTableMap.set(normalizeLookupName(localTable.tableName), localTable);
       continue;
     }
+
+    Object.assign(existingTable, toTablePropertyValues(toMetadataTable(localNode)));
 
     for (const columnState of tableState.columns) {
       if (

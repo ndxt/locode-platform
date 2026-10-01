@@ -121,6 +121,13 @@ class ApplicationResourcesManagerImplTest {
             assertEquals("DB-1", content.getString("resourceId"));
             assertEquals("resource-binding", content.getString("managedBy"));
             assertEquals("订单库", content.getString("resourceName"));
+            assertEquals(2, content.getIntValue("version"));
+            assertEquals("unified", content.getString("format"));
+            JSONObject graph = content.getJSONObject("graph");
+            assertEquals("DB-1", graph.getString("id"));
+            assertEquals("订单库", graph.getString("name"));
+            assertEquals(0, graph.getJSONArray("tables").size());
+            assertEquals(0, graph.getJSONArray("relations").size());
         }
     }
 

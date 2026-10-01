@@ -24,6 +24,7 @@ import {
   type DatabaseDiffScanResult,
   type DatabaseDraftTableCreateInput,
   type DatabaseDraftTableColumnsSaveInput,
+  type DatabaseTablePropertiesSaveInput,
   type DatabaseMetadataRelationSaveInput,
   type DatabaseMetadataColumnBehaviorUpdateInput,
   type DatabaseResourceTableDesignPersistInput,
@@ -852,8 +853,8 @@ function applyDocumentLayoutToSchemaBundle(
       if (!documentNode) {
         return table;
       }
-      const groupId = documentNode.data.groupId ?? table.groupId;
-      const hasGroupChange = groupId !== table.groupId;
+      const groupIds = documentNode.data.groupIds ?? table.groupIds;
+      const hasGroupChange = JSON.stringify(groupIds) !== JSON.stringify(table.groupIds);
       if (!hasGroupChange && isSamePosition(table.position, documentNode.position)) {
         return table;
       }
@@ -861,14 +862,14 @@ function applyDocumentLayoutToSchemaBundle(
         ...table,
         position: { ...documentNode.position },
       };
-      if (groupId) {
+      if (groupIds) {
         return {
           ...nextTable,
-          groupId,
+          groupIds: [...groupIds],
         };
       }
       const tableWithoutGroup = { ...nextTable };
-      delete tableWithoutGroup.groupId;
+      delete tableWithoutGroup.groupIds;
       return tableWithoutGroup;
     }),
   };
@@ -906,7 +907,9 @@ function applyDocumentLayoutToSchemaBundle(
               }
               return {
                 ...table,
-                ...(documentNode.data.groupId ? { groupId: documentNode.data.groupId } : {}),
+                ...(documentNode.data.groupIds
+                  ? { groupIds: [...documentNode.data.groupIds] }
+                  : {}),
                 position: { ...documentNode.position },
               };
             }),
@@ -1408,10 +1411,10 @@ function cloneMetadataTableForMerge(
   options?: {
     preferredPosition?: { x: number; y: number };
     fallbackPosition?: { x: number; y: number };
-    fallbackGroupId?: string;
+    fallbackGroupIds?: string[];
   },
 ): MetadataTableSnapshot {
-  const groupId = existing?.groupId ?? table.groupId ?? options?.fallbackGroupId;
+  const groupIds = existing?.groupIds ?? table.groupIds ?? options?.fallbackGroupIds;
   const nextTable: MetadataTableSnapshot = {
     ...table,
     position: cloneProjectionPosition(
@@ -1422,7 +1425,7 @@ function cloneMetadataTableForMerge(
     ),
     columns: table.columns.map((column) => ({ ...column })),
   };
-  return groupId ? { ...nextTable, groupId } : nextTable;
+  return groupIds ? { ...nextTable, groupIds: [...groupIds] } : nextTable;
 }
 
 function cloneDraftTableForMerge(
@@ -1430,10 +1433,10 @@ function cloneDraftTableForMerge(
   existing: DraftTableSnapshot | undefined,
   options?: {
     fallbackPosition?: { x: number; y: number };
-    fallbackGroupId?: string;
+    fallbackGroupIds?: string[];
   },
 ): DraftTableSnapshot {
-  const groupId = existing?.groupId ?? table.groupId ?? options?.fallbackGroupId;
+  const groupIds = existing?.groupIds ?? table.groupIds ?? options?.fallbackGroupIds;
   const nextTable: DraftTableSnapshot = {
     ...table,
     position: cloneProjectionPosition(
@@ -1441,7 +1444,7 @@ function cloneDraftTableForMerge(
     ),
     columns: table.columns.map((column) => ({ ...column })),
   };
-  return groupId ? { ...nextTable, groupId } : nextTable;
+  return groupIds ? { ...nextTable, groupIds: [...groupIds] } : nextTable;
 }
 
 function applySingleTableSchemaToBundle(
@@ -1460,7 +1463,7 @@ function applySingleTableSchemaToBundle(
     existingMetadataTable?.position ??
     existingPhysicalTable?.position ??
     existingDraftTable?.position;
-  const fallbackGroupId = existingMetadataTable?.groupId ?? existingDraftTable?.groupId;
+  const fallbackGroupIds = existingMetadataTable?.groupIds ?? existingDraftTable?.groupIds;
 
   const physical: PhysicalDatabaseSnapshot = {
     ...bundle.physical,
@@ -1486,7 +1489,7 @@ function applySingleTableSchemaToBundle(
         cloneMetadataTableForMerge(table, existing, {
           ...(preferredPosition ? { preferredPosition } : {}),
           ...(fallbackPosition ? { fallbackPosition } : {}),
-          ...(fallbackGroupId ? { fallbackGroupId } : {}),
+          ...(fallbackGroupIds ? { fallbackGroupIds } : {}),
         }),
     ),
   };
@@ -1507,7 +1510,7 @@ function applySingleTableSchemaToBundle(
             : fallbackPosition
               ? { fallbackPosition }
               : {}),
-          ...(fallbackGroupId ? { fallbackGroupId } : {}),
+          ...(fallbackGroupIds ? { fallbackGroupIds } : {}),
         });
       },
     ),
@@ -1537,7 +1540,7 @@ function applyDraftTableToSchemaBundle(
     existingMetadataTable?.position ??
     existingPhysicalTable?.position ??
     draftTable.position;
-  const fallbackGroupId = existingDraftTable?.groupId ?? existingMetadataTable?.groupId;
+  const fallbackGroupIds = existingDraftTable?.groupIds ?? existingMetadataTable?.groupIds;
   const draft: DraftDatabaseSnapshot = {
     ...bundle.draft,
     id: bundle.draft.id || resource.serviceId,
@@ -1545,7 +1548,7 @@ function applyDraftTableToSchemaBundle(
     tables: replaceSnapshotTable(bundle.draft.tables, tableName, draftTable, (table, existing) =>
       cloneDraftTableForMerge(table, existing, {
         ...(fallbackPosition ? { fallbackPosition } : {}),
-        ...(fallbackGroupId ? { fallbackGroupId } : {}),
+        ...(fallbackGroupIds ? { fallbackGroupIds } : {}),
       }),
     ),
   };
@@ -2352,9 +2355,8 @@ export async function openLocodeDatabaseResourceDraft(
       (item) => item.rawValue === nodeId,
     );
     if (
-      option &&
-      !isDatabaseAiContextFileOption(option) &&
-      !isDatabaseAiTableContextFileOption(option)
+      !option ||
+      (!isDatabaseAiContextFileOption(option) && !isDatabaseAiTableContextFileOption(option))
     ) {
       const versioned = await context.readDesignFile?.(nodeId);
       const raw = versioned?.content ?? (await context.filesystem.readFile(nodeId));
@@ -2364,7 +2366,7 @@ export async function openLocodeDatabaseResourceDraft(
           context,
           api,
           nodeId,
-          option.remoteId ?? option.runtimeId ?? nodeId,
+          option?.remoteId ?? option?.runtimeId ?? nodeId,
           design,
           input.openTab !== false,
           versioned?.localRevision,
@@ -2421,8 +2423,8 @@ async function openWorkspaceTableDesign(
     ...ref,
     available: available.some((resource) => resource.serviceId === ref.resourceId),
   }));
-  const document = {
-    ...normalizeDatabaseDocument(tableDesign.raw),
+  let document = {
+    ...normalizeDatabaseDocument({ ...tableDesign.raw, graph: tableDesign.graph }),
     docId,
     resources,
     ...(context.protectionScope ? { protectionScope: context.protectionScope } : {}),
@@ -2430,14 +2432,81 @@ async function openWorkspaceTableDesign(
   };
   const byResource = { ...tableDesign.byResource };
   const warnings: string[] = [];
+  const relocatedDrafts = new Map<string, { resourceId: string; tableName: string }>();
+  if (api.readDraftTableById) {
+    const nodes = [];
+    for (const node of document.nodes) {
+      let current = node;
+      if (node.data.draftTableId) {
+        try {
+          const identity = await api.readDraftTableById({ tableId: node.data.draftTableId });
+          assertDatabaseContextActive(context);
+          if (!identity) {
+            warnings.push(`${node.data.tableName}: 表结构草稿读取结果为空，保留当前设计引用`);
+          } else if (
+            identity.resourceId !== node.data.resourceId ||
+            identity.draft.tableName !== node.data.tableName
+          ) {
+            const owner = available.find((resource) => resource.serviceId === identity.resourceId);
+            if (!owner) {
+              warnings.push(`${node.data.tableName}: 表结构所属数据库已解绑，保留当前设计引用`);
+            } else {
+              current = {
+                ...node,
+                data: {
+                  ...node.data,
+                  resourceId: owner.serviceId,
+                  tableName: identity.draft.tableName,
+                },
+              };
+              relocatedDrafts.set(node.data.draftTableId, {
+                resourceId: owner.serviceId,
+                tableName: identity.draft.tableName,
+              });
+              if (!resources.some((ref) => ref.resourceId === owner.serviceId))
+                resources.push({
+                  resourceId: owner.serviceId,
+                  resourceName: owner.serviceName,
+                  available: true,
+                });
+            }
+          }
+        } catch (error) {
+          assertDatabaseContextActive(context);
+          warnings.push(`${node.data.tableName}: ${String(error)}`);
+        }
+      }
+      nodes.push(current);
+    }
+    document = { ...document, nodes };
+  }
   for (const resource of available) {
-    const stored = byResource[resource.serviceId];
+    const members = document.nodes.filter((node) => node.data.resourceId === resource.serviceId);
+    const stored =
+      byResource[resource.serviceId] ??
+      (members.length
+        ? buildSchemaBundleFromSnapshots(
+            resource,
+            createResourceBlankDocument(requireApplicationId(context), resource),
+          )
+        : undefined);
     if (!stored) continue;
     let part = readCachedSchemaBundle(context, resource) ?? stored;
+    part = {
+      ...part,
+      draft: {
+        ...part.draft,
+        tables: part.draft.tables.filter((table) => {
+          const current = relocatedDrafts.get(table.id);
+          return (
+            !current ||
+            (current.resourceId === resource.serviceId && current.tableName === table.tableName)
+          );
+        }),
+      },
+    };
     // Shared table drafts are authoritative, but only included table bodies are read on open.
-    for (const node of document.nodes.filter(
-      (node) => node.data.resourceId === resource.serviceId,
-    )) {
+    for (const node of members) {
       try {
         const table = await api.readSingleTableSchema(resource, { tableName: node.data.tableName });
         part = applySingleTableSchemaToBundle(resource, part, node.data.tableName, table);
@@ -2801,9 +2870,7 @@ function findMetadataTableForRelation(
   const tableId = input.tableId?.trim();
   if (tableId) {
     const byId = findSnapshotTableById(tables, tableId);
-    if (byId) {
-      return byId;
-    }
+    return byId;
   }
   const tableName = input.tableName?.trim() ?? tableId;
   return tableName ? findSnapshotTableByName(tables, tableName) : undefined;
@@ -3048,13 +3115,15 @@ export async function saveLocodeDatabaseMetadataRelation(
 
   const existingRelations = await api.listMetadataRelations({ tableId: parentTable.id });
   const relationId = input.relationId?.trim();
-  const existingRelation = relationId
-    ? existingRelations.find((relation) => relation.relationId === relationId)
-    : existingRelations.find(
-        (relation) =>
-          relation.relationName === relationName && relation.childTableId === childTable.id,
-      );
-  const relationIdForSave = relationId ?? existingRelation?.relationId;
+  const existingRelation =
+    (relationId
+      ? existingRelations.find((relation) => relation.relationId === relationId)
+      : undefined) ??
+    existingRelations.find(
+      (relation) =>
+        relation.relationName === relationName && relation.childTableId === childTable.id,
+    );
+  const relationIdForSave = existingRelation?.relationId;
   const saveInput: LocodeDatabaseMetadataRelationSaveInput = {
     ...(relationIdForSave ? { relationId: relationIdForSave } : {}),
     parentTableId: parentTable.id,
@@ -3090,24 +3159,11 @@ export async function saveLocodeDatabaseMetadataRelation(
       childTable,
     );
     const nextSchemaBundle = upsertMetadataRelationInSchemaBundle(baseSchemaBundle, relation);
-    const baseDocument =
-      moduleResult?.document ??
-      buildResourceDocumentFromSchemaBundle(applicationId, resource, nextSchemaBundle);
-    const document = upsertMetadataRelationEdge(
-      buildResourceDocumentFromSchemaBundle(
-        applicationId,
-        resource,
-        nextSchemaBundle,
-        baseDocument,
-      ),
-      relation,
-    );
     const persistedBundle = await writeSchemaBundlePersistence(
       context,
       api,
       resource,
       nextSchemaBundle,
-      { document },
     );
     cacheSchemaBundle(context, resource, persistedBundle);
     return {
@@ -3127,13 +3183,19 @@ export async function persistLocodeDatabaseResourceTableDesign(
   api: LocodeDatabaseResourceApi,
   input: DatabaseResourceTableDesignPersistInput,
 ): Promise<{ localRevision?: number; content?: Record<string, unknown> } | void> {
-  if (input.document?.docId && input.fileId) {
-    const document = input.document;
-    const filesystem = requireFilesystem(context);
-    const fileId = resolveDatabaseWorkspaceFileId(filesystem, input.fileId);
-    const originalContent = await filesystem.readFile(fileId);
-    const original = parseLocodeDatabaseModuleTableDesignContent(originalContent);
-    if (!original) throw new Error('设计文件已删除或格式不支持，不能保存');
+  const documentForFile = input.document;
+  const filesystem = documentForFile && input.fileId ? context.filesystem : undefined;
+  const fileId =
+    filesystem && input.fileId
+      ? resolveDatabaseWorkspaceFileId(filesystem, input.fileId)
+      : undefined;
+  const originalVersioned = fileId ? await context.readDesignFile?.(fileId) : undefined;
+  const originalContent =
+    originalVersioned?.content ?? (fileId ? await filesystem!.readFile(fileId) : undefined);
+  const original = parseLocodeDatabaseModuleTableDesignContent(originalContent);
+  if (documentForFile && fileId && original) {
+    const expectedLocalRevision = documentForFile.localRevision ?? originalVersioned?.localRevision;
+    const document = { ...documentForFile, docId: documentForFile.docId ?? fileId };
     const byResource = Object.fromEntries(
       (document.resources ?? []).map((ref) => {
         const resource = { serviceId: ref.resourceId, serviceName: ref.resourceName };
@@ -3154,7 +3216,7 @@ export async function persistLocodeDatabaseResourceTableDesign(
     if (isRecord(originalContent) && originalContent.version === 1) {
       await context.persistence?.setJSON('database-design-migrations', migrationKey, {
         status: 'prepared',
-        expectedLocalRevision: document.localRevision,
+        expectedLocalRevision,
         before: originalContent,
         targetVersion: 2,
       });
@@ -3162,11 +3224,11 @@ export async function persistLocodeDatabaseResourceTableDesign(
     assertDatabaseContextActive(context);
     let localRevision: number | undefined;
     if (context.writeDesignFile) {
-      if (document.localRevision === undefined)
+      if (expectedLocalRevision === undefined)
         throw new Error('缺少设计文件版本，请重新打开后保存');
-      localRevision = await context.writeDesignFile(fileId, record, document.localRevision);
+      localRevision = await context.writeDesignFile(fileId, record, expectedLocalRevision);
     } else {
-      await filesystem.writeFile(fileId, record);
+      await filesystem!.writeFile(fileId, record);
     }
     if (isRecord(originalContent) && originalContent.version === 1) {
       await context.persistence?.setJSON('database-design-migrations', migrationKey, {
@@ -3177,6 +3239,8 @@ export async function persistLocodeDatabaseResourceTableDesign(
     }
     return { ...(localRevision !== undefined ? { localRevision } : {}), content: record };
   }
+  if (documentForFile?.docId && input.fileId)
+    throw new Error('设计文件已删除或格式不支持，不能保存');
   const resource = await resolveResourceForDraft(context, api, input);
   if (!resource?.serviceId || !api.writeResourceTableDesign) {
     return;
@@ -3502,6 +3566,17 @@ export async function syncLocodeDatabaseSingleTableMetadata(
     tableName,
     async () => {
       try {
+        if (input.ensureDraft) {
+          const table = await api.readSingleTableSchema(resource, { tableName });
+          if (table.metadata && table.physical) {
+            const drift = computePhysicalDrift(
+              { ...baseSchemaBundle.metadata, tables: [table.metadata] },
+              { ...baseSchemaBundle.physical, tables: [table.physical] },
+            );
+            if (drift.tables[0]?.status === 'matched')
+              return { databaseId: resource.serviceId, tables: [{ ...table, tableName }] };
+          }
+        }
         return await api.syncTables({ databaseId: resource.serviceId, tableNames: [tableName] });
       } finally {
         clearPhysicalSchemaCache(context, resource.serviceId);
@@ -3515,9 +3590,26 @@ export async function syncLocodeDatabaseSingleTableMetadata(
       resourceId: resource.serviceId,
     });
 
-    const tableSchema =
-      findSingleTableSchemaResult(syncResult.tables, tableName) ??
-      (await api.readSingleTableSchema(resource, { tableName }));
+    // Import must check the shared draft itself; sync responses may omit unchanged draft bodies.
+    let tableSchema = input.ensureDraft
+      ? await api.readSingleTableSchema(resource, { tableName })
+      : (findSingleTableSchemaResult(syncResult.tables, tableName) ??
+        (await api.readSingleTableSchema(resource, { tableName })));
+    if (input.ensureDraft && !tableSchema.draft) {
+      if (!tableSchema.metadata?.id || !api.previewRevert || !api.revertTable)
+        throw new Error('无法从正式元数据建立共享表结构草稿');
+      const target = {
+        resourceId: resource.serviceId,
+        tableName,
+        metadataTableId: tableSchema.metadata.id,
+      };
+      const preview = await api.previewRevert(target);
+      await protectDatabaseTarget(context, resource.serviceId, tableName, () =>
+        api.revertTable!({ ...target, fingerprint: preview.fingerprint }),
+      );
+      tableSchema = await api.readSingleTableSchema(resource, { tableName });
+      if (!tableSchema.draft) throw new Error('共享表结构草稿尚未创建，请刷新后重试');
+    }
     const document = applySingleTablePositionToDocument(baseDocument, tableName, input.position);
 
     const mergedSchemaBundle = applySingleTableSchemaToBundle(
@@ -3529,10 +3621,21 @@ export async function syncLocodeDatabaseSingleTableMetadata(
     );
     const layoutSchemaBundle = applyDocumentLayoutToSchemaBundle(mergedSchemaBundle, document);
 
+    if (input.ensureDraft) {
+      // Database imports return shared table bodies. Membership and saving belong to the editor.
+      cacheSchemaBundle(context, resource, layoutSchemaBundle);
+      return layoutSchemaBundle;
+    }
+
     return await writeSchemaBundlePersistence(context, api, resource, layoutSchemaBundle, {
       document,
     });
   } catch (cause) {
+    if (input.ensureDraft)
+      throw Object.assign(new Error('元数据已读取或同步，但表导入未完成；请刷新后重试'), {
+        code: 'DATABASE_IMPORT_INCOMPLETE',
+        cause,
+      });
     throw Object.assign(new Error('反向工程已完成，但刷新失败；请重试刷新'), {
       committed: true,
       cause,
@@ -3840,6 +3943,111 @@ export async function saveLocodeDatabaseDraftTableColumns(
   }
 }
 
+export async function saveLocodeDatabaseTableProperties(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  input: DatabaseTablePropertiesSaveInput,
+): Promise<DatabaseSchemaBundle> {
+  const resource = await resolveResourceForDraft(context, api, input);
+  if (!resource) throw new Error('请选择所属数据库');
+  const table = await api.readSingleTableSchema(resource, { tableName: input.tableName });
+  const destinationId = input.values.resourceId ?? resource.serviceId;
+  const destination =
+    destinationId === resource.serviceId
+      ? resource
+      : await resolveResourceForDraft(context, api, { resourceId: destinationId });
+  if (!destination) throw new Error('目标数据库不可用');
+  const base =
+    readCachedSchemaBundle(context, resource) ??
+    (await readResourceSchemaBundle(context, api, resource))?.schemaBundle ??
+    buildSchemaBundleFromSnapshots(
+      resource,
+      createResourceBlankDocument(requireApplicationId(context), resource),
+    );
+  let bundle: DatabaseSchemaBundle;
+  if (table.draft && !table.metadata) {
+    const identityChanged =
+      destination.serviceId !== resource.serviceId ||
+      input.values.tableName.trim().toUpperCase() !== table.draft.tableName.toUpperCase();
+    if (identityChanged && table.draft.publishStatus !== 'N')
+      throw new Error('只有新建且未发布的表可以修改表名或所属数据库');
+    if (input.draftTableId !== table.draft.id || !api.saveDraftTableProperties)
+      throw new Error('新建表草稿身份已变化，请刷新核对');
+    const draft = await withDatabaseWriteLease(context, resource.serviceId, [input.tableName], () =>
+      api.saveDraftTableProperties!({
+        tableId: table.draft!.id,
+        values: { ...input.values, resourceId: destination.serviceId },
+      }),
+    );
+    if (destination.serviceId === resource.serviceId) {
+      bundle = applyDraftTableToSchemaBundle(resource, base, input.tableName, draft);
+    } else {
+      const targetBase =
+        readCachedSchemaBundle(context, destination) ??
+        (await readResourceSchemaBundle(context, api, destination))?.schemaBundle ??
+        buildSchemaBundleFromSnapshots(
+          destination,
+          createResourceBlankDocument(requireApplicationId(context), destination),
+        );
+      const sourceBundle = cloneDatabaseSchemaBundle(base);
+      sourceBundle.draft.tables = sourceBundle.draft.tables.filter(
+        (item) => item.id !== table.draft!.id,
+      );
+      const targetBundle = applyDraftTableToSchemaBundle(
+        destination,
+        targetBase,
+        draft.tableName,
+        draft,
+      );
+      bumpSchemaVersion(context, resource.serviceId);
+      bumpSchemaVersion(context, destination.serviceId);
+      const source = await writeSchemaBundleContext(context, resource, sourceBundle);
+      const target = await writeSchemaBundleContext(context, destination, targetBundle);
+      return aggregateResourceBundles(input.fileId ?? '', '表属性', {
+        [resource.serviceId]: source,
+        [destination.serviceId]: target,
+      });
+    }
+  } else {
+    if (input.metadataTableId !== table.metadata?.id || !table.metadata || !api.batchPatch)
+      throw new Error('正式元数据身份已变化，请刷新核对');
+    if (
+      destination.serviceId !== resource.serviceId ||
+      input.values.tableName.trim().toUpperCase() !== table.metadata.tableName.toUpperCase()
+    )
+      throw new Error('只有新建且未发布的表可以修改表名或所属数据库');
+    const { tableName: _name, resourceId: _resourceId, ...props } = input.values;
+    await withDatabaseWriteLease(context, resource.serviceId, [input.tableName], () =>
+      api.batchPatch!({
+        action: 'tableProps',
+        targets: [
+          {
+            resourceId: resource.serviceId,
+            tableName: input.tableName,
+            metadataTableId: table.metadata!.id,
+          },
+        ],
+        props,
+      }),
+    );
+    try {
+      const updated = await api.readSingleTableSchema(resource, { tableName: input.tableName });
+      bundle = applySingleTableSchemaToBundle(resource, base, input.tableName, updated);
+    } catch (cause) {
+      throw Object.assign(new Error('属性已保存，但刷新失败；请刷新核对'), {
+        committed: true,
+        cause,
+      });
+    }
+  }
+  bumpSchemaVersion(context, resource.serviceId);
+  clearMetadataTableOptionCache({
+    applicationId: requireApplicationId(context),
+    resourceId: resource.serviceId,
+  });
+  return writeSchemaBundleContext(context, resource, bundle);
+}
+
 export async function updateLocodeDatabaseMetadataColumnBehavior(
   context: LocodeDatabaseCommandContext,
   api: LocodeDatabaseResourceApi,
@@ -4028,6 +4236,21 @@ export async function listLocodeDesignTables(
   const resource = await resolveResourceForDraft(context, api, input);
   if (!resource || !api.listDesignTables) throw new Error('数据库表目录不可用');
   return api.listDesignTables(resource);
+}
+
+export async function listLocodePhysicalTables(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  input: DatabaseSchemaBundleReadInput,
+) {
+  const resource = await resolveResourceForDraft(context, api, input);
+  if (!resource) throw new Error('请选择数据库');
+  // Bypass diff caches: the database selector always shows the current JDBC table list.
+  const physical = await api.readPhysicalSchema(resource, { includeColumns: false });
+  return physical.tables.map((table) => ({
+    tableName: table.tableName,
+    ...(table.tableLabelName ? { label: table.tableLabelName } : {}),
+  }));
 }
 
 export async function loadLocodeDesignTables(
