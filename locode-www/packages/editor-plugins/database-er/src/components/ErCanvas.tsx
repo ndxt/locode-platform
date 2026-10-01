@@ -4178,7 +4178,6 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
               </button>
             ) : null}
           </div>
-          <StatusLegendControl />
           <div className="er-canvas__status">
             <span className="er-canvas__group-label" title={`当前分组：${selectedGroupName}`}>
               当前分组：{selectedGroupName}
@@ -4210,6 +4209,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
               ) : null}
             </div>
           ) : null}
+          <StatusLegendControl />
         </div>
       </div>
 
@@ -4490,9 +4490,10 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
         }}
       >
         <div className="er-new-table-modal">
-          <label>
-            数据库
+          <label className="er-new-table-modal__field">
+            <span>数据库</span>
             <select
+              className="er-new-table-modal__input"
               aria-label="新表所属数据库"
               value={newTableResourceId}
               onChange={(event) => setNewTableResourceId(event.target.value)}

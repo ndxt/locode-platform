@@ -3681,7 +3681,9 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
 
 .er-new-table-modal__input,
 .er-new-table-modal__textarea {
+  min-width: 0;
   width: 100%;
+  box-sizing: border-box;
   border: 1px solid var(--color-border);
   border-radius: 6px;
   background: var(--color-surface);
