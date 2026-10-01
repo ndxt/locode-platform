@@ -1,4 +1,6 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Input, Modal } from 'antd';
+import { assertWorkspaceWritable } from '@shenbi/editor-core';
 import {
   getPluginCommandAccess,
   getPluginStorageAccess,
@@ -6,6 +8,7 @@ import {
 } from '@shenbi/editor-plugin-api';
 import { FolderTree, Pencil, Plus, Trash2 } from 'lucide-react';
 import { ALL_DATABASE_GROUP_ID, normalizeDatabaseDocument } from '../document';
+import { serializeDesignDocument } from '../design-document-save';
 import { useDatabaseErStore } from '../store';
 import type { DatabaseERDocument } from '../types';
 import '../styles/er.css';
@@ -13,6 +16,10 @@ import '../styles/er.css';
 export interface DatabaseGroupPanelProps {
   context: SidebarTabRenderContext;
 }
+
+type GroupAction =
+  | { type: 'create' }
+  | { type: 'rename' | 'delete'; groupId: string; groupName: string };
 
 export function DatabaseGroupPanel({ context }: DatabaseGroupPanelProps) {
   const pluginContext = context.environment.pluginContext;
@@ -38,6 +45,23 @@ export function DatabaseGroupPanel({ context }: DatabaseGroupPanelProps) {
   const setDocument = useDatabaseErStore((state) => state.setDocument);
   const setSelectedGroup = useDatabaseErStore((state) => state.setSelectedGroup);
   const setActiveDatabaseId = useDatabaseErStore((state) => state.setActiveDatabaseId);
+  const [groupAction, setGroupAction] = useState<GroupAction | null>(null);
+  const [groupName, setGroupName] = useState('');
+  const [submitError, setSubmitError] = useState<string>();
+  const [isSaving, setIsSaving] = useState(false);
+  const savingRef = useRef(false);
+  const currentFileRef = useRef(fileId);
+  currentFileRef.current = fileId;
+  const canUpdateDocument = Boolean(commandAccess?.canExecute());
+
+  useEffect(() => {
+    currentFileRef.current = fileId;
+    setGroupAction(null);
+    setSubmitError(undefined);
+    return () => {
+      currentFileRef.current = '';
+    };
+  }, [fileId]);
 
   useEffect(() => {
     if (!hasFileId) {
@@ -67,79 +91,102 @@ export function DatabaseGroupPanel({ context }: DatabaseGroupPanelProps) {
     };
   }, [document, fileId, hasFileId, setDocument, storageAccess]);
 
-  const updateDocument = async (nextDocument: DatabaseERDocument) => {
-    if (!hasFileId) {
-      return;
+  const updateDocument = async (source: DatabaseERDocument, nextDocument: DatabaseERDocument) => {
+    if (!hasFileId || !commandAccess?.canExecute()) {
+      throw new Error('当前环境无法保存分组');
+    }
+    if (nextDocument.protectionScope) {
+      assertWorkspaceWritable(nextDocument.protectionScope, fileId);
+    }
+    const result = (await commandAccess.execute('tab.syncState', {
+      fileId,
+      schema:
+        nextDocument.docId || nextDocument.tableDesignSource
+          ? serializeDesignDocument(nextDocument)
+          : (nextDocument as unknown as Record<string, unknown>),
+      isDirty: true,
+    })) as { synced?: boolean } | undefined;
+    if (result?.synced === false) {
+      throw new Error('设计文件已关闭，无法保存分组');
+    }
+    if (currentFileRef.current !== fileId) return false;
+    if (useDatabaseErStore.getState().documentsByFileId[fileId] !== source) {
+      throw new Error('文件内容已更新，请确认后重试分组修改');
     }
     setDocument(fileId, nextDocument);
-    await commandAccess?.execute('tab.syncState', {
-      fileId,
-      schema: nextDocument as unknown as Record<string, unknown>,
-      isDirty: true,
-    });
+    return true;
   };
 
-  const handleCreateGroup = async () => {
-    if (!document) {
+  const openGroupAction = (action: GroupAction) => {
+    if (savingRef.current) {
       return;
     }
-    const nextName = window.prompt('请输入分组名称', '新分组')?.trim();
-    if (!nextName) {
-      return;
-    }
-    const nextOrder =
-      document.groups.length === 0
-        ? 10
-        : Math.max(...document.groups.map((group) => group.order)) + 10;
-    await updateDocument({
-      ...document,
-      groups: [
-        ...document.groups,
-        {
-          id: `group-${Date.now()}`,
-          name: nextName,
-          order: nextOrder,
-        },
-      ],
-    });
+    setGroupName(action.type === 'create' ? '新分组' : action.groupName);
+    setSubmitError(undefined);
+    setGroupAction(action);
   };
 
-  const handleRenameGroup = async (groupId: string, currentName: string) => {
-    if (!document) {
+  const handleSubmitGroup = async () => {
+    const source = useDatabaseErStore.getState().documentsByFileId[fileId];
+    const nextName = groupName.trim();
+    if (!source || !groupAction || savingRef.current) {
       return;
     }
-    const nextName = window.prompt('请输入新的分组名称', currentName)?.trim();
-    if (!nextName || nextName === currentName) {
+    if (groupAction.type !== 'delete' && !nextName) {
+      setSubmitError('请输入分组名称');
       return;
     }
-    await updateDocument({
-      ...document,
-      groups: document.groups.map((group) =>
-        group.id === groupId ? { ...group, name: nextName } : group,
-      ),
-    });
-  };
-
-  const handleDeleteGroup = async (groupId: string, groupName: string) => {
-    if (!document || !hasFileId) {
-      return;
-    }
-    if (!window.confirm(`确认删除分组「${groupName}」吗？`)) {
-      return;
-    }
-    await updateDocument({
-      ...document,
-      groups: document.groups.filter((group) => group.id !== groupId),
-      nodes: document.nodes.map((node) =>
-        node.data.groupIds?.includes(groupId)
+    savingRef.current = true;
+    setIsSaving(true);
+    setSubmitError(undefined);
+    try {
+      const nextDocument =
+        groupAction.type === 'create'
           ? {
-              ...node,
-              data: { ...node.data, groupIds: node.data.groupIds.filter((id) => id !== groupId) },
+              ...source,
+              groups: [
+                ...source.groups,
+                {
+                  id: `group-${crypto.randomUUID()}`,
+                  name: nextName,
+                  order:
+                    source.groups.length === 0
+                      ? 10
+                      : Math.max(...source.groups.map((group) => group.order)) + 10,
+                },
+              ],
             }
-          : node,
-      ),
-    });
-    setSelectedGroup(fileId, ALL_DATABASE_GROUP_ID);
+          : groupAction.type === 'rename'
+            ? {
+                ...source,
+                groups: source.groups.map((group) =>
+                  group.id === groupAction.groupId ? { ...group, name: nextName } : group,
+                ),
+              }
+            : {
+                ...source,
+                groups: source.groups.filter((group) => group.id !== groupAction.groupId),
+                nodes: source.nodes.map((node) =>
+                  node.data.groupIds?.includes(groupAction.groupId)
+                    ? {
+                        ...node,
+                        data: {
+                          ...node.data,
+                          groupIds: node.data.groupIds.filter((id) => id !== groupAction.groupId),
+                        },
+                      }
+                    : node,
+                ),
+              };
+      if (await updateDocument(source, nextDocument)) setGroupAction(null);
+    } catch (error) {
+      if (currentFileRef.current === fileId) {
+        setSubmitError(error instanceof Error ? error.message : '分组保存失败，请重试');
+      }
+    } finally {
+      savingRef.current = false;
+      setIsSaving(false);
+    }
   };
 
   if (!hasFileId) {
@@ -162,8 +209,9 @@ export function DatabaseGroupPanel({ context }: DatabaseGroupPanelProps) {
             type="button"
             className="database-sidebar__icon-button"
             title="新增分组"
+            disabled={!canUpdateDocument || isSaving}
             onClick={() => {
-              void handleCreateGroup();
+              openGroupAction({ type: 'create' });
             }}
           >
             <Plus size={12} />
@@ -199,8 +247,9 @@ export function DatabaseGroupPanel({ context }: DatabaseGroupPanelProps) {
                   type="button"
                   className="database-sidebar__icon-button"
                   title="重命名分组"
+                  disabled={!canUpdateDocument || isSaving}
                   onClick={() => {
-                    void handleRenameGroup(group.id, group.name);
+                    openGroupAction({ type: 'rename', groupId: group.id, groupName: group.name });
                   }}
                 >
                   <Pencil size={12} />
@@ -209,8 +258,9 @@ export function DatabaseGroupPanel({ context }: DatabaseGroupPanelProps) {
                   type="button"
                   className="database-sidebar__icon-button"
                   title="删除分组"
+                  disabled={!canUpdateDocument || isSaving}
                   onClick={() => {
-                    void handleDeleteGroup(group.id, group.name);
+                    openGroupAction({ type: 'delete', groupId: group.id, groupName: group.name });
                   }}
                 >
                   <Trash2 size={12} />
@@ -220,6 +270,51 @@ export function DatabaseGroupPanel({ context }: DatabaseGroupPanelProps) {
           ))}
         </div>
       </div>
+      <Modal
+        title={
+          groupAction?.type === 'create'
+            ? '新增分组'
+            : groupAction?.type === 'rename'
+              ? '重命名分组'
+              : '删除分组'
+        }
+        open={Boolean(groupAction)}
+        okText={groupAction?.type === 'delete' ? '删除' : '确定'}
+        cancelText="取消"
+        confirmLoading={isSaving}
+        closable={!isSaving}
+        maskClosable={!isSaving}
+        okButtonProps={{
+          danger: groupAction?.type === 'delete',
+          disabled: isSaving || (groupAction?.type !== 'delete' && !groupName.trim()),
+        }}
+        cancelButtonProps={{ disabled: isSaving }}
+        onCancel={() => {
+          if (!savingRef.current) setGroupAction(null);
+        }}
+        onOk={() => {
+          void handleSubmitGroup();
+        }}
+      >
+        {groupAction?.type === 'delete' ? (
+          <p>删除分组「{groupAction.groupName}」仅移除该分组的成员归属，保留表、连线和其他分组。</p>
+        ) : (
+          <Input
+            aria-label="分组名称"
+            value={groupName}
+            disabled={isSaving}
+            autoFocus
+            onChange={(event) => {
+              setGroupName(event.target.value);
+              setSubmitError(undefined);
+            }}
+            onPressEnter={() => {
+              void handleSubmitGroup();
+            }}
+          />
+        )}
+        {submitError ? <Alert type="error" message={submitError} role="alert" /> : null}
+      </Modal>
     </div>
   );
 }

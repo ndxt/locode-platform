@@ -9,7 +9,7 @@ import {
 import { DesignResourcePicker } from './DesignResourcePicker';
 import { normalizeDatabaseIdentifier, tableIdentityKey } from '../table-identity';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Modal } from 'antd';
+import { Dropdown, Modal } from 'antd';
 import {
   ReactFlow,
   type Connection,
@@ -31,6 +31,7 @@ import {
 import {
   CanvasToolRail,
   CanvasZoomHud,
+  TooltipButton,
   exportElementAsPng,
   useBackgroundTaskStore,
   type CanvasToolMode,
@@ -40,12 +41,16 @@ import type { MetadataColumnBehaviorPersistenceFields } from '@shenbi/schema';
 import { resolveEditorDrawerHeight } from '@shenbi/editor-ui/editor-drawer';
 import {
   Download,
+  Filter,
   Focus,
+  FolderPlus,
   GitCompareArrows,
   LayoutDashboard,
+  ListChecks,
   LocateFixed,
   LoaderCircle,
   PlusSquare,
+  RotateCcw,
   Search,
   Upload,
   X,
@@ -62,7 +67,6 @@ import { syncDocumentWithSchemaBundle } from '../adapters';
 import { canPublishTable as canPublishTableByKind, canSyncMetadata } from '../compare-kind';
 import { RelationEdge } from '../edges/RelationEdge';
 import { RelationManager } from '../panels/RelationManager';
-import { RelationPublishPanel } from './RelationPublishPanel';
 import {
   buildRelationPublishRows,
   updateDocumentRelation,
@@ -557,10 +561,6 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
   const [selectedTableDataActive, setSelectedTableDataActive] = useState(false);
   const [pendingConnection, setPendingConnection] = useState<Connection | null>(null);
   const [selectedRelationEdgeId, setSelectedRelationEdgeId] = useState<string | null>(null);
-  const [relationPublish, setRelationPublish] = useState<{
-    identity: string;
-    rows: RelationPublishRow[];
-  } | null>(null);
   const [hoveredEdgeId, setHoveredEdgeId] = useState<string | null>(null);
   const [hoveredColumn, setHoveredColumn] = useState<{ nodeId: string; columnName: string } | null>(
     null,
@@ -901,17 +901,22 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
     }),
     [compareResult, document, fieldTypeLabels, deferDisplayNodes],
   );
+  const activeDatabaseFilter =
+    (document.resources?.length ?? 0) > 1 &&
+    document.resources?.some((resource) => resource.resourceId === databaseFilter)
+      ? databaseFilter
+      : '';
   const groupedVisibleGraph = useMemo(() => {
     const grouped = getVisibleDatabaseGraph(displayDocument, selectedGroupId);
-    if (!databaseFilter) return grouped;
-    const nodes = grouped.nodes.filter((node) => node.data.resourceId === databaseFilter);
+    if (!activeDatabaseFilter) return grouped;
+    const nodes = grouped.nodes.filter((node) => node.data.resourceId === activeDatabaseFilter);
     const ids = new Set(nodes.map((node) => node.id));
     return {
       ...grouped,
       nodes,
       edges: grouped.edges.filter((edge) => ids.has(edge.source) && ids.has(edge.target)),
     };
-  }, [displayDocument, selectedGroupId, databaseFilter]);
+  }, [displayDocument, selectedGroupId, activeDatabaseFilter]);
   const normalizedTableSearchText = useMemo(
     () => normalizeTableSearchText(tableSearchText),
     [tableSearchText],
@@ -1700,6 +1705,44 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
   const operationIdentity = `${fileId}:${document.docId ?? ''}`;
   const activeResourceRef = useRef(operationIdentity);
   activeResourceRef.current = operationIdentity;
+  const publishRelation = useCallback(
+    async (row: RelationPublishRow, identity: string): Promise<MetadataRelationSnapshot> => {
+      if (!commandAccess || activeResourceRef.current !== identity || designLocked)
+        throw new Error('设计文档已切换或锁定，请重新打开发布关联信息');
+      if (row.disabledReason) throw new Error(row.disabledReason);
+      const saved = (await commandAccess.execute('locode.database.saveMetadataRelation', {
+        fileId,
+        resourceId: row.resourceId,
+        relationId: row.edge.data?.metadataRelationId,
+        parentTableId: row.parentTableId,
+        childTableId: row.childTableId,
+        relationName: row.relationName,
+        relationDetail: row.relationDetail,
+        relationComment: row.edge.data?.relationComment,
+      })) as { relation?: MetadataRelationSnapshot } | undefined;
+      if (activeResourceRef.current !== identity)
+        throw Object.assign(new Error('关联已发布，设计文档已切换，请在原文档刷新核对'), {
+          committed: true,
+        });
+      if (!saved?.relation)
+        throw Object.assign(new Error('关联已提交，但未取得发布结果，请刷新核对'), {
+          committed: true,
+        });
+      return saved.relation;
+    },
+    [commandAccess, designLocked, fileId],
+  );
+  const acceptPublishedRelation = useCallback(
+    (edgeId: string, relation: MetadataRelationSnapshot, identity: string) => {
+      if (activeResourceRef.current !== identity) return;
+      replaceDocument(
+        updateDocumentRelation(latestDocumentRef.current, edgeId, {
+          metadataRelationId: relation.relationId,
+        }),
+      );
+    },
+    [replaceDocument],
+  );
   const [tableOperation, setTableOperation] = useState<Omit<
     TableOperationPanelProps,
     'onClose'
@@ -1711,7 +1754,6 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
   useEffect(() => {
     activeResourceRef.current = operationIdentity;
     setTableOperation(null);
-    setRelationPublish(null);
     tableEditStateRef.current = { dirty: false, saving: false };
     return () => {
       activeResourceRef.current = '';
@@ -3957,155 +3999,173 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
           onFocusSelection={handleFocusSelection}
           actions={railActions}
         />
-        <div className="er-canvas__toolbar er-canvas__toolbar--left">
-          <button
-            type="button"
-            className="er-canvas__secondary-button er-canvas__toolbar-action--diff"
-            onClick={() => {
-              void runDiff(undefined, { forceRemoteScan: true });
-            }}
-          >
-            <GitCompareArrows size={16} />
-            <span>Diff</span>
-          </button>
-          <button
-            type="button"
-            className="er-canvas__primary-button er-canvas__toolbar-action--create"
-            title={createTableTitle}
-            onClick={handleCreateNewTable}
-          >
-            <PlusSquare size={16} />
-            <span>新建表</span>
-          </button>
-          <button
-            type="button"
-            className="er-canvas__secondary-button er-canvas__toolbar-action--pull"
-            title={pullTitle}
-            disabled={preparingTableOperation || Boolean(tableOperation)}
-            onClick={() => {
-              void executePull();
-            }}
-          >
-            <Download size={16} />
-            <span>
-              反向工程{isLocodeResourceFile && pullPreviewCount > 0 ? ` (${pullPreviewCount})` : ''}
-            </span>
-          </button>
-          <button
-            type="button"
-            className="er-canvas__secondary-button"
-            disabled={preparingTableOperation || Boolean(tableOperation)}
-            onClick={() => void openTableOperation('revert')}
-          >
-            撤销变更
-          </button>
-          <button
-            type="button"
-            className={`er-canvas__sync-button er-canvas__toolbar-action--publish${pushPreviewCount > 0 ? ' er-canvas__sync-button--active' : ''}`}
-            title={pushTitle}
-            disabled={preparingTableOperation || Boolean(tableOperation)}
-            onClick={() => {
-              void executePush();
-            }}
-          >
-            <Upload size={16} />
-            <span>发布{pushPreviewCount > 0 ? ` (${pushPreviewCount})` : ''}</span>
-          </button>
-          {isLocodeResourceFile && (
-            <select
-              aria-label="批量操作"
-              value=""
-              onChange={(event) => {
-                if (event.target.value) setBatchAction(event.target.value as TableBatchAction);
-              }}
-            >
-              <option value="">批量操作…</option>
-              {Object.entries(tableBatchLabels).map(([key, label]) => (
-                <option key={key} value={key}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          )}
-          {isLocodeResourceFile && (
-            <>
-              <button
-                type="button"
-                className="er-canvas__secondary-button"
-                onClick={() => setResourcePickerOpen(true)}
+        <div className="er-canvas__topbar">
+          <div className="er-canvas__action-row">
+            <div className="er-canvas__actions" role="toolbar" aria-label="表结构操作">
+              <TooltipButton
+                label="Diff"
+                tooltipLabel="Diff：比较设计、元数据和真实数据库结构"
+                className="canvas-chrome-button"
+                disabled={preparingTableOperation || Boolean(tableOperation)}
+                onClick={() => {
+                  void runDiff(undefined, { forceRemoteScan: true });
+                }}
               >
-                添加数据库 / 表
-              </button>
-              <select
-                aria-label="数据库筛选"
-                value={databaseFilter}
-                onChange={(event) => setDatabaseFilter(event.target.value)}
+                <GitCompareArrows size={16} />
+              </TooltipButton>
+              <TooltipButton
+                label="新建表"
+                tooltipLabel={`新建表：${createTableTitle}`}
+                className="canvas-chrome-button"
+                disabled={designLocked || preparingTableOperation || Boolean(tableOperation)}
+                onClick={handleCreateNewTable}
               >
-                <option value="">全部数据库</option>
-                {document.resources?.map((ref) => (
-                  <option key={ref.resourceId} value={ref.resourceId}>
-                    {ref.resourceName}
-                    {ref.available === false ? '（不可用）' : ''}
-                  </option>
-                ))}
-              </select>
-            </>
-          )}
-          <div className="er-canvas__table-search" role="search">
-            <Search size={15} aria-hidden="true" />
-            <input
-              className="er-canvas__table-search-input"
-              aria-label="搜索表"
-              placeholder="搜索表"
-              value={tableSearchText}
-              onChange={(event) => setTableSearchText(event.target.value)}
-            />
-            {isTableSearchActive ? (
-              <span className="er-canvas__table-search-count">
-                {tableSearchResultCount}/{tableSearchTotalCount}
-              </span>
-            ) : null}
-            {isTableSearchActive ? (
-              <button
-                type="button"
-                className="er-canvas__table-search-clear"
-                aria-label="清空表搜索"
-                onClick={() => setTableSearchText('')}
+                <PlusSquare size={16} />
+              </TooltipButton>
+              <TooltipButton
+                label={`反向工程${isLocodeResourceFile && pullPreviewCount > 0 ? ` (${pullPreviewCount})` : ''}`}
+                tooltipLabel={`反向工程：${pullTitle}`}
+                className="canvas-chrome-button"
+                disabled={preparingTableOperation || Boolean(tableOperation)}
+                onClick={() => {
+                  void executePull();
+                }}
               >
-                <X size={14} />
-              </button>
-            ) : null}
-          </div>
-          <StatusLegendControl />
-          {canvasBusyStatus ? (
-            <div className="er-canvas__busy-status" role="status" aria-live="polite">
-              <LoaderCircle size={15} className="er-canvas__busy-status-icon" />
-              <span className="er-canvas__busy-status-text">{canvasBusyStatus.message}</span>
-              {canvasBusyStatus.progressText ? (
-                <span className="er-canvas__busy-status-count">
-                  {canvasBusyStatus.progressText}
-                </span>
-              ) : null}
-              {canvasBusyStatus.progressPercent !== undefined ? (
-                <span className="er-canvas__busy-progress" aria-hidden="true">
-                  <span
-                    className="er-canvas__busy-progress-fill"
-                    style={{ width: `${canvasBusyStatus.progressPercent}%` }}
-                  />
+                <Download size={16} />
+              </TooltipButton>
+              <TooltipButton
+                label="撤销变更"
+                tooltipLabel="撤销变更：选择表，将设计草稿恢复为已发布的元数据"
+                className="canvas-chrome-button"
+                disabled={designLocked || preparingTableOperation || Boolean(tableOperation)}
+                onClick={() => void openTableOperation('revert')}
+              >
+                <RotateCcw size={16} />
+              </TooltipButton>
+              <TooltipButton
+                label={`发布${pushPreviewCount > 0 ? ` (${pushPreviewCount})` : ''}`}
+                tooltipLabel={`发布：${pushTitle}；同一窗口可切换发布关联信息`}
+                className="canvas-chrome-button"
+                disabled={designLocked || preparingTableOperation || Boolean(tableOperation)}
+                onClick={() => {
+                  void executePush();
+                }}
+              >
+                <Upload size={16} />
+              </TooltipButton>
+              {isLocodeResourceFile && (
+                <Dropdown
+                  trigger={['click']}
+                  menu={{
+                    items: Object.entries(tableBatchLabels).map(([key, label]) => ({ key, label })),
+                    onClick: ({ key }) => setBatchAction(key as TableBatchAction),
+                  }}
+                >
+                  <TooltipButton
+                    label="批量操作"
+                    tooltipLabel="批量操作：设置当前视图中的表属性、字段属性，添加或删除字段"
+                    className="canvas-chrome-button"
+                    disabled={designLocked || preparingTableOperation || Boolean(tableOperation)}
+                  >
+                    <ListChecks size={16} />
+                  </TooltipButton>
+                </Dropdown>
+              )}
+              {isLocodeResourceFile && (
+                <TooltipButton
+                  label="添加数据库 / 表"
+                  tooltipLabel="添加表到设计文件：选择数据库中的已有表，加入当前分组"
+                  className="canvas-chrome-button"
+                  disabled={designLocked || preparingTableOperation || Boolean(tableOperation)}
+                  onClick={() => setResourcePickerOpen(true)}
+                >
+                  <FolderPlus size={16} />
+                </TooltipButton>
+              )}
+            </div>
+            <div className="er-canvas__status">
+              <span className="er-canvas__group-label">当前分组：{selectedGroupName}</span>
+              {compareResult ? (
+                <span className="er-canvas__pending-badge">
+                  {isLocodeResourceFile
+                    ? `${activeDiffCount} 项元数据未对齐`
+                    : `${activeDiffCount} 项差异 / ${pullPreviewCount} 项可同步 / ${pushPreviewCount} 项可发布`}
                 </span>
               ) : null}
             </div>
-          ) : null}
-        </div>
-        <div className="er-canvas__toolbar er-canvas__toolbar--right">
-          <span className="er-canvas__group-label">当前分组：{selectedGroupName}</span>
-          {compareResult ? (
-            <span className="er-canvas__pending-badge">
-              {isLocodeResourceFile
-                ? `${activeDiffCount} 项元数据未对齐`
-                : `${activeDiffCount} 项差异 / ${pullPreviewCount} 项可同步 / ${pushPreviewCount} 项可发布`}
-            </span>
-          ) : null}
+          </div>
+          <div className="er-canvas__view-controls">
+            {isLocodeResourceFile && (document.resources?.length ?? 0) > 1 && (
+              <Dropdown
+                trigger={['click']}
+                menu={{
+                  selectable: true,
+                  selectedKeys: [activeDatabaseFilter],
+                  items: [
+                    { key: '', label: '全部数据库' },
+                    ...(document.resources ?? []).map((ref) => ({
+                      key: ref.resourceId,
+                      label: `${ref.resourceName}${ref.available === false ? '（不可用）' : ''}`,
+                    })),
+                  ],
+                  onClick: ({ key }) => setDatabaseFilter(key),
+                }}
+              >
+                <TooltipButton
+                  label="数据库筛选"
+                  tooltipLabel={`数据库筛选：${document.resources?.find((ref) => ref.resourceId === activeDatabaseFilter)?.resourceName ?? '全部数据库'}；筛选画布及当前视图的操作范围`}
+                  className={`canvas-chrome-button${activeDatabaseFilter ? ' canvas-chrome-button--active' : ''}`}
+                >
+                  <Filter size={16} />
+                </TooltipButton>
+              </Dropdown>
+            )}
+            <div className="er-canvas__table-search" role="search">
+              <Search size={15} aria-hidden="true" />
+              <input
+                className="er-canvas__table-search-input"
+                aria-label="搜索表"
+                placeholder="搜索表"
+                value={tableSearchText}
+                onChange={(event) => setTableSearchText(event.target.value)}
+              />
+              {isTableSearchActive ? (
+                <span className="er-canvas__table-search-count">
+                  {tableSearchResultCount}/{tableSearchTotalCount}
+                </span>
+              ) : null}
+              {isTableSearchActive ? (
+                <button
+                  type="button"
+                  className="er-canvas__table-search-clear"
+                  aria-label="清空表搜索"
+                  onClick={() => setTableSearchText('')}
+                >
+                  <X size={14} />
+                </button>
+              ) : null}
+            </div>
+            <StatusLegendControl />
+            {canvasBusyStatus ? (
+              <div className="er-canvas__busy-status" role="status" aria-live="polite">
+                <LoaderCircle size={15} className="er-canvas__busy-status-icon" />
+                <span className="er-canvas__busy-status-text">{canvasBusyStatus.message}</span>
+                {canvasBusyStatus.progressText ? (
+                  <span className="er-canvas__busy-status-count">
+                    {canvasBusyStatus.progressText}
+                  </span>
+                ) : null}
+                {canvasBusyStatus.progressPercent !== undefined ? (
+                  <span className="er-canvas__busy-progress" aria-hidden="true">
+                    <span
+                      className="er-canvas__busy-progress-fill"
+                      style={{ width: `${canvasBusyStatus.progressPercent}%` }}
+                    />
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
         </div>
       </div>
 
@@ -4476,54 +4536,23 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
       {tableOperation && (
         <TableOperationPanel
           {...tableOperation}
-          onOpenRelations={
+          relationPublish={
             tableOperation.operation === 'publish' && commandAccess
-              ? () => {
-                  setTableOperation(null);
-                  setRelationPublish({
-                    identity: activeResourceRef.current,
-                    rows: buildRelationPublishRows(
-                      latestDocumentRef.current,
-                      compareResult?.metadataSnapshot.tables ?? [],
-                    ),
-                  });
+              ? {
+                  rows: buildRelationPublishRows(
+                    document,
+                    compareResult?.metadataSnapshot.tables ?? [],
+                  ),
+                  onPublish: async (row) => {
+                    tableOperation.service.assertReady();
+                    return publishRelation(row, operationIdentity);
+                  },
+                  onPublished: (edgeId, relation) =>
+                    acceptPublishedRelation(edgeId, relation, operationIdentity),
                 }
               : undefined
           }
           onClose={() => setTableOperation(null)}
-        />
-      )}
-
-      {relationPublish && commandAccess && (
-        <RelationPublishPanel
-          rows={relationPublish.rows}
-          onClose={() => setRelationPublish(null)}
-          onPublish={async (row) => {
-            if (activeResourceRef.current !== relationPublish.identity || designLocked)
-              throw new Error('设计文档已切换或锁定，请重新打开发布关联信息');
-            const saved = (await commandAccess.execute('locode.database.saveMetadataRelation', {
-              fileId,
-              resourceId: row.resourceId,
-              relationId: row.edge.data?.metadataRelationId,
-              parentTableId: row.parentTableId,
-              childTableId: row.childTableId,
-              relationName: row.relationName,
-              relationDetail: row.relationDetail,
-              relationComment: row.edge.data?.relationComment,
-            })) as { relation?: MetadataRelationSnapshot } | undefined;
-            if (activeResourceRef.current !== relationPublish.identity)
-              throw new Error('关联已发布，设计文档已切换，请在原文档刷新核对');
-            if (!saved?.relation) throw new Error('关联已提交，但未取得发布结果，请刷新核对');
-            return saved.relation;
-          }}
-          onPublished={(edgeId, relation) => {
-            if (activeResourceRef.current !== relationPublish.identity) return;
-            replaceDocument(
-              updateDocumentRelation(latestDocumentRef.current, edgeId, {
-                metadataRelationId: relation.relationId,
-              }),
-            );
-          }}
         />
       )}
 
@@ -4537,6 +4566,24 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
           initialHeight={tableDrawerHeight}
           onHeightChange={handleTableDrawerHeightChange}
           onClose={() => setSelectedRelationEdgeId(null)}
+          publishDisabledReason={
+            buildRelationPublishRows(document, compareResult?.metadataSnapshot.tables ?? []).find(
+              (row) => row.edge.id === selectedRelationEdge.id,
+            )?.disabledReason
+          }
+          onPublish={
+            isLocodeResourceFile && commandAccess
+              ? async () => {
+                  const row = buildRelationPublishRows(
+                    latestDocumentRef.current,
+                    compareResultRef.current?.metadataSnapshot.tables ?? [],
+                  ).find((item) => item.edge.id === selectedRelationEdge.id);
+                  if (!row) throw new Error('关联已移除，请重新选择关联');
+                  const relation = await publishRelation(row, operationIdentity);
+                  acceptPublishedRelation(row.edge.id, relation, operationIdentity);
+                }
+              : undefined
+          }
           onSave={(values) =>
             replaceDocument(
               updateDocumentRelation(latestDocumentRef.current, selectedRelationEdge.id, values),

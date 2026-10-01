@@ -3,6 +3,12 @@
   flex-direction: column;
   gap: 14px;
 }
+.er-table-operations .ant-tabs-tabpane:not(.ant-tabs-tabpane-hidden),
+.er-relation-publish {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
 .er-table-operations__description {
   margin: 0;
   color: var(--text-secondary, #6b7280);

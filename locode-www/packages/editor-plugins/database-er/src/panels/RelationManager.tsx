@@ -1,8 +1,8 @@
 import { normalizeDatabaseIdentifier } from '../table-identity';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Input, Select } from 'antd';
 import { EditorDrawer } from '@shenbi/editor-ui/editor-drawer';
-import { Settings2, Plus, Trash2 } from 'lucide-react';
+import { Settings2, Plus, Trash2, Upload } from 'lucide-react';
 import { isCrossDatabaseRelation, relationDetails } from '../relation-properties';
 import type { RelationEdge, RelationEdgeData, TableNode } from '../types';
 
@@ -15,6 +15,8 @@ export function RelationManager({
   initialHeight,
   onHeightChange,
   readOnly = false,
+  onPublish,
+  publishDisabledReason,
 }: {
   edge: RelationEdge;
   parent: TableNode;
@@ -24,6 +26,8 @@ export function RelationManager({
   initialHeight?: number | undefined;
   onHeightChange?: ((height: number) => void) | undefined;
   readOnly?: boolean;
+  onPublish?: (() => Promise<void>) | undefined;
+  publishDisabledReason?: string | undefined;
 }) {
   const [name, setName] = useState(edge.data?.relationName ?? '');
   const [details, setDetails] = useState(() =>
@@ -33,7 +37,22 @@ export function RelationManager({
     })),
   );
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [published, setPublished] = useState(false);
+  const [uncertain, setUncertain] = useState(false);
+  const inputFingerprint = JSON.stringify([name, details]);
+  const [savedFingerprint, setSavedFingerprint] = useState(inputFingerprint);
+  const dirty = inputFingerprint !== savedFingerprint;
+  const locked = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   function save() {
+    if (readOnly || locked.current) return;
     if (!name.trim()) {
       setError('请输入关联名称');
       return;
@@ -51,22 +70,58 @@ export function RelationManager({
       setError('同一个字段不能重复映射');
       return;
     }
-    onSave({
-      relationName: name.trim(),
-      relationDetail: Object.fromEntries(
-        details.map((detail) => [detail.parentColumn, detail.childColumn]),
-      ),
-    });
-    setError('');
+    try {
+      onSave({
+        relationName: name.trim(),
+        relationDetail: Object.fromEntries(
+          details.map((detail) => [detail.parentColumn, detail.childColumn]),
+        ),
+      });
+      setSavedFingerprint(inputFingerprint);
+      setPublished(false);
+      setError('');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    }
   }
   const crossDatabase = isCrossDatabaseRelation(edge, [parent, child]);
+  async function publish() {
+    if (
+      !onPublish ||
+      readOnly ||
+      locked.current ||
+      dirty ||
+      crossDatabase ||
+      uncertain ||
+      publishDisabledReason
+    )
+      return;
+    locked.current = true;
+    setBusy(true);
+    setError('');
+    setPublished(false);
+    try {
+      await onPublish();
+      if (mounted.current) setPublished(true);
+    } catch (cause) {
+      if (mounted.current) {
+        setUncertain((cause as { committed?: boolean })?.committed === true);
+        setError(cause instanceof Error ? cause.message : String(cause));
+      }
+    } finally {
+      locked.current = false;
+      if (mounted.current) setBusy(false);
+    }
+  }
   return (
     <EditorDrawer
       className="er-table-drawer"
       title={`关联：${parent.data.tableName} → ${child.data.tableName}`}
       initialHeight={initialHeight}
       onHeightChange={onHeightChange}
-      onClose={onClose}
+      onClose={() => {
+        if (!locked.current) onClose();
+      }}
       tabs={[
         {
           id: 'properties',
@@ -96,7 +151,7 @@ export function RelationManager({
           <Input
             aria-label="关联名称"
             value={name}
-            disabled={readOnly}
+            disabled={readOnly || busy}
             onChange={(event) => setName(event.target.value)}
           />
         </label>
@@ -108,7 +163,7 @@ export function RelationManager({
               style={{ minWidth: 200 }}
               value={detail.parentColumn || ''}
               placeholder={parent.data.tableName}
-              disabled={readOnly}
+              disabled={readOnly || busy}
               options={parent.data.columns.map((column) => ({
                 value: column.name,
                 label: column.name,
@@ -125,7 +180,7 @@ export function RelationManager({
               style={{ minWidth: 200 }}
               value={detail.childColumn || ''}
               placeholder={child.data.tableName}
-              disabled={readOnly}
+              disabled={readOnly || busy}
               options={child.data.columns.map((column) => ({
                 value: column.name,
                 label: column.name,
@@ -138,7 +193,7 @@ export function RelationManager({
             />
             <Button
               aria-label={`删除关联字段 ${index + 1}`}
-              disabled={readOnly}
+              disabled={readOnly || busy}
               icon={<Trash2 size={14} />}
               onClick={() => setDetails((current) => current.filter((_, row) => row !== index))}
             />
@@ -146,7 +201,7 @@ export function RelationManager({
         ))}
         <div className="er-properties-panel__actions">
           <Button
-            disabled={readOnly}
+            disabled={readOnly || busy}
             icon={<Plus size={14} />}
             onClick={() =>
               setDetails((current) => [...current, { parentColumn: '', childColumn: '' }])
@@ -154,11 +209,36 @@ export function RelationManager({
           >
             添加关联字段
           </Button>
-          <Button type="primary" disabled={readOnly} onClick={save}>
+          <Button type="primary" disabled={readOnly || busy} onClick={save}>
             保存关联属性
           </Button>
+          {onPublish && !crossDatabase && (
+            <Button
+              disabled={readOnly || busy || dirty || uncertain || Boolean(publishDisabledReason)}
+              loading={busy}
+              icon={<Upload size={14} />}
+              onClick={() => void publish()}
+            >
+              发布当前关联
+            </Button>
+          )}
         </div>
-        {error ? <Alert type="error" message={error} /> : null}
+        {onPublish && !crossDatabase && (dirty || publishDisabledReason) && (
+          <Alert
+            type="info"
+            message={dirty ? '关联属性已修改，请先保存后发布。' : publishDisabledReason}
+          />
+        )}
+        {published && !dirty && <Alert type="success" message="关联已发布" />}
+        {uncertain ? (
+          <Alert
+            type="warning"
+            message="关联已提交，结果待核对。请关闭面板并刷新状态后再发布。"
+            description={error || undefined}
+          />
+        ) : error ? (
+          <Alert type="error" message={error} />
+        ) : null}
       </div>
     </EditorDrawer>
   );

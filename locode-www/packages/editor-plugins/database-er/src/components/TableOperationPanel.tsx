@@ -1,6 +1,6 @@
 import type { DatabaseResourceSummary, DatabaseTablePublishPreview } from '../types';
 import { useRef, useState } from 'react';
-import { Alert, Button, Checkbox, Input, Modal, Table, Tag, Tooltip } from 'antd';
+import { Alert, Button, Checkbox, Input, Modal, Table, Tabs, Tag, Tooltip } from 'antd';
 import {
   CheckCheck,
   Download,
@@ -19,6 +19,7 @@ import {
   type TableOperationRow,
   type TableOperationService,
 } from '../table-operations';
+import { RelationPublishPanel, type RelationPublishPanelProps } from './RelationPublishPanel';
 import '../styles/table-operations.css';
 
 export interface TableOperationPanelProps {
@@ -29,7 +30,7 @@ export interface TableOperationPanelProps {
   viewKeys?: string[];
   selectedKeys?: string[];
   resources?: DatabaseResourceSummary[];
-  onOpenRelations?: (() => void) | undefined;
+  relationPublish?: Omit<RelationPublishPanelProps, 'onClose' | 'onBusyChange'> | undefined;
   service: TableOperationService;
   onClose(): void;
 }
@@ -52,7 +53,7 @@ export function TableOperationPanel({
   viewKeys,
   selectedKeys,
   resources,
-  onOpenRelations,
+  relationPublish,
   service,
   onClose,
 }: TableOperationPanelProps) {
@@ -82,6 +83,9 @@ export function TableOperationPanel({
           : (selectedKeys ?? []).includes(row.key);
   const [search, setSearch] = useState('');
   const [busy, setBusy] = useState(false);
+  const [relationBusy, setRelationBusy] = useState(false);
+  const [activeTab, setActiveTab] = useState('tables');
+  const dialogBusy = busy || relationBusy;
   const locked = useRef(false);
   const [error, setError] = useState('');
   const [results, setResults] = useState<Record<string, TableOperationResult>>({});
@@ -225,52 +229,8 @@ export function TableOperationPanel({
       }
     });
   }
-  return (
-    <Modal
-      open
-      title={`批量${verb}表`}
-      width={1080}
-      className="er-table-operations"
-      onCancel={() => {
-        if (!locked.current) onClose();
-      }}
-      maskClosable={!busy}
-      keyboard={!busy}
-      closable={!busy}
-      footer={
-        <div className="er-table-operations__footer">
-          <span>
-            已选 {chosen.length} / 可{verb} {selectable.length} 张表
-          </span>
-          <div>
-            <Button aria-label="关闭批量操作" disabled={busy} onClick={onClose}>
-              关闭
-            </Button>
-            {review && !ready ? (
-              <Button
-                type="primary"
-                disabled={busy || !chosen.length}
-                loading={busy}
-                icon={<ListChecks size={16} />}
-                onClick={() => void preview()}
-              >
-                预览变更（{chosen.length}）
-              </Button>
-            ) : (
-              <Button
-                type="primary"
-                disabled={busy || !chosen.length || (!review && !syncConfirmed)}
-                loading={busy}
-                icon={publish ? <Upload size={16} /> : <Download size={16} />}
-                onClick={() => void run()}
-              >
-                确认{verb}（{chosen.length}）
-              </Button>
-            )}
-          </div>
-        </div>
-      }
-    >
+  const tableContent = (
+    <>
       <p className="er-table-operations__description">
         {resourceName} ·{' '}
         {scope === 'database' && operation === 'sync'
@@ -304,11 +264,6 @@ export function TableOperationPanel({
         />
       )}
       <div className="er-table-operations__tools">
-        {publish && onOpenRelations && (
-          <Button disabled={busy} onClick={onOpenRelations}>
-            发布关联信息
-          </Button>
-        )}
         <select
           aria-label="操作范围"
           value={scope}
@@ -517,6 +472,86 @@ export function TableOperationPanel({
         >
           已了解：按物理结构更新元数据及正式基线，保留草稿正文
         </Checkbox>
+      )}
+    </>
+  );
+  return (
+    <Modal
+      open
+      title={publish && relationPublish ? '发布' : `批量${verb}表`}
+      width={1080}
+      className="er-table-operations"
+      onCancel={() => {
+        if (!locked.current && !relationBusy) onClose();
+      }}
+      maskClosable={!dialogBusy}
+      keyboard={!dialogBusy}
+      closable={!dialogBusy}
+      footer={
+        activeTab === 'relations' ? null : (
+          <div className="er-table-operations__footer">
+            <span>
+              已选 {chosen.length} / 可{verb} {selectable.length} 张表
+            </span>
+            <div>
+              <Button aria-label="关闭批量操作" disabled={busy} onClick={onClose}>
+                关闭
+              </Button>
+              {review && !ready ? (
+                <Button
+                  type="primary"
+                  disabled={busy || !chosen.length}
+                  loading={busy}
+                  icon={<ListChecks size={16} />}
+                  onClick={() => void preview()}
+                >
+                  预览变更（{chosen.length}）
+                </Button>
+              ) : (
+                <Button
+                  type="primary"
+                  disabled={busy || !chosen.length || (!review && !syncConfirmed)}
+                  loading={busy}
+                  icon={publish ? <Upload size={16} /> : <Download size={16} />}
+                  onClick={() => void run()}
+                >
+                  确认{verb}（{chosen.length}）
+                </Button>
+              )}
+            </div>
+          </div>
+        )
+      }
+    >
+      {publish && relationPublish ? (
+        <Tabs
+          activeKey={activeTab}
+          onChange={setActiveTab}
+          items={[
+            {
+              key: 'tables',
+              label: '发布表',
+              children: tableContent,
+              disabled: dialogBusy,
+              forceRender: true,
+            },
+            {
+              key: 'relations',
+              label: '发布关联',
+              disabled: dialogBusy,
+              forceRender: true,
+              children: (
+                <RelationPublishPanel
+                  {...relationPublish}
+                  onClose={onClose}
+                  onBusyChange={setRelationBusy}
+                />
+              ),
+            },
+          ]}
+        />
+      ) : (
+        tableContent
       )}
     </Modal>
   );

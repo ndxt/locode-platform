@@ -18,6 +18,20 @@ vi.mock('@xyflow/react', async () => ({
   ),
 }));
 vi.mock('@shenbi/editor-ui', () => ({
+  TooltipButton: ({
+    label,
+    tooltipLabel: _tooltipLabel,
+    tooltipPlacement: _tooltipPlacement,
+    wrapperClassName: _wrapperClassName,
+    ...props
+  }: React.ButtonHTMLAttributes<HTMLButtonElement> & {
+    label: string;
+    tooltipLabel?: React.ReactNode;
+    tooltipPlacement?: string;
+    wrapperClassName?: string;
+  }) => (
+    <button {...props} type={props.type ?? 'button'} aria-label={props['aria-label'] ?? label} />
+  ),
   CanvasToolRail: () => null,
   CanvasZoomHud: () => null,
   exportElementAsPng: vi.fn(),

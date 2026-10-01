@@ -1,51 +1,70 @@
-import { useRef, useState } from 'react';
-import { Alert, Modal, Table, Tag } from 'antd';
+import { useEffect, useRef, useState } from 'react';
+import { Alert, Button, Table, Tag } from 'antd';
 import type { MetadataRelationSnapshot } from '../types';
 import type { RelationPublishRow } from '../relation-properties';
+
+export interface RelationPublishPanelProps {
+  rows: RelationPublishRow[];
+  onPublish(row: RelationPublishRow): Promise<MetadataRelationSnapshot>;
+  onPublished(edgeId: string, relation: MetadataRelationSnapshot): void;
+  onClose(): void;
+  onBusyChange?: ((busy: boolean) => void) | undefined;
+}
 
 export function RelationPublishPanel({
   rows,
   onPublish,
   onPublished,
   onClose,
-}: {
-  rows: RelationPublishRow[];
-  onPublish(row: RelationPublishRow): Promise<MetadataRelationSnapshot>;
-  onPublished(edgeId: string, relation: MetadataRelationSnapshot): void;
-  onClose(): void;
-}) {
+  onBusyChange,
+}: RelationPublishPanelProps) {
   const [selected, setSelected] = useState(
     rows.filter((row) => !row.disabledReason).map((row) => row.key),
   );
   const [busy, setBusy] = useState(false);
   const [results, setResults] = useState<
-    Record<string, { state: 'success' | 'failed'; message: string }>
+    Record<string, { state: 'success' | 'failed' | 'uncertain'; message: string }>
   >({});
   const locked = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   async function publish() {
     if (locked.current) return;
     locked.current = true;
     setBusy(true);
+    onBusyChange?.(true);
     try {
       for (const row of rows.filter(
         (item) =>
           selected.includes(item.key) &&
           !item.disabledReason &&
-          results[item.key]?.state !== 'success',
+          !['success', 'uncertain'].includes(results[item.key]?.state ?? ''),
       )) {
         try {
           const relation = await onPublish(row);
+          if (!mounted.current) return;
           onPublished(row.key, relation);
           setResults((current) => ({
             ...current,
             [row.key]: { state: 'success', message: '已发布' },
           }));
         } catch (cause) {
+          if (!mounted.current) return;
+          const committed = (cause as { committed?: boolean })?.committed === true;
           setResults((current) => ({
             ...current,
             [row.key]: {
-              state: 'failed',
-              message: cause instanceof Error ? cause.message : String(cause),
+              state: committed ? 'uncertain' : 'failed',
+              message: committed
+                ? `已提交，待核对；请关闭并刷新状态后再发布。${cause instanceof Error ? cause.message : String(cause)}`
+                : cause instanceof Error
+                  ? cause.message
+                  : String(cause),
             },
           }));
           break;
@@ -53,26 +72,20 @@ export function RelationPublishPanel({
       }
     } finally {
       locked.current = false;
-      setBusy(false);
+      if (mounted.current) {
+        setBusy(false);
+        onBusyChange?.(false);
+      }
     }
   }
   const pending = rows.some(
     (row) =>
-      selected.includes(row.key) && !row.disabledReason && results[row.key]?.state !== 'success',
+      selected.includes(row.key) &&
+      !row.disabledReason &&
+      !['success', 'uncertain'].includes(results[row.key]?.state ?? ''),
   );
   return (
-    <Modal
-      open
-      title="发布关联信息"
-      width={800}
-      okText="发布关联信息"
-      confirmLoading={busy}
-      okButtonProps={{ disabled: !pending }}
-      onOk={() => void publish()}
-      onCancel={() => {
-        if (!busy) onClose();
-      }}
-    >
+    <div className="er-relation-publish">
       <Alert
         type="info"
         showIcon
@@ -87,7 +100,10 @@ export function RelationPublishPanel({
           selectedRowKeys: selected,
           onChange: (keys) => setSelected(keys.map(String)),
           getCheckboxProps: (row) => ({
-            disabled: busy || Boolean(row.disabledReason) || results[row.key]?.state === 'success',
+            disabled:
+              busy ||
+              Boolean(row.disabledReason) ||
+              ['success', 'uncertain'].includes(results[row.key]?.state ?? ''),
           }),
         }}
         columns={[
@@ -98,7 +114,15 @@ export function RelationPublishPanel({
             title: '状态',
             render: (_, row) =>
               results[row.key] ? (
-                <Tag color={results[row.key]?.state === 'success' ? 'success' : 'error'}>
+                <Tag
+                  color={
+                    results[row.key]?.state === 'success'
+                      ? 'success'
+                      : results[row.key]?.state === 'uncertain'
+                        ? 'warning'
+                        : 'error'
+                  }
+                >
                   {results[row.key]?.message}
                 </Tag>
               ) : (
@@ -107,6 +131,22 @@ export function RelationPublishPanel({
           },
         ]}
       />
-    </Modal>
+      <div className="er-table-operations__footer">
+        <span>已选 {selected.length} 条关联</span>
+        <div>
+          <Button disabled={busy} onClick={onClose}>
+            关闭
+          </Button>
+          <Button
+            type="primary"
+            disabled={busy || !pending}
+            loading={busy}
+            onClick={() => void publish()}
+          >
+            发布关联信息
+          </Button>
+        </div>
+      </div>
+    </div>
   );
 }

@@ -26,9 +26,33 @@ function host(): TableOperationService {
 afterEach(cleanup);
 
 describe('TableOperationPanel', () => {
-  it('opens relation publishing from the table publish panel without submitting table writes', () => {
+  it('uses one publish dialog with tabs and preserves table previews while publishing relations', async () => {
     const service = host();
-    const onOpenRelations = vi.fn();
+    const relation = {
+      key: 'edge',
+      edge: {
+        id: 'edge',
+        type: 'relation',
+        source: 'P',
+        target: 'C',
+        data: { metadataRelationId: 'existing-relation' },
+      },
+      resourceId: 'db',
+      relationName: '明细',
+      parentTableName: 'P',
+      childTableName: 'C',
+      parentTableId: 'p',
+      childTableId: 'c',
+      relationDetail: { ID: 'P_ID' },
+    };
+    const published = vi.fn();
+    const publish = vi.fn(async () => ({
+      relationId: 'existing-relation',
+      relationName: '明细',
+      parentTableId: 'p',
+      childTableId: 'c',
+      relationDetail: { ID: 'P_ID' },
+    }));
     render(
       <TableOperationPanel
         operation="publish"
@@ -36,14 +60,78 @@ describe('TableOperationPanel', () => {
         initialRows={rows}
         service={service}
         onClose={vi.fn()}
-        onOpenRelations={onOpenRelations}
+        relationPublish={{ rows: [relation], onPublish: publish, onPublished: published }}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: '发布关联信息' }));
-    expect(onOpenRelations).toHaveBeenCalledOnce();
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: '预览变更（2）' }));
+    await screen.findByRole('button', { name: '确认发布（2）' });
+    fireEvent.click(screen.getByRole('tab', { name: '发布关联' }));
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: /发布关联信息/ }));
+    await waitFor(() =>
+      expect(published).toHaveBeenCalledWith(
+        'edge',
+        expect.objectContaining({ relationId: 'existing-relation' }),
+      ),
+    );
+    expect(publish).toHaveBeenCalledWith(relation);
+    fireEvent.click(screen.getByRole('tab', { name: '发布表' }));
+    expect(screen.getByRole('button', { name: '确认发布（2）' })).toBeEnabled();
     expect(service.write).not.toHaveBeenCalled();
-    expect(service.preview).not.toHaveBeenCalled();
+    expect(service.preview).toHaveBeenCalledTimes(2);
   });
+
+  it('blocks tab switches and dialog close while a relation is publishing', async () => {
+    let finish!: (value: import('../types').MetadataRelationSnapshot) => void;
+    const pending = new Promise<import('../types').MetadataRelationSnapshot>((resolve) => {
+      finish = resolve;
+    });
+    const relation = {
+      key: 'edge',
+      edge: { id: 'edge', type: 'relation', source: 'P', target: 'C' },
+      resourceId: 'db',
+      relationName: '明细',
+      parentTableName: 'P',
+      childTableName: 'C',
+      parentTableId: 'p',
+      childTableId: 'c',
+      relationDetail: { ID: 'P_ID' },
+    };
+    const onClose = vi.fn();
+    const publish = vi.fn(() => pending);
+    render(
+      <TableOperationPanel
+        operation="publish"
+        resourceName="测试库"
+        initialRows={rows}
+        service={host()}
+        onClose={onClose}
+        relationPublish={{ rows: [relation], onPublish: publish, onPublished: vi.fn() }}
+      />,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: '发布关联' }));
+    fireEvent.click(screen.getByRole('button', { name: /发布关联信息/ }));
+    fireEvent.click(screen.getByRole('button', { name: /发布关联信息/ }));
+    expect(publish).toHaveBeenCalledOnce();
+    expect(screen.getByRole('tab', { name: '发布表' })).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(screen.getByRole('tab', { name: '发布表' }));
+    expect(screen.getByRole('tab', { name: '发布关联' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('button', { name: /关\s*闭/ })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: /关\s*闭/ }));
+    expect(onClose).not.toHaveBeenCalled();
+    finish({
+      relationId: 'metadata-edge',
+      relationName: '明细',
+      parentTableId: 'p',
+      childTableId: 'c',
+      relationDetail: { ID: 'P_ID' },
+    });
+    await waitFor(() => expect(screen.getByRole('button', { name: /关\s*闭/ })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: /关\s*闭/ }));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
   it('defaults to current group across databases and excludes tables outside the group', () => {
     const scopedRows = [
       { ...rows[0]!, key: 'db-a::ORDERS', resourceId: 'db-a' },

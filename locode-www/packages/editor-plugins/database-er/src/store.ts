@@ -45,12 +45,15 @@ export const useDatabaseErStore = create<DatabaseErState>((set) => ({
         ...state.documentsByFileId,
         [fileId]: document,
       },
-      selectedGroupByFileId: state.selectedGroupByFileId[fileId]
-        ? state.selectedGroupByFileId
-        : {
-            ...state.selectedGroupByFileId,
-            [fileId]: ALL_DATABASE_GROUP_ID,
-          },
+      selectedGroupByFileId:
+        state.selectedGroupByFileId[fileId] &&
+        (state.selectedGroupByFileId[fileId] === ALL_DATABASE_GROUP_ID ||
+          document.groups.some((group) => group.id === state.selectedGroupByFileId[fileId]))
+          ? state.selectedGroupByFileId
+          : {
+              ...state.selectedGroupByFileId,
+              [fileId]: ALL_DATABASE_GROUP_ID,
+            },
       compareFiltersByFileId: state.compareFiltersByFileId[fileId]
         ? state.compareFiltersByFileId
         : {
@@ -103,7 +106,7 @@ export const useDatabaseErStore = create<DatabaseErState>((set) => ({
         : {
             ...state.compareFiltersByFileId,
             [fileId]: DEFAULT_COMPARE_FILTERS,
-        },
+          },
     }));
   },
   clearCompareResult: (fileId) => {

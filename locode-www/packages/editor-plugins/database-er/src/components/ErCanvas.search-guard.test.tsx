@@ -10,7 +10,7 @@ import { compareDatabaseSchemas, computePhysicalDrift, createMockRemoteSnapshot 
 import { createDatabaseSchemaBundle } from '../adapters';
 import { useDatabaseErStore } from '../store';
 import { serializeDesignDocument } from '../design-document-save';
-import type { DatabaseERDocument } from '../types';
+import type { DatabaseERDocument, MetadataRelationSnapshot } from '../types';
 
 type SaveRequestCallback = () => void | Promise<void>;
 
@@ -50,6 +50,23 @@ vi.mock('@xyflow/react', async () => {
 vi.mock('@shenbi/editor-ui', async () => {
   const ReactModule = await import('react');
   return {
+    TooltipButton: ({
+      label,
+      tooltipLabel: _tooltipLabel,
+      tooltipPlacement: _tooltipPlacement,
+      wrapperClassName: _wrapperClassName,
+      ...props
+    }: React.ButtonHTMLAttributes<HTMLButtonElement> & {
+      label: string;
+      tooltipLabel?: React.ReactNode;
+      tooltipPlacement?: string;
+      wrapperClassName?: string;
+    }) =>
+      ReactModule.createElement('button', {
+        ...props,
+        type: props.type ?? 'button',
+        'aria-label': props['aria-label'] ?? label,
+      }),
     CanvasToolRail: (props: {
       actions?: Array<{ id: string; title: string; disabled?: boolean; onClick?: () => void }>;
     }) => {
@@ -333,6 +350,55 @@ function createDifferentBlankCertSchemaBundle(document: DatabaseERDocument) {
   });
 }
 
+function seedPublishedRelationFixture() {
+  const source = createLocodeResourceDocument(createRelationHighlightDocument());
+  const document = {
+    ...source,
+    resources: [{ resourceId: 'resource-1', resourceName: source.name }],
+    nodes: source.nodes.map((node) => ({
+      ...node,
+      data: { ...node.data, resourceId: 'resource-1' },
+    })),
+  };
+  const bundle = createPublishedBlankCertSchemaBundle(
+    document,
+    document.nodes.map((node) => node.data.tableName),
+  );
+  bundle.draft.tables.forEach((table) => {
+    table.publishStatus = 'S';
+  });
+  seedLocodeResourceStore(document);
+  useDatabaseErStore.getState().setCompareResult(
+    'db-search-guard-file',
+    compareDatabaseSchemas(document, bundle.metadata, {
+      draftSnapshot: bundle.draft,
+      physicalDrift: bundle.physicalDrift,
+    }),
+  );
+  const relation: MetadataRelationSnapshot = {
+    relationId: 'published-blank-application-cert',
+    relationName: 'fk_blank_application_cert',
+    parentTableId: 'metadata-table-blank-cert',
+    childTableId: 'metadata-table-blank-application',
+    relationDetail: { ID: 'blank_cert_id' },
+  };
+  return { document, bundle, relation };
+}
+
+async function selectCanvasRelation() {
+  await waitFor(() => expect(reactFlowMockState.props?.edges as unknown[]).toHaveLength(1));
+  const edge = (reactFlowMockState.props?.edges as Array<{ id: string }>)[0];
+  expect(edge).toBeDefined();
+  act(() => {
+    (
+      reactFlowMockState.props?.onEdgeClick as (
+        event: { stopPropagation(): void },
+        edge: unknown,
+      ) => void
+    )?.({ stopPropagation: vi.fn() }, edge);
+  });
+}
+
 function createContext(
   document: DatabaseERDocument,
   overrides?: {
@@ -541,6 +607,176 @@ afterEach(() => {
 });
 
 describe('ER canvas search guard', () => {
+  it('keeps toolbar actions accessible and hides database filtering for a single database', () => {
+    const { document } = seedPublishedRelationFixture();
+    renderCanvas({ document });
+
+    const toolbar = screen.getByRole('toolbar', { name: '表结构操作' });
+    for (const name of ['Diff', '新建表', '撤销变更', '添加数据库 / 表']) {
+      expect(within(toolbar).getByRole('button', { name, exact: true })).toBeEnabled();
+    }
+    expect(within(toolbar).getByRole('button', { name: /^发布(?: \(\d+\))?$/ })).toBeEnabled();
+    expect(within(toolbar).getByRole('button', { name: /^反向工程(?: \(\d+\))?$/ })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: '数据库筛选' })).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('search').contains(screen.getByRole('textbox', { name: '搜索表' })),
+    ).toBe(true);
+  });
+
+  it('filters a multi-database view by resource identity and preserves group membership and search', async () => {
+    const source = createDocument();
+    const document: DatabaseERDocument = {
+      ...createLocodeResourceDocument(source),
+      resources: [
+        { resourceId: 'resource-1', resourceName: '数据库一' },
+        { resourceId: 'resource-2', resourceName: '数据库二' },
+      ],
+      nodes: source.nodes.map((node, index) => ({
+        ...node,
+        data: {
+          ...node.data,
+          tableName: 'ORDERS',
+          resourceId: index === 1 ? 'resource-2' : 'resource-1',
+          groupIds: index === 2 ? ['group-other'] : ['group-business'],
+        },
+      })),
+      groups: [
+        { id: 'group-business', name: '业务组', order: 10 },
+        { id: 'group-other', name: '其他组', order: 20 },
+      ],
+    };
+    seedLocodeResourceStore(document);
+    useDatabaseErStore.getState().setSelectedGroup('db-search-guard-file', 'group-business');
+    renderCanvas({ document });
+    await waitFor(() => expect(reactFlowMockState.props?.nodes as unknown[]).toHaveLength(2));
+    const workingDocument = useDatabaseErStore.getState().documentsByFileId['db-search-guard-file'];
+
+    fireEvent.change(screen.getByRole('textbox', { name: '搜索表' }), {
+      target: { value: 'ORDERS' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '数据库筛选' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: '数据库二' }));
+    await waitFor(() =>
+      expect(
+        (reactFlowMockState.props?.nodes as Array<{ id: string }>).map((node) => node.id),
+      ).toEqual(['table-blank-application']),
+    );
+    expect(reactFlowMockState.props?.edges).toEqual([]);
+    expect(screen.getByRole('textbox', { name: '搜索表' })).toHaveValue('ORDERS');
+    expect(screen.getByText('1/1')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '数据库筛选' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: '全部数据库' }));
+    await waitFor(() => expect(reactFlowMockState.props?.nodes as unknown[]).toHaveLength(2));
+    expect(useDatabaseErStore.getState().documentsByFileId['db-search-guard-file']).toBe(
+      workingDocument,
+    );
+    expect(useDatabaseErStore.getState().selectedGroupByFileId['db-search-guard-file']).toBe(
+      'group-business',
+    );
+  });
+
+  it('publishes a single selected relationship through the shared host command and preserves the graph', async () => {
+    const { document, relation } = seedPublishedRelationFixture();
+    const pending = createDeferred<{ relation: MetadataRelationSnapshot }>();
+    const commands = {
+      execute: vi.fn((command: string) =>
+        command === 'locode.database.saveMetadataRelation' ? pending.promise : undefined,
+      ),
+    };
+    const { markDirty } = renderCanvas({ document, commands });
+    await selectCanvasRelation();
+    const workingDocument =
+      useDatabaseErStore.getState().documentsByFileId['db-search-guard-file']!;
+    const publish = await screen.findByRole('button', { name: /发布当前关联/ });
+    fireEvent.click(publish);
+    fireEvent.click(publish);
+    expect(commands.execute).toHaveBeenCalledWith('locode.database.saveMetadataRelation', {
+      fileId: 'db-search-guard-file',
+      resourceId: 'resource-1',
+      relationId: undefined,
+      parentTableId: relation.parentTableId,
+      childTableId: relation.childTableId,
+      relationName: relation.relationName,
+      relationDetail: relation.relationDetail,
+      relationComment: undefined,
+    });
+    expect(
+      commands.execute.mock.calls.filter(
+        ([command]) => command === 'locode.database.saveMetadataRelation',
+      ),
+    ).toHaveLength(1);
+    expect(screen.getByRole('textbox', { name: '关联名称' })).toBeDisabled();
+    await act(async () => pending.resolve({ relation }));
+    expect(await screen.findByText('关联已发布')).toBeInTheDocument();
+    const next = useDatabaseErStore.getState().documentsByFileId['db-search-guard-file']!;
+    expect(next.nodes).toBe(workingDocument.nodes);
+    expect(next.edges[0]).toMatchObject({
+      ...workingDocument.edges[0],
+      data: { ...workingDocument.edges[0]!.data, metadataRelationId: relation.relationId },
+    });
+    expect(markDirty).toHaveBeenCalledWith(true);
+    expect(
+      commands.execute.mock.calls.some(([command]) => command === 'locode.database.publishTable'),
+    ).toBe(false);
+  });
+
+  it('does not replay a single relation publication when the host reports a committed refresh failure', async () => {
+    const { document } = seedPublishedRelationFixture();
+    const commands = {
+      execute: vi.fn(async (command: string) => {
+        if (command === 'locode.database.saveMetadataRelation')
+          throw Object.assign(new Error('关系已保存，但刷新失败'), { committed: true });
+        return undefined;
+      }),
+    };
+    renderCanvas({ document, commands });
+    await selectCanvasRelation();
+    fireEvent.click(await screen.findByRole('button', { name: /发布当前关联/ }));
+    expect(await screen.findByText(/关联已提交，结果待核对/)).toBeInTheDocument();
+    const publish = screen.getByRole('button', { name: /发布当前关联/ });
+    expect(publish).toBeDisabled();
+    fireEvent.click(publish);
+    expect(
+      commands.execute.mock.calls.filter(
+        ([command]) => command === 'locode.database.saveMetadataRelation',
+      ),
+    ).toHaveLength(1);
+  });
+
+  it('does not apply a late single-relation publication after switching database files', async () => {
+    const { document, relation } = seedPublishedRelationFixture();
+    const pending = createDeferred<{ relation: MetadataRelationSnapshot }>();
+    const commands = {
+      execute: vi.fn((command: string) =>
+        command === 'locode.database.saveMetadataRelation' ? pending.promise : undefined,
+      ),
+    };
+    const view = renderCanvas({ document, commands });
+    await selectCanvasRelation();
+    fireEvent.click(await screen.findByRole('button', { name: /发布当前关联/ }));
+    const other: DatabaseERDocument = { ...createDocument(), id: 'other-design', name: '其他设计' };
+    useDatabaseErStore.getState().setDocument('other-file', other);
+    useDatabaseErStore
+      .getState()
+      .setCompareResult(
+        'other-file',
+        compareDatabaseSchemas(other, createMockRemoteSnapshot(other)),
+      );
+    view.rerender(
+      <ERCanvasRenderer context={createContext(other, { commands, fileId: 'other-file' })} />,
+    );
+    await act(async () => pending.resolve({ relation }));
+    expect(useDatabaseErStore.getState().documentsByFileId['other-file']!.edges).toEqual(
+      other.edges,
+    );
+    expect(
+      useDatabaseErStore.getState().documentsByFileId['db-search-guard-file']!.edges[0]!.data
+        ?.metadataRelationId,
+    ).toBeUndefined();
+    expect(screen.queryByText('关联已发布')).not.toBeInTheDocument();
+  });
+
   it('freezes the current filtered view for the toolbar batch picker and preserves canvas layout', async () => {
     const document = createLocodeResourceDocument();
     const bundle = createPublishedBlankCertSchemaBundle(
@@ -576,7 +812,18 @@ describe('ER canvas search guard', () => {
     reactFlowMockState.instance.fitView.mockClear();
     reactFlowMockState.instance.setViewport.mockClear();
     fireEvent.click(screen.getByRole('button', { name: '发布 (3)' }));
-    const panel = await screen.findByRole('dialog', { name: '批量发布表' });
+    const panel = await screen.findByRole('dialog', { name: '发布' });
+    expect(within(panel).getByRole('tab', { name: '发布表' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    fireEvent.click(within(panel).getByRole('tab', { name: '发布关联' }));
+    expect(within(panel).getByRole('tab', { name: '发布关联' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(within(panel).getByRole('button', { name: '发布关联信息' })).toBeDisabled();
+    fireEvent.click(within(panel).getByRole('tab', { name: '发布表' }));
     expect(within(panel).queryByRole('checkbox', { name: '选择表 APPLY_USERINFO' })).toBeNull();
     fireEvent.change(within(panel).getByRole('combobox', { name: '操作范围' }), {
       target: { value: 'database' },
