@@ -1,5 +1,6 @@
 import {
   App,
+  Alert,
   Button,
   Empty,
   Form,
@@ -193,21 +194,6 @@ const INDEX_TYPE_OPTIONS = [
   { value: 'RTREE', label: 'RTREE' },
   { value: 'SPATIAL', label: 'SPATIAL' },
 ];
-
-const SQL_RESERVED_FIELD_TYPES = new Set([
-  'int',
-  'integer',
-  'bigint',
-  'long',
-  'date',
-  'datetime',
-  'time',
-  'timestamp',
-  'boolean',
-  'bool',
-  'text',
-  'json',
-]);
 
 const AUTO_RULE_TYPE_OPTIONS = [
   { value: 'N', label: '无' },
@@ -685,30 +671,6 @@ function buildFieldUpdateValues(
   };
 }
 
-function formatSqlIdentifier(value: string): string {
-  const trimmed = value.trim();
-  return trimmed || '-';
-}
-
-function formatSqlType(column: AdminDatabaseColumnRow): string {
-  const fieldType = String(column.fieldType || 'string').trim();
-  const normalized = fieldType.toLowerCase();
-  const length = column.maxLength;
-  const scale = column.scale;
-  if (['string', 'varchar', 'char'].includes(normalized)) {
-    return `${normalized === 'char' ? 'CHAR' : 'VARCHAR'}(${length || 255})`;
-  }
-  if (['decimal', 'number', 'numeric'].includes(normalized)) {
-    return `DECIMAL(${length || 18}${scale ? `, ${scale}` : ''})`;
-  }
-  if (['int', 'integer'].includes(normalized)) return 'INT';
-  if (['long', 'bigint'].includes(normalized)) return 'BIGINT';
-  if (['bool', 'boolean'].includes(normalized)) return 'BOOLEAN';
-  if (normalized === 'datetime') return 'DATETIME';
-  if (SQL_RESERVED_FIELD_TYPES.has(normalized)) return normalized.toUpperCase();
-  return fieldType.toUpperCase();
-}
-
 function normalizeDictionaryOptions(value: unknown): Array<{ value: string; label: string }> {
   return extractRows(value)
     .map((row) => {
@@ -746,40 +708,6 @@ function getFieldTypeLabel(
     fieldTypeLabels?.[fieldType.toLowerCase()] ??
     fieldTypeLabels?.[fieldType.toUpperCase()]
   );
-}
-
-function buildCreateTableDdl(
-  values: Partial<AdminDatabaseTableFormValues>,
-  columns: AdminDatabaseColumnRow[],
-  indexes: AdminDatabaseIndexRow[],
-): string {
-  const tableName = formatSqlIdentifier(values.tableName ?? '');
-  const validColumns = columns.filter((item) => item.columnName.trim());
-  const primaryKeys = validColumns.filter((item) => item.primaryKey).map((item) => item.columnName);
-  const columnLines = validColumns.map((column) => {
-    const parts = [
-      `  ${formatSqlIdentifier(column.columnName)} ${formatSqlType(column)}`,
-      column.mandatory || column.primaryKey ? 'NOT NULL' : '',
-      column.columnComment ? `COMMENT '${column.columnComment.replaceAll("'", "''")}'` : '',
-    ].filter(Boolean);
-    return parts.join(' ');
-  });
-  if (primaryKeys.length) {
-    columnLines.push(`  PRIMARY KEY (${primaryKeys.map(formatSqlIdentifier).join(', ')})`);
-  }
-  const tableComment = values.tableComment?.trim()
-    ? ` COMMENT='${values.tableComment.trim().replaceAll("'", "''")}'`
-    : '';
-  const createSql = [`CREATE TABLE ${tableName} (`, columnLines.join(',\n'), `)${tableComment};`]
-    .filter(Boolean)
-    .join('\n');
-  const indexSql = indexes
-    .filter((item) => item.indexName.trim() && item.indexFields.trim())
-    .map((item) => {
-      const indexType = item.indexType === 'UNIQUE' ? 'UNIQUE ' : '';
-      return `CREATE ${indexType}INDEX ${formatSqlIdentifier(item.indexName)} ON ${tableName} (${formatSqlIdentifier(item.indexFields)});`;
-    });
-  return [createSql, ...indexSql].join('\n\n');
 }
 
 function buildSelectedTableIds(rows: AdminDatabaseTableRow[]): string[] {
@@ -976,7 +904,8 @@ export function AdminDatabaseView({
   const [tableDesignerIndexes, setTableDesignerIndexes] = useState<AdminDatabaseIndexRow[]>([]);
   const [tableDesignerTab, setTableDesignerTab] = useState('fields');
   const [tableDesignerDdlType, setTableDesignerDdlType] = useState(DEFAULT_TABLE_DESIGNER_DDL_TYPE);
-  const [tableDesignerDdlPreview, setTableDesignerDdlPreview] = useState('');
+  const [tableDesignerDdlPreview, setTableDesignerDdlPreview] = useState<string | null>(null);
+  const [tableDesignerDdlError, setTableDesignerDdlError] = useState('');
   const [tableDesignerDdlLoading, setTableDesignerDdlLoading] = useState(false);
   const [tableSqlImportOpen, setTableSqlImportOpen] = useState(false);
   const [tableSqlImportLoading, setTableSqlImportLoading] = useState(false);
@@ -1146,8 +1075,6 @@ export function AdminDatabaseView({
   const batchReferenceType = Form.useWatch('referenceType', batchFieldUpdateForm) ?? '';
   const batchCheckRuleId = Form.useWatch('checkRuleId', batchFieldUpdateForm) ?? '';
   const batchCreatePrimaryKey = Form.useWatch('primaryKey', batchFieldCreateForm) ?? false;
-  const tableDesignerTableName = Form.useWatch('tableName', tableDesignerForm) ?? '';
-  const tableDesignerTableComment = Form.useWatch('tableComment', tableDesignerForm) ?? '';
   const columnDragSensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
   );
@@ -1160,24 +1087,6 @@ export function AdminDatabaseView({
     () => parseRuleParamDefinitions(selectedBatchRule?.ruleParamDesc),
     [selectedBatchRule?.ruleParamDesc],
   );
-  const tableDesignerLocalDdlPreview = useMemo(
-    () =>
-      buildCreateTableDdl(
-        {
-          tableName: tableDesignerTableName,
-          tableComment: tableDesignerTableComment,
-        },
-        tableDesignerColumns,
-        tableDesignerIndexes,
-      ),
-    [tableDesignerColumns, tableDesignerIndexes, tableDesignerTableComment, tableDesignerTableName],
-  );
-  const tableDesignerResolvedDdlPreview = useMemo(() => {
-    if (!tableDesignerSource?.tableId) {
-      return tableDesignerLocalDdlPreview;
-    }
-    return tableDesignerDdlPreview || tableDesignerLocalDdlPreview;
-  }, [tableDesignerDdlPreview, tableDesignerLocalDdlPreview, tableDesignerSource?.tableId]);
   const tableDesignerDdlTypeOptions = useMemo(
     () =>
       URL_RESOURCE_TYPE_OPTIONS.map((item) => ({
@@ -1201,7 +1110,8 @@ export function AdminDatabaseView({
 
   const resetTableDesignerDdlPreview = useCallback(() => {
     tableDesignerDdlRequestIdRef.current += 1;
-    setTableDesignerDdlPreview('');
+    setTableDesignerDdlPreview(null);
+    setTableDesignerDdlError('');
     setTableDesignerDdlLoading(false);
   }, []);
 
@@ -1214,6 +1124,8 @@ export function AdminDatabaseView({
     const requestId = tableDesignerDdlRequestIdRef.current + 1;
     tableDesignerDdlRequestIdRef.current = requestId;
     setTableDesignerDdlLoading(true);
+    setTableDesignerDdlPreview(null);
+    setTableDesignerDdlError('');
     const result = await invoke('previewTableSql', {
       record: {
         tableId,
@@ -1225,8 +1137,9 @@ export function AdminDatabaseView({
       return;
     }
     if (!result.ok) {
-      setTableDesignerDdlPreview('');
+      setTableDesignerDdlPreview(null);
       setTableDesignerDdlLoading(false);
+      setTableDesignerDdlError(result.reason ?? 'DDL 预览读取失败。');
       void message.error(result.reason ?? 'DDL 预览读取失败。');
       return;
     }
@@ -4121,6 +4034,11 @@ export function AdminDatabaseView({
                 disabled: tableDesignerMode === 'create',
                 children: (
                   <>
+                    <Alert
+                      type="info"
+                      message="SQL 预览基于已保存的草稿，未保存的修改不包含在内。"
+                      style={{ marginBottom: 10 }}
+                    />
                     <Radio.Group
                       value={tableDesignerDdlType}
                       style={{ marginBottom: 10 }}
@@ -4128,12 +4046,20 @@ export function AdminDatabaseView({
                       disabled={tableDesignerDdlLoading}
                       onChange={(event) => setTableDesignerDdlType(getAdminInputEventValue(event))}
                     />
-                    <MonacoContent
-                      value={tableDesignerResolvedDdlPreview}
-                      language="sql"
-                      height={420}
-                      readOnly
-                    />
+                    {tableDesignerDdlLoading ? (
+                      <Alert type="info" message="正在读取 SQL 预览…" />
+                    ) : tableDesignerDdlError ? (
+                      <Alert type="error" message={tableDesignerDdlError} />
+                    ) : tableDesignerDdlPreview === '' ? (
+                      <Alert type="info" message="当前没有待发布 SQL，无结构变更。" />
+                    ) : tableDesignerDdlPreview !== null ? (
+                      <MonacoContent
+                        value={tableDesignerDdlPreview}
+                        language="sql"
+                        height={420}
+                        readOnly
+                      />
+                    ) : null}
                   </>
                 ),
               },

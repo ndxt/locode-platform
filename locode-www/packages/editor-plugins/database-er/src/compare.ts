@@ -1,4 +1,6 @@
 import { resourceDocument } from './resource-partitions';
+import { DATABASE_FIELD_TYPES } from '@shenbi/schema';
+import { mapBackendDatabaseTypeToDatabaseType } from './resource-adapters';
 import {
   cloneDraftDatabaseSnapshot,
   cloneMetadataDatabaseSnapshot,
@@ -17,6 +19,7 @@ import type {
   DatabaseCompareKind,
   DatabaseCompareResult,
   DatabaseERDocument,
+  DatabaseType,
   DeleteIntentAction,
   DraftColumnSnapshot,
   DraftDatabaseSnapshot,
@@ -62,7 +65,7 @@ function clonePersistedColumn(column: ColumnDef): ColumnDef {
     ...(column.propertyName ? { propertyName: column.propertyName } : {}),
     ...(column.notNull ? { notNull: true } : {}),
     ...(column.autoIncrement ? { autoIncrement: true } : {}),
-    ...(column.defaultValue ? { defaultValue: column.defaultValue } : {}),
+    ...(column.defaultValue !== undefined ? { defaultValue: column.defaultValue } : {}),
     ...(column.autoCreateRule ? { autoCreateRule: column.autoCreateRule } : {}),
     ...(column.autoCreateCondition ? { autoCreateCondition: column.autoCreateCondition } : {}),
     ...(column.autoCreateParam ? { autoCreateParam: column.autoCreateParam } : {}),
@@ -87,7 +90,7 @@ function toDraftColumn(column: DraftColumnSnapshot): DraftColumnSnapshot {
     ...(column.fieldType ? { fieldType: column.fieldType } : {}),
     ...(column.notNull ? { notNull: true } : {}),
     ...(column.autoIncrement ? { autoIncrement: true } : {}),
-    ...(column.defaultValue ? { defaultValue: column.defaultValue } : {}),
+    ...(column.defaultValue !== undefined ? { defaultValue: column.defaultValue } : {}),
     ...(column.autoCreateRule ? { autoCreateRule: column.autoCreateRule } : {}),
     ...(column.autoCreateCondition ? { autoCreateCondition: column.autoCreateCondition } : {}),
     ...(column.autoCreateParam ? { autoCreateParam: column.autoCreateParam } : {}),
@@ -108,7 +111,16 @@ const TYPE_ALIASES = new Map<string, string>([
   ['LONG', 'BIGINT'],
   ['INT8', 'BIGINT'],
   ['BOOL', 'BOOLEAN'],
+  ['DOUBLE PRECISION', 'DOUBLE'],
+  ['NUMERIC', 'DECIMAL'],
+  ['NUMBER', 'DECIMAL'],
   ['CLOB', 'TEXT'],
+  ['NCLOB', 'TEXT'],
+  ['CHARACTER LARGE OBJECT', 'TEXT'],
+  ['LONGTEXT', 'TEXT'],
+  ['BINARY VARYING', 'BLOB'],
+  ['VARBINARY', 'BLOB'],
+  ['BINARY LARGE OBJECT', 'BLOB'],
 ]);
 
 const VARIABLE_LENGTH_TYPES = new Set(['VARCHAR', 'NVARCHAR', 'VARBINARY']);
@@ -219,6 +231,110 @@ function formatColumnTypeParts(parts: NormalizedColumnType): string {
   return parts.args.length > 0 ? `${parts.base}(${parts.args.join(',')})` : parts.base;
 }
 
+/** Project logical design codes through FieldType's current DDL mapping for comparison only. */
+function resolveComparisonTypeParts(
+  column: ColumnTypeLike,
+  databaseType?: DatabaseType,
+): NormalizedColumnType {
+  const logical = DATABASE_FIELD_TYPES.find(
+    (value) => value.toUpperCase() === column.type.trim().toUpperCase(),
+  );
+  if (!logical || !databaseType || databaseType === 'generic')
+    return resolveDisplayTypeParts(column);
+  const oracle = databaseType === 'oracle';
+  const sqlserver = databaseType === 'sqlserver';
+  let type: string;
+  let length = column.length;
+  let scale = column.scale;
+  switch (logical) {
+    case 'string':
+      type = 'VARCHAR';
+      length = length && length > 0 ? length : 64;
+      break;
+    case 'decimal':
+      type = 'DECIMAL';
+      length = length && length > 0 ? length : 24;
+      break;
+    case 'money':
+      if (databaseType === 'postgresql') return { base: 'MONEY', args: [] };
+      type = 'DECIMAL';
+      length = 24;
+      scale = 4;
+      break;
+    case 'fileId':
+    case 'enum':
+      type = 'VARCHAR';
+      length = 64;
+      scale = undefined;
+      break;
+    case 'boolean':
+      type = 'VARCHAR';
+      length = 1;
+      scale = undefined;
+      break;
+    case 'identity':
+    case 'long':
+      type = oracle
+        ? 'DECIMAL'
+        : logical === 'identity' && databaseType === 'postgresql'
+          ? 'INT'
+          : 'BIGINT';
+      if (oracle) {
+        length = 18;
+        scale = 0;
+      }
+      break;
+    case 'integer':
+      type = oracle ? 'DECIMAL' : 'INT';
+      if (oracle) {
+        length = 10;
+        scale = 0;
+      }
+      break;
+    case 'float':
+    case 'double':
+      type =
+        oracle || sqlserver || databaseType === 'postgresql'
+          ? 'DECIMAL'
+          : logical === 'float' && databaseType === 'mysql'
+            ? 'FLOAT'
+            : 'DOUBLE';
+      if (type === 'DECIMAL') {
+        length = length && length > 0 ? length : 24;
+      }
+      break;
+    case 'date':
+      type = sqlserver ? 'DATETIME' : 'DATE';
+      break;
+    case 'datetime':
+      type = oracle ? 'DATE' : databaseType === 'mysql' || sqlserver ? 'DATETIME' : 'TIMESTAMP';
+      break;
+    case 'timestamp':
+      type = 'TIMESTAMP';
+      break;
+    case 'text':
+    case 'object':
+      type = 'TEXT';
+      break;
+    case 'bytes':
+    case 'file':
+      type = 'BLOB';
+      break;
+  }
+  const parts = resolveDisplayTypeParts({
+    ...column,
+    type,
+    ...(length !== undefined ? { length } : {}),
+    ...(scale !== undefined ? { scale } : {}),
+  });
+  if (parts.base === 'DECIMAL' && parts.args[1] === '0') parts.args.pop();
+  return parts;
+}
+
+function columnAutoIncrement(column: ColumnTypeLike & { autoIncrement?: boolean }) {
+  return column.type.trim().toLowerCase() === 'identity' || Boolean(column.autoIncrement);
+}
+
 function formatColumnTypeForDisplay(
   column: ColumnDef | DraftColumnSnapshot | MetadataColumnSnapshot | PhysicalColumnSnapshot,
 ): string {
@@ -253,7 +369,7 @@ function toDisplayColumn(
     ...(column.propertyName ? { propertyName: column.propertyName } : {}),
     ...(column.notNull ? { notNull: true } : {}),
     ...(column.autoIncrement ? { autoIncrement: true } : {}),
-    ...(column.defaultValue ? { defaultValue: column.defaultValue } : {}),
+    ...(column.defaultValue !== undefined ? { defaultValue: column.defaultValue } : {}),
     ...(column.autoCreateRule ? { autoCreateRule: column.autoCreateRule } : {}),
     ...(column.autoCreateCondition ? { autoCreateCondition: column.autoCreateCondition } : {}),
     ...(column.autoCreateParam ? { autoCreateParam: column.autoCreateParam } : {}),
@@ -276,6 +392,7 @@ function toMetadataTable(node: TableNode): MetadataTableSnapshot {
   return {
     id: node.id,
     tableName: node.data.tableName,
+    ...(node.data.tableType ? { tableType: node.data.tableType } : {}),
     ...readTableBusinessProperties(node.data),
     ...(typeof node.data.tableLabelName === 'string'
       ? { tableLabelName: node.data.tableLabelName }
@@ -294,20 +411,57 @@ function findTable(document: DatabaseERDocument, tableName: string) {
   );
 }
 
-// Keep literal semantics aligned with backend TableDdlDefaults: H2 Unicode literals,
-// SQL-escaped quotes and MySQL bare values describe the same default.
-function normalizeDefaultValue(value: string | undefined): string {
-  let normalized = (value ?? '').trim();
-  if (/^u&'.*'$/is.test(normalized)) {
-    normalized = `'${normalized
-      .slice(3, -1)
-      .replace(/\\\\|\\([0-9a-f]{4})/gi, (escape, hex) =>
-        hex ? String.fromCharCode(Number.parseInt(hex, 16)) : escape.slice(0, 1),
-      )}'`;
-  }
-  return normalized.startsWith("'") && normalized.endsWith("'") && normalized.length >= 2
-    ? normalized.slice(1, -1).replace(/''/g, "'")
+// Preserve SQL semantics: no default, empty literal and expression are distinct.
+// Bare text is a JDBC string literal only when the source and MySQL type establish it.
+function normalizeDefaultValue(
+  column: DraftColumnSnapshot | MetadataColumnSnapshot | PhysicalColumnSnapshot,
+  databaseType: DatabaseType | undefined,
+  jdbcDefault: boolean,
+): string {
+  const value = column.defaultValue;
+  if (value === undefined) return '';
+  const normalized = value.trim();
+  const type = resolveComparisonTypeParts(column, databaseType).base;
+  const stringType = ['VARCHAR', 'NVARCHAR', 'CHAR', 'NCHAR', 'TEXT'].includes(type);
+  const mysqlLiteral = jdbcDefault && databaseType === 'mysql' && stringType;
+  if (mysqlLiteral && !normalized.startsWith('(')) return `literal:${value}`;
+  if (!normalized) return mysqlLiteral ? `literal:${value}` : '';
+  const unicodeLiteral = /^u&'(?:[^']|'')*'$/is.test(normalized);
+  const quoted = unicodeLiteral || /^'(?:[^']|'')*'$/s.test(normalized);
+  let literal = quoted
+    ? normalized.slice(unicodeLiteral ? 3 : 1, -1).replace(/''/g, "'")
     : normalized;
+  if (unicodeLiteral)
+    literal = literal.replace(/\\\\|\\([0-9a-f]{4})/gi, (escape, hex) =>
+      hex ? String.fromCharCode(Number.parseInt(hex, 16)) : escape.slice(0, 1),
+    );
+  const numeric = /^([+-]?)(\d*)(?:\.(\d*))?(?:e([+-]?\d+))?$/i.exec(literal);
+  if (numeric && (numeric[2] || numeric[3])) {
+    if (stringType) return `literal:${literal}`;
+    if (
+      [
+        'INT',
+        'BIGINT',
+        'SMALLINT',
+        'TINYINT',
+        'DECIMAL',
+        'NUMERIC',
+        'NUMBER',
+        'DOUBLE',
+        'FLOAT',
+        'REAL',
+        'MONEY',
+      ].includes(type)
+    ) {
+      const digits = `${numeric[2]}${numeric[3] ?? ''}`.replace(/^0+/, '').replace(/0+$/, '');
+      if (!digits) return 'number:0';
+      const trailing = `${numeric[2]}${numeric[3] ?? ''}`.match(/0+$/)?.[0].length ?? 0;
+      const exponent = Number(numeric[4] ?? 0) - (numeric[3]?.length ?? 0) + trailing;
+      return `number:${numeric[1] === '-' ? '-' : ''}${digits}e${exponent}`;
+    }
+  }
+  if (quoted) return `literal:${literal}`;
+  return `expression:${normalized}`;
 }
 
 function findColumn<T extends { name: string }>(columns: T[], columnName: string) {
@@ -320,7 +474,11 @@ function createDraftSnapshotFromDocument(document: DatabaseERDocument): DraftDat
     id: document.id,
     name: document.name,
     ...(document.databaseType ? { databaseType: document.databaseType } : {}),
-    tables: document.nodes.map(toMetadataTable),
+    tables: document.nodes.map((node) => ({
+      ...toMetadataTable(node),
+      ...(node.data.indexes ? { indexes: node.data.indexes } : {}),
+      ...(node.data.viewSql !== undefined ? { viewSql: node.data.viewSql } : {}),
+    })),
   };
 }
 
@@ -460,10 +618,10 @@ function isMetadataDecimalPrecisionUnknown(
 function areColumnTypesEquivalent(
   leftColumn: ColumnTypeLike,
   rightColumn: ColumnTypeLike,
-  options: { ignoreLength?: boolean } = {},
+  options: { ignoreLength?: boolean; databaseType?: DatabaseType | undefined } = {},
 ) {
-  const left = resolveDisplayTypeParts(leftColumn);
-  const right = resolveDisplayTypeParts(rightColumn);
+  const left = resolveComparisonTypeParts(leftColumn, options.databaseType);
+  const right = resolveComparisonTypeParts(rightColumn, options.databaseType);
   if (left.base === right.base && left.args.join(',') === right.args.join(',')) {
     return true;
   }
@@ -484,12 +642,13 @@ function areColumnTypesEquivalent(
 function areDraftMetadataColumnTypesEquivalent(
   localColumn: DraftColumnSnapshot | PhysicalColumnSnapshot,
   remoteColumn: MetadataColumnSnapshot,
+  databaseType?: DatabaseType,
 ) {
-  if (areColumnTypesEquivalent(localColumn, remoteColumn, { ignoreLength: true })) {
+  if (areColumnTypesEquivalent(localColumn, remoteColumn, { ignoreLength: true, databaseType })) {
     return true;
   }
-  const local = resolveDisplayTypeParts(localColumn);
-  const remote = resolveDisplayTypeParts(remoteColumn);
+  const local = resolveComparisonTypeParts(localColumn, databaseType);
+  const remote = resolveComparisonTypeParts(remoteColumn, databaseType);
   if (isMetadataDecimalPrecisionUnknown(local, remote, remoteColumn)) {
     return true;
   }
@@ -499,18 +658,19 @@ function areDraftMetadataColumnTypesEquivalent(
 function areColumnsEquivalent(
   localColumn: DraftColumnSnapshot | PhysicalColumnSnapshot,
   remoteColumn: MetadataColumnSnapshot,
+  databaseType?: DatabaseType,
 ) {
   return (
     normalizeDatabaseIdentifier(localColumn.name) ===
       normalizeDatabaseIdentifier(remoteColumn.name) &&
-    areDraftMetadataColumnTypesEquivalent(localColumn, remoteColumn) &&
+    areDraftMetadataColumnTypesEquivalent(localColumn, remoteColumn, databaseType) &&
     (localColumn.label ?? '') === (remoteColumn.label ?? '') &&
     Boolean(localColumn.isPrimaryKey) === Boolean(remoteColumn.isPrimaryKey) &&
     Boolean(localColumn.isForeignKey) === Boolean(remoteColumn.isForeignKey) &&
     Boolean(localColumn.notNull) === Boolean(remoteColumn.notNull) &&
-    Boolean(localColumn.autoIncrement) === Boolean(remoteColumn.autoIncrement) &&
-    normalizeDefaultValue(localColumn.defaultValue) ===
-      normalizeDefaultValue(remoteColumn.defaultValue) &&
+    columnAutoIncrement(localColumn) === columnAutoIncrement(remoteColumn) &&
+    normalizeDefaultValue(localColumn, databaseType, false) ===
+      normalizeDefaultValue(remoteColumn, databaseType, true) &&
     (localColumn.comment ?? '') === (remoteColumn.comment ?? '')
   );
 }
@@ -518,6 +678,7 @@ function areColumnsEquivalent(
 function getDraftMetadataColumnDifferenceKeys(
   localColumn: DraftColumnSnapshot | PhysicalColumnSnapshot,
   remoteColumn: MetadataColumnSnapshot,
+  databaseType?: DatabaseType,
 ) {
   const differenceKeys: StructureColumnKey[] = [];
   if (
@@ -525,8 +686,8 @@ function getDraftMetadataColumnDifferenceKeys(
   ) {
     differenceKeys.push('name');
   }
-  const localTypeParts = resolveDisplayTypeParts(localColumn);
-  const remoteTypeParts = resolveDisplayTypeParts(remoteColumn);
+  const localTypeParts = resolveComparisonTypeParts(localColumn, databaseType);
+  const remoteTypeParts = resolveComparisonTypeParts(remoteColumn, databaseType);
   const integerSemanticTypesEquivalent = areIntegerSemanticTypesEquivalent(
     localColumn,
     remoteColumn,
@@ -565,12 +726,12 @@ function getDraftMetadataColumnDifferenceKeys(
   if (Boolean(localColumn.notNull) !== Boolean(remoteColumn.notNull)) {
     differenceKeys.push('notNull');
   }
-  if (Boolean(localColumn.autoIncrement) !== Boolean(remoteColumn.autoIncrement)) {
+  if (columnAutoIncrement(localColumn) !== columnAutoIncrement(remoteColumn)) {
     differenceKeys.push('autoIncrement');
   }
   if (
-    normalizeDefaultValue(localColumn.defaultValue) !==
-    normalizeDefaultValue(remoteColumn.defaultValue)
+    normalizeDefaultValue(localColumn, databaseType, false) !==
+    normalizeDefaultValue(remoteColumn, databaseType, true)
   ) {
     differenceKeys.push('defaultValue');
   }
@@ -664,6 +825,7 @@ function buildColumnDebugTableFields(
 function getPhysicalMetadataColumnDifferenceKeys(
   metadataColumn: MetadataColumnSnapshot,
   physicalColumn: PhysicalColumnSnapshot,
+  databaseType?: DatabaseType,
 ) {
   const differenceKeys: StructureColumnKey[] = [];
   if (
@@ -672,8 +834,8 @@ function getPhysicalMetadataColumnDifferenceKeys(
   ) {
     differenceKeys.push('name');
   }
-  const metadataTypeParts = resolveDisplayTypeParts(metadataColumn);
-  const physicalTypeParts = resolveDisplayTypeParts(physicalColumn);
+  const metadataTypeParts = resolveComparisonTypeParts(metadataColumn, databaseType);
+  const physicalTypeParts = resolveComparisonTypeParts(physicalColumn, databaseType);
   if (metadataTypeParts.base !== physicalTypeParts.base) {
     differenceKeys.push('fieldType');
   }
@@ -695,12 +857,12 @@ function getPhysicalMetadataColumnDifferenceKeys(
   if (Boolean(metadataColumn.notNull) !== Boolean(physicalColumn.notNull)) {
     differenceKeys.push('notNull');
   }
-  if (Boolean(metadataColumn.autoIncrement) !== Boolean(physicalColumn.autoIncrement)) {
+  if (columnAutoIncrement(metadataColumn) !== columnAutoIncrement(physicalColumn)) {
     differenceKeys.push('autoIncrement');
   }
   if (
-    normalizeDefaultValue(metadataColumn.defaultValue) !==
-    normalizeDefaultValue(physicalColumn.defaultValue)
+    normalizeDefaultValue(metadataColumn, databaseType, true) !==
+    normalizeDefaultValue(physicalColumn, databaseType, true)
   ) {
     differenceKeys.push('defaultValue');
   }
@@ -827,7 +989,11 @@ function logDraftMetadataDifferences(
         status: column.status,
         differenceKeys:
           column.localColumn && column.remoteColumn
-            ? getDraftMetadataColumnDifferenceKeys(column.localColumn, column.remoteColumn)
+            ? getDraftMetadataColumnDifferenceKeys(
+                column.localColumn,
+                column.remoteColumn,
+                draftSnapshot.databaseType,
+              )
             : [],
         draft: buildColumnDebugPayload(column.localColumn),
         metadata: buildColumnDebugPayload(column.remoteColumn),
@@ -875,19 +1041,21 @@ function logDraftMetadataDifferences(
 function areMetadataAndPhysicalColumnsEquivalent(
   metadataColumn: MetadataColumnSnapshot,
   physicalColumn: PhysicalColumnSnapshot,
+  databaseType?: DatabaseType,
 ) {
   return (
     normalizeDatabaseIdentifier(metadataColumn.name) ===
       normalizeDatabaseIdentifier(physicalColumn.name) &&
     areColumnTypesEquivalent(metadataColumn, physicalColumn, {
       ignoreLength: true,
+      databaseType,
     }) &&
     Boolean(metadataColumn.isPrimaryKey) === Boolean(physicalColumn.isPrimaryKey) &&
     Boolean(metadataColumn.isForeignKey) === Boolean(physicalColumn.isForeignKey) &&
     Boolean(metadataColumn.notNull) === Boolean(physicalColumn.notNull) &&
-    Boolean(metadataColumn.autoIncrement) === Boolean(physicalColumn.autoIncrement) &&
-    normalizeDefaultValue(metadataColumn.defaultValue) ===
-      normalizeDefaultValue(physicalColumn.defaultValue)
+    columnAutoIncrement(metadataColumn) === columnAutoIncrement(physicalColumn) &&
+    normalizeDefaultValue(metadataColumn, databaseType, true) ===
+      normalizeDefaultValue(physicalColumn, databaseType, true)
   );
 }
 
@@ -900,6 +1068,7 @@ function compareColumns(
   localColumns: Array<DraftColumnSnapshot | PhysicalColumnSnapshot>,
   remoteColumns: MetadataColumnSnapshot[],
   deleteIntentActions: DeleteIntentAction[],
+  databaseType?: DatabaseType,
 ): ColumnCompareState[] {
   const seen = new Set<string>();
   const orderedNames = [
@@ -917,10 +1086,12 @@ function compareColumns(
     const localColumn = findColumn(localColumns, columnName);
     const remoteColumn = findColumn(remoteColumns, columnName);
     if (localColumn && remoteColumn) {
-      const status = areColumnsEquivalent(localColumn, remoteColumn) ? 'synced' : 'different';
+      const status = areColumnsEquivalent(localColumn, remoteColumn, databaseType)
+        ? 'synced'
+        : 'different';
       const changedFields =
         status === 'different'
-          ? getDraftMetadataColumnDifferenceKeys(localColumn, remoteColumn)
+          ? getDraftMetadataColumnDifferenceKeys(localColumn, remoteColumn, databaseType)
           : [];
       const presentation = resolveComparePresentation(
         status,
@@ -980,6 +1151,8 @@ function compareTable(
   metadataTable: MetadataTableSnapshot | undefined,
   localNodeId: string | undefined,
   deleteIntentActions: DeleteIntentAction[],
+  databaseType?: DatabaseType,
+  physicalTable?: PhysicalTableSnapshot,
 ): TableCompareState {
   if (localTable && metadataTable) {
     const columns = compareColumns(
@@ -987,14 +1160,57 @@ function compareTable(
       localTable.columns,
       metadataTable.columns,
       deleteIntentActions,
+      databaseType,
     );
     const localProperties = toTablePropertyValues(localTable);
     const metadataProperties = toTablePropertyValues(metadataTable);
     const propertiesMatch = (
       ['tableLabelName', 'tableComment', ...tableBusinessPropertyKeys] as const
     ).every((key) => localProperties[key] === metadataProperties[key]);
+    const changedFields: NonNullable<TableCompareState['changedFields']> = [];
+    if ('indexes' in localTable && localTable.indexes?.length && physicalTable?.indexes) {
+      const signature = (index: NonNullable<PhysicalTableSnapshot['indexes']>[number]) =>
+        JSON.stringify([
+          normalizeDatabaseIdentifier(index.indexName),
+          ({ N: 'NORMAL', U: 'UNIQUE', H: 'HASH' } as Record<string, string>)[
+            index.indexType.toUpperCase()
+          ] ?? index.indexType.toUpperCase(),
+          index.indexFields.map(normalizeDatabaseIdentifier),
+        ]);
+      const physicalByName = new Map(
+        physicalTable.indexes.map((index) => [
+          normalizeDatabaseIdentifier(index.indexName),
+          signature(index),
+        ]),
+      );
+      // Index publication is additive. Omission never authorizes dropping an existing index.
+      if (
+        localTable.indexes.some(
+          (index) =>
+            physicalByName.get(normalizeDatabaseIdentifier(index.indexName)) !== signature(index),
+        )
+      )
+        changedFields.push('indexes');
+    }
+    if (
+      'viewSql' in localTable &&
+      localTable.viewSql?.trim() &&
+      physicalTable?.viewSql !== undefined
+    ) {
+      const normalizeView = (sql: string) => sql.trim().replace(/;\s*$/, '');
+      if (normalizeView(localTable.viewSql) !== normalizeView(physicalTable.viewSql))
+        changedFields.push('viewSql');
+    }
+    if (
+      localTable.tableType &&
+      metadataTable.tableType &&
+      localTable.tableType !== metadataTable.tableType
+    )
+      changedFields.push('tableType');
     const status =
-      propertiesMatch && columns.every((column) => column.status === 'synced')
+      propertiesMatch &&
+      changedFields.length === 0 &&
+      columns.every((column) => column.status === 'synced')
         ? 'synced'
         : 'different';
     const presentation = resolveComparePresentation(
@@ -1020,6 +1236,7 @@ function compareTable(
           }
         : {}),
       columns,
+      ...(changedFields.length ? { changedFields } : {}),
       ...('publishStatus' in localTable && localTable.publishStatus
         ? { publishStatus: localTable.publishStatus }
         : {}),
@@ -1346,6 +1563,7 @@ function buildDraftMetadataCompareTables(
   metadataSnapshot: MetadataDatabaseSnapshot,
   localNodeByName: Map<string, TableNode>,
   deleteIntentActions: DeleteIntentAction[],
+  physicalDrift: PhysicalDriftResult,
 ): TableCompareState[] {
   const draftByName = new Map(
     draftSnapshot.tables.map((table) => [normalizeDatabaseIdentifier(table.tableName), table]),
@@ -1371,6 +1589,10 @@ function buildDraftMetadataCompareTables(
       metadataByName.get(tableName),
       localNodeByName.get(tableName)?.id,
       deleteIntentActions,
+      metadataSnapshot.databaseType ?? draftSnapshot.databaseType,
+      physicalDrift.tables.find(
+        (entry) => normalizeDatabaseIdentifier(entry.tableName) === tableName,
+      )?.physicalTable,
     );
     return table;
   });
@@ -1382,6 +1604,7 @@ export function computePhysicalDrift(
   metadataSnapshot: MetadataDatabaseSnapshot,
   physicalSnapshot: {
     tables: PhysicalTableSnapshot[];
+    databaseType?: DatabaseType;
   },
 ): PhysicalDriftResult {
   const metadataByName = new Map(
@@ -1431,7 +1654,11 @@ export function computePhysicalDrift(
         if (metadataColumn && physicalColumn) {
           return {
             columnName: metadataColumn.name,
-            status: areMetadataAndPhysicalColumnsEquivalent(metadataColumn, physicalColumn)
+            status: areMetadataAndPhysicalColumnsEquivalent(
+              metadataColumn,
+              physicalColumn,
+              physicalSnapshot.databaseType ?? metadataSnapshot.databaseType,
+            )
               ? 'matched'
               : 'different',
             metadataColumn,
@@ -1518,6 +1745,10 @@ function buildPushPreview(compareTables: TableCompareState[]): string[] {
     if (table.compareKind !== 'different' && table.compareKind !== 'delete_intent') {
       continue;
     }
+    for (const key of table.changedFields ?? [])
+      lines.push(
+        `[发布] ${table.tableName} 修改${{ indexes: '索引定义', viewSql: '视图 SQL', tableType: '表类型' }[key]}`,
+      );
     for (const column of table.columns) {
       if (column.compareKind === 'draft_only') {
         lines.push(`[发布] ${table.tableName} 新增字段 ${column.columnName}`);
@@ -1544,6 +1775,10 @@ function buildPullPreview(compareTables: TableCompareState[]): string[] {
     if (table.compareKind !== 'different') {
       continue;
     }
+    for (const key of table.changedFields ?? [])
+      lines.push(
+        `[同步] ${table.tableName} 恢复${{ indexes: '索引定义', viewSql: '视图 SQL', tableType: '表类型' }[key]}`,
+      );
     for (const column of table.columns) {
       if (column.compareKind === 'metadata_only') {
         lines.push(`[同步] ${table.tableName} 拉取字段 ${column.columnName}`);
@@ -1592,6 +1827,7 @@ export function compareDatabaseSchemas(
       const metadata = {
         ...metadataSnapshot,
         id: resourceId,
+        databaseType: mapBackendDatabaseTypeToDatabaseType(resource.databaseType),
         tables: metadataSnapshot.tables.filter(owned),
       };
       const result = compareDatabaseSchemas(resourceDocument(document, resource), metadata, {
@@ -1601,6 +1837,7 @@ export function compareDatabaseSchemas(
               draftSnapshot: {
                 ...options.draftSnapshot,
                 id: resourceId,
+                databaseType: mapBackendDatabaseTypeToDatabaseType(resource.databaseType),
                 tables: options.draftSnapshot.tables.filter(owned),
               },
             }
@@ -1657,6 +1894,7 @@ export function compareDatabaseSchemas(
     nextMetadataSnapshot,
     localNodeByName,
     deleteIntentActions,
+    physicalDrift,
   );
 
   logDraftMetadataDifferences(document, draftSnapshot, draftMetadataTables, {

@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME } from '../src/toolDefinitions.js';
+import {
+  LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME,
+  LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME,
+} from '../src/toolDefinitions.js';
+import { DATABASE_FIELD_TYPES } from '@shenbi/schema';
 import {
   LocodeToolInputValidationError,
   validateLocodeToolInput,
@@ -50,4 +54,26 @@ test('canonical body and non-body descriptors remain distinct and valid', () => 
       }),
     LocodeToolInputValidationError,
   );
+});
+
+test('database draft tools accept all common field types and reject unsupported aliases', () => {
+  const input = {
+    tableName: 'EXAMPLE',
+    tableLabelName: 'Example',
+    columns: DATABASE_FIELD_TYPES.map((fieldType, index) => ({
+      columnName: `FIELD_${index}`,
+      fieldType,
+    })),
+  };
+  assert.equal(validateLocodeToolInput(LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME, input), input);
+  for (const fieldType of ['list', 'number', 'VARCHAR(100)']) {
+    assert.throws(
+      () =>
+        validateLocodeToolInput(LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME, {
+          ...input,
+          columns: [{ columnName: 'VALUE', fieldType }],
+        }),
+      LocodeToolInputValidationError,
+    );
+  }
 });

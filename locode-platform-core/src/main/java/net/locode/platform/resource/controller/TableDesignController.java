@@ -172,19 +172,20 @@ public class TableDesignController extends BaseController {
         return result;
     }
 
-    @Operation(summary = "修改表结构数据")
+    @Operation(summary = "修改表结构数据", description = "expectedFingerprint 必须为编辑开始时读取的 draftFingerprint；共享草稿已变化则拒绝覆盖")
     @PutMapping
     @WrapUpResponseBody
     public ResponseData updateTableStruct(
-            @Parameter(description = "表结构信息", required = true) @RequestBody TableStruct tableStruct,
+            @Parameter(description = "表结构信息及 expectedFingerprint", required = true) @RequestBody JSONObject form,
             HttpServletRequest request) {
+        TableStruct tableStruct = form.toJavaObject(TableStruct.class);
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         TableStruct existing = tableStructManager.getTableStruct(tableStruct.getTableId());
         if (existing != null) applicationResourcesManager.assertDataServicePower(existing.getServiceId(), currentUser.getUserCode());
         applicationResourcesManager.assertDataServicePower(tableStruct.getServiceId(), currentUser.getUserCode());
         tableStruct.setLastUpdator(currentUser.getUserCode());
         tableStruct.setLastUpdateTime(DatetimeOpt.currentUtilDate());
-        tableStructManager.updateTableStruct(tableStruct);
+        tableStructManager.updateTableStruct(tableStruct, form.getString("expectedFingerprint"));
         DataService dataService = metaDataCache.getDataService(tableStruct.getServiceId());
         OperationLogCenter.log(OperationLog.create()
             .module("tableDesign").method("update")

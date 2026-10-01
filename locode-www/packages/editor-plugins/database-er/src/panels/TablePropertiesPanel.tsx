@@ -6,17 +6,21 @@ import type { TableManagerEditState } from './TableManager';
 
 interface TablePropertiesPanelProps {
   editSession?: DatabaseEditSession | undefined;
+  draftFingerprint?: string | undefined;
   values: TablePropertyValues;
   resourceName: string;
   resourceOptions?: DatabaseResourceSummary[] | undefined;
   canRename: boolean;
   readOnly?: boolean | undefined;
-  onSave?: ((values: TablePropertyValues) => void | Promise<void>) | undefined;
+  onSave?:
+    | ((values: TablePropertyValues, expectedFingerprint: string) => void | Promise<string | void>)
+    | undefined;
   onEditStateChange?: ((state: TableManagerEditState) => void) | undefined;
 }
 
 export function TablePropertiesPanel({
   editSession,
+  draftFingerprint = '',
   values,
   resourceName,
   resourceOptions,
@@ -27,10 +31,15 @@ export function TablePropertiesPanel({
 }: TablePropertiesPanelProps) {
   const [draft, setDraft] = useDatabaseEditState(editSession, 'tableProperties', values);
   const [baseline, setBaseline] = useDatabaseEditState(editSession, 'savedTableProperties', values);
+  const [fingerprint, setFingerprint] = useDatabaseEditState(
+    editSession,
+    'tablePropertiesFingerprint',
+    draftFingerprint,
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const dirty = JSON.stringify(draft) !== JSON.stringify(baseline);
-  const sourceSignature = JSON.stringify(values);
+  const sourceSignature = JSON.stringify([values, draftFingerprint]);
   const appliedSourceRef = useRef<
     { signature: string; session: DatabaseEditSession | undefined } | undefined
   >(undefined);
@@ -41,6 +50,7 @@ export function TablePropertiesPanel({
     appliedSourceRef.current = { signature: sourceSignature, session: editSession };
     setDraft(values);
     setBaseline(values);
+    setFingerprint(draftFingerprint);
   }, [sourceSignature, editSession, dirty, busy]);
   useEffect(() => {
     const state = { dirty, saving: busy };
@@ -72,10 +82,14 @@ export function TablePropertiesPanel({
     setBusy(true);
     setError('');
     try {
-      await onSave?.({
-        ...draft,
-        tableName: canRename ? draft.tableName.trim() : values.tableName,
-      });
+      const nextFingerprint = await onSave?.(
+        {
+          ...draft,
+          tableName: canRename ? draft.tableName.trim() : values.tableName,
+        },
+        fingerprint,
+      );
+      if (typeof nextFingerprint === 'string') setFingerprint(nextFingerprint);
       setBaseline(draft);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));

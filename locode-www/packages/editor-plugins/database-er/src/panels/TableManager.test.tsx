@@ -1,9 +1,10 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { TableManager } from './TableManager';
 import type { DisplayTableNode, TableNode } from '../types';
-import { DatabaseEditSession } from '../edit-sessions';
+import { DatabaseEditSession, DatabaseEditSessions } from '../edit-sessions';
+import { DATABASE_FIELD_TYPES } from '@shenbi/schema';
 
 if (!Element.prototype.scrollIntoView) {
   Element.prototype.scrollIntoView = vi.fn();
@@ -25,6 +26,316 @@ if (!globalThis.IntersectionObserver) {
 }
 
 describe('TableManager', () => {
+  it('opens the existing publish preview from DDL and requires saved structure first', async () => {
+    const node: TableNode = {
+      id: 'ddl',
+      type: 'table',
+      position: { x: 0, y: 0 },
+      data: { tableName: 'T', columns: [{ name: 'AMOUNT', type: 'money', fieldType: 'money' }] },
+    };
+    const display: DisplayTableNode = {
+      ...node,
+      data: {
+        ...node.data,
+        columns: node.data.columns.map((column) => ({
+          ...column,
+          schemaStatus: 'different',
+          displayStatus: 'local_only',
+          compareKind: 'draft_only',
+        })),
+        schemaStatus: 'different',
+        displayStatus: 'different',
+        compareKind: 'different',
+        statusOrigin: 'both',
+      },
+    };
+    const preview = vi.fn();
+    render(
+      <TableManager
+        documentNode={node}
+        displayNode={display}
+        onClose={() => {}}
+        onUpdateColumns={() => {}}
+        onUpdateTableName={() => {}}
+        onPublishTable={preview}
+        canPublishTable
+      />,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: 'DDL' }));
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '查看发布预览' }));
+    expect(preview).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('tab', { name: '表结构' }));
+    fireEvent.click(screen.getByRole('button', { name: '新增字段' }));
+    await screen.findByDisplayValue('NEW_COLUMN');
+    fireEvent.click(screen.getByRole('tab', { name: 'DDL' }));
+    expect(screen.getByRole('button', { name: '查看发布预览' })).toBeDisabled();
+    expect(screen.getByText('请先保存草稿改动')).toBeInTheDocument();
+    expect(preview).toHaveBeenCalledTimes(1);
+  });
+
+  it('explains a published table without pending SQL rather than creating a local SQL string', () => {
+    const node: TableNode = {
+      id: 'ddl-empty',
+      type: 'table',
+      position: { x: 0, y: 0 },
+      data: { tableName: 'T', columns: [{ name: 'ID', type: 'long' }] },
+    };
+    const display = withCompareKinds({
+      ...node,
+      data: {
+        ...node.data,
+        columns: node.data.columns.map((column) => ({
+          ...column,
+          schemaStatus: 'synced',
+          displayStatus: 'synced',
+        })),
+        schemaStatus: 'synced',
+        displayStatus: 'synced',
+        statusOrigin: 'both',
+      },
+    } as DisplayTableNode);
+    const preview = vi.fn();
+    render(
+      <TableManager
+        documentNode={node}
+        displayNode={display}
+        onClose={() => {}}
+        onUpdateColumns={() => {}}
+        onUpdateTableName={() => {}}
+        onPublishTable={preview}
+        publishDisabledReason="当前没有待发布 SQL。"
+      />,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: 'DDL' }));
+    expect(screen.getByText('当前没有待发布 SQL。')).toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '查看发布预览' })).toBeDisabled();
+    expect(preview).not.toHaveBeenCalled();
+  });
+  it.each(DATABASE_FIELD_TYPES)(
+    'saves newly selected %s using its exact logical type code',
+    async (fieldType) => {
+      const documentNode: TableNode = {
+        id: 'new-type',
+        type: 'table',
+        position: { x: 0, y: 0 },
+        data: { tableName: 'TYPES', draftFingerprint: 'opened', columns: [] },
+      };
+      const displayNode: DisplayTableNode = {
+        ...documentNode,
+        data: {
+          ...documentNode.data,
+          schemaStatus: 'different',
+          displayStatus: 'local_only',
+          compareKind: 'draft_only',
+          statusOrigin: 'both',
+        },
+      };
+      const save = vi.fn();
+      render(
+        <TableManager
+          documentNode={documentNode}
+          displayNode={displayNode}
+          onClose={() => {}}
+          onUpdateColumns={() => {}}
+          onUpdateTableName={() => {}}
+          onSaveColumns={save}
+        />,
+      );
+      fireEvent.click(screen.getByRole('button', { name: '新增字段' }));
+      await screen.findByDisplayValue('NEW_COLUMN');
+      fireEvent.click(screen.getByText('string').closest('[role="gridcell"]')!);
+      const select = await screen.findByRole('combobox');
+      expect(
+        within(select)
+          .getAllByRole('option')
+          .map((option) => option.getAttribute('value')),
+      ).toEqual(DATABASE_FIELD_TYPES);
+      fireEvent.change(select, { target: { value: fieldType } });
+      fireEvent.click(screen.getByRole('button', { name: '保存' }));
+      await waitFor(() =>
+        expect(save).toHaveBeenCalledWith(
+          'new-type',
+          [expect.objectContaining({ fieldType, type: fieldType })],
+          'opened',
+        ),
+      );
+      const column = save.mock.calls[0]![1][0];
+      expect(column.autoIncrement).toBe(fieldType === 'identity');
+      if (fieldType === 'identity') expect(column.isPrimaryKey).toBe(true);
+      if (fieldType === 'money') expect(column).toMatchObject({ length: 24, scale: 4 });
+      if (fieldType === 'fileId' || fieldType === 'enum')
+        expect(column).toMatchObject({ length: 64 });
+      if (
+        ['date', 'timestamp', 'text', 'bytes', 'file', 'object', 'float', 'double'].includes(
+          fieldType,
+        )
+      ) {
+        expect(column).not.toHaveProperty('length');
+        expect(column).not.toHaveProperty('scale');
+      }
+    },
+  );
+
+  it('saves editable decimal precision and retains existing fixed-type column data', async () => {
+    const columns = [
+      { name: 'AMOUNT', type: 'decimal', fieldType: 'decimal', length: 18, scale: 2 },
+      {
+        name: 'OLD_DATE',
+        type: 'TIMESTAMP',
+        fieldType: 'datetime',
+        length: 26,
+        scale: 6,
+        defaultValue: 'CURRENT_TIMESTAMP',
+      },
+      { name: 'OLD_BYTES', type: 'VARBINARY', fieldType: 'bytes', length: 1024 },
+    ];
+    const documentNode: TableNode = {
+      id: 'decimal',
+      type: 'table',
+      position: { x: 0, y: 0 },
+      data: { tableName: 'TYPES', columns },
+    };
+    const displayNode = withCompareKinds({
+      ...documentNode,
+      data: {
+        ...documentNode.data,
+        columns: columns.map((column) => ({
+          ...column,
+          schemaStatus: 'synced',
+          displayStatus: 'synced',
+        })),
+        schemaStatus: 'synced',
+        displayStatus: 'synced',
+        statusOrigin: 'both',
+      },
+    } as DisplayTableNode);
+    const save = vi.fn();
+    render(
+      <TableManager
+        documentNode={documentNode}
+        displayNode={displayNode}
+        onClose={() => {}}
+        onUpdateColumns={() => {}}
+        onUpdateTableName={() => {}}
+        onSaveColumns={save}
+      />,
+    );
+    fireEvent.click(screen.getByText('18').closest('[role="gridcell"]')!);
+    const lengthInput = await screen.findByDisplayValue('18');
+    fireEvent.change(lengthInput, { target: { value: '20' } });
+    fireEvent.keyDown(lengthInput, { key: 'Enter' });
+    const amountRow = screen.getByText('AMOUNT').closest('[role="row"]')!;
+    fireEvent.click(
+      within(amountRow as HTMLElement)
+        .getByText('2')
+        .closest('[role="gridcell"]')!,
+    );
+    const scaleInput = await screen.findByDisplayValue('2');
+    fireEvent.change(scaleInput, { target: { value: '5' } });
+    fireEvent.keyDown(scaleInput, { key: 'Enter' });
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    expect(save.mock.calls[0]![1]).toEqual([
+      expect.objectContaining({ name: 'AMOUNT', fieldType: 'decimal', length: 20, scale: 5 }),
+      expect.objectContaining({
+        name: 'OLD_DATE',
+        fieldType: 'datetime',
+        length: 26,
+        scale: 6,
+        defaultValue: 'CURRENT_TIMESTAMP',
+      }),
+      expect.objectContaining({ name: 'OLD_BYTES', fieldType: 'bytes', length: 1024 }),
+    ]);
+  });
+  it('rejects an old shared draft buffer from a second file without losing its edits', async () => {
+    const sessions = new DatabaseEditSessions(
+      () => new Set(['file-a', 'file-b']),
+      () => {},
+    );
+    let currentFingerprint = 'opened';
+    const save = vi.fn(async (_id: string, _columns: unknown, expectedFingerprint: string) => {
+      if (expectedFingerprint !== currentFingerprint)
+        throw new Error('草稿已被其他文件修改，请重新读取');
+      currentFingerprint = 'saved-a';
+      return currentFingerprint;
+    });
+    const node: TableNode = {
+      id: 'shared-draft',
+      type: 'table',
+      position: { x: 0, y: 0 },
+      data: {
+        resourceId: 'db',
+        tableName: 'SHARED',
+        draftFingerprint: 'opened',
+        columns: [{ name: 'ID', type: 'BIGINT' }],
+      },
+    };
+    const display = withCompareKinds({
+      ...node,
+      data: {
+        ...node.data,
+        columns: node.data.columns.map((column) => ({
+          ...column,
+          schemaStatus: 'synced',
+          displayStatus: 'synced',
+        })),
+        schemaStatus: 'synced',
+        displayStatus: 'synced',
+        statusOrigin: 'both',
+      },
+    } as DisplayTableNode);
+    const props = {
+      documentNode: node,
+      displayNode: display,
+      onClose: () => {},
+      onUpdateColumns: () => {},
+      onUpdateTableName: () => {},
+      onSaveColumns: save,
+    };
+    const renderBoth = (source = node) => (
+      <>
+        <div data-testid="file-a">
+          <TableManager
+            {...props}
+            documentNode={source}
+            editSession={sessions.acquire('file-a', 'db', 'SHARED')}
+          />
+        </div>
+        <div data-testid="file-b">
+          <TableManager
+            {...props}
+            documentNode={source}
+            editSession={sessions.acquire('file-b', 'db', 'SHARED')}
+          />
+        </div>
+      </>
+    );
+    const view = render(renderBoth());
+    const a = within(screen.getByTestId('file-a'));
+    const b = within(screen.getByTestId('file-b'));
+    fireEvent.click(a.getByRole('button', { name: '新增字段' }));
+    fireEvent.click(b.getByRole('button', { name: '新增字段' }));
+    fireEvent.click(a.getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(a.getByRole('button', { name: '保存' })).toBeDisabled());
+    view.rerender(
+      renderBoth({
+        ...node,
+        data: {
+          ...node.data,
+          draftFingerprint: currentFingerprint,
+          columns: [...node.data.columns, { name: 'FROM_A', type: 'VARCHAR(32)' }],
+        },
+      }),
+    );
+    fireEvent.click(b.getByRole('button', { name: '保存' }));
+    expect(await b.findByText('草稿已被其他文件修改，请重新读取')).toBeInTheDocument();
+    expect(save.mock.calls.map((call) => call[2])).toEqual(['opened', 'opened']);
+    expect(b.getByDisplayValue('NEW_COLUMN')).toBeInTheDocument();
+    expect(b.getByRole('button', { name: '保存' })).toBeEnabled();
+    expect(currentFingerprint).toBe('saved-a');
+  });
   it('rehydrates structure rows when a rename changes the edit session but retains the node and columns', () => {
     const makeNode = (name: string): TableNode => ({
       id: 'stable-draft-node',
@@ -229,6 +540,7 @@ describe('TableManager', () => {
           tableLabelName: '订单MiXeD',
           writeOptLog: 'T',
         }),
+        '',
       ),
     );
   });
@@ -654,7 +966,7 @@ describe('TableManager', () => {
     expect(screen.getByRole('columnheader', { name: '长度' })).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: '精度' })).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: '默认值' })).toBeInTheDocument();
-    expect(screen.getByText('DECIMAL')).toBeInTheDocument();
+    expect(screen.getByText('decimal')).toBeInTheDocument();
     expect(screen.getByText('18')).toBeInTheDocument();
     expect(screen.getByText('4')).toBeInTheDocument();
     expect(screen.getByText('NULL')).toBeInTheDocument();
@@ -723,14 +1035,14 @@ describe('TableManager', () => {
 
     expect(screen.getByText('100')).not.toHaveClass('er-table-drawer__cell-text--disabled');
     expect(screen.getByText('18')).toHaveClass('er-table-drawer__cell-text--disabled');
-    expect(screen.getByText('4')).not.toHaveClass('er-table-drawer__cell-text--disabled');
+    expect(screen.getByText('4')).toHaveClass('er-table-drawer__cell-text--disabled');
     expect(screen.getByText('100').closest('[role="gridcell"]')).not.toHaveClass(
       'er-table-drawer__rdg-cell--readonly',
     );
     expect(screen.getByText('18').closest('[role="gridcell"]')).toHaveClass(
       'er-table-drawer__rdg-cell--readonly',
     );
-    expect(screen.getByText('4').closest('[role="gridcell"]')).not.toHaveClass(
+    expect(screen.getByText('4').closest('[role="gridcell"]')).toHaveClass(
       'er-table-drawer__rdg-cell--readonly',
     );
     expect(screen.queryByText('0')).not.toBeInTheDocument();
@@ -1057,6 +1369,7 @@ describe('TableManager', () => {
             autoIncrement: false,
           }),
         ]),
+        '',
       ),
     );
     expect(onUpdateColumns).not.toHaveBeenCalled();
@@ -1128,6 +1441,7 @@ describe('TableManager', () => {
       expect(onSaveColumns).toHaveBeenCalledWith(
         'table-delete-save-1',
         expect.arrayContaining([expect.objectContaining({ name: 'GOODS_CODE' })]),
+        '',
       ),
     );
     expect(onSaveColumns.mock.calls[0]?.[1]).not.toEqual(

@@ -404,6 +404,7 @@ export interface LocodeDatabaseReadContextResult {
     columnsSource?: 'metadata' | 'draft';
     metadataTableId?: string;
     draftTableId?: string;
+    draftFingerprint?: string;
     hasMetadata?: boolean;
     hasDraft?: boolean;
     metadataColumns?: Record<string, unknown>[];
@@ -484,6 +485,7 @@ export interface LocodeDatabaseDraftTableCreateInput {
 }
 
 export interface LocodeDatabaseDraftTableColumnsSaveInput extends LocodeDatabaseTableSelector {
+  expectedFingerprint: string;
   columns: LocodeDatabaseDraftColumnInput[];
   indexes?: import('@shenbi/schema').DatabaseDraftIndex[];
   confirmWrite?: boolean;

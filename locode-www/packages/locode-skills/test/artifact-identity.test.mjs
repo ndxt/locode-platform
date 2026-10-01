@@ -47,7 +47,8 @@ function fixture() {
               {
                 name: 'ROW_CODE',
                 propertyName: 'rowCode',
-                type: 'VARCHAR(32)',
+                type: 'string',
+                length: 32,
                 isPrimaryKey: true,
                 notNull: true,
               },
@@ -161,6 +162,19 @@ test('DB identity validation is independent of a locodeResource marker', async (
   result = await validate('locode-db', { 'table.db.json': doc });
   assert.equal(result.status, 1);
   assert.match(result.output, /DB document id must be/);
+});
+
+test('DB validator requires uppercase physical codes while retaining property names', async () => {
+  const doc = fixture()['table.db.json'];
+  let result = await validate('locode-db', { 'table.db.json': doc });
+  assert.equal(result.status, 0, result.output);
+  assert.equal(doc.nodes[0].data.columns[0].propertyName, 'rowCode');
+  doc.nodes[0].data.tableName = 'Records';
+  doc.nodes[0].data.columns[0].name = 'row_code';
+  result = await validate('locode-db', { 'table.db.json': doc });
+  assert.equal(result.status, 1);
+  assert.match(result.output, /tableName must use an uppercase database code/);
+  assert.match(result.output, /column row_code must use an uppercase database code/);
 });
 
 test('menu validator accepts backend identity and still rejects an empty identifier', async () => {

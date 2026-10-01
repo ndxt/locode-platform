@@ -1,8 +1,12 @@
 package net.locode.platform.resource.utils;
 
 import com.centit.support.database.ddl.DDLOperations;
+import com.centit.support.database.ddl.H2DDLOperations;
+import com.centit.support.database.metadata.SimpleTableField;
 import com.centit.support.database.metadata.TableField;
 import com.centit.support.database.metadata.TableInfo;
+import com.centit.support.database.utils.DBType;
+import com.centit.support.database.utils.FieldType;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 
@@ -27,20 +31,20 @@ public final class TableDdlDefaults {
             Pattern.compile("(\\s+comment\\s+'(?:''|[^'])*')\\s+(default\\s+[^,\\r\\n)]+)", Pattern.CASE_INSENSITIVE);
 
     /** 包装方言 DDL 生成器：create/modify/rename 语句自动补齐默认值子句并规整注释顺序。 */
-    public static DDLOperations wrap(DDLOperations delegate) {
-        return new DefaultValueDDLOperations(delegate);
+    public static DDLOperations wrap(DDLOperations delegate, TableInfo oldTable) {
+        return new DefaultValueDDLOperations(delegate, oldTable);
     }
 
     /** 对比草稿与正式元数据的列默认值，为仅默认值变化的列追加 modify 语句。 */
     public static void appendChangeSqls(List<String> sqlList,
-            TableInfo pendingTable, TableInfo metaTable, DDLOperations ddlOpt) {
+            TableInfo pendingTable, TableInfo metaTable, DDLOperations ddlOpt, DBType dbType) {
         if (pendingTable == null || metaTable == null || pendingTable.getColumns() == null) {
             return;
         }
         appendPrimaryKeySql(sqlList, pendingTable, metaTable);
         for (TableField pendingColumn : pendingTable.getColumns()) {
             TableField metaColumn = metaTable.findFieldByColumn(pendingColumn.getColumnName());
-            if (metaColumn == null || !isDefaultValueChanged(metaColumn, pendingColumn)
+            if (metaColumn == null || !isDefaultValueChanged(metaColumn, pendingColumn, dbType)
                     || hasColumnDefinitionSql(sqlList, pendingColumn.getColumnName())) {
                 continue;
             }
@@ -84,28 +88,34 @@ public final class TableDdlDefaults {
         return buffer.toString();
     }
 
-    private static boolean isDefaultValueChanged(TableField oldColumn, TableField newColumn) {
+    private static boolean isDefaultValueChanged(TableField oldColumn, TableField newColumn, DBType dbType) {
         return !Strings.CS.equals(
-                normalizeDefaultValue(oldColumn.getDefaultValue()),
-                normalizeDefaultValue(newColumn.getDefaultValue()));
+                normalizeDefaultValue(oldColumn.getDefaultValue(), oldColumn.getFieldType(), dbType, true),
+                normalizeDefaultValue(newColumn.getDefaultValue(), newColumn.getFieldType(), dbType, false));
     }
 
-    /**
-     * 默认值的语义归一：不同来源对同一默认值使用的文本形态不同——草稿存字面量原文
-     * （如 {@code '升'}），物理回读经 JDBC COLUMN_DEF 写入元数据时可能是 Unicode
-     * 转义字面量（H2 对非 ASCII 字符串返回 {@code U&'\5347'}）或不带引号的裸值
-     * （MySQL）。裸文本比较会让同一默认值永远判不等，发布反复生成同一条
-     * {@code set default} 且执行后仍不收敛。比较前统一解码为裸值：
-     * {@code U&'…'} 解析 {@code \XXXX} 转义；单引号字面量剥壳并还原 {@code ''}；
-     * 其余（数字、表达式）仅去空白。
-     */
-    static String normalizeDefaultValue(String value) {
+    /** 区分未设默认值、SQL 字符串和表达式；只有 MySQL 字符列的 JDBC 裸值属于字面量。 */
+    public static String normalizeDefaultValue(String value, String fieldType, DBType dbType, boolean physicalDefault) {
+        String type = FieldType.normalizeFieldType(fieldType);
+        boolean character = FieldType.STRING.equals(type) || FieldType.TEXT.equals(type);
+        // MySQL COLUMN_DEF 字符字面量没有 SQL 引号；空字符串及其内部空白也必须保留。
+        if (value != null && physicalDefault && dbType == DBType.MySql && character
+                && !value.trim().startsWith("("))
+            return "literal:" + value;
         String trimmed = StringUtils.trimToEmpty(value);
-        if (trimmed.isEmpty()) {
-            return trimmed;
+        if (trimmed.isEmpty()) return "";
+        String decoded = decodeUnicodeLiteral(trimmed);
+        boolean quoted = trimmed.matches("'(?:''|[^'])*'") || trimmed.matches("(?i)U&'(?:''|[^'])*'");
+        String literal = quoted ? unquoteLiteral(decoded) : trimmed;
+        if (literal.matches("[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][-+]?\\d+)?")) {
+            if (character) return "literal:" + literal;
+            if (type != null && java.util.Set.of(FieldType.INTEGER, FieldType.LONG, FieldType.NUMBER,
+                    FieldType.DOUBLE, FieldType.FLOAT, FieldType.MONEY)
+                    .contains(type.toLowerCase(Locale.ROOT)))
+                return "number:" + new java.math.BigDecimal(literal).stripTrailingZeros().toPlainString();
         }
-        String unicodeDecoded = decodeUnicodeLiteral(trimmed);
-        return unquoteLiteral(unicodeDecoded);
+        if (quoted) return "literal:" + literal;
+        return "expression:" + trimmed;
     }
 
     /** H2 的 Unicode 字符串字面量 {@code U&'\XXXX'}（转义符默认反斜杠）；非该形态原样返回。 */
@@ -193,9 +203,11 @@ public final class TableDdlDefaults {
 
     private static class DefaultValueDDLOperations implements DDLOperations {
         private final DDLOperations delegate;
+        private final TableInfo oldTable;
 
-        private DefaultValueDDLOperations(DDLOperations delegate) {
+        private DefaultValueDDLOperations(DDLOperations delegate, TableInfo oldTable) {
             this.delegate = delegate;
+            this.oldTable = oldTable;
         }
 
         @Override
@@ -230,6 +242,23 @@ public final class TableDdlDefaults {
 
         @Override
         public List<String> makeModifyColumnSqls(String tableName, TableField oldColumn, TableField newColumn) {
+            if (delegate instanceof H2DDLOperations
+                    && (FieldType.IDENTITY.equals(oldColumn.getFieldType()) || FieldType.IDENTITY.equals(newColumn.getFieldType()))) {
+                SimpleTableField definition = new SimpleTableField();
+                definition.setColumnName(newColumn.getColumnName());
+                definition.setColumnType(newColumn.getColumnType().replaceFirst("(?i)\\s+AUTO_INCREMENT$", ""));
+                definition.setMaxLength(FieldType.precisionMatters(newColumn.getFieldType()) ? newColumn.getMaxLength() : oldColumn.getMaxLength());
+                definition.setScale(FieldType.precisionMatters(newColumn.getFieldType()) ? newColumn.getScale() : oldColumn.getScale());
+                definition.setMandatory(newColumn.isMandatory()); definition.setDefaultValue(newColumn.getDefaultValue());
+                definition.setFieldLabelName(newColumn.getFieldLabelName());
+                List<String> sql = new ArrayList<>();
+                boolean before = FieldType.IDENTITY.equals(oldColumn.getFieldType()), after = FieldType.IDENTITY.equals(newColumn.getFieldType());
+                String prefix = "alter table " + tableName + " alter column " + newColumn.getColumnName();
+                if (before && !after) sql.add(prefix + " drop identity");
+                sql.addAll(delegate.makeModifyColumnSqls(tableName, oldColumn, definition));
+                if (!before && after) sql.add(prefix + " " + definition.getColumnType() + " generated by default as identity");
+                return sql;
+            }
             List<String> sqlList = delegate.makeModifyColumnSqls(tableName, oldColumn, newColumn);
             if (sqlList == null || sqlList.isEmpty()) {
                 return sqlList;
@@ -254,6 +283,10 @@ public final class TableDdlDefaults {
 
         @Override
         public List<String> makeReconfigurationColumnSqls(String tableName, String oldColumnName, TableField newColumn) {
+            // H2 原生类型变更保留列的数据、主键与索引；不能套用 MySQL 的 rename/add/copy/drop。
+            if (delegate instanceof H2DDLOperations) {
+                return makeModifyColumnSqls(tableName, oldTable.findFieldByColumn(oldColumnName), newColumn);
+            }
             List<String> sqlList = delegate.makeReconfigurationColumnSqls(tableName, oldColumnName, newColumn);
             if (sqlList == null || sqlList.isEmpty()) {
                 return sqlList;

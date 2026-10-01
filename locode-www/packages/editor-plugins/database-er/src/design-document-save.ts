@@ -23,7 +23,18 @@ export function serializeDesignDocument(document: DatabaseERDocument): TableDesi
       sources.draft = {
         ...(sources.draft as Record<string, unknown> | undefined),
         id: node.data.draftTableId,
+        ...(node.data.draftFingerprint ? { draftFingerprint: node.data.draftFingerprint } : {}),
         tableName: node.data.tableName,
+        ...(node.data.tableType ? { tableType: node.data.tableType } : {}),
+        ...(node.data.indexes
+          ? {
+              indexes: node.data.indexes.map((index) => ({
+                ...index,
+                indexFields: [...index.indexFields],
+              })),
+            }
+          : {}),
+        ...(node.data.viewSql !== undefined ? { viewSql: node.data.viewSql } : {}),
         ...(typeof node.data.tableLabelName === 'string'
           ? { tableLabelName: node.data.tableLabelName }
           : {}),

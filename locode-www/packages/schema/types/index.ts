@@ -3,6 +3,7 @@ export * from './context';
 export * from './context-type-registry';
 export * from './metadata-column-behavior';
 export * from './database-draft-index';
+export * from './database-field-type';
 export * from './action';
 export * from './action-contract';
 export * from './agent-form';

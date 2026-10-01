@@ -602,7 +602,12 @@ describe('database resources adapters', () => {
               columns,
               indexes,
             })
-          : saveLocodeDatabaseDraftTableColumns(client, { tableId: 'draft', columns, indexes }),
+          : saveLocodeDatabaseDraftTableColumns(client, {
+              tableId: 'draft',
+              columns,
+              indexes,
+              expectedFingerprint: 'first',
+            }),
       ).rejects.toMatchObject({
         committed: true,
         cause: expect.objectContaining({ message: expect.stringMatching(/readback/) }),
@@ -613,12 +618,51 @@ describe('database resources adapters', () => {
     },
   );
 
+  it('sends the editing baseline even when its save-time read sees a newer shared draft', async () => {
+    const stored = {
+      tableId: 'shared',
+      tableName: 'SHARED',
+      draftFingerprint: 'other-page',
+      metadataJson: { columns: [], indexes: [] },
+    };
+    const request = vi.fn(async (_path: string, options?: { method?: string; body?: unknown }) => {
+      if (options?.method === 'PUT') {
+        const body = options.body as Record<string, unknown>;
+        if (body.expectedFingerprint !== stored.draftFingerprint) throw new Error('draft_conflict');
+      }
+      return structuredClone(stored);
+    });
+    await expect(
+      saveLocodeDatabaseDraftTableColumns({ request } as unknown as LocodeApiClient, {
+        tableId: 'shared',
+        expectedFingerprint: 'opened',
+        columns: [{ name: 'OLD_EDIT', type: 'INT' }],
+      }),
+    ).rejects.toThrow('draft_conflict');
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(request.mock.calls[1]?.[1]?.body).toMatchObject({ expectedFingerprint: 'opened' });
+    expect(stored.metadataJson.columns).toEqual([]);
+  });
+
+  it('rejects missing editing baselines before reading or writing a draft', async () => {
+    const request = vi.fn();
+    await expect(
+      saveLocodeDatabaseDraftTableColumns({ request } as unknown as LocodeApiClient, {
+        tableId: 'shared',
+        expectedFingerprint: '',
+        columns: [],
+      }),
+    ).rejects.toThrow('缺少草稿编辑基线');
+    expect(request).not.toHaveBeenCalled();
+  });
+
   it('updates draft table struct columns while preserving the table payload', async () => {
     let storedPayload: Record<string, unknown> = {
       tableId: 'table-draft-1',
       tableName: 'users',
       tableLabelName: '用户表',
       publishStatus: 'N',
+      draftFingerprint: 'editing-start',
       metadataJson: {
         indexes: [{ indexName: 'idx_users_code' }],
         createSql: 'create table users (...)',
@@ -640,6 +684,7 @@ describe('database resources adapters', () => {
 
     const result = await saveLocodeDatabaseDraftTableColumns(client, {
       tableId: 'table-draft-1',
+      expectedFingerprint: 'editing-start',
       columns: [
         {
           name: 'user_code',
@@ -676,6 +721,7 @@ describe('database resources adapters', () => {
         tableId: 'table-draft-1',
         tableName: 'users',
         tableLabelName: '用户表',
+        expectedFingerprint: 'editing-start',
       }),
     );
     expect(putBody.metadataJson).toEqual(
@@ -782,6 +828,8 @@ describe('database resources adapters', () => {
       request: vi.fn(async () => ({
         tableName: 'users',
         tableLabelName: '用户表',
+        indexes: [{ indexName: 'IDX_CODE', indexType: 'UNIQUE', indexFields: ['user_code'] }],
+        viewSql: 'select user_code from SOURCE',
         columns: [
           {
             columnName: 'user_code',
@@ -792,6 +840,7 @@ describe('database resources adapters', () => {
             mandatory: true,
             columnComment: '用户编码',
             fieldLabelName: '用户编码',
+            defaultValue: '',
           },
         ],
       })),
@@ -807,6 +856,8 @@ describe('database resources adapters', () => {
       id: 'svc-single-1:users',
       tableName: 'users',
       tableLabelName: '用户表',
+      indexes: [{ indexName: 'IDX_CODE', indexType: 'UNIQUE', indexFields: ['user_code'] }],
+      viewSql: 'select user_code from SOURCE',
       position: { x: 80, y: 80 },
       columns: [
         expect.objectContaining({
@@ -818,6 +869,7 @@ describe('database resources adapters', () => {
           notNull: true,
           comment: '用户编码',
           label: '用户编码',
+          defaultValue: '',
           raw: expect.objectContaining({
             columnName: 'user_code',
             columnLength: 32,

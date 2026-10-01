@@ -11,7 +11,7 @@ import type {
 
 export type SyncState = 'added' | 'modified' | 'deleted' | 'synced';
 export type RelationType = '1:1' | '1:N' | 'N:1' | 'N:N';
-export type DatabaseType = 'generic' | 'mysql' | 'oracle' | 'postgresql' | 'sqlserver';
+export type DatabaseType = 'generic' | 'h2' | 'mysql' | 'oracle' | 'postgresql' | 'sqlserver';
 export type BackendDatabaseType =
   | 'unknown'
   | 'sqlserver'
@@ -103,9 +103,13 @@ export type StructureColumnKey =
 export interface TableNodeData extends Record<string, unknown> {
   resourceId?: string;
   draftTableId?: string;
+  draftFingerprint?: string;
   metadataTableId?: string;
   tableName: string;
   columns: ColumnDef[];
+  tableType?: string;
+  indexes?: DatabaseIndexSnapshot[];
+  viewSql?: string;
   groupIds?: string[];
   syncState?: SyncState;
 }
@@ -279,7 +283,11 @@ export interface TablePropertyValues extends TableBusinessProperties {
 export interface DraftTableSnapshot extends TableBusinessProperties {
   resourceId?: string;
   id: string;
+  draftFingerprint?: string;
   tableName: string;
+  tableType?: string;
+  indexes?: DatabaseIndexSnapshot[];
+  viewSql?: string;
   tableLabelName?: string;
   tableComment?: string;
   groupIds?: string[];
@@ -301,6 +309,13 @@ export interface MetadataTableSnapshot extends TableBusinessProperties {
   columns: MetadataColumnSnapshot[];
 }
 
+export interface DatabaseIndexSnapshot {
+  indexName: string;
+  indexType: string;
+  indexFields: string[];
+  indexComment?: string;
+}
+
 export interface PhysicalTableSnapshot {
   resourceId?: string;
   id: string;
@@ -308,6 +323,8 @@ export interface PhysicalTableSnapshot {
   tableLabelName?: string;
   tableComment?: string;
   tableType?: string;
+  indexes?: DatabaseIndexSnapshot[];
+  viewSql?: string;
   position: { x: number; y: number };
   columns: PhysicalColumnSnapshot[];
 }
@@ -476,6 +493,7 @@ export interface TableCompareState {
   metadataTableId?: string;
   groupIds?: string[];
   columns: ColumnCompareState[];
+  changedFields?: Array<'indexes' | 'viewSql' | 'tableType'>;
   displayStatus: DisplaySchemaStatus;
   compareKind: DatabaseCompareKind;
   publishStatus?: DraftPublishStatus;
@@ -625,12 +643,14 @@ export interface DatabaseDraftTableCreateInput extends DatabaseSchemaBundleReadI
 }
 
 export interface DatabaseDraftTableColumnsSaveInput extends DatabaseSchemaBundleReadInput {
+  expectedFingerprint: string;
   tableName: string;
   columns: ColumnDef[];
   indexes?: DatabaseDraftIndex[];
 }
 
 export interface DatabaseTablePropertiesSaveInput extends DatabaseSchemaBundleReadInput {
+  expectedFingerprint?: string;
   resourceId: string;
   tableName: string;
   draftTableId?: string;

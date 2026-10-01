@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { DATABASE_FIELD_TYPES } from '@shenbi/schema';
 import { readDatabaseLayerComparison } from '../src/databaseComparison.js';
 import type { LocodeBackendClient } from '../src/client.js';
 
@@ -237,6 +238,137 @@ test('equal integer precision values remain unresolved without a driver-specific
   assert.ok(result.unresolved.some((row) => row.field === 'scale'));
   assert.ok(result.unverified.some((row) => row.includes('trigger')));
   assert.ok(result.unverified.some((row) => row.includes('runtime')));
+});
+
+const semanticTypeCases = [
+  ['money', 'decimal'],
+  ['fileId', 'string'],
+  ['enum', 'string'],
+  ['identity', 'long'],
+  ['object', 'text'],
+  ['file', 'bytes'],
+  ['boolean', 'string'],
+  ['float', 'double'],
+  ['datetime', 'timestamp'],
+  ['text', 'string'],
+] as const;
+
+for (const [logical, storage] of semanticTypeCases) {
+  test(`${logical} versus JDBC ${storage} needs mapping evidence instead of a false type difference`, async () => {
+    const { client, physical, state, draft } = fixture();
+    draft.metadataJson.columns[0]!.fieldType = logical;
+    state['/res/meta/columns/meta'] = [{ ...draft.metadataJson.columns[0], tableId: 'meta' }];
+    physical.columns[0]!.fieldType = storage;
+    const result = await readDatabaseLayerComparison(client, target);
+    assert.equal(result.status, 'incomplete');
+    assert.equal(result.completionEvidence, false);
+    assert.ok(
+      result.unresolved.some(
+        (row) => row.pair === 'metadata:physical' && row.field === 'fieldType',
+      ),
+    );
+    assert.ok(
+      !result.differences.some(
+        (row) => row.pair === 'metadata:physical' && row.field === 'fieldType',
+      ),
+    );
+    assert.equal(draft.metadataJson.columns[0]!.fieldType, logical);
+    assert.equal(physical.columns[0]!.fieldType, storage);
+  });
+
+  test(`draft ${logical} versus metadata ${storage} remains an unresolved logical alias`, async () => {
+    const { client, physical, state, draft } = fixture();
+    draft.metadataJson.columns[0]!.fieldType = logical;
+    state['/res/meta/columns/meta'] = [{ ...col, tableId: 'meta', fieldType: storage }];
+    physical.columns[0]!.fieldType = storage;
+    const result = await readDatabaseLayerComparison(client, target);
+    assert.equal(result.status, 'incomplete');
+    assert.ok(
+      result.unresolved.some((row) => row.pair === 'draft:metadata' && row.field === 'fieldType'),
+    );
+    assert.ok(
+      !result.differences.some((row) => row.pair === 'draft:metadata' && row.field === 'fieldType'),
+    );
+  });
+}
+
+test('all 18 H2 JDBC type observations remain evidence without false logical type differences', async () => {
+  // FieldType.mapToFieldType preserves the unrecognized binary type and misclassifies CLOB as string.
+  // These are independent verification facts, not the normalized structure/publication projection.
+  const nativeTypes = {
+    identity: ['long', 'BIGINT'],
+    string: ['string', 'CHARACTER VARYING'],
+    integer: ['integer', 'INTEGER'],
+    decimal: ['decimal', 'DECIMAL'],
+    float: ['double', 'DOUBLE PRECISION'],
+    money: ['decimal', 'DECIMAL'],
+    double: ['double', 'DOUBLE PRECISION'],
+    long: ['long', 'BIGINT'],
+    boolean: ['string', 'CHARACTER'],
+    date: ['date', 'DATE'],
+    datetime: ['timestamp', 'TIMESTAMP'],
+    timestamp: ['timestamp', 'TIMESTAMP'],
+    fileId: ['string', 'CHARACTER VARYING'],
+    enum: ['string', 'CHARACTER VARYING'],
+    text: ['string', 'CHARACTER LARGE OBJECT'],
+    bytes: ['BINARY LARGE OBJECT', 'BINARY LARGE OBJECT'],
+    file: ['BINARY LARGE OBJECT', 'BINARY LARGE OBJECT'],
+    object: ['string', 'CHARACTER LARGE OBJECT'],
+  } as const;
+  assert.equal(Object.keys(nativeTypes).length, 18);
+  for (const logical of DATABASE_FIELD_TYPES) {
+    const { client, physical, state, draft } = fixture();
+    const [fieldType, columnType] = nativeTypes[logical];
+    draft.metadataJson.columns[0]!.fieldType = logical;
+    state['/res/meta/columns/meta'] = [{ ...draft.metadataJson.columns[0], tableId: 'meta' }];
+    Object.assign(physical.columns[0]!, { fieldType, columnType });
+    const result = await readDatabaseLayerComparison(client, target);
+    assert.ok(
+      !result.differences.some(
+        (row) => row.pair === 'metadata:physical' && row.field === 'fieldType',
+      ),
+      `${logical} versus native ${fieldType}`,
+    );
+    if (logical !== fieldType) {
+      assert.ok(
+        result.unresolved.some(
+          (row) => row.pair === 'metadata:physical' && row.field === 'fieldType',
+        ),
+        `${logical} storage mapping is not proven`,
+      );
+      assert.equal(result.status, 'incomplete');
+    }
+    assert.equal(result.completionEvidence, false);
+    assert.equal(draft.metadataJson.columns[0]!.fieldType, logical);
+    assert.equal(physical.columns[0]!.fieldType, fieldType);
+    assert.equal((physical.columns[0] as Record<string, unknown>).columnType, columnType);
+  }
+});
+
+test('actual integer/long and distinct semantic type changes remain explicit differences', async () => {
+  for (const [left, right, pair] of [
+    ['integer', 'long', 'draft:metadata'],
+    ['integer', 'long', 'metadata:physical'],
+    ['money', 'fileId', 'draft:metadata'],
+  ] as const) {
+    const { client, physical, state, draft } = fixture();
+    draft.metadataJson.columns[0]!.fieldType = left;
+    state['/res/meta/columns/meta'] = [
+      { ...col, tableId: 'meta', fieldType: pair === 'draft:metadata' ? right : left },
+    ];
+    physical.columns[0]!.fieldType = right;
+    const result = await readDatabaseLayerComparison(client, target);
+    assert.ok(
+      result.differences.some(
+        (row) =>
+          row.pair === pair &&
+          row.field === 'fieldType' &&
+          row.left === left &&
+          row.right === right,
+      ),
+    );
+    assert.ok(!result.unresolved.some((row) => row.pair === pair && row.field === 'fieldType'));
+  }
 });
 
 test('missing native length and scale cannot become inferred zero values', async () => {

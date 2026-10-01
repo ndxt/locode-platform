@@ -305,6 +305,16 @@ function getSchemaVersion(context: LocodeDatabaseCommandContext, serviceId: stri
   return authoritativeSchemaVersions.get(resourceCacheKey(context, serviceId)) ?? 0;
 }
 
+function assertSchemaVersion(
+  context: LocodeDatabaseCommandContext,
+  serviceId: string,
+  expectedVersion: number,
+): void {
+  assertDatabaseContextActive(context);
+  if (getSchemaVersion(context, serviceId) !== expectedVersion)
+    throw new Error('数据库结构读取结果已失效，请刷新后重试');
+}
+
 function bumpSchemaVersion(context: LocodeDatabaseCommandContext, serviceId: string): void {
   authoritativeSchemaVersions.set(
     resourceCacheKey(context, serviceId),
@@ -926,21 +936,25 @@ async function writeOrCreateSnapshotFile(
   fileId: string | undefined,
   fileName: string,
   content: LocodeDatabaseAiContextContent | LocodeDatabaseAiTableContextContent,
+  assertCurrent?: () => void,
 ): Promise<string> {
-  const createSnapshotFile = (requestedFileId: string) =>
-    filesystem.createFile(
+  const createSnapshotFile = (requestedFileId: string) => {
+    assertCurrent?.();
+    return filesystem.createFile(
       fileName,
       'db',
       content as unknown as Record<string, unknown>,
       undefined,
       { id: requestedFileId, suppressFileTreeRefresh: true },
     );
+  };
 
   if (fileId) {
     try {
       return await createSnapshotFile(fileId);
     } catch {
       try {
+        assertCurrent?.();
         await filesystem.writeFile(fileId, content as unknown as Record<string, unknown>);
         return fileId;
       } catch {
@@ -952,6 +966,7 @@ async function writeOrCreateSnapshotFile(
     return await createSnapshotFile(fileName);
   } catch (error) {
     try {
+      assertCurrent?.();
       await filesystem.writeFile(fileName, content as unknown as Record<string, unknown>);
       return fileName;
     } catch {
@@ -1091,7 +1106,11 @@ async function writeSchemaBundleContext(
   context: LocodeDatabaseCommandContext,
   resource: DatabaseResourceSummary,
   schemaBundle: DatabaseSchemaBundle,
+  expectedSchemaVersion = getSchemaVersion(context, resource.serviceId),
 ): Promise<DatabaseSchemaBundle> {
+  const assertCurrent = () =>
+    assertSchemaVersion(context, resource.serviceId, expectedSchemaVersion);
+  assertCurrent();
   const applicationId = requireApplicationId(context);
   const filesystem = requireFilesystem(context);
   const persistence = requirePersistence(context);
@@ -1100,6 +1119,7 @@ async function writeSchemaBundleContext(
     applicationId,
     resource.serviceId,
   );
+  assertCurrent();
   const fileOptions = getAvailableDatabaseFileOptions(filesystem);
   const existingFileIds = new Set(fileOptions.map((option) => option.rawValue));
   const contextFileIdByName = findAiContextFileId(fileOptions, resource.serviceId);
@@ -1139,7 +1159,9 @@ async function writeSchemaBundleContext(
       existingTableFileId,
       tableContextFileName,
       tableContext,
+      assertCurrent,
     );
+    assertCurrent();
     tableContextFileIds[tableContext.tableKey] = tableContextFileId;
     tableContextReferences[tableContext.tableKey] = {
       fileId: tableContextFileId,
@@ -1154,6 +1176,7 @@ async function writeSchemaBundleContext(
         filesystem.deleteFile!(fileId, { suppressFileTreeRefresh: true }).catch(() => undefined),
       ),
     );
+    assertCurrent();
   }
 
   const contextSnapshotFileId = await writeOrCreateSnapshotFile(
@@ -1161,7 +1184,9 @@ async function writeSchemaBundleContext(
     existingContextFileId,
     getLocodeDatabaseAiContextFileName(resource.serviceId),
     createLocodeDatabaseAiContextContent(resource, persistedBundle, tableContextReferences),
+    assertCurrent,
   );
+  assertCurrent();
 
   await upsertLocodeDatabaseDraftBinding(
     persistence,
@@ -1170,6 +1195,7 @@ async function writeSchemaBundleContext(
       tableContextFileIds,
     }),
   );
+  assertCurrent();
   cacheSchemaBundle(context, resource, persistedBundle);
   return persistedBundle;
 }
@@ -1851,11 +1877,17 @@ async function loadLocodeDatabaseResourceDraft(
 
   if (api.readResourceSchemaSnapshot) {
     try {
+      const version = getSchemaVersion(context, resource.serviceId);
       const schemaBundle = await api.scanSchemaBundle(resource, {
         concurrency: 4,
         ...(input.refreshSchemaBundle ? { refreshMetadata: true } : {}),
       });
-      const persistedSchemaBundle = await writeSchemaBundleContext(context, resource, schemaBundle);
+      const persistedSchemaBundle = await writeSchemaBundleContext(
+        context,
+        resource,
+        schemaBundle,
+        version,
+      );
       const document = buildResourceDocumentFromSchemaBundle(
         requireApplicationId(context),
         resource,
@@ -2398,6 +2430,7 @@ async function openWorkspaceTableDesign(
           )
         : undefined);
     if (!stored) continue;
+    const version = getSchemaVersion(context, resource.serviceId);
     let part = readCachedSchemaBundle(context, resource) ?? stored;
     part = {
       ...part,
@@ -2421,6 +2454,7 @@ async function openWorkspaceTableDesign(
         warnings.push(`${resource.serviceName}/${node.data.tableName}: ${String(error)}`);
       }
     }
+    assertSchemaVersion(context, resource.serviceId, version);
     byResource[resource.serviceId] = part;
     cacheSchemaBundle(context, resource, part);
   }
@@ -2606,7 +2640,8 @@ export async function enqueueLocodeDatabaseDiffScan(
       });
 
       if (getSchemaVersion(context, serviceId) !== version) {
-        taskStore.removeTask(taskId);
+        if (authoritativeSchemaInflightReads.get(resourceCacheKey(context, serviceId)) === request)
+          taskStore.removeTask(taskId);
         return {
           taskId,
           status: 'error' as const,
@@ -2614,7 +2649,12 @@ export async function enqueueLocodeDatabaseDiffScan(
         };
       }
 
-      const persistedSchemaBundle = await writeSchemaBundleContext(context, resource, schemaBundle);
+      const persistedSchemaBundle = await writeSchemaBundleContext(
+        context,
+        resource,
+        schemaBundle,
+        version,
+      );
       const total =
         persistedSchemaBundle.physical.tables.length +
         persistedSchemaBundle.draft.tables.length +
@@ -2639,7 +2679,8 @@ export async function enqueueLocodeDatabaseDiffScan(
       };
     } catch (error) {
       if (getSchemaVersion(context, serviceId) !== version) {
-        taskStore.removeTask(taskId);
+        if (authoritativeSchemaInflightReads.get(resourceCacheKey(context, serviceId)) === request)
+          taskStore.removeTask(taskId);
         return {
           taskId,
           status: 'error' as const,
@@ -3721,6 +3762,7 @@ export async function saveLocodeDatabaseDraftTableColumns(
   if (!api.saveDraftTableColumns) {
     throw new Error('当前后台资源 API 不支持保存表结构草稿');
   }
+  if (!input.expectedFingerprint) throw new Error('缺少草稿编辑版本，请刷新后重试');
   const columns = normalizeDraftTableColumnsInput(input.columns);
 
   const cachedSchemaBundle = readCachedSchemaBundle(context, resource);
@@ -3752,6 +3794,7 @@ export async function saveLocodeDatabaseDraftTableColumns(
     () =>
       api.saveDraftTableColumns!({
         tableId: draftTable.id,
+        expectedFingerprint: input.expectedFingerprint,
         columns,
         ...(input.indexes !== undefined ? { indexes: input.indexes } : {}),
       }),
@@ -3827,9 +3870,11 @@ export async function saveLocodeDatabaseTableProperties(
       throw new Error('只有新建且未发布的表可以修改表名或所属数据库');
     if (input.draftTableId !== table.draft.id || !api.saveDraftTableProperties)
       throw new Error('新建表草稿身份已变化，请刷新核对');
+    if (!input.expectedFingerprint) throw new Error('缺少草稿编辑版本，请刷新后重试');
     const draft = await withDatabaseWriteLease(context, resource.serviceId, [input.tableName], () =>
       api.saveDraftTableProperties!({
         tableId: table.draft!.id,
+        expectedFingerprint: input.expectedFingerprint!,
         values: { ...input.values, resourceId: destination.serviceId },
       }),
     );

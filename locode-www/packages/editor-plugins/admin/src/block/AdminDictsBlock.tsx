@@ -1,4 +1,5 @@
 import { App, Select, type SelectProps } from 'antd';
+import { DATABASE_FIELD_TYPE_OPTIONS } from '@shenbi/schema';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { invokeAdminHostAction } from '../admin-host';
@@ -139,7 +140,11 @@ export function AdminDictsBlock({
         }
         return normalizeOptions(result.data);
       });
-      setOptions(mergeCurrentValueOption(cachedOptions, valueRef.current));
+      setOptions(
+        normalizedCatalogCode === 'fieldType'
+          ? cachedOptions
+          : mergeCurrentValueOption(cachedOptions, valueRef.current),
+      );
       loadedKeyRef.current = effectiveCatalogCode;
     } catch (error) {
       if (cacheKey) {
@@ -166,12 +171,20 @@ export function AdminDictsBlock({
   const mergedOptions = useMemo(() => {
     const disabledValueSet = new Set(disabledValues.map((item) => item.trim()).filter(Boolean));
     const currentValue = value?.trim();
-    const nextOptions = options.map((item) =>
+    const availableOptions =
+      normalizedCatalogCode === 'fieldType'
+        ? DATABASE_FIELD_TYPE_OPTIONS.map((item) => ({
+            ...item,
+            label: options.find((option) => option.value === item.value)?.label ?? item.label,
+          }))
+        : options;
+    const nextOptions = availableOptions.map((item) =>
       disabledValueSet.has(item.value) ? { ...item, disabled: true } : item,
     );
     if (!currentValue) {
       return nextOptions;
     }
+    if (normalizedCatalogCode === 'fieldType') return nextOptions;
     if (nextOptions.some((item) => item.value === currentValue)) {
       return nextOptions;
     }
@@ -183,7 +196,7 @@ export function AdminDictsBlock({
       },
       ...nextOptions,
     ];
-  }, [disabledValues, options, value]);
+  }, [disabledValues, normalizedCatalogCode, options, value]);
 
   return (
     <Select<string>

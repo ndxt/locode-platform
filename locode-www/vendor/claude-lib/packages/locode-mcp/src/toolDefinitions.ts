@@ -1,5 +1,5 @@
 import { apiTestCaseDefinitions, apiTestCasesSchema } from './apiTestCaseSchema.js';
-import { DATABASE_DRAFT_INDEXES_SCHEMA } from '@shenbi/schema';
+import { DATABASE_DRAFT_INDEXES_SCHEMA, DATABASE_FIELD_TYPES } from '@shenbi/schema';
 
 export const LOCODE_CONTEXT_GET_TOOL_NAME = 'mcp__locode_context__get';
 export const LOCODE_MODULE_CREATE_TOOL_NAME = 'mcp__locode_module__create';
@@ -859,7 +859,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME,
     description:
-      'Preview or replace complete columns and optional index definitions on an existing table draft. Omitted indexes are preserved. Requires confirmWrite:true and independent readback. Publish preview adds missing indexes; conflicts fail without dropping physical indexes.',
+      'Preview or replace complete columns and optional index definitions on an existing table draft. Supply expectedFingerprint from the draft context read before editing; stale saves fail without overwrite. Physical codes are uppercase. Omitted indexes are preserved. Requires confirmWrite:true and independent readback. Publish preview adds missing indexes; conflicts fail without dropping physical indexes.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -867,11 +867,12 @@ const LOCODE_BASE_TOOLS: Array<{
         tableId: { type: 'string' },
         tableName: { type: 'string' },
         tableKey: { type: 'string' },
+        expectedFingerprint: { type: 'string', minLength: 1 },
         columns: draftColumnsSchema(),
         indexes: DATABASE_DRAFT_INDEXES_SCHEMA,
         confirmWrite: { type: 'boolean' },
       },
-      required: ['columns'],
+      required: ['columns', 'expectedFingerprint'],
       additionalProperties: false,
     },
   },
@@ -1512,7 +1513,23 @@ function draftColumnsSchema(): Record<string, unknown> {
   return {
     type: 'array',
     minItems: 1,
-    items: { type: 'object', additionalProperties: true },
+    items: {
+      type: 'object',
+      properties: {
+        columnName: {
+          type: 'string',
+          minLength: 1,
+          description: 'Physical column code; letters are automatically uppercased.',
+        },
+        fieldType: {
+          type: 'string',
+          enum: [...DATABASE_FIELD_TYPES],
+          description: 'Common logical type. Use identity for auto-increment; list is unsupported.',
+        },
+      },
+      required: ['columnName', 'fieldType'],
+      additionalProperties: true,
+    },
   };
 }
 

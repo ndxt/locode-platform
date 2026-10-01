@@ -86,12 +86,12 @@ public class MetaTableDao extends BaseDaoImpl<MetaTable, String> {
             for (MetaColumn col : metaTable.getColumns()){
                 DatabaseOptUtils.doExecuteSql(this,
                         "update f_meta_column set " +
-                                "FIELD_LABEL_NAME = ?, LAZY_FETCH = ?, COLUMN_COMMENT = ?, COLUMN_ORDER = ?, " +
+                                "FIELD_TYPE = ?, FIELD_LABEL_NAME = ?, LAZY_FETCH = ?, COLUMN_COMMENT = ?, COLUMN_ORDER = ?, " +
                                 "REFERENCE_TYPE = ?, REFERENCE_DATA = ?, CHECK_RULE_ID = ?, " +
                                 "CHECK_RULE_PARAMS = ?, AUTO_CREATE_RULE = ?, AUTO_CREATE_PARAM = ?, " +
                                 "AUTO_CREATE_CONDITION= ?, SENSITIVE_TYPE = ? " +
                                 "where TABLE_ID = ? and lower(COLUMN_NAME) = lower(?) ",
-                        new Object[]{col.getFieldLabelName(), col.getLazyFetch() == null ? null : col.isLazyFetch() ? "T" : "F", col.getColumnComment(), col.getColumnOrder(),
+                        new Object[]{col.getFieldType(), col.getFieldLabelName(), col.getLazyFetch() == null ? null : col.isLazyFetch() ? "T" : "F", col.getColumnComment(), col.getColumnOrder(),
                                 col.getReferenceType(), col.getReferenceData(), col.getCheckRuleId(),
                                         col.getCheckRuleParams(), col.getAutoCreateRule(), col.getAutoCreateParam(),
                                         col.getAutoCreateCondition(), col.getSensitiveType(),

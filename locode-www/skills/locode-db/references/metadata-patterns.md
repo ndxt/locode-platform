@@ -74,16 +74,16 @@ Never use `draftTableId`, `physicalTableId`, `table:<NAME>`, graph/layout ids, g
 
 For a new business table in live Locode:
 
-1. Build the complete draft column list.
+1. Build the complete draft column list with uppercase table/column physical codes; keep business property names and SQL defaults unchanged.
 2. Call `db_create_draft_table` with the current tool's identity fields, `tableName`, `tableLabelName`, optional `tableComment`, `columns`, optional `indexes`, and optional `position`.
 3. Re-read hidden context before using the table in downstream work.
 
 For modifying an existing table:
 
-1. Read the target table context to get `draftTableId`/state and source-specific columns.
+1. Read the target table context to get `draftTableId`/state, `draftFingerprint` and source-specific columns before editing.
    Use `draftColumns` as the complete replacement baseline when metadata exists; for a draft-only table require `columnsSource=draft` and use `columns`. A missing indicated draft view requires rereading, not replacing it with metadata.
 2. Build the complete replacement `columns` list, including unchanged columns.
-3. Call `db_save_draft_table_columns` with the current tool's identity fields and complete `columns`. If changing indexes, follow `index-publication.md`; omitted indexes preserve current definitions.
+3. Call `db_save_draft_table_columns` with the current tool's identity fields, complete `columns` using uppercase physical codes, and the original `draftFingerprint` as `expectedFingerprint`. If changing indexes, follow `index-publication.md`; omitted indexes preserve current definitions. A conflict requires rereading and reviewing the differences, not adopting a new fingerprint to overwrite the latest draft.
 4. Re-read hidden context.
 
 Column payloads should use the backend draft structure: `columnName`, `fieldLabelName`, `fieldType`, `maxLength`, `scale`, `primaryKey`, `mandatory`, `defaultValue`, `columnComment`, and `index`.

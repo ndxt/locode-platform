@@ -1,10 +1,10 @@
 # Ordinary and unique indexes
 
-Use the current `db_create_draft_table` / `db_save_draft_table_columns` schema. Both accept an optional `indexes` array with the complete desired draft definitions. Continue sending the complete column list on column saves; omitted `indexes` preserves the saved definitions.
+Use the current `db_create_draft_table` / `db_save_draft_table_columns` schema. Both accept an optional `indexes` array with the complete desired draft definitions. Column saves require the `expectedFingerprint` captured before editing and the complete column list; omitted `indexes` preserves the saved definitions.
 
 ```json
 {
-  "indexes": [{ "indexName": "uq_example_code", "indexType": "UNIQUE", "indexFields": ["code"] }]
+  "indexes": [{ "indexName": "UQ_EXAMPLE_CODE", "indexType": "UNIQUE", "indexFields": ["CODE"] }]
 }
 ```
 

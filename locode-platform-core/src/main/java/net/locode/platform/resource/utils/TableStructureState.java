@@ -4,6 +4,8 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.database.utils.FieldType;
+import com.centit.support.database.utils.DBType;
+import com.centit.support.database.metadata.TableField;
 import net.locode.platform.resource.po.MetaTable;
 import net.locode.platform.resource.po.TableStruct;
 
@@ -25,6 +27,39 @@ public final class TableStructureState {
     // 建表后不可变更，两者的顺序差异不构成待发布变更。
 
     public static String key(String name) { return name == null ? "" : name.trim().toUpperCase(Locale.ROOT); }
+
+    public static String viewSql(String sql) { return sql == null ? "" : sql.trim().replaceFirst(";\\s*$", ""); }
+
+    /** 方言 DDL 与 JDBC 标准类型名归一到相同字段类型，供发布投影与物理回读共用。 */
+    public static String databaseFieldType(String columnType, DBType dbType) {
+        if (columnType == null) return null;
+        String type = key(columnType).replaceFirst("\\(.*\\)", "").trim();
+        if (type.startsWith("BIGINT ")) type = "BIGINT";
+        if (dbType == DBType.H2 && "FLOAT".equals(type)) return FieldType.DOUBLE;
+        if (Set.of("CHARACTER LARGE OBJECT", "LONGTEXT", "MEDIUMTEXT", "TINYTEXT", "NCLOB").contains(type)) return FieldType.TEXT;
+        if (Set.of("BINARY LARGE OBJECT", "BINARY VARYING", "BINARY").contains(type)) return FieldType.BYTE_ARRAY;
+        return FieldType.normalizeFieldType(type);
+    }
+
+    private static String physicalFieldType(TableField column, DBType dbType) {
+        return FieldType.IDENTITY.equals(column.getFieldType()) ? FieldType.IDENTITY
+                : databaseFieldType(column.getColumnType(), dbType);
+    }
+
+    /** DDL 只比较物理定义；正式 metadata 的 fieldType 仍是用户选择的通用类型。 */
+    public static MetaTable ddlProjection(MetaTable source, DBType dbType) {
+        if (source == null) return null;
+        MetaTable projected = snapshot(source).toJavaObject(MetaTable.class);
+        for (var column : projected.getColumns()) column.setFieldType(physicalFieldType(column, dbType));
+        return projected;
+    }
+
+    public static boolean sameDatabaseType(TableField left, TableField right, DBType dbType) {
+        String type = physicalFieldType(left, dbType);
+        if (!Objects.equals(type, physicalFieldType(right, dbType))) return false;
+        return !FieldType.precisionMatters(type) || Objects.equals(left.getMaxLength(), right.getMaxLength())
+                && Objects.equals(left.getScale(), right.getScale());
+    }
 
     public static String hash(Object object) {
         try {
@@ -63,6 +98,15 @@ public final class TableStructureState {
         return value;
     }
 
+    /** 编辑正文指纹：发布状态和审计字段变化不使尚未修改的正文过期。 */
+    public static String draftFingerprint(TableStruct draft) {
+        JSONObject value = persistentFields(draft);
+        value.remove("publishStatus");
+        value.remove("lastUpdator");
+        value.remove("lastUpdateTime");
+        return hash(value);
+    }
+
     public static JSONObject columnSnapshot(net.locode.platform.resource.po.MetaColumn column) {
         JSONObject value = persistentFields(column);
         value.put("maxLength", column.getMaxLength());
@@ -83,7 +127,7 @@ public final class TableStructureState {
         return value;
     }
 
-    public static JSONObject canonical(MetaTable table, JSONObject supplement) {
+    public static JSONObject canonical(MetaTable table, JSONObject supplement, DBType dbType, boolean physicalDefaults) {
         JSONObject json = persistentFields(table);
         JSONObject result = fields(json, TABLE_FIELDS);
         result.put("tableName", key(table.getTableName()));
@@ -91,12 +135,11 @@ public final class TableStructureState {
         if (table.getColumns() != null) for (var column : table.getColumns()) {
             JSONObject item = fields(persistentFields(column), COLUMN_FIELDS);
             item.put("columnName", key(column.getColumnName()));
-            // 默认值按语义归一：与 TableDdlDefaults 的 DDL 差异判据保持同一规则
-            // （H2 非 ASCII 回读为 U&'\XXXX' 转义字面量、MySQL 回读为不带引号裸值），
-            // 否则 status() 的元数据哈希比对与 DDL 清单比对结论不一致，状态无法收敛。
-            String defaultValue = item.getString("defaultValue");
+            // 与 DDL 使用同一默认值语义；字符字面量不能与同名表达式或无默认值判等。
+            String defaultValue = column.getDefaultValue();
             if (defaultValue != null) {
-                String normalized = TableDdlDefaults.normalizeDefaultValue(defaultValue);
+                String normalized = TableDdlDefaults.normalizeDefaultValue(defaultValue,
+                        databaseFieldType(column.getColumnType(), dbType), dbType, physicalDefaults);
                 if (normalized.isEmpty()) item.remove("defaultValue");
                 else item.put("defaultValue", normalized);
             }
@@ -127,7 +170,7 @@ public final class TableStructureState {
         indexes.sort(Comparator.comparing(x -> ((JSONObject)x).getString("indexName")));
         result.put("indexes", indexes);
         String viewSql = supplement == null ? null : supplement.getString("viewSql");
-        if (viewSql != null && !viewSql.isBlank()) result.put("viewSql", viewSql.trim().replaceFirst(";\\s*$", ""));
+        if (viewSql != null && !viewSql.isBlank()) result.put("viewSql", viewSql(viewSql));
         return result;
     }
 
@@ -143,16 +186,17 @@ public final class TableStructureState {
     }
 
     /** JDBC 与正式元数据共同可表达的物理结构；不包含业务属性和展示顺序。 */
-    public static JSONObject physical(com.centit.support.database.metadata.TableInfo table) {
+    public static JSONObject physical(com.centit.support.database.metadata.TableInfo table, DBType dbType) {
         JSONObject result = new JSONObject();
         result.put("tableName", key(table.getTableName())); result.put("tableType", key(table.getTableType()));
         JSONArray columns = new JSONArray();
         if (table.getColumns() != null) for (var field : table.getColumns()) {
+            String type = physicalFieldType(field, dbType);
             JSONObject column = JSONObject.of("name", key(field.getColumnName()),
-                    "type", FieldType.normalizeFieldType(field.getFieldType()),
+                    "type", type,
                     "mandatory", field.isMandatory(), "primaryKey", field.isPrimaryKey(),
-                    "default", TableDdlDefaults.normalizeDefaultValue(field.getDefaultValue()));
-            if (FieldType.precisionMatters(field.getFieldType())) {
+                    "default", TableDdlDefaults.normalizeDefaultValue(field.getDefaultValue(), type, dbType, true));
+            if (FieldType.precisionMatters(type)) {
                 column.put("length", field.getMaxLength() == null ? 0 : field.getMaxLength());
                 column.put("scale", field.getScale() == null ? 0 : field.getScale());
             }

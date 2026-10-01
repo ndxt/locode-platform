@@ -26,6 +26,7 @@ import net.locode.platform.resource.service.MetaDataManager;
 import net.locode.platform.resource.transaction.AbstractDBConnectPools;
 import net.locode.platform.resource.utils.JdbcTableVerification;
 import net.locode.platform.resource.utils.TableStructureState;
+import net.locode.platform.resource.utils.TableBaselineReader;
 import net.locode.platform.resource.vo.MetaTableCascade;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
@@ -140,22 +141,40 @@ public class MetaDataManagerImpl implements MetaDataManager {
 
     private List<SimpleTableInfo> getJdbcMetadata(String databaseCode, boolean withColumn, String[] tableNames) {
         DataService sourceInfo = metaDataCache.getDataService(databaseCode);
-        JdbcMetadata jdbcMetadata = new JdbcMetadata();
         try (Connection conn = AbstractDBConnectPools.getDbcpConnect(sourceInfo)) {
-            jdbcMetadata.setDBConfig(conn);
-            if (sourceInfo.getExtProps() != null && sourceInfo.getExtProps().containsKey(CONTAIN_SCHEMA)) {
-                jdbcMetadata.setDBSchema(sourceInfo.getExtProps().getString(CONTAIN_SCHEMA));
-            } else if (Strings.CS.contains(sourceInfo.getDatabaseUrl(), CONTAIN_ORACLE)) {
-                jdbcMetadata.setDBSchema(sourceInfo.getUsername().toUpperCase());
-            }
+            JdbcMetadata jdbcMetadata = jdbcMetadata(sourceInfo, conn);
             List<SimpleTableInfo> tables = jdbcMetadata.listTables(withColumn, tableNames);
             appendBaseTables(jdbcMetadata, conn, tables, withColumn, tableNames);
+            if (withColumn) for (SimpleTableInfo table : tables) normalizeJdbcColumns(conn, table, sourceInfo.getDBType());
             // 只读元数据查询：显式结束事务，避免连接带未提交事务归还池后被下一个借用者继承。
             conn.commit();
             return tables;
         } catch (SQLException  e) {
             logger.error("连接数据库【{}】出错", sourceInfo.getDatabaseName());
             throw new ObjectException(I18nSupport.getMessage("error.500.db_connect_failed", e.getMessage()), e);
+        }
+    }
+
+    private JdbcMetadata jdbcMetadata(DataService sourceInfo, Connection connection) throws SQLException {
+        JdbcMetadata metadata = new JdbcMetadata();
+        metadata.setDBConfig(connection);
+        if (sourceInfo.getExtProps() != null && sourceInfo.getExtProps().containsKey(CONTAIN_SCHEMA))
+            metadata.setDBSchema(sourceInfo.getExtProps().getString(CONTAIN_SCHEMA));
+        else if (Strings.CS.contains(sourceInfo.getDatabaseUrl(), CONTAIN_ORACLE))
+            metadata.setDBSchema(sourceInfo.getUsername().toUpperCase(Locale.ROOT));
+        return metadata;
+    }
+
+    private void normalizeJdbcColumns(Connection connection, SimpleTableInfo table, DBType dbType) throws SQLException {
+        for (SimpleTableField column : table.getColumns())
+            column.setFieldType(TableStructureState.databaseFieldType(column.getColumnType(), dbType));
+        // 自增是 JDBC 事实，不从列名或主键推测；正式元数据也保留通用 identity 类型。
+        try (ResultSet rows = connection.getMetaData().getColumns(connection.getCatalog(), table.getSchema(), table.getTableName(), null)) {
+            while (rows.next()) {
+                SimpleTableField column = table.findFieldByColumn(rows.getString("COLUMN_NAME"));
+                if (column != null && "YES".equalsIgnoreCase(rows.getString("IS_AUTOINCREMENT")))
+                    column.setFieldType(FieldType.IDENTITY);
+            }
         }
     }
 
@@ -392,6 +411,40 @@ public class MetaDataManagerImpl implements MetaDataManager {
         return null;
     }
 
+    @Override
+    public JSONObject getRealTableDetails(String databaseCode, String tableName) {
+        DataService resource = metaDataCache.getDataService(databaseCode);
+        try (Connection connection = AbstractDBConnectPools.getDbcpConnect(resource)) {
+            JdbcMetadata metadata = jdbcMetadata(resource, connection);
+            String tableType = TableBaselineReader.tableType(connection, metadata.getDBSchema(), tableName);
+            if (tableType == null) return null;
+            SimpleTableInfo table = metadata.getTableMetadata(tableName);
+            table.setTableType(tableType);
+            normalizeJdbcColumns(connection, table, resource.getDBType());
+            // 只投影数据库字段；SimpleTableField 的 BeanField/JavaType 是运行时反射对象。
+            JSONObject result = JSONObject.of("tableName", table.getTableName(), "tableType", table.getTableType(),
+                    "tableLabelName", table.getTableLabelName(), "tableComment", table.getTableComment(),
+                    "pkName", table.getPkName(), "schema", table.getSchema());
+            JSONArray fields = new JSONArray();
+            for (SimpleTableField column : table.getColumns()) {
+                fields.add(JSONObject.of("columnName", column.getColumnName(), "columnType", column.getColumnType(),
+                        "fieldType", column.getFieldType(), "fieldLabelName", column.getFieldLabelName(),
+                        "columnComment", column.getColumnComment(), "propertyName", column.getPropertyName(),
+                        "maxLength", column.getMaxLength(), "scale", column.getScale(),
+                        "mandatory", column.isMandatory(), "primaryKey", column.isPrimaryKey(),
+                        "autoIncrement", FieldType.IDENTITY.equals(column.getFieldType()),
+                        "defaultValue", column.getDefaultValue(), "lazyFetch", column.isLazyFetch()));
+            }
+            result.put("columns", fields);
+            result.putAll(TableBaselineReader.read(connection, metadata.getDBSchema(), tableName, tableType));
+            result.put("databaseType", resource.getDBType().name());
+            connection.commit();
+            return result;
+        } catch (SQLException error) {
+            throw new ObjectException(I18nSupport.getMessage("error.metadata.baseline_capture", error.getMessage()), error);
+        }
+    }
+
     public static <T, K extends T, V extends T> Triple<List<K>, List<Pair<V, K>>, List<V>>
     compareMetaBetweenDbTables(List<V> metaTables, List<K> simpleTableInfos, Comparator<T> comparator) {
         if (metaTables == null || metaTables.isEmpty()) {
@@ -518,6 +571,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
             oldTable = metaTableDao.fetchObjectReferences(oldTable);
             List<MetaColumn> oldColumns = oldTable.getColumns();
             List<SimpleTableField> newColumns = newTable.getColumns();
+            DBType dbType = metaDataCache.getDataService(oldTable.getServiceId()).getDBType();
             Comparator<TableField> columnComparator = (o1, o2) ->
                     Strings.CS.compare(o1.getColumnName().toUpperCase(), o2.getColumnName().toUpperCase());
             Triple<List<SimpleTableField>, List<Pair<MetaColumn, SimpleTableField>>, List<MetaColumn>> columnCompared =
@@ -542,7 +596,10 @@ public class MetaDataManagerImpl implements MetaDataManager {
                     oldColumn.setLastUpdator(recorder);
                     oldColumn.setColumnOrder(++colOrder);
                     SimpleTableField newColumn = columnPair.getRight();
+                    String logicalType = oldColumn.getFieldType();
+                    boolean samePhysicalType = TableStructureState.sameDatabaseType(oldColumn, newColumn, dbType);
                     oldColumn.convertFromTableField(newColumn);
+                    if (samePhysicalType) oldColumn.setFieldType(logicalType);
                     metaColumnDao.updateObject(oldColumn);
                     metaTable.addColumn(oldColumn);
                 }
@@ -758,7 +815,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
                 metaDataCache.evictTableInfo(table.getTableId());
                 TableStruct draft = tableStructDao.getTableByName(table.getServiceId(), table.getTableName());
                 if (draft != null) {
-                    draft = tableStructDao.getObjectById(draft.getTableId());
+                    draft = tableStructDao.lockById(draft.getTableId());
                     JSONObject definition = draft.getMetadataJson() == null ? new JSONObject() : draft.getMetadataJson();
                     JSONObject orm = definition.getJSONObject("orm");
                     if (orm == null) orm = new JSONObject();

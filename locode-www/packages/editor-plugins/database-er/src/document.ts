@@ -24,6 +24,7 @@ const DATABASE_TYPE_ALIASES: Record<string, DatabaseType> = {
   generic: 'generic',
   common: 'generic',
   mysql: 'mysql',
+  h2: 'h2',
   mariadb: 'mysql',
   oracle: 'oracle',
   postgres: 'postgresql',
@@ -153,9 +154,7 @@ function normalizeColumn(value: unknown): ColumnDef | null {
     ...(propertyName ? { propertyName } : {}),
     ...(notNull ? { notNull: true } : {}),
     ...(autoIncrement ? { autoIncrement: true } : {}),
-    ...(typeof value.defaultValue === 'string' && value.defaultValue.length > 0
-      ? { defaultValue: value.defaultValue }
-      : {}),
+    ...(typeof value.defaultValue === 'string' ? { defaultValue: value.defaultValue } : {}),
     ...(syncState ? { syncState } : {}),
     ...(raw ? { raw } : {}),
   };
@@ -191,10 +190,16 @@ function normalizeTableNodeData(value: unknown): TableNodeData | null {
       ...readTableBusinessProperties(value),
     }),
     ...(typeof value.draftTableId === 'string' ? { draftTableId: value.draftTableId } : {}),
+    ...(typeof value.draftFingerprint === 'string'
+      ? { draftFingerprint: value.draftFingerprint }
+      : {}),
     ...(typeof value.metadataTableId === 'string'
       ? { metadataTableId: value.metadataTableId }
       : {}),
     columns,
+    ...(typeof value.tableType === 'string' ? { tableType: value.tableType } : {}),
+    ...(Array.isArray(value.indexes) ? { indexes: value.indexes } : {}),
+    ...(typeof value.viewSql === 'string' ? { viewSql: value.viewSql } : {}),
     ...(Array.isArray(value.groupIds)
       ? { groupIds: value.groupIds.filter((id): id is string => typeof id === 'string') }
       : typeof value.groupId === 'string' && value.groupId.trim().length > 0
@@ -429,8 +434,16 @@ export function normalizeDatabaseDocument(
                 (isRecord(snapshot) ? snapshot.tableComment : undefined) ?? table.tableComment,
               ...(isRecord(snapshot) ? readTableBusinessProperties(snapshot) : {}),
               ...(draft ? { draftTableId: draft.id } : {}),
+              ...(draft?.draftFingerprint ? { draftFingerprint: draft.draftFingerprint } : {}),
               ...(metadata ? { metadataTableId: metadata.id } : {}),
               columns: isRecord(snapshot) ? snapshot.columns : [],
+              ...(isRecord(snapshot)
+                ? {
+                    indexes: snapshot.indexes,
+                    viewSql: snapshot.viewSql,
+                    tableType: snapshot.tableType,
+                  }
+                : {}),
               ...(layout?.groupIds ? { groupIds: layout.groupIds } : {}),
             },
           };

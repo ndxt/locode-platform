@@ -1,3 +1,4 @@
+import { DATABASE_FIELD_TYPES } from '@shenbi/schema';
 import type { LocodeBackendClient } from './client.js';
 import {
   databaseVerificationTarget,
@@ -37,6 +38,31 @@ const behaviorFields = [
   'autoCreateCondition',
   'sensitiveType',
 ];
+
+// These semantic codes cannot be recovered from a JDBC storage type alone.
+// Candidate logical aliases are uncertain, not an assertion of equivalent DDL.
+const semanticTypeAliases = new Map<string, readonly string[]>([
+  ['money', ['decimal']],
+  ['fileid', ['string']],
+  ['enum', ['string']],
+  ['object', ['string', 'text']],
+  ['file', ['bytes']],
+  ['identity', ['integer', 'long']],
+  ['boolean', ['string']],
+  ['float', ['double']],
+  ['datetime', ['timestamp']],
+  ['text', ['string']],
+]);
+const knownFieldTypes = new Set<string>(DATABASE_FIELD_TYPES.map((type) => type.toLowerCase()));
+
+function requiresTypeMappingEvidence(left: unknown, right: unknown, physical: boolean) {
+  const a = String(left).toLowerCase();
+  const b = String(right).toLowerCase();
+  if (physical && !knownFieldTypes.has(b)) return true;
+  if (left === right) return false;
+  if (physical) return semanticTypeAliases.has(a) || semanticTypeAliases.has(b);
+  return semanticTypeAliases.get(a)?.includes(b) || semanticTypeAliases.get(b)?.includes(a);
+}
 
 function field(row: Row, key: string) {
   return Object.hasOwn(row, key) ? { present: true, value: row[key] } : { present: false };
@@ -161,6 +187,18 @@ export async function readDatabaseLayerComparison(
       scope.matchedColumns++;
       const physicalPair = right.layer === 'physical';
       for (const key of structuralFields) {
+        if (
+          key === 'fieldType' &&
+          requiresTypeMappingEvidence(a.fieldType, b.fieldType, physicalPair)
+        ) {
+          unresolved.push({
+            pair,
+            column: name,
+            field: key,
+            reason: 'Logical field type requires explicit storage mapping evidence.',
+          });
+          continue;
+        }
         // JDBC length/scale of dates and integer storage are not the design's declared precision.
         if (
           physicalPair &&

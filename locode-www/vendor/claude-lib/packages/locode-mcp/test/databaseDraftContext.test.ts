@@ -25,6 +25,7 @@ function fixture(withMetadata = false, denyDrafts = false) {
           tableId: 'draft-1',
           tableName: 'SAMPLE',
           serviceId: 'db',
+          draftFingerprint: 'baseline-1',
           metadataJson: { columns: draftColumns },
         };
       } else if (path.endsWith('/res/meta/table/meta-1'))
@@ -48,6 +49,7 @@ test('unpublished tables can be discovered and edited without publishing or meta
   );
   const selected = await service.readDatabaseContext({ tableKey: 'table:SAMPLE' });
   assert.deepEqual(selected.tableContext?.draftColumns, draftColumns);
+  assert.equal(selected.tableContext?.draftFingerprint, 'baseline-1');
   assert.equal(selected.tableContext?.columnsSource, 'draft');
   assert.equal(selected.tableContext?.metadataTableId, undefined);
   await assert.rejects(service.readDatabaseTableData({ tableId: 'draft-1' }), /目标表/);

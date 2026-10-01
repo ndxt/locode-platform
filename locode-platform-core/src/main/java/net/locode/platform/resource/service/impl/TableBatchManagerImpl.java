@@ -173,8 +173,8 @@ public class TableBatchManagerImpl implements TableBatchManager {
         MetaTable pending = draft.toTableInfo(database.getDBType());
         boolean noPendingDdl = makeAlterTableSqlList(database, draft, pending).isEmpty();
         // DDL 看不见的回写面（展示属性、ORM 配置）单独比对元数据；关联由独立入口发布。
-        boolean sameMetadata = TableStructureState.hash(TableStructureState.canonical(pending, null))
-                .equals(TableStructureState.hash(TableStructureState.canonical(meta, null)));
+        boolean sameMetadata = TableStructureState.hash(TableStructureState.canonical(pending, null, database.getDBType(), false))
+                .equals(TableStructureState.hash(TableStructureState.canonical(meta, null, database.getDBType(), true)));
         return noPendingDdl && sameMetadata ? "S" : "W";
     }
 
@@ -191,7 +191,9 @@ public class TableBatchManagerImpl implements TableBatchManager {
         boolean rebuild = metaTable != null && "W".equals(metaTable.getTableState())
                 && !tableExists(struct.getServiceId(), pendingMetaTable.getTableName());
         DBType dbType = databaseInfo.getDBType();
-        DDLOperations ddlOpt = TableDdlDefaults.wrap(GeneralDDLOperations.createDDLOperations(dbType));
+        MetaTable pendingDdl = TableStructureState.ddlProjection(pendingMetaTable, dbType);
+        MetaTable existingDdl = TableStructureState.ddlProjection(metaTable, dbType);
+        DDLOperations ddlOpt = TableDdlDefaults.wrap(GeneralDDLOperations.createDDLOperations(dbType), existingDdl);
         List<String> sqlList;
         if (VIEW.equals(struct.getTableType())) {
             sqlList = new ArrayList<>();
@@ -204,14 +206,14 @@ public class TableBatchManagerImpl implements TableBatchManager {
                 JSONObject actual = captureTable(struct.getServiceId(), struct.getTableName());
                 if (actual != null) currentViewSql = actual.getString("viewSql");
             }
-            if (!StringUtils.trimToEmpty(struct.extraViewSql()).equals(StringUtils.trimToEmpty(currentViewSql)))
+            if (!TableStructureState.viewSql(struct.extraViewSql()).equals(TableStructureState.viewSql(currentViewSql)))
                 sqlList.add(ddlOpt.makeCreateViewSql(struct.extraViewSql(), pendingMetaTable.getTableName()));
         } else if (rebuild) {
             sqlList = new ArrayList<>();
-            sqlList.add(ddlOpt.makeCreateTableSql(pendingMetaTable, true));
+            sqlList.add(ddlOpt.makeCreateTableSql(pendingDdl, true));
         } else {
-            sqlList = DDLUtils.makeAlterTableSqlList(pendingMetaTable, metaTable, dbType, ddlOpt);
-            TableDdlDefaults.appendChangeSqls(sqlList, pendingMetaTable, metaTable, ddlOpt);
+            sqlList = DDLUtils.makeAlterTableSqlList(pendingDdl, existingDdl, dbType, ddlOpt);
+            TableDdlDefaults.appendChangeSqls(sqlList, pendingDdl, existingDdl, ddlOpt, dbType);
         }
         if (struct.fetchIndexes() != null && !struct.fetchIndexes().isEmpty()) {
             // 重建时物理表不存在，跳过物理索引证据，全部索引按新建生成。
@@ -311,9 +313,10 @@ public class TableBatchManagerImpl implements TableBatchManager {
         state.put("metadata", TableStructureState.snapshot(target.meta())); state.put("baseline", supplement);
         result.put("fingerprint", TableStructureState.hash(state));
         if (reason == null) {
+            DBType dbType = metaDataCache.getDataService(target.resourceId()).getDBType();
             JSONObject before = target.draft() == null ? new JSONObject() : TableStructureState.canonical(
-                    target.draft().toTableInfo(metaDataCache.getDataService(target.resourceId()).getDBType()), TableStructureState.draftSupplement(target.draft()));
-            JSONObject after = TableStructureState.canonical(target.meta(), supplement);
+                    target.draft().toTableInfo(dbType), TableStructureState.draftSupplement(target.draft()), dbType, false);
+            JSONObject after = TableStructureState.canonical(target.meta(), supplement, dbType, true);
             List<String> changed = new ArrayList<>();
             Set<String> fields = new TreeSet<>(before.keySet()); fields.addAll(after.keySet());
             for (String key : fields) if (!TableStructureState.hash(before.get(key)).equals(TableStructureState.hash(after.get(key)))) changed.add(key);

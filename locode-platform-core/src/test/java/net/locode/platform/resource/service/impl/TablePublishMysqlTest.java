@@ -81,7 +81,7 @@ class TablePublishMysqlTest {
                 jdbc.update("INSERT INTO `" + name + "` (id) VALUES (?)", "row-1");
                 Assertions.assertEquals("row-1", jdbc.queryForObject("SELECT id FROM `" + name + "`", String.class));
                 table.getMetadataJson().getJSONObject("orm").put("objectTitle", "after");
-                publisher.updateTableStruct(table);
+                publisher.updateTableStruct(table, target.tableStructDao.getObjectById(table.getTableId()).getDraftFingerprint());
                 Assertions.assertEquals("W", target.tableStructDao.getObjectById(table.getTableId()).getPublishStatus());
                 Assertions.assertEquals("before", target.metaTableDao.getObjectById(table.getTableId()).getObjectTitle(), "保存草稿不提前发布 ORM");
                 Assertions.assertEquals(2, publisher.publishTable(table, user).getCode(), "只有 ORM 变化时不重复执行 DDL");

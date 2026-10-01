@@ -140,6 +140,8 @@ export function DatabaseGroupPanel({ context }: DatabaseGroupPanelProps) {
     setIsSaving(true);
     setSubmitError(undefined);
     try {
+      const createdGroupId =
+        groupAction.type === 'create' ? `group-${crypto.randomUUID()}` : undefined;
       const nextDocument =
         groupAction.type === 'create'
           ? {
@@ -147,7 +149,7 @@ export function DatabaseGroupPanel({ context }: DatabaseGroupPanelProps) {
               groups: [
                 ...source.groups,
                 {
-                  id: `group-${crypto.randomUUID()}`,
+                  id: createdGroupId!,
                   name: nextName,
                   order:
                     source.groups.length === 0
@@ -178,7 +180,10 @@ export function DatabaseGroupPanel({ context }: DatabaseGroupPanelProps) {
                     : node,
                 ),
               };
-      if (await updateDocument(source, nextDocument)) setGroupAction(null);
+      if (await updateDocument(source, nextDocument)) {
+        if (createdGroupId) setSelectedGroup(fileId, createdGroupId);
+        setGroupAction(null);
+      }
     } catch (error) {
       if (currentFileRef.current === fileId) {
         setSubmitError(error instanceof Error ? error.message : '分组保存失败，请重试');
@@ -255,7 +260,6 @@ export function DatabaseGroupPanel({ context }: DatabaseGroupPanelProps) {
                   }}
                 >
                   <Pencil size={12} />
-                  <span>重命名</span>
                 </button>
                 <button
                   type="button"
@@ -268,7 +272,6 @@ export function DatabaseGroupPanel({ context }: DatabaseGroupPanelProps) {
                   }}
                 >
                   <Trash2 size={12} />
-                  <span>删除</span>
                 </button>
               </div>
             </div>

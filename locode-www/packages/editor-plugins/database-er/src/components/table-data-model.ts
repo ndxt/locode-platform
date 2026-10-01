@@ -34,7 +34,11 @@ export function tableDataFieldLabel(column: ColumnDef): string {
 
 export function tableDataValueKind(column: ColumnDef): TableDataValueKind {
   const semantic = column.fieldType?.toLowerCase();
-  if (semantic === 'long' || semantic === 'integer') return 'integer';
+  if (semantic === 'identity' || semantic === 'long' || semantic === 'integer') return 'integer';
+  if (semantic === 'bytes' || semantic === 'file') return 'binary';
+  if (['decimal', 'money', 'float', 'double'].includes(semantic ?? '')) return 'decimal';
+  if (semantic === 'date') return 'date';
+  if (semantic === 'datetime' || semantic === 'timestamp') return 'datetime';
   if (semantic === 'boolean' || semantic === 'bool') return 'boolean';
   if (semantic === 'json' || semantic === 'object') return 'json';
   const type = (column.type || column.fieldType || '').toLowerCase().replace(/\s+/g, '');
@@ -75,6 +79,8 @@ export function tableDataMutationUncertain(error: unknown): boolean {
 export function tableDataGenerated(column: ColumnDef): boolean {
   return Boolean(
     column.autoIncrement ||
+    column.fieldType === 'identity' ||
+    column.type === 'identity' ||
     (column.autoCreateRule && ['C', 'U', 'S', 'W', 'F', 'O'].includes(column.autoCreateRule)),
   );
 }

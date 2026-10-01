@@ -92,7 +92,7 @@ afterEach(() => {
 });
 
 describe('DatabaseGroupPanel', () => {
-  it('shows named actions for every real group and keeps all as an overview without actions', () => {
+  it('shows labelled icon actions for every real group and keeps all as an overview without actions', () => {
     render(<DatabaseGroupPanel context={createContext()} />);
     for (const name of ['业务 A', '业务 B']) {
       const row = screen
@@ -100,10 +100,10 @@ describe('DatabaseGroupPanel', () => {
         .closest('.database-group-panel__group-item')!;
       expect(
         within(row as HTMLElement).getByRole('button', { name: `重命名分组「${name}」` }),
-      ).toHaveTextContent('重命名');
+      ).toHaveAttribute('title', '重命名分组');
       expect(
         within(row as HTMLElement).getByRole('button', { name: `删除分组「${name}」` }),
-      ).toHaveTextContent('删除');
+      ).toHaveAttribute('title', '删除分组');
       expect(row.querySelector('.database-sidebar__resource-actions')).toBeNull();
     }
     const overview = screen.getByRole('button', { name: '全部', exact: true });
@@ -136,6 +136,9 @@ describe('DatabaseGroupPanel', () => {
     const roundtrip = normalizeDatabaseDocument(savedContent);
     expect(roundtrip.groups.map((group) => group.name)).toEqual(['业务 A', '业务 B', 'MiXeD业务']);
     expect(roundtrip.groups[2]!.order).toBe(30);
+    expect(useDatabaseErStore.getState().selectedGroupByFileId['file-1']).toBe(
+      roundtrip.groups[2]!.id,
+    );
     expect(roundtrip.nodes.map((node) => node.data.draftTableId)).toEqual([
       'shared-draft-1',
       'shared-draft-2',
@@ -155,6 +158,9 @@ describe('DatabaseGroupPanel', () => {
     await screen.findByRole('button', { name: '重命名业务' });
     const renamed = useDatabaseErStore.getState().documentsByFileId['file-1']!;
     expect(renamed.groups[2]!.id).toBe(roundtrip.groups[2]!.id);
+    expect(useDatabaseErStore.getState().selectedGroupByFileId['file-1']).toBe(
+      roundtrip.groups[2]!.id,
+    );
     expect(renamed.nodes).toBe(original.nodes);
     expect(renamed.edges).toBe(original.edges);
     expect(original.groups).toHaveLength(2);
@@ -245,6 +251,7 @@ describe('DatabaseGroupPanel', () => {
     });
     expect(await screen.findByRole('alert')).toHaveTextContent('设计文件已关闭');
     expect(useDatabaseErStore.getState().documentsByFileId['file-1']).toBe(original);
+    expect(useDatabaseErStore.getState().selectedGroupByFileId['file-1']).toBe(ALL_DATABASE_GROUP_ID);
   });
 
   it('honors the existing workspace protection before syncing and keeps the source unchanged', async () => {

@@ -194,9 +194,9 @@ describe('database compare helpers', () => {
   });
 
   it.each([
-    ["'升'", "U&'\\5347'", '升'],
-    ["'O''Brien'", "U&'O''Brien'", "O'Brien"],
-    ["'C:\\files'", "U&'C:\\\\files'", 'C:\\files'],
+    ["'升'", "U&'\\5347'", "'升'"],
+    ["'O''Brien'", "U&'O''Brien'", "'O''Brien'"],
+    ["'C:\\files'", "U&'C:\\\\files'", "'C:\\files'"],
     [' 0 ', '0', ' 0'],
     [' CURRENT_TIMESTAMP ', 'CURRENT_TIMESTAMP', 'CURRENT_TIMESTAMP '],
   ])(
@@ -235,6 +235,142 @@ describe('database compare helpers', () => {
       expect(metadata.tables[0]?.columns[0]?.defaultValue).toBe(metadataValue);
     },
   );
+
+  it.each([
+    [undefined, "''", 'generic', 'VARCHAR(32)', false],
+    ["''", undefined, 'generic', 'VARCHAR(32)', false],
+    ["'CURRENT_TIMESTAMP'", 'CURRENT_TIMESTAMP', 'generic', 'VARCHAR(32)', false],
+    ["'CURRENT_TIMESTAMP'", 'CURRENT_TIMESTAMP', 'mysql', 'VARCHAR(32)', true],
+    ["'x'", "'x'", 'mysql', 'VARCHAR(32)', false],
+    ["'''x'''", "'x'", 'mysql', 'VARCHAR(32)', true],
+    ["'U&''abc'''", "U&'abc'", 'mysql', 'VARCHAR(32)', true],
+    ["'升'", '升', 'generic', 'VARCHAR(32)', false],
+    ["'升'", '升', 'mysql', 'VARCHAR(32)', true],
+    ["'  '", '  ', 'mysql', 'VARCHAR(32)', true],
+    ["''", '', 'mysql', 'VARCHAR(32)', true],
+    [undefined, '', 'mysql', 'VARCHAR(32)', false],
+    ["'1.00'", '1', 'generic', 'DECIMAL(32, 2)', true],
+    ['100000000000000000000.00', '1e20', 'generic', 'DECIMAL(32, 2)', true],
+    ["'now()'", '(now())', 'mysql', 'VARCHAR(32)', false],
+  ] as const)(
+    'compares SQL default kinds with dialect evidence: %s vs %s (%s)',
+    (draftValue, metadataValue, databaseType, type, matches) => {
+      const column = (defaultValue: string | undefined) => ({
+        name: 'VALUE',
+        type,
+        ...(defaultValue !== undefined ? { defaultValue } : {}),
+      });
+      const table = {
+        id: 'defaults',
+        tableName: 'DEFAULTS',
+        position: { x: 0, y: 0 },
+        columns: [column(metadataValue)],
+      };
+      const document = {
+        ...createEmptyDatabaseDocument('defaults'),
+        databaseType,
+        nodes: [
+          {
+            id: table.id,
+            type: 'table' as const,
+            position: table.position,
+            data: { tableName: table.tableName, columns: [column(draftValue)] },
+          },
+        ],
+      };
+      const metadata = { id: 'defaults', name: 'defaults', databaseType, tables: [table] };
+      const compared = compareDatabaseSchemas(document, metadata);
+      expect(compared.tables[0]?.status).toBe(matches ? 'synced' : 'different');
+      if (!matches) expect(compared.tables[0]?.columns[0]?.changedFields).toContain('defaultValue');
+      const physicalDrift = computePhysicalDrift(
+        {
+          ...metadata,
+          tables: [
+            { ...table, columns: [column(databaseType === 'mysql' ? metadataValue : draftValue)] },
+          ],
+        },
+        { databaseType, tables: [table] },
+      );
+      // The numeric and quoted comparisons are shared; MySQL's bare empty/whitespace text is retained.
+      expect(physicalDrift.driftedColumnCount).toBe(databaseType === 'mysql' || matches ? 0 : 1);
+      expect(document.nodes[0]?.data.columns[0]?.defaultValue).toBe(draftValue);
+    },
+  );
+
+  it('reports additive index and view-only changes while preserving physical omissions and unknown baselines', () => {
+    const table = {
+      id: 'view',
+      tableName: 'REPORT_VIEW',
+      tableType: 'V',
+      position: { x: 0, y: 0 },
+      columns: [{ name: 'ID', type: 'BIGINT' }],
+    };
+    const document = {
+      ...createEmptyDatabaseDocument('reports'),
+      nodes: [
+        {
+          id: table.id,
+          type: 'table' as const,
+          position: table.position,
+          data: { tableName: table.tableName, columns: table.columns },
+        },
+      ],
+    };
+    const existingIndex = { indexName: 'IDX_ID', indexType: 'NORMAL', indexFields: ['ID'] };
+    const physical = { ...table, indexes: [existingIndex], viewSql: 'select ID from SOURCE' };
+    const metadata = { id: 'db', name: 'db', tables: [table] };
+    const physicalDrift = computePhysicalDrift(metadata, { tables: [physical] });
+    const compare = (
+      indexes: (typeof existingIndex)[] | undefined,
+      viewSql?: string,
+      drift = physicalDrift,
+    ) =>
+      compareDatabaseSchemas(document, metadata, {
+        physicalDrift: drift,
+        draftSnapshot: {
+          id: 'db',
+          name: 'db',
+          tables: [
+            {
+              ...table,
+              ...(indexes ? { indexes } : {}),
+              ...(viewSql !== undefined ? { viewSql } : {}),
+              publishStatus: 'W',
+            },
+          ],
+        },
+      });
+    expect(compare([], ' select ID from SOURCE; ').tables[0]?.status).toBe('synced');
+    expect(
+      compare(
+        [
+          {
+            ...existingIndex,
+            indexName: 'idx_id',
+            indexFields: ['id'],
+            indexComment: '仅草稿说明',
+          },
+        ],
+        'select ID from SOURCE',
+      ).tables[0]?.status,
+    ).toBe('synced');
+    const added = compare([{ ...existingIndex, indexName: 'IDX_NEW' }]);
+    expect(added.tables[0]?.changedFields).toEqual(['indexes']);
+    expect(added.tables[0]?.columns.every((column) => column.status === 'synced')).toBe(true);
+    expect(added.tables[0]?.compareKind).toBe('different');
+    expect(added.pushPreview).toContain('[发布] REPORT_VIEW 修改索引定义');
+    expect(compare([{ ...existingIndex, indexType: 'UNIQUE' }]).tables[0]?.changedFields).toEqual([
+      'indexes',
+    ]);
+    const view = compare(undefined, 'select ID from OTHER');
+    expect(view.tables[0]?.changedFields).toEqual(['viewSql']);
+    expect(view.pushPreview).toContain('[发布] REPORT_VIEW 修改视图 SQL');
+    const unknown = computePhysicalDrift(metadata, { tables: [table] });
+    expect(
+      compare([{ ...existingIndex, indexName: 'IDX_NEW' }], 'select ID from OTHER', unknown)
+        .tables[0]?.changedFields,
+    ).toBeUndefined();
+  });
 
   it('keeps actual default changes and expression case visible in both comparison paths', () => {
     const table = {

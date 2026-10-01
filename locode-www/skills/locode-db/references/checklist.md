@@ -11,7 +11,8 @@ Use this checklist before finalizing DB metadata, draft-table, or offline `.db.j
 - ER raw graph JSON, module `table-design`, old sidecars, screenshots, file-search misses, and non-target table files were not used to infer metadata state.
 - Page/Gateway/API generation used `columns` with `columnsSource`; structure editing used complete `draftColumns` when metadata exists, otherwise `columnsSource=draft` and `columns`. Native verification independently compared draft/metadata/physical values.
 - New live tables were created with `db_create_draft_table`, not local directories or `.db.json`.
-- Existing table changes were saved with `db_save_draft_table_columns`, sending the complete replacement column list.
+- Existing table changes were saved with `db_save_draft_table_columns`, sending the complete replacement column list and the `expectedFingerprint` captured before editing; a conflict was reviewed instead of overwriting with a new fingerprint.
+- Generated table/field codes use uppercase letters, digits and underscores, starting with a letter; labels, propertyName and default expressions keep their intended values.
 - Draft save was treated as `/res/table` only, not as real physical table publish.
 - Column `defaultValue` entries were treated as SQL default expressions; string defaults are quoted SQL literals.
 - Publish used SQL preview first, then confirmed `mcp__locode_db__publish_table`.
@@ -32,6 +33,7 @@ Use this section only for explicit file output/offline fallback.
 - Every table node has `type: "table"`, `position`, `data.tableName`, and `data.columns`.
 - Every generated table has a not-null primary key column.
 - Every generated column has `name`, `propertyName`, and `type`.
+- Generated `data.tableName` and column `name` match `[A-Z][A-Z0-9_]*`; `propertyName` remains lowerCamelCase.
 - Column labels and comments explain business meaning.
 - `data.groupId` values match existing `groups`.
 - Relation edges reference existing table node ids and use a valid relation type.

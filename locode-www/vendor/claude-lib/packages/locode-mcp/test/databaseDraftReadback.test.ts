@@ -57,6 +57,7 @@ for (const [label, readback] of Object.entries({
     const { service, writes } = fixture(readback);
     await assert.rejects(
       service.saveDatabaseDraftTableColumns({
+        expectedFingerprint: 'baseline-1',
         resourceId: 'db',
         tableId: 'draft-1',
         columns,
@@ -84,6 +85,7 @@ test('draft save preserves encoded metadata and accepts reordered object keys fr
   };
   const { service, writes } = fixture(actual, true);
   const result = await service.saveDatabaseDraftTableColumns({
+    expectedFingerprint: 'baseline-1',
     resourceId: 'db',
     tableId: 'draft-1',
     columns,
@@ -91,4 +93,79 @@ test('draft save preserves encoded metadata and accepts reordered object keys fr
   });
   assert.deepEqual(result.draftTable, actual);
   assert.deepEqual((writes[0] as typeof draft).metadataJson.indexes, draft.metadataJson.indexes);
+});
+
+test('a fresh save-time read cannot replace the Agent editing baseline fingerprint', async () => {
+  const latest = {
+    ...draft,
+    draftFingerprint: 'new-baseline',
+    metadataJson: { columns: [...columns, { columnName: 'OTHER_EDIT', fieldType: 'string' }] },
+  };
+  const writes: Record<string, unknown>[] = [];
+  const service = new LocodeArtifactService({
+    applicationId: 'app',
+    baseUrl: 'https://example.test',
+    fetchImpl: async (url, init) => {
+      const path = new URL(String(url)).pathname;
+      if (path.endsWith('/res/table') && init?.method === 'PUT') {
+        const body = JSON.parse(String(init.body));
+        writes.push(body);
+        assert.equal(body.expectedFingerprint, 'editing-baseline');
+        return Response.json({
+          code: 702,
+          message: 'Shared draft changed; review the latest draft.',
+        });
+      }
+      const data = path.endsWith('/app/info/app')
+        ? { applicationId: 'app' }
+        : path.endsWith('/app/info/resources/services/app')
+          ? [{ serviceId: 'db' }]
+          : path.endsWith('/res/table/draft-1')
+            ? latest
+            : [];
+      return Response.json({ code: 0, data });
+    },
+  });
+  await assert.rejects(
+    service.saveDatabaseDraftTableColumns({
+      resourceId: 'db',
+      tableId: 'draft-1',
+      expectedFingerprint: 'editing-baseline',
+      columns,
+      confirmWrite: true,
+    }),
+    /Shared draft changed/,
+  );
+  assert.equal(writes.length, 1, 'A rejected save is not replayed with the fresh fingerprint');
+  assert.equal(latest.metadataJson.columns[1]?.columnName, 'OTHER_EDIT');
+});
+
+test('draft save without an editing fingerprint does not submit a write', async () => {
+  const { service, writes } = fixture(draft);
+  await assert.rejects(
+    service.saveDatabaseDraftTableColumns({
+      resourceId: 'db',
+      tableId: 'draft-1',
+      expectedFingerprint: '',
+      columns,
+      confirmWrite: true,
+    }),
+    /expectedFingerprint is required/,
+  );
+  assert.equal(writes.length, 0);
+});
+
+test('draft replacement rejects list before writing even when bypassing the tool schema', async () => {
+  const { service, writes } = fixture(draft);
+  await assert.rejects(
+    service.saveDatabaseDraftTableColumns({
+      resourceId: 'db',
+      tableId: 'draft-1',
+      expectedFingerprint: 'baseline-1',
+      columns: [{ columnName: 'ITEMS', fieldType: 'list' }],
+      confirmWrite: true,
+    }),
+    /supported common database type/,
+  );
+  assert.equal(writes.length, 0);
 });

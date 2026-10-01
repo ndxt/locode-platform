@@ -51,6 +51,9 @@ for (const name of [
   test(`${name} preserves indexes in preview and independent saved readback`, async () => {
     const { service, requests } = fixture();
     const input = {
+      ...(name === LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME
+        ? { expectedFingerprint: 'baseline-1' }
+        : {}),
       resourceId: 'db',
       tableId: 'draft',
       tableName: 'sample',
@@ -81,6 +84,9 @@ for (const name of [
     const { service, requests } = fixture(true);
     await assert.rejects(
       executeLocodeArtifactTool(service, name, {
+        ...(name === LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME
+          ? { expectedFingerprint: 'baseline-1' }
+          : {}),
         resourceId: 'db',
         tableId: 'draft',
         tableName: 'sample',
@@ -107,6 +113,9 @@ for (const name of [
       const { service, requests } = fixture();
       await assert.rejects(
         executeLocodeArtifactTool(service, name, {
+          ...(name === LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME
+            ? { expectedFingerprint: 'baseline-1' }
+            : {}),
           resourceId: 'db',
           tableId: 'draft',
           tableName: 'sample',

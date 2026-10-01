@@ -57,6 +57,7 @@ const DATABASE_TYPE_META: Record<
   }
 > = {
   generic: { badge: 'DB', label: '通用数据库' },
+  h2: { badge: 'H2', label: 'H2' },
   mysql: { badge: 'MY', label: 'MySQL' },
   oracle: { badge: 'OR', label: 'Oracle' },
   postgresql: { badge: 'PG', label: 'PostgreSQL' },

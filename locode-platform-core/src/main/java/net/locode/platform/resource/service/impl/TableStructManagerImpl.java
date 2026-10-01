@@ -77,9 +77,14 @@ public class TableStructManagerImpl implements TableStructManager {
     }
 
     @Override
-    public void updateTableStruct(TableStruct tableStruct) {
+    public void updateTableStruct(TableStruct tableStruct, String expectedFingerprint) {
+        TableStruct original = tableStructDao.lockById(tableStruct.getTableId());
+        if (original == null) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.metadata.target_missing"));
+        if (!StringUtils.equals(original.getDraftFingerprint(), expectedFingerprint))
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.metadata.draft_conflict"));
         tableStruct.normalizeIdentifiersToUppercase();
-        TableStruct original = tableStructDao.getObjectById(tableStruct.getTableId());
         boolean identityChanged = original != null
                 && (!StringUtils.equalsIgnoreCase(original.getTableName(), tableStruct.getTableName())
                     || !StringUtils.equals(original.getServiceId(), tableStruct.getServiceId()));
@@ -97,10 +102,6 @@ public class TableStructManagerImpl implements TableStructManager {
         TableStruct dbStruct = tableStructDao.getTableByName(tableStruct.getServiceId(), tableStruct.getTableName());
         if(dbStruct == null) {
             dbStruct = original;
-            if (dbStruct == null) {
-                tableStructDao.saveNewObject(tableStruct);
-                return;
-            }
         }
         if(!Strings.CS.equals(dbStruct.getTableId(), tableStruct.getTableId())){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
@@ -325,7 +326,8 @@ public class TableStructManagerImpl implements TableStructManager {
         if (meta == null && physical != null || meta != null && physical == null && !"W".equals(meta.getTableState()))
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.metadata.physical_changed"));
         // 元数据必须先反映物理列结构，草稿只能在这个基准上发布；业务配置不参与物理比对。
-        if (meta != null && physical != null && !TableStructureState.physical(meta).equals(TableStructureState.physical(physical)))
+        DBType dbType = metaDataCache.getDataService(draft.getServiceId()).getDBType();
+        if (meta != null && physical != null && !TableStructureState.physical(meta, dbType).equals(TableStructureState.physical(physical, dbType)))
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.metadata.physical_changed"));
         List<String> sql = makePublishSqlList(tableId);
         // 自愈发生在指纹计算之前，预览与确认发布两次计算的指纹才一致。
@@ -336,6 +338,9 @@ public class TableStructManagerImpl implements TableStructManager {
         }
         Map<String, Object> state = new LinkedHashMap<>();
         state.put("draft", draft); state.put("metadata", TableStructureState.snapshot(meta));
+        // 已支持的索引/视图仍按现有规则规划；预览后实时定义变化必须重新确认。
+        state.put("physicalSupplement", physical == null ? null : tableBatchManager.captureTable(draft.getServiceId(), draft.getTableName()));
+        state.put("sql", sql);
         JSONObject result = JSONObject.of("resourceId", draft.getServiceId(), "draftTableId", draft.getTableId(),
                 "metadataTableId", meta == null ? null : meta.getTableId(), "tableName", draft.getTableName(),
                 "fingerprint", TableStructureState.hash(state));

@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PluginFileSystemService, PluginPersistenceService } from '@shenbi/editor-plugin-api';
 import { useBackgroundTaskStore } from '@shenbi/editor-ui';
 import {
+  aggregateResourceBundles,
+  computePhysicalDrift,
   createDatabaseSchemaBundle,
   createEmptyDraftDatabaseSnapshot,
   createEmptyMetadataDatabaseSnapshot,
@@ -145,6 +147,7 @@ describe('table identity and business properties', () => {
       resourceId: source.serviceId,
       tableName: 'OLD',
       draftTableId: draft.id,
+      expectedFingerprint: 'props-edit-start',
       values: {
         resourceId: destination.serviceId,
         tableName: 'NEW',
@@ -165,6 +168,9 @@ describe('table identity and business properties', () => {
       columns: draft.columns,
     });
     expect(api.batchPatch).not.toHaveBeenCalled();
+    expect(api.saveDraftTableProperties).toHaveBeenCalledWith(
+      expect.objectContaining({ expectedFingerprint: 'props-edit-start' }),
+    );
   });
 
   it('rejects moving a previously published table even when its physical table is missing', async () => {
@@ -591,6 +597,466 @@ function createApi(overrides: Partial<LocodeDatabaseResourceApi> = {}): LocodeDa
     ...overrides,
   };
 }
+
+function createSharedDesignScenario(applicationId: string) {
+  const resources = [
+    { serviceId: `${applicationId}-a`, serviceName: '数据库 A' },
+    { serviceId: `${applicationId}-b`, serviceName: '数据库 B' },
+  ];
+  const state = new Map<string, DatabaseSchemaBundle>();
+  for (const [index, resource] of resources.entries()) {
+    const drafts = (index === 0 ? ['ORDERS', 'DETAIL'] : ['ORDERS']).map((tableName) => ({
+      id: `${resource.serviceId}-${tableName}`,
+      tableName,
+      draftFingerprint: `${resource.serviceId}-${tableName}-initial`,
+      publishStatus: 'W' as const,
+      position: { x: 0, y: 0 },
+      columns: [
+        { name: 'ID', type: 'BIGINT' },
+        { name: 'NAME', type: 'VARCHAR', length: 100 },
+      ],
+    }));
+    state.set(
+      resource.serviceId,
+      createSchemaBundle(resource, {
+        draftTables: drafts,
+        metadataTables: drafts.map((draft) => ({
+          ...draft,
+          id: `meta-${draft.id}`,
+          writeOptLog: 'T',
+        })),
+        physicalTables: drafts.map((draft) => ({ ...draft, id: `physical-${draft.id}` })),
+      }),
+    );
+  }
+  const filesystem = createMemoryFilesystem();
+  const persistence = createMemoryPersistence();
+  const revisions = new Map<string, number>();
+  const documents = ['design-a', 'design-b'].map((fileId, fileIndex): DatabaseERDocument => {
+    const document: DatabaseERDocument = {
+      id: fileId,
+      name: `${fileId}.db.json`,
+      docId: fileId,
+      localRevision: 1,
+      resources: resources.map((resource) => ({
+        resourceId: resource.serviceId,
+        resourceName: resource.serviceName,
+      })),
+      nodes: resources.flatMap((resource) =>
+        state.get(resource.serviceId)!.draft.tables.map((draft, index) => ({
+          id: `${fileId}-${draft.id}`,
+          type: 'table' as const,
+          position: { x: 100 + fileIndex * 900 + index * 350, y: 200 + fileIndex * 500 },
+          data: {
+            resourceId: resource.serviceId,
+            tableName: draft.tableName,
+            draftTableId: draft.id,
+            metadataTableId: `meta-${draft.id}`,
+            draftFingerprint: draft.draftFingerprint!,
+            columns: draft.columns,
+            groupIds:
+              fileIndex === 0
+                ? draft.tableName === 'ORDERS'
+                  ? ['mixed', 'shared']
+                  : ['detail']
+                : ['report'],
+          },
+        })),
+      ),
+      edges: [],
+      groups:
+        fileIndex === 0
+          ? [
+              { id: 'mixed', name: '混合库', order: 0 },
+              { id: 'shared', name: '共享', order: 1 },
+              { id: 'detail', name: '明细', order: 2 },
+            ]
+          : [{ id: 'report', name: '报表', order: 0 }],
+    };
+    document.edges = [
+      {
+        id: `${fileId}-edge`,
+        type: 'relation',
+        source: document.nodes[0]!.id,
+        target: document.nodes[1]!.id,
+        data: { relationType: '1:N', relationDetail: { ID: 'ID' } },
+      },
+    ];
+    const body = createLocodeDatabaseModuleTableDesignContent(
+      { serviceId: '', serviceName: document.name },
+      aggregateResourceBundles(fileId, document.name, Object.fromEntries(state)),
+      document,
+    );
+    filesystem.files.set(fileId, { name: document.name, content: { ...body } });
+    revisions.set(fileId, 1);
+    return document;
+  });
+  const context: LocodeDatabaseCommandContext = {
+    applicationId,
+    filesystem,
+    persistence,
+    readDesignFile: vi.fn(async (fileId) => ({
+      content: await filesystem.readFile(fileId),
+      localRevision: revisions.get(fileId)!,
+    })),
+    writeDesignFile: vi.fn(async (fileId, content, expected) => {
+      if (revisions.get(fileId) !== expected) throw new Error('设计文件版本冲突');
+      await filesystem.writeFile(fileId, content);
+      revisions.set(fileId, expected + 1);
+      return expected + 1;
+    }),
+  };
+  const single = (resourceId: string, tableName: string) => {
+    const bundle = state.get(resourceId)!;
+    const draft = bundle.draft.tables.find((table) => table.tableName === tableName);
+    const metadata = bundle.metadata.tables.find((table) => table.tableName === tableName);
+    const physical = bundle.physical.tables.find((table) => table.tableName === tableName);
+    return {
+      ...(draft ? { draft } : {}),
+      ...(metadata ? { metadata } : {}),
+      ...(physical ? { physical } : {}),
+    };
+  };
+  const api = createApi({
+    listResources: vi.fn(async () => resources),
+    readSingleTableSchema: vi.fn(async (resource, input) =>
+      single(resource.serviceId, input.tableName),
+    ),
+    readDraftTableById: vi.fn(async ({ tableId }) => {
+      for (const [resourceId, bundle] of state) {
+        const draft = bundle.draft.tables.find((table) => table.id === tableId);
+        if (draft) return { resourceId, draft };
+      }
+      return undefined;
+    }),
+    scanSchemaBundle: vi.fn(async (resource) => {
+      const bundle = state.get(resource.serviceId)!;
+      return createDatabaseSchemaBundle({
+        ...bundle,
+        physicalDrift: computePhysicalDrift(bundle.metadata, bundle.physical),
+      });
+    }),
+    saveDraftTableColumns: vi.fn(async ({ tableId, expectedFingerprint, columns }) => {
+      const bundle = [...state.values()].find((part) =>
+        part.draft.tables.some((table) => table.id === tableId),
+      )!;
+      const index = bundle.draft.tables.findIndex((table) => table.id === tableId);
+      const previous = bundle.draft.tables[index]!;
+      if (previous.draftFingerprint !== expectedFingerprint) throw new Error('表结构草稿版本冲突');
+      const saved = {
+        ...previous,
+        columns,
+        draftFingerprint: `${expectedFingerprint}-saved`,
+        publishStatus: 'W' as const,
+      };
+      bundle.draft.tables[index] = saved;
+      return saved;
+    }),
+    publishTable: vi.fn(async ({ databaseId, tableId }) => {
+      const bundle = state.get(databaseId!)!;
+      const draft = bundle.draft.tables.find((table) => table.id === tableId)!;
+      if (!draft) throw new Error('发布数据库或表身份错误');
+      draft.publishStatus = 'S';
+      bundle.metadata.tables = bundle.metadata.tables.map((table) =>
+        table.tableName === draft.tableName
+          ? { ...table, columns: draft.columns.map((column) => ({ ...column })) }
+          : table,
+      );
+      bundle.physical.tables = bundle.physical.tables.map((table) =>
+        table.tableName === draft.tableName
+          ? { ...table, columns: draft.columns.map((column) => ({ ...column })) }
+          : table,
+      );
+    }),
+    syncTables: vi.fn(async ({ databaseId, tableNames }) => {
+      const bundle = state.get(databaseId)!;
+      for (const tableName of tableNames ?? []) {
+        const physical = bundle.physical.tables.find((table) => table.tableName === tableName);
+        if (physical)
+          bundle.metadata.tables = bundle.metadata.tables.map((table) =>
+            table.tableName === tableName ? { ...table, columns: physical.columns } : table,
+          );
+      }
+      return {
+        databaseId,
+        tables: (tableNames ?? []).map((tableName: string) => ({
+          tableName,
+          ...single(databaseId, tableName),
+        })),
+      };
+    }),
+  });
+  return { resources, state, filesystem, persistence, context, api, documents };
+}
+
+describe('shared design workflows through the database host', () => {
+  it('publishes and reverse-engineers the two same-name tables in one mixed group, preserving the other group', async () => {
+    const { resources, state, context, api } = createSharedDesignScenario('mixed-host');
+    const opened = await openLocodeTableDesignDocumentDraft(context, api, {
+      docId: 'design-a',
+      openTab: false,
+    });
+    const targets = opened!.document.nodes.filter((node) => node.data.groupIds?.includes('mixed'));
+    expect(targets).toHaveLength(2);
+    for (const node of targets) {
+      await publishLocodeDatabaseDraftTable(context, api, {
+        fileId: 'design-a',
+        resourceId: node.data.resourceId!,
+        tableName: node.data.tableName,
+        tableId: node.data.draftTableId!,
+        fingerprint: 'review',
+      });
+    }
+    expect(api.publishTable).toHaveBeenCalledTimes(2);
+    expect(api.publishTable).toHaveBeenCalledWith({
+      databaseId: resources[0]!.serviceId,
+      tableId: `${resources[0]!.serviceId}-ORDERS`,
+      fingerprint: 'review',
+    });
+    expect(api.publishTable).toHaveBeenCalledWith({
+      databaseId: resources[1]!.serviceId,
+      tableId: `${resources[1]!.serviceId}-ORDERS`,
+      fingerprint: 'review',
+    });
+    for (const resource of resources) {
+      state.get(resource.serviceId)!.physical.tables[0]!.columns.push({
+        name: `EXTERNAL_${resource.serviceId.endsWith('-a') ? 'A' : 'B'}`,
+        type: 'INTEGER',
+      });
+    }
+    for (const node of targets) {
+      await syncLocodeDatabaseSingleTableMetadata(context, api, {
+        fileId: 'design-a',
+        resourceId: node.data.resourceId!,
+        tableName: node.data.tableName,
+      });
+    }
+    expect(api.syncTables).toHaveBeenCalledTimes(2);
+    for (const resource of resources) {
+      const bundle = await readCachedLocodeDatabaseSchemaBundle(context, api, { resource });
+      expect(
+        bundle?.metadata.tables.find((table) => table.tableName === 'ORDERS')?.columns,
+      ).toHaveLength(3);
+      expect(
+        bundle?.draft.tables.find((table) => table.tableName === 'ORDERS')?.columns,
+      ).toHaveLength(2);
+    }
+    expect(state.get(resources[0]!.serviceId)!.draft.tables[1]!.publishStatus).toBe('W');
+    expect(state.get(resources[0]!.serviceId)!.metadata.tables[1]!.columns).toHaveLength(2);
+    const reopened = await openLocodeTableDesignDocumentDraft(context, api, {
+      docId: 'design-a',
+      openTab: false,
+    });
+    expect(
+      reopened?.document.nodes.map((node) => ({ id: node.id, groupIds: node.data.groupIds })),
+    ).toEqual(
+      opened!.document.nodes.map((node) => ({ id: node.id, groupIds: node.data.groupIds })),
+    );
+  });
+
+  it('reads a shared draft saved from another file and page while keeping each file membership, layout and edges', async () => {
+    const { resources, filesystem, context, api } = createSharedDesignScenario('shared-files-host');
+    const openedA = await openLocodeTableDesignDocumentDraft(context, api, {
+      docId: 'design-a',
+      openTab: false,
+    });
+    const pageB = { ...context, persistence: createMemoryPersistence() };
+    const openedB = await openLocodeTableDesignDocumentDraft(pageB, api, {
+      docId: 'design-b',
+      openTab: false,
+    });
+    const beforeB = JSON.stringify(filesystem.files.get('design-b'));
+    const sharedA = openedA!.document.nodes[0]!;
+    const sharedB = openedB!.document.nodes[0]!;
+    const columns = [...sharedA.data.columns, { name: 'LOCAL_NOTE', type: 'VARCHAR', length: 200 }];
+    await saveLocodeDatabaseDraftTableColumns(context, api, {
+      fileId: 'design-a',
+      resourceId: resources[0]!.serviceId,
+      tableName: sharedA.data.tableName,
+      expectedFingerprint: sharedA.data.draftFingerprint!,
+      columns,
+    });
+    await expect(
+      saveLocodeDatabaseDraftTableColumns(pageB, api, {
+        fileId: 'design-b',
+        resourceId: resources[0]!.serviceId,
+        tableName: sharedB.data.tableName,
+        expectedFingerprint: sharedB.data.draftFingerprint!,
+        columns: [...sharedB.data.columns, { name: 'OTHER_LOCAL', type: 'INTEGER' }],
+      }),
+    ).rejects.toThrow('表结构草稿版本冲突');
+    const nextA = {
+      ...openedA!.document,
+      nodes: openedA!.document.nodes
+        .filter((node) => node.data.tableName !== 'DETAIL')
+        .map((node) => ({
+          ...node,
+          position: { x: node.position.x + 200, y: node.position.y + 100 },
+        })),
+      edges: [],
+    };
+    await persistLocodeDatabaseResourceTableDesign(context, api, {
+      fileId: 'design-a',
+      document: nextA,
+    });
+    expect(JSON.stringify(filesystem.files.get('design-b'))).toBe(beforeB);
+    const reopenedB = await openLocodeTableDesignDocumentDraft(pageB, api, {
+      docId: 'design-b',
+      openTab: false,
+    });
+    expect(reopenedB?.document.nodes).toHaveLength(3);
+    expect(reopenedB?.document.nodes[0]?.data.columns).toMatchObject(columns);
+    expect(reopenedB?.document.nodes[0]?.data.draftTableId).toBe(sharedA.data.draftTableId);
+    expect(
+      reopenedB?.document.nodes.map((node) => ({
+        id: node.id,
+        position: node.position,
+        groupIds: node.data.groupIds,
+      })),
+    ).toEqual(
+      openedB!.document.nodes.map((node) => ({
+        id: node.id,
+        position: node.position,
+        groupIds: node.data.groupIds,
+      })),
+    );
+    expect(reopenedB?.document.edges).toEqual(openedB!.document.edges);
+    const reopenedA = await openLocodeTableDesignDocumentDraft(context, api, {
+      docId: 'design-a',
+      openTab: false,
+    });
+    expect(reopenedA?.document.nodes).toHaveLength(2);
+    expect(reopenedA?.document.nodes[0]?.position).toEqual(nextA.nodes[0]!.position);
+    expect(reopenedA?.document.nodes[0]?.data.groupIds).toEqual(['mixed', 'shared']);
+    expect(api.saveDraftTableColumns).toHaveBeenCalledWith(
+      expect.objectContaining({ expectedFingerprint: sharedA.data.draftFingerprint }),
+    );
+  });
+
+  it('rejects an older file-open member read after another page saves the same shared draft', async () => {
+    const { resources, state, context, api } = createSharedDesignScenario('late-open-host');
+    const openedA = await openLocodeTableDesignDocumentDraft(context, api, {
+      docId: 'design-a',
+      openTab: false,
+    });
+    const draft = state.get(resources[0]!.serviceId)!.draft.tables[0]!;
+    const entered = createDeferred();
+    const read =
+      createDeferred<Awaited<ReturnType<LocodeDatabaseResourceApi['readSingleTableSchema']>>>();
+    vi.mocked(api.readSingleTableSchema).mockImplementationOnce(async () => {
+      entered.resolve();
+      return read.promise;
+    });
+    const oldOpen = openLocodeTableDesignDocumentDraft(
+      { ...context, persistence: createMemoryPersistence() },
+      api,
+      { docId: 'design-b', openTab: false },
+    );
+    await entered.promise;
+    await saveLocodeDatabaseDraftTableColumns(context, api, {
+      fileId: 'design-a',
+      resourceId: resources[0]!.serviceId,
+      tableName: draft.tableName,
+      expectedFingerprint: openedA!.document.nodes[0]!.data.draftFingerprint!,
+      columns: [...draft.columns, { name: 'CURRENT_NOTE', type: 'VARCHAR' }],
+    });
+    read.resolve({ draft });
+    await expect(oldOpen).rejects.toThrow('数据库结构读取结果已失效');
+    const current = await readCachedLocodeDatabaseSchemaBundle(context, api, {
+      resourceId: resources[0]!.serviceId,
+    });
+    expect(current?.draft.tables[0]?.columns.map((column) => column.name)).toEqual([
+      'ID',
+      'NAME',
+      'CURRENT_NOTE',
+    ]);
+  });
+
+  it('combines external table deletion, column deletion, type changes and additions across two files, groups and databases', async () => {
+    const { resources, state, filesystem, context, api } =
+      createSharedDesignScenario('combined-host');
+    const openedA = await openLocodeTableDesignDocumentDraft(context, api, {
+      docId: 'design-a',
+      openTab: false,
+    });
+    const openedB = await openLocodeTableDesignDocumentDraft(context, api, {
+      docId: 'design-b',
+      openTab: false,
+    });
+    const savedFiles = ['design-a', 'design-b'].map((fileId) =>
+      JSON.stringify(filesystem.files.get(fileId)),
+    );
+    const a = state.get(resources[0]!.serviceId)!;
+    const b = state.get(resources[1]!.serviceId)!;
+    a.physical.tables = a.physical.tables.filter((table) => table.tableName !== 'ORDERS');
+    b.physical.tables[0]!.columns = [
+      { name: 'ID', type: 'DECIMAL', length: 12, scale: 2 },
+      { name: 'NEW_FLAG', type: 'INTEGER' },
+    ];
+    const scan = await enqueueLocodeDatabaseDiffScan(context, api, {
+      fileId: 'design-a',
+      force: true,
+    });
+    expect(scan?.status).toBe('success');
+    let bundle = await readCachedLocodeDatabaseSchemaBundle(context, api, { fileId: 'design-a' });
+    expect(
+      bundle?.byResource?.[resources[0]!.serviceId]?.physicalDrift.tables.find(
+        (table) => table.tableName === 'ORDERS',
+      )?.status,
+    ).toBe('metadata_missing_in_physical');
+    expect(bundle?.byResource?.[resources[1]!.serviceId]?.physicalDrift.tables[0]?.status).toBe(
+      'different',
+    );
+    for (const resource of resources)
+      await syncLocodeDatabaseSingleTableMetadata(context, api, {
+        fileId: 'design-a',
+        resourceId: resource.serviceId,
+        tableName: 'ORDERS',
+      });
+    await enqueueLocodeDatabaseDiffScan(context, api, { fileId: 'design-b', force: true });
+    bundle = await readCachedLocodeDatabaseSchemaBundle(context, api, { fileId: 'design-b' });
+    const importedB = bundle?.byResource?.[resources[1]!.serviceId];
+    expect(importedB?.metadata.tables[0]?.columns).toEqual(b.physical.tables[0]!.columns);
+    expect(importedB?.metadata.tables[0]?.writeOptLog).toBe('T');
+    expect(importedB?.draft.tables[0]?.columns.map((column) => column.name)).toEqual([
+      'ID',
+      'NAME',
+    ]);
+    expect(importedB?.draft.tables[0]?.id).toBe(`${resources[1]!.serviceId}-ORDERS`);
+    expect(
+      bundle?.byResource?.[resources[0]!.serviceId]?.physicalDrift.tables.find(
+        (table) => table.tableName === 'ORDERS',
+      )?.status,
+    ).toBe('metadata_missing_in_physical');
+    expect(api.publishTable).not.toHaveBeenCalled();
+    expect(
+      ['design-a', 'design-b'].map((fileId) => JSON.stringify(filesystem.files.get(fileId))),
+    ).toEqual(savedFiles);
+    for (const [index, fileId] of ['design-a', 'design-b'].entries()) {
+      const reopened = await openLocodeTableDesignDocumentDraft(context, api, {
+        docId: fileId,
+        openTab: false,
+      });
+      const original = index === 0 ? openedA!.document : openedB!.document;
+      expect(
+        reopened?.document.nodes.map((node) => ({
+          id: node.id,
+          position: node.position,
+          groupIds: node.data.groupIds,
+          draftTableId: node.data.draftTableId,
+        })),
+      ).toEqual(
+        original.nodes.map((node) => ({
+          id: node.id,
+          position: node.position,
+          groupIds: node.data.groupIds,
+          draftTableId: node.data.draftTableId,
+        })),
+      );
+      expect(reopened?.document.edges).toEqual(original.edges);
+    }
+  });
+});
 
 describe('database resource host helpers', () => {
   it('lists document summaries and local files without requiring document body readers', async () => {
@@ -3028,6 +3494,123 @@ describe('database resource host helpers', () => {
     expect(cached?.metadata.tables.map((table) => table.tableName)).toEqual(['NEW_TABLE']);
   });
 
+  it.each(['binding-read', 'snapshot-write'] as const)(
+    'rejects an old Diff after a newer publish while its AI writer awaits %s',
+    async (stage) => {
+      const resource = { serviceId: `writer-race-${stage}`, serviceName: '缓存并发库' };
+      const filesystem = createMemoryFilesystem();
+      const persistence = createMemoryPersistence();
+      const context = { applicationId: `writer-race-app-${stage}`, filesystem, persistence };
+      const table = {
+        id: 'race-shared',
+        tableName: 'ORDERS',
+        position: { x: 0, y: 0 },
+        columns: [{ name: 'ID', type: 'BIGINT' }],
+      };
+      const initial = createSchemaBundle(resource, {
+        draftTables: [{ ...table, publishStatus: 'W' }],
+        metadataTables: [{ ...table, id: 'race-formal' }],
+        physicalTables: [{ ...table, id: 'race-physical' }],
+      });
+      const latestTable = {
+        ...table,
+        columns: [...table.columns, { name: 'LATEST', type: 'VARCHAR', length: 80 }],
+      };
+      const entered = createDeferred();
+      const resume = createDeferred();
+      let pauseWriter = false;
+      let writerStarted = false;
+      let published = false;
+      const readBinding = persistence.getJSON;
+      persistence.getJSON = async <T>(namespace: string, key: string): Promise<T | undefined> => {
+        if (
+          pauseWriter &&
+          writerStarted &&
+          stage === 'binding-read' &&
+          namespace === 'locode.database'
+        ) {
+          pauseWriter = false;
+          entered.resolve();
+          await resume.promise;
+        }
+        return readBinding<T>(namespace, key);
+      };
+      const writeFile = filesystem.writeFile;
+      filesystem.writeFile = vi.fn(async (fileId, content) => {
+        await writeFile(fileId, content);
+        if (
+          pauseWriter &&
+          stage === 'snapshot-write' &&
+          content.type === 'database-er-ai-table-context'
+        ) {
+          pauseWriter = false;
+          entered.resolve();
+          await resume.promise;
+        }
+      });
+      const api = createApi({
+        listResources: vi.fn(async () => [resource]),
+        scanSchemaBundle: vi.fn(async () => {
+          writerStarted = true;
+          return published
+            ? createSchemaBundle(resource, {
+                draftTables: [{ ...latestTable, publishStatus: 'S' }],
+                metadataTables: [{ ...latestTable, id: 'race-formal' }],
+                physicalTables: [{ ...latestTable, id: 'race-physical' }],
+              })
+            : initial;
+        }),
+        publishTable: vi.fn(async () => {
+          published = true;
+        }),
+        readSingleTableSchema: vi.fn(async () => ({
+          draft: { ...latestTable, publishStatus: 'S' as const },
+          metadata: { ...latestTable, id: 'race-formal' },
+          physical: { ...latestTable, id: 'race-physical' },
+        })),
+      });
+      await enqueueLocodeDatabaseDiffScan(context, api, { resource, force: true });
+      writerStarted = false;
+      pauseWriter = true;
+      const oldDiff = enqueueLocodeDatabaseDiffScan(context, api, { resource, force: true });
+      await entered.promise;
+      await publishLocodeDatabaseDraftTable(context, api, {
+        resourceId: resource.serviceId,
+        tableId: table.id,
+        tableName: table.tableName,
+        fingerprint: 'review-current',
+      });
+      await enqueueLocodeDatabaseDiffScan(context, api, { resource, force: true });
+      const currentBinding = await listLocodeDatabaseDraftBindings(
+        persistence,
+        context.applicationId,
+      );
+      const currentContext = filesystem.files.get(
+        currentBinding[0]!.contextSnapshotFileId!,
+      )!.content;
+      resume.resolve();
+      await expect(oldDiff).resolves.toMatchObject({
+        status: 'error',
+        message: '数据库 Diff 结果已失效',
+      });
+      const cached = await readCachedLocodeDatabaseSchemaBundle(context, api, { resource });
+      expect(cached?.draft.tables[0]?.columns).toEqual(latestTable.columns);
+      expect(cached?.metadata.tables[0]?.columns).toEqual(latestTable.columns);
+      expect(
+        useBackgroundTaskStore.getState().tasks[`database-diff:${resource.serviceId}`]?.status,
+      ).toBe('success');
+      expect(filesystem.files.get(currentBinding[0]!.contextSnapshotFileId!)!.content).toEqual(
+        currentContext,
+      );
+      const aiTable = getAiTableContext(
+        filesystem,
+        currentContext as AiContextContentForTest,
+        'ORDERS',
+      );
+      expect(aiTable?.columns?.map((column) => column.name)).toEqual(['ID', 'LATEST']);
+    },
+  );
+
   it('reads the cached authoritative remote snapshot after a diff scan completes', async () => {
     const persistence = createMemoryPersistence();
     const filesystem = createMemoryFilesystem();
@@ -3976,6 +4559,7 @@ describe('database resource host helpers', () => {
     const result = await saveLocodeDatabaseDraftTableColumns(context, api, {
       fileId: opened!.fileId,
       tableName: 'users',
+      expectedFingerprint: 'users-edit-start',
       indexes: [{ indexName: 'uq_user_name', indexType: 'UNIQUE', indexFields: ['user_name'] }],
       columns: [
         {
@@ -3997,6 +4581,7 @@ describe('database resource host helpers', () => {
 
     expect(api.saveDraftTableColumns).toHaveBeenCalledWith({
       tableId: 'draft-users',
+      expectedFingerprint: 'users-edit-start',
       indexes: [{ indexName: 'uq_user_name', indexType: 'UNIQUE', indexFields: ['user_name'] }],
       columns: [
         expect.objectContaining({

@@ -1638,11 +1638,16 @@ test('Locode database structure tools require confirmation before mutating table
   );
   assert.deepEqual(createRequest?.body, {
     serviceId: 'db1',
-    tableName: 'users',
+    tableName: 'USERS',
     tableLabelName: '用户表',
     tableComment: '用户资料',
     tableType: 'T',
-    metadataJson: { columns },
+    metadataJson: {
+      columns: columns.map((column) => ({
+        ...column,
+        columnName: column.columnName?.toUpperCase(),
+      })),
+    },
   });
   storedDraft = {
     ...storedDraft,
@@ -1654,6 +1659,7 @@ test('Locode database structure tools require confirmation before mutating table
 
   await executeLocodeArtifactTool(service, LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME, {
     tableName: 'users',
+    expectedFingerprint: 'baseline-1',
     columns: [{ ...columns[0], columnName: 'user_code', fieldLabelName: '用户编码' }],
     confirmWrite: true,
   });
@@ -1662,7 +1668,7 @@ test('Locode database structure tools require confirmation before mutating table
   );
   assert.deepEqual((updateRequest?.body as { metadataJson?: unknown }).metadataJson, {
     indexes: [{ indexName: 'idx_users_code' }],
-    columns: [{ ...columns[0], columnName: 'user_code', fieldLabelName: '用户编码' }],
+    columns: [{ ...columns[0], columnName: 'USER_CODE', fieldLabelName: '用户编码' }],
   });
 
   const sqlPreview = (await executeLocodeArtifactTool(
@@ -2202,7 +2208,10 @@ test('Locode flow runtime tools list instances, instance graph, and logs', async
       });
     }
     if (parsed.pathname.endsWith('/flow/manager/instance/inst1')) {
-      return jsonResponse({ code: 0, data: { flowInst: { flowInstId: 'inst1', instState: 'N' }, stageList: [] } });
+      return jsonResponse({
+        code: 0,
+        data: { flowInst: { flowInstId: 'inst1', instState: 'N' }, stageList: [] },
+      });
     }
     if (parsed.pathname.endsWith('/flow/view/flowGraph/inst1')) {
       return jsonResponse({ code: 0, data: { nodes: [{ id: 'node1' }] } });
@@ -2264,7 +2273,10 @@ test('Locode flow runtime tools list instances, instance graph, and logs', async
   })) as Awaited<ReturnType<LocodeArtifactService['listFlowLogs']>>;
   assert.equal(warnings.logs[0]?.message, 'warning');
   const observedRequests = requests.length;
-  await assert.rejects(service.listFlowInstances({ applicationId: 'other-app' }), /application identity/);
+  await assert.rejects(
+    service.listFlowInstances({ applicationId: 'other-app' }),
+    /application identity/,
+  );
   assert.equal(requests.length, observedRequests, 'another application is rejected before IO');
 });
 

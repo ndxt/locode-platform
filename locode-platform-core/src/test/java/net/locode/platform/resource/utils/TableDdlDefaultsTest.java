@@ -1,0 +1,94 @@
+package net.locode.platform.resource.utils;
+
+import com.centit.support.database.utils.DBType;
+import com.centit.support.database.utils.FieldType;
+import com.centit.support.database.ddl.GeneralDDLOperations;
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
+import net.locode.platform.resource.po.MetaColumn;
+import net.locode.platform.resource.po.MetaTable;
+import net.locode.platform.resource.po.TableStruct;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
+
+class TableDdlDefaultsTest {
+    private String h2(String value) {
+        return TableDdlDefaults.normalizeDefaultValue(value, FieldType.STRING, DBType.H2, true);
+    }
+
+    @Test
+    void distinguishesAbsentEmptyLiteralAndExpressions() {
+        Assertions.assertEquals("", h2(null));
+        Assertions.assertNotEquals(h2(null), h2("''"));
+        Assertions.assertNotEquals(h2("'CURRENT_TIMESTAMP'"), h2("CURRENT_TIMESTAMP"));
+        Assertions.assertNotEquals(h2("'NULL'"), h2("NULL"));
+        Assertions.assertNotEquals(h2("' '"), h2("''"));
+        Assertions.assertNotEquals(h2("'A' || 'B'"), h2("'A'' || ''B'"));
+    }
+
+    @Test
+    void decodesH2UnicodeAndQuotedEscapesWithoutLosingLiteralKind() {
+        Assertions.assertEquals(h2("'升'"), h2("U&'\\5347'"));
+        Assertions.assertEquals(h2("'O''Brien'"), h2("U&'O''Brien'"));
+        Assertions.assertEquals(h2("'C:\\files'"), h2("U&'C:\\\\files'"));
+        Assertions.assertNotEquals(h2("'升'"), h2("升"));
+    }
+
+    @Test
+    void mysqlBareCharacterDefaultsNeedBothPhysicalSourceAndDialect() {
+        Assertions.assertEquals("literal:", TableDdlDefaults.normalizeDefaultValue("", FieldType.STRING, DBType.MySql, true));
+        Assertions.assertEquals("literal: ", TableDdlDefaults.normalizeDefaultValue(" ", FieldType.STRING, DBType.MySql, true));
+        Assertions.assertEquals("literal:升", TableDdlDefaults.normalizeDefaultValue("升", FieldType.STRING, DBType.MySql, true));
+        Assertions.assertEquals("literal:'升'", TableDdlDefaults.normalizeDefaultValue("'升'", FieldType.STRING, DBType.MySql, true));
+        Assertions.assertEquals("literal:U&'\\5347'", TableDdlDefaults.normalizeDefaultValue("U&'\\5347'", FieldType.STRING, DBType.MySql, true));
+        Assertions.assertEquals("expression:升", TableDdlDefaults.normalizeDefaultValue("升", FieldType.STRING, DBType.MySql, false));
+        Assertions.assertEquals("expression:升", TableDdlDefaults.normalizeDefaultValue("升", FieldType.STRING, null, true));
+        Assertions.assertEquals("expression:(uuid())", TableDdlDefaults.normalizeDefaultValue("(uuid())", FieldType.STRING, DBType.MySql, true));
+        MetaTable physical = new MetaTable(); physical.setTableName("SAMPLE");
+        MetaColumn column = new MetaColumn(); column.setColumnName("MARK"); column.setFieldType(FieldType.STRING); column.setColumnType("VARCHAR");
+        column.setDefaultValue(""); physical.addColumn(column);
+        var emptyLiteral = TableStructureState.canonical(physical, null, DBType.MySql, true);
+        column.setDefaultValue("''");
+        Assertions.assertEquals(emptyLiteral, TableStructureState.canonical(physical, null, DBType.MySql, false));
+        column.setDefaultValue(null);
+        Assertions.assertNotEquals(emptyLiteral, TableStructureState.canonical(physical, null, DBType.MySql, true));
+    }
+
+    @Test
+    void typedNumericConstantsConvergeButExpressionTextRemainsDistinct() {
+        Assertions.assertEquals(h2("0"), h2("'0'"));
+        Assertions.assertEquals(
+                TableDdlDefaults.normalizeDefaultValue("'0.0'", FieldType.LONG, DBType.H2, false),
+                TableDdlDefaults.normalizeDefaultValue("0", FieldType.LONG, DBType.H2, true));
+        for (String type : new String[]{FieldType.NUMBER, FieldType.MONEY}) {
+            Assertions.assertEquals("number:12345678901234567890.1234",
+                    TableDdlDefaults.normalizeDefaultValue("'12345678901234567890.123400'", type, DBType.H2, false));
+            Assertions.assertEquals(
+                    TableDdlDefaults.normalizeDefaultValue("'0.00'", type, DBType.H2, false),
+                    TableDdlDefaults.normalizeDefaultValue("0", type, DBType.H2, true));
+        }
+        Assertions.assertNotEquals(h2("CURRENT_TIMESTAMP"), h2("current_timestamp"));
+        Assertions.assertNotEquals(h2("(1 + 2)"), h2("(1+2)"));
+    }
+
+    @Test
+    void mysqlProjectionUsesLargeBinaryAndSingleFixedPrecisionDefinitions() {
+        TableStruct table = new TableStruct(); table.setTableName("GENERIC_TYPES"); table.setTableType("T");
+        JSONArray columns = new JSONArray();
+        String[] types = {FieldType.IDENTITY, FieldType.FILE_ID, FieldType.ENUM_NAME, FieldType.MONEY,
+                FieldType.BYTE_ARRAY, FieldType.FILE, FieldType.JSON_OBJECT};
+        for (int i = 0; i < types.length; i++) columns.add(JSONObject.of("columnName", "COL_" + i,
+                "fieldType", types[i], "primaryKey", i == 0, "mandatory", i == 0));
+        table.setMetadataJson(JSONObject.of("columns", columns));
+        var projected = table.toTableInfo(DBType.MySql);
+        String sql = GeneralDDLOperations.createDDLOperations(DBType.MySql).makeCreateTableSql(projected).toLowerCase();
+        Assertions.assertTrue(sql.contains("bigint auto_increment"), sql);
+        Assertions.assertTrue(sql.contains("col_1 varchar(64)"), sql);
+        Assertions.assertTrue(sql.contains("col_2 varchar(64)"), sql);
+        Assertions.assertTrue(sql.contains("decimal(24,4)"), sql);
+        Assertions.assertTrue(sql.contains("col_4 blob") && sql.contains("col_5 blob"), sql);
+        Assertions.assertTrue(sql.contains("longtext"), sql);
+        Assertions.assertFalse(sql.contains("varbinary") || sql.contains("(64)("), sql);
+        Assertions.assertTrue(projected.findFieldByColumn("COL_0").isAutoIncrement());
+    }
+}

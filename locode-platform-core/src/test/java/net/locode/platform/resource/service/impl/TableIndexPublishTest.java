@@ -3,7 +3,6 @@ package net.locode.platform.resource.service.impl;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
-import com.centit.support.database.metadata.SimpleTableInfo;
 import com.centit.support.database.utils.DBType;
 import com.centit.support.database.utils.FieldType;
 import net.locode.platform.resource.dao.MetaColumnDao;
@@ -204,8 +203,10 @@ class TableIndexPublishTest {
             existing(before);
             MetaTable metadata = manager.metaTableDao.getMetaTableByName("test-resource", "sample");
             Mockito.when(manager.metaTableDao.getObjectWithReferences(metadata.getTableId())).thenReturn(metadata);
+            MetaDataManagerImpl physicalReader = new MetaDataManagerImpl();
+            ReflectionTestUtils.setField(physicalReader, "metaDataCache", manager.metaDataCache);
             Mockito.when(manager.metaDataManager.getRealTableWithColumns(Mockito.eq("test-resource"), Mockito.anyString()))
-                    .thenReturn(new SimpleTableInfo());
+                    .thenAnswer(invocation -> physicalReader.getRealTableWithColumns("test-resource", invocation.getArgument(1)));
             DataService realDatabase = new DataService() {
                 @Override public String getClearPassword() { return ""; }
                 @Override public DBType getDBType() { return DBType.MySql; }
@@ -236,11 +237,11 @@ class TableIndexPublishTest {
             Mockito.verify(manager.tableStructDao, Mockito.never()).mergeObject(table);
             statement.execute("insert into sample values ('1','same')");
             Assertions.assertThrows(SQLException.class, () -> statement.execute("insert into sample values ('2','same')"));
-            // 同指纹人工重试放行（仅 running 占位被拒）：陈旧证据仍不得标记成功，回执覆盖更新不新增。
+            // 索引已真实建成，重新预览的物理指纹改变；陈旧回读仍不得标记成功，也不得再次执行 DDL。
             var retry = manager.publishTable(table, user);
             Assertions.assertEquals(1, retry.getCode());
             Assertions.assertEquals("W", table.getPublishStatus());
-            Assertions.assertEquals(1, platformJdbc.queryForObject(
+            Assertions.assertEquals(2, platformJdbc.queryForObject(
                     "select count(*) from f_table_publish_log", Integer.class));
         }
     }

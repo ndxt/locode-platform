@@ -547,6 +547,7 @@ test('draft column save preserves the write receipt but reports failed readback'
     executeLocodeArtifactToolWithActivity(service, LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME, {
       resourceId: 'db-columns',
       tableId: 'draft-orders',
+      expectedFingerprint: 'baseline-1',
       columns: [{ columnName: 'id', fieldType: 'long' }],
       confirmWrite: true,
     }),

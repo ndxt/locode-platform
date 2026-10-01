@@ -1,4 +1,4 @@
-import { create } from 'zustand';
+import { create, type StoreApi, type UseBoundStore } from 'zustand';
 import type { DatabaseCompareResult, DatabaseERDocument, SchemaStatus } from './types';
 import { ALL_DATABASE_GROUP_ID } from './document';
 
@@ -28,124 +28,136 @@ const DEFAULT_COMPARE_FILTERS: SchemaStatus[] = [
   'metadata_only',
 ];
 
-export const useDatabaseErStore = create<DatabaseErState>((set) => ({
-  activeDatabaseId: undefined,
-  documentsByFileId: {},
-  selectedGroupByFileId: {},
-  compareResultsByFileId: {},
-  comparePanelOpenByFileId: {},
-  compareFiltersByFileId: {},
-  focusedCompareTableByFileId: {},
-  setActiveDatabaseId: (fileId) => {
-    set({ activeDatabaseId: fileId });
-  },
-  setDocument: (fileId, document) => {
-    set((state) => ({
-      documentsByFileId: {
-        ...state.documentsByFileId,
-        [fileId]: document,
-      },
-      selectedGroupByFileId:
-        state.selectedGroupByFileId[fileId] &&
-        (state.selectedGroupByFileId[fileId] === ALL_DATABASE_GROUP_ID ||
-          document.groups.some((group) => group.id === state.selectedGroupByFileId[fileId]))
-          ? state.selectedGroupByFileId
+const hotData = (
+  import.meta as ImportMeta & {
+    hot?: { data: { databaseErStore?: UseBoundStore<StoreApi<DatabaseErState>> } };
+  }
+).hot?.data;
+
+// Vite can retain different module timestamps in the sidebar and canvas imports.
+// Its per-module hot data keeps those consumers on the same store instance.
+export const useDatabaseErStore: UseBoundStore<StoreApi<DatabaseErState>> =
+  hotData?.databaseErStore ??
+  create<DatabaseErState>((set) => ({
+    activeDatabaseId: undefined,
+    documentsByFileId: {},
+    selectedGroupByFileId: {},
+    compareResultsByFileId: {},
+    comparePanelOpenByFileId: {},
+    compareFiltersByFileId: {},
+    focusedCompareTableByFileId: {},
+    setActiveDatabaseId: (fileId) => {
+      set({ activeDatabaseId: fileId });
+    },
+    setDocument: (fileId, document) => {
+      set((state) => ({
+        documentsByFileId: {
+          ...state.documentsByFileId,
+          [fileId]: document,
+        },
+        selectedGroupByFileId:
+          state.selectedGroupByFileId[fileId] &&
+          (state.selectedGroupByFileId[fileId] === ALL_DATABASE_GROUP_ID ||
+            document.groups.some((group) => group.id === state.selectedGroupByFileId[fileId]))
+            ? state.selectedGroupByFileId
+            : {
+                ...state.selectedGroupByFileId,
+                [fileId]: ALL_DATABASE_GROUP_ID,
+              },
+        compareFiltersByFileId: state.compareFiltersByFileId[fileId]
+          ? state.compareFiltersByFileId
           : {
-              ...state.selectedGroupByFileId,
-              [fileId]: ALL_DATABASE_GROUP_ID,
+              ...state.compareFiltersByFileId,
+              [fileId]: DEFAULT_COMPARE_FILTERS,
             },
-      compareFiltersByFileId: state.compareFiltersByFileId[fileId]
-        ? state.compareFiltersByFileId
-        : {
-            ...state.compareFiltersByFileId,
-            [fileId]: DEFAULT_COMPARE_FILTERS,
-          },
-    }));
-  },
-  removeDocument: (fileId) => {
-    set((state) => {
-      const nextDocuments = { ...state.documentsByFileId };
-      delete nextDocuments[fileId];
-      const nextGroups = { ...state.selectedGroupByFileId };
-      delete nextGroups[fileId];
-      const nextCompareResults = { ...state.compareResultsByFileId };
-      delete nextCompareResults[fileId];
-      const nextComparePanel = { ...state.comparePanelOpenByFileId };
-      delete nextComparePanel[fileId];
-      const nextCompareFilters = { ...state.compareFiltersByFileId };
-      delete nextCompareFilters[fileId];
-      const nextFocusedCompareTable = { ...state.focusedCompareTableByFileId };
-      delete nextFocusedCompareTable[fileId];
-      return {
-        activeDatabaseId: state.activeDatabaseId === fileId ? undefined : state.activeDatabaseId,
-        documentsByFileId: nextDocuments,
-        selectedGroupByFileId: nextGroups,
-        compareResultsByFileId: nextCompareResults,
-        comparePanelOpenByFileId: nextComparePanel,
-        compareFiltersByFileId: nextCompareFilters,
-        focusedCompareTableByFileId: nextFocusedCompareTable,
-      };
-    });
-  },
-  setSelectedGroup: (fileId, groupId) => {
-    set((state) => ({
-      selectedGroupByFileId: {
-        ...state.selectedGroupByFileId,
-        [fileId]: groupId,
-      },
-    }));
-  },
-  setCompareResult: (fileId, result) => {
-    set((state) => ({
-      compareResultsByFileId: {
-        ...state.compareResultsByFileId,
-        [fileId]: result,
-      },
-      compareFiltersByFileId: state.compareFiltersByFileId[fileId]
-        ? state.compareFiltersByFileId
-        : {
-            ...state.compareFiltersByFileId,
-            [fileId]: DEFAULT_COMPARE_FILTERS,
-          },
-    }));
-  },
-  clearCompareResult: (fileId) => {
-    set((state) => {
-      const nextCompareResults = { ...state.compareResultsByFileId };
-      delete nextCompareResults[fileId];
-      const nextComparePanel = { ...state.comparePanelOpenByFileId };
-      delete nextComparePanel[fileId];
-      const nextFocusedCompareTable = { ...state.focusedCompareTableByFileId };
-      delete nextFocusedCompareTable[fileId];
-      return {
-        compareResultsByFileId: nextCompareResults,
-        comparePanelOpenByFileId: nextComparePanel,
-        focusedCompareTableByFileId: nextFocusedCompareTable,
-      };
-    });
-  },
-  setComparePanelOpen: (fileId, open) => {
-    set((state) => ({
-      comparePanelOpenByFileId: {
-        ...state.comparePanelOpenByFileId,
-        [fileId]: open,
-      },
-    }));
-  },
-  setCompareFilters: (fileId, filters) => {
-    set((state) => ({
-      compareFiltersByFileId: {
-        ...state.compareFiltersByFileId,
-        [fileId]: filters,
-      },
-    }));
-  },
-  setFocusedCompareTable: (fileId, tableName) => {
-    set((state) => ({
-      focusedCompareTableByFileId: {
-        ...state.focusedCompareTableByFileId,
-        [fileId]: tableName,
-      },
-    }));
-  },
-}));
+      }));
+    },
+    removeDocument: (fileId) => {
+      set((state) => {
+        const nextDocuments = { ...state.documentsByFileId };
+        delete nextDocuments[fileId];
+        const nextGroups = { ...state.selectedGroupByFileId };
+        delete nextGroups[fileId];
+        const nextCompareResults = { ...state.compareResultsByFileId };
+        delete nextCompareResults[fileId];
+        const nextComparePanel = { ...state.comparePanelOpenByFileId };
+        delete nextComparePanel[fileId];
+        const nextCompareFilters = { ...state.compareFiltersByFileId };
+        delete nextCompareFilters[fileId];
+        const nextFocusedCompareTable = { ...state.focusedCompareTableByFileId };
+        delete nextFocusedCompareTable[fileId];
+        return {
+          activeDatabaseId: state.activeDatabaseId === fileId ? undefined : state.activeDatabaseId,
+          documentsByFileId: nextDocuments,
+          selectedGroupByFileId: nextGroups,
+          compareResultsByFileId: nextCompareResults,
+          comparePanelOpenByFileId: nextComparePanel,
+          compareFiltersByFileId: nextCompareFilters,
+          focusedCompareTableByFileId: nextFocusedCompareTable,
+        };
+      });
+    },
+    setSelectedGroup: (fileId, groupId) => {
+      set((state) => ({
+        selectedGroupByFileId: {
+          ...state.selectedGroupByFileId,
+          [fileId]: groupId,
+        },
+      }));
+    },
+    setCompareResult: (fileId, result) => {
+      set((state) => ({
+        compareResultsByFileId: {
+          ...state.compareResultsByFileId,
+          [fileId]: result,
+        },
+        compareFiltersByFileId: state.compareFiltersByFileId[fileId]
+          ? state.compareFiltersByFileId
+          : {
+              ...state.compareFiltersByFileId,
+              [fileId]: DEFAULT_COMPARE_FILTERS,
+            },
+      }));
+    },
+    clearCompareResult: (fileId) => {
+      set((state) => {
+        const nextCompareResults = { ...state.compareResultsByFileId };
+        delete nextCompareResults[fileId];
+        const nextComparePanel = { ...state.comparePanelOpenByFileId };
+        delete nextComparePanel[fileId];
+        const nextFocusedCompareTable = { ...state.focusedCompareTableByFileId };
+        delete nextFocusedCompareTable[fileId];
+        return {
+          compareResultsByFileId: nextCompareResults,
+          comparePanelOpenByFileId: nextComparePanel,
+          focusedCompareTableByFileId: nextFocusedCompareTable,
+        };
+      });
+    },
+    setComparePanelOpen: (fileId, open) => {
+      set((state) => ({
+        comparePanelOpenByFileId: {
+          ...state.comparePanelOpenByFileId,
+          [fileId]: open,
+        },
+      }));
+    },
+    setCompareFilters: (fileId, filters) => {
+      set((state) => ({
+        compareFiltersByFileId: {
+          ...state.compareFiltersByFileId,
+          [fileId]: filters,
+        },
+      }));
+    },
+    setFocusedCompareTable: (fileId, tableName) => {
+      set((state) => ({
+        focusedCompareTableByFileId: {
+          ...state.focusedCompareTableByFileId,
+          [fileId]: tableName,
+        },
+      }));
+    },
+  }));
+
+if (hotData) hotData.databaseErStore = useDatabaseErStore;

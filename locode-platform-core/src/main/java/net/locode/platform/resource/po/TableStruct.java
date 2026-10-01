@@ -19,6 +19,7 @@ import jakarta.persistence.*;
 import lombok.Data;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.resource.vo.TableIndexInfo;
+import net.locode.platform.resource.utils.TableStructureState;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.*;
@@ -83,6 +84,13 @@ public class TableStruct {
     public TableStruct(){
         this.metadataJson = new JSONObject();
         this.tableType = "T";
+    }
+
+    @Transient
+    @JSONField(deserialize = false)
+    @Schema(title = "共享草稿编辑指纹")
+    public String getDraftFingerprint() {
+        return TableStructureState.draftFingerprint(this);
     }
 
     public String extraCreateSql(){
@@ -220,6 +228,7 @@ public class TableStruct {
         tableInfo.setTableComment(this.tableComment);
         tableInfo.setServiceId(this.serviceId);
         tableInfo.setTableType(this.tableType);
+        tableInfo.setAccessType(StringUtils.defaultIfBlank(tableInfo.getAccessType(), "N"));
         if(metadataJson!=null) {
             Object columns = metadataJson.get("columns");
             if (columns instanceof List<?> columnList) {
@@ -238,7 +247,22 @@ public class TableStruct {
                         column.setDefaultValue(StringBaseOpt.castObjectToString(colMap.get("defaultValue")));
                         //公用属性
                         column.setScale(NumberBaseOpt.castObjectToInteger(colMap.get("scale"), 0));
-                        column.setColumnType(FieldType.mapToDatabaseType(column.getFieldType(), dt));
+                        String designType = column.getFieldType();
+                        String databaseType = FieldType.mapToDatabaseType(designType, dt);
+                        if ((dt == DBType.H2 || dt == DBType.MySql)
+                                && (FieldType.BYTE_ARRAY.equals(designType) || FieldType.FILE.equals(designType)))
+                            databaseType = "BLOB";
+                        if (dt == DBType.H2 && (FieldType.TEXT.equals(designType) || FieldType.JSON_OBJECT.equals(designType)))
+                            databaseType = "CLOB";
+                        // 使用方言已有固定参数（money、fileId、enum、boolean），不重复拼括号。
+                        if (databaseType != null && databaseType.matches("(?i)[a-z][a-z0-9 ]*\\(\\d+(?:,\\d+)?\\)")) {
+                            SimpleTableField definition = new SimpleTableField(); definition.setColumnType(databaseType);
+                            column.setColumnType(definition.getColumnType());
+                            column.setColumnLength(definition.getMaxLength()); column.setScale(definition.getScale());
+                        } else column.setColumnType(databaseType);
+                        String physicalType = TableStructureState.databaseFieldType(column.getColumnType(), dt);
+                        if (FieldType.STRING.equals(physicalType) && column.getMaxLength() <= 0) column.setColumnLength(64);
+                        if (FieldType.NUMBER.equals(physicalType) && column.getMaxLength() <= 0) column.setColumnLength(24);
                         if (colMap.containsKey("index")) column.setColumnOrder(NumberBaseOpt.castObjectToInteger(colMap.get("index"), 0));
                         if(StringUtils.isNotBlank(column.getColumnName())) {
                             tableInfo.addColumn(column);
@@ -274,55 +298,6 @@ public class TableStruct {
         tableInfo.put("tableComment", this.getTableComment());
         jt.put("tableInfo", tableInfo);
         return jt;
-    }
-
-    protected String mapColumnType(SimpleTableField field, DBType dt) {
-        String columnType = FieldType.mapToDatabaseType(field.getFieldType(), dt);
-        if(StringUtils.isBlank(columnType)){
-            columnType = "UNKNOWN";
-        }
-        StringBuilder sbCreate = new StringBuilder(columnType);
-        if ("varchar".equalsIgnoreCase(columnType) || "varchar2".equalsIgnoreCase(columnType)) {
-            if (field.getMaxLength() > 0) {
-                sbCreate.append("(").append(field.getMaxLength()).append(")");
-            } else {
-                sbCreate.append("(64)");
-            }
-        } else if ("number".equalsIgnoreCase(columnType) || "decimal".equalsIgnoreCase(columnType) || "numeric".equalsIgnoreCase(columnType)) {
-            if (field.getMaxLength() > 0) {
-                sbCreate.append("(").append(field.getMaxLength());
-            } else {
-                sbCreate.append("(").append(24);
-            }
-            if (field.getScale() > 0) {
-                sbCreate.append(",").append(field.getScale());
-            }
-            sbCreate.append(")");
-        } else if ("char".equalsIgnoreCase(columnType)) {
-            if (field.getMaxLength() > 0) {
-                sbCreate.append("(").append(field.getMaxLength()).append(")");
-            } else {
-                sbCreate.append("(1)");
-            }
-        }
-        return sbCreate.toString();
-    }
-
-    public void mapColumnsType(DBType dbtype){
-        if(metadataJson!=null) {
-            JSONArray columns = metadataJson.getJSONArray("columns");
-            if (columns != null) {
-                for (Object col :  columns) {
-                    if (col instanceof JSONObject colMap) {
-                        SimpleTableField column = new SimpleTableField();
-                        column.setFieldType(StringBaseOpt.castObjectToString(colMap.get("fieldType")));
-                        column.setMaxLength(NumberBaseOpt.castObjectToInteger(colMap.get("maxLength"), 0));
-                        column.setScale(NumberBaseOpt.castObjectToInteger(colMap.get("scale"), 0));
-                        colMap.put("columnType", mapColumnType(column, dbtype));
-                    }
-                }
-            }
-        }
     }
 
     public static TableStruct formMetaTableJson(JSONObject jt){

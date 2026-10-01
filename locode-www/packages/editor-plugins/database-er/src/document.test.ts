@@ -10,6 +10,9 @@ describe('database document helpers', () => {
   it('projects source properties and uppercases codes without changing business text or source snapshots', () => {
     const snapshot = {
       id: 'draft-source',
+      draftFingerprint: 'opened',
+      indexes: [{ indexName: 'IDX', indexType: 'NORMAL', indexFields: ['ITEM_CODE'] }],
+      viewSql: 'select ITEM_CODE from SOURCE',
       tableName: 'external',
       tableLabelName: '外部MiXeD',
       tableComment: '描述MiXeD',
@@ -33,6 +36,9 @@ describe('database document helpers', () => {
     });
     expect(document.nodes[0]?.data).toMatchObject({
       tableName: 'EXTERNAL',
+      draftFingerprint: 'opened',
+      indexes: [{ indexName: 'IDX', indexType: 'NORMAL', indexFields: ['ITEM_CODE'] }],
+      viewSql: 'select ITEM_CODE from SOURCE',
       tableLabelName: '外部MiXeD',
       tableComment: '描述MiXeD',
       deleteTagField: 'isValid=MiXeD',

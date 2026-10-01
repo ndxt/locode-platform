@@ -26,7 +26,7 @@ class TableMetadataPropertiesTest {
         submitted.setTableName("new_name");
         submitted.getMetadataJson().put("orm", JSONObject.of("deleteTagField", "IS_VALID=0", "checkVersionField", "VERSION"));
         TableStructDao dao = Mockito.mock(TableStructDao.class);
-        Mockito.when(dao.getObjectById("draft-id")).thenReturn(original);
+        Mockito.when(dao.lockById("draft-id")).thenReturn(original);
         MetaTableDao metaDao = Mockito.mock(MetaTableDao.class);
         TableBatchManager batch = Mockito.mock(TableBatchManager.class);
         Mockito.when(batch.status(submitted)).thenReturn("N");
@@ -34,7 +34,7 @@ class TableMetadataPropertiesTest {
         ReflectionTestUtils.setField(manager, "tableStructDao", dao);
         ReflectionTestUtils.setField(manager, "metaTableDao", metaDao);
         ReflectionTestUtils.setField(manager, "tableBatchManager", batch);
-        manager.updateTableStruct(submitted);
+        manager.updateTableStruct(submitted, original.getDraftFingerprint());
         Mockito.verify(dao).updateObject(submitted);
         Assertions.assertEquals("draft-id", submitted.getTableId());
         Assertions.assertEquals("NEW_NAME", submitted.getTableName());
@@ -51,10 +51,10 @@ class TableMetadataPropertiesTest {
                 if (moveDatabase) submitted.setServiceId("target-db");
                 else submitted.setTableName("RENAMED");
                 TableStructDao dao = Mockito.mock(TableStructDao.class);
-                Mockito.when(dao.getObjectById("draft-id")).thenReturn(original);
+                Mockito.when(dao.lockById("draft-id")).thenReturn(original);
                 TableStructManagerImpl manager = new TableStructManagerImpl();
                 ReflectionTestUtils.setField(manager, "tableStructDao", dao);
-                Assertions.assertThrows(ObjectException.class, () -> manager.updateTableStruct(submitted));
+                Assertions.assertThrows(ObjectException.class, () -> manager.updateTableStruct(submitted, original.getDraftFingerprint()));
                 Mockito.verify(dao, Mockito.never()).updateObject(Mockito.any(TableStruct.class));
             }
         }
@@ -66,13 +66,13 @@ class TableMetadataPropertiesTest {
         TableStruct submitted = draft("N");
         submitted.setServiceId("target-db");
         TableStructDao dao = Mockito.mock(TableStructDao.class);
-        Mockito.when(dao.getObjectById("draft-id")).thenReturn(original);
+        Mockito.when(dao.lockById("draft-id")).thenReturn(original);
         MetaTableDao metaDao = Mockito.mock(MetaTableDao.class);
         Mockito.when(metaDao.getMetaTableByName("source-db", "OLD")).thenReturn(meta("official", "source-db"));
         TableStructManagerImpl manager = new TableStructManagerImpl();
         ReflectionTestUtils.setField(manager, "tableStructDao", dao);
         ReflectionTestUtils.setField(manager, "metaTableDao", metaDao);
-        Assertions.assertThrows(ObjectException.class, () -> manager.updateTableStruct(submitted));
+        Assertions.assertThrows(ObjectException.class, () -> manager.updateTableStruct(submitted, original.getDraftFingerprint()));
     }
 
     @Test
@@ -87,7 +87,7 @@ class TableMetadataPropertiesTest {
         Mockito.when(metaDao.getObjectWithReferences("official")).thenReturn(table);
         TableStructDao draftDao = Mockito.mock(TableStructDao.class);
         Mockito.when(draftDao.getTableByName("source-db", "OLD")).thenReturn(draft);
-        Mockito.when(draftDao.getObjectById("draft-id")).thenReturn(draft);
+        Mockito.when(draftDao.lockById("draft-id")).thenReturn(draft);
         TableBatchManager batch = Mockito.mock(TableBatchManager.class);
         Mockito.when(batch.status(draft)).thenReturn("S");
         MetaDataManagerImpl manager = new MetaDataManagerImpl();

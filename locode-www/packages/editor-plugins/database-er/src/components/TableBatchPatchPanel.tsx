@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Alert, Checkbox, Input, Modal, Select, Table } from 'antd';
+import { Alert, Checkbox, Input, InputNumber, Modal, Select, Table } from 'antd';
+import { DATABASE_FIELD_TYPE_OPTIONS, getDatabaseFieldTypeSizing } from '@shenbi/schema';
 import type { TableOperationRow } from '../table-operations';
 import { normalizeDatabaseIdentifier } from '../table-identity';
 
@@ -56,7 +57,10 @@ export function TableBatchPatchPanel({
   const [value, setValue] = useState('');
   const [clear, setClear] = useState(false);
   const [columnName, setColumnName] = useState('');
-  const [columnType, setColumnType] = useState('VARCHAR');
+  const [columnType, setColumnType] = useState('string');
+  const [columnLength, setColumnLength] = useState<number | undefined>();
+  const [columnScale, setColumnScale] = useState<number | undefined>();
+  const sizing = getDatabaseFieldTypeSizing(columnType);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState<unknown>();
@@ -78,7 +82,18 @@ export function TableBatchPatchPanel({
     const props: Record<string, unknown> =
       action === 'tableProps' ? {} : { columnName: normalizeDatabaseIdentifier(columnName) };
     if (metadata) props[property] = clear ? null : value;
-    if (action === 'addColumn') props.fieldType = columnType;
+    if (action === 'addColumn') {
+      props.fieldType = columnType;
+      if (columnType === 'identity') props.primaryKey = true;
+      const length = sizing.fixedLength ?? columnLength;
+      const scale = sizing.fixedScale ?? columnScale;
+      if (sizing.length || sizing.fixedLength !== undefined) {
+        if (length !== undefined) props.maxLength = length;
+      }
+      if (sizing.scale || sizing.fixedScale !== undefined) {
+        if (scale !== undefined) props.scale = scale;
+      }
+    }
     setBusy(true);
     setError('');
     try {
@@ -126,12 +141,38 @@ export function TableBatchPatchPanel({
         />
       )}
       {action === 'addColumn' && (
-        <Input
-          aria-label="字段类型"
-          placeholder="字段类型"
-          value={columnType}
-          onChange={(event) => setColumnType(event.target.value)}
-        />
+        <>
+          <Select<string>
+            aria-label="字段类型"
+            value={columnType}
+            disabled={busy || !!result}
+            options={DATABASE_FIELD_TYPE_OPTIONS}
+            style={{ width: 180 }}
+            onChange={(value) => {
+              setColumnType(value);
+              setColumnLength(undefined);
+              setColumnScale(undefined);
+            }}
+          />
+          <InputNumber
+            aria-label="字段长度"
+            placeholder="长度"
+            min={1}
+            precision={0}
+            disabled={!sizing.length || busy || !!result}
+            value={sizing.fixedLength ?? columnLength ?? null}
+            onChange={(value) => setColumnLength(value ?? undefined)}
+          />
+          <InputNumber
+            aria-label="字段小数位"
+            placeholder="小数位"
+            min={0}
+            precision={0}
+            disabled={!sizing.scale || busy || !!result}
+            value={sizing.fixedScale ?? columnScale ?? null}
+            onChange={(value) => setColumnScale(value ?? undefined)}
+          />
+        </>
       )}
       {metadata && (
         <>

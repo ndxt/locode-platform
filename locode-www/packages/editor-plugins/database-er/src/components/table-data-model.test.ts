@@ -7,6 +7,7 @@ import {
   tableDataColumnError,
   tableDataPrimaryKey,
   tableDataRequired,
+  tableDataGenerated,
   tableDataValueKind,
   tableDataDateTimeInput,
   tableDataMutationUncertain,
@@ -162,6 +163,28 @@ describe('table data model', () => {
       buildTableDataValues(fields, { occurred: { mode: 'value', text: '2026-09-22T08:20' } })
         .values,
     ).toEqual({ occurred: '2026-09-22 08:20:00' });
+  });
+
+  it('uses new logical types for binary guards, dates, decimals and generated identity fields', () => {
+    for (const fieldType of ['bytes', 'file'])
+      expect(tableDataValueKind({ name: 'VALUE', type: fieldType, fieldType })).toBe('binary');
+    for (const fieldType of ['decimal', 'money', 'float', 'double'])
+      expect(tableDataValueKind({ name: 'VALUE', type: fieldType, fieldType })).toBe('decimal');
+    expect(tableDataValueKind({ name: 'VALUE', type: 'VARCHAR', fieldType: 'datetime' })).toBe(
+      'datetime',
+    );
+    expect(tableDataValueKind({ name: 'VALUE', type: 'VARCHAR', fieldType: 'date' })).toBe('date');
+    expect(tableDataValueKind({ name: 'VALUE', type: 'VARCHAR', fieldType: 'object' })).toBe(
+      'json',
+    );
+    const identity = { name: 'ID', type: 'identity', fieldType: 'identity', isPrimaryKey: true };
+    expect(tableDataValueKind(identity)).toBe('integer');
+    expect(tableDataGenerated(identity)).toBe(true);
+    expect(tableDataRequired(identity)).toBe(false);
+    expect(buildTableDataValues([identity], createTableDataForm([identity]))).toEqual({
+      values: {},
+      errors: {},
+    });
   });
 
   it('identifies ambiguous write outcomes separately from explicit validation failures', () => {

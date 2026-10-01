@@ -1227,6 +1227,13 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
           }
 
           if (!result) {
+            if (
+              latestDocumentRef.current.docId ||
+              latestDocumentRef.current.locodeResource?.serviceId
+            ) {
+              updateLoadState('error', '共享表结构读取未返回结果，请重试');
+              return { kind: 'scan-failed' };
+            }
             updateLoadState('ready');
             locodeResourceFileIdsRef.current.delete(fileId);
             setIsLocodeResourceFile(false);
@@ -1514,9 +1521,8 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
   );
 
   useEffect(() => {
-    // The first file probe can precede host command registration.
-    if (latestDocumentRef.current.tableDesignSource && commandAccess?.canExecute())
-      autoDiffFileIdsRef.current.delete(fileId);
+    // Each activation reads shared drafts again, including files with a cached graph.
+    autoDiffFileIdsRef.current.delete(fileId);
   }, [commandAccess, fileId]);
 
   useEffect(() => {
@@ -1528,20 +1534,13 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
       return;
     }
 
-    if (currentDocument.locodeResource?.serviceId && compareResult) {
-      locodeResourceFileIdsRef.current.add(fileId);
-      setIsLocodeResourceFile(true);
-      autoDiffFileIdsRef.current.add(fileId);
-      return;
-    }
-
     let cancelled = false;
 
     const syncCompareResult = async () => {
       if (!isMockDatabaseDocument(currentDocument)) {
         const busyToken = beginCanvasBusy('加载数据库结构...');
         try {
-          const hydrated = await hydrateResourceDraft();
+          const hydrated = await hydrateResourceDraft({ force: true });
           if (cancelled) {
             return;
           }
@@ -1590,6 +1589,15 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
     setCompareResult,
     setFocusedCompareTable,
   ]);
+
+  const hydrateResourceDraftRef = useRef(hydrateResourceDraft);
+  hydrateResourceDraftRef.current = hydrateResourceDraft;
+  useEffect(() => {
+    if (!hasFileId || !isLocodeResourceFile) return;
+    const refresh = () => void hydrateResourceDraftRef.current({ force: true });
+    window.addEventListener('focus', refresh);
+    return () => window.removeEventListener('focus', refresh);
+  }, [fileId, hasFileId, isLocodeResourceFile]);
 
   const runDiff = useCallback(
     async (tableName?: string, options?: { forceRemoteScan?: boolean; resourceId?: string }) => {
@@ -3328,7 +3336,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
   );
 
   const handleSaveColumns = useCallback(
-    async (nodeId: string, nextColumns: ColumnDef[]) => {
+    async (nodeId: string, nextColumns: ColumnDef[], expectedFingerprint: string) => {
       if (!isLocodeResourceFile) {
         handleUpdateColumns(nodeId, nextColumns);
         return;
@@ -3361,6 +3369,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
         resourceId,
         tableName,
         columns: nextColumns,
+        expectedFingerprint,
       })) as DatabaseSchemaBundle | undefined;
       if (!schemaBundle) {
         throw new Error('表结构草稿已保存，但差异结果刷新失败，请手动重新 Diff。');
@@ -3383,6 +3392,8 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
       setCompareResult(fileId, refreshedResult);
       setFocusedCompareTable(fileId, tableName);
       feedbackAccess?.notifications?.success?.(`已保存表「${tableName}」结构草稿。`);
+      return schemaBundle.draft.tables.find((table) => table.id === compareTable.draftTableId)
+        ?.draftFingerprint;
     },
     [
       commandAccess,
@@ -3663,7 +3674,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
       }
     : undefined;
   const handleSaveTableProperties = useCallback(
-    async (values: TablePropertyValues) => {
+    async (values: TablePropertyValues, expectedFingerprint: string) => {
       if (!commandAccess || !selectedNode || !hasFileId)
         throw new Error('当前环境不支持保存表属性');
       const identity = operationIdentity;
@@ -3676,6 +3687,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
         draftTableId: selectedCompareTable?.draftTableId,
         metadataTableId: selectedMetadataTableId || undefined,
         values,
+        expectedFingerprint,
       })) as DatabaseSchemaBundle | undefined;
       if (activeResourceRef.current !== identity)
         throw new Error('表属性已保存，请在原设计文件重新读取');
@@ -3721,6 +3733,8 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
         }),
       );
       setSelectedFreshMetadata(null);
+      return bundle.draft.tables.find((table) => table.id === selectedCompareTable?.draftTableId)
+        ?.draftFingerprint;
     },
     [
       commandAccess,

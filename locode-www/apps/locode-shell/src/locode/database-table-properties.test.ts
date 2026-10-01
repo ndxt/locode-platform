@@ -15,6 +15,7 @@ describe('draft table properties persistence', () => {
   it('retains column, index and ORM configuration when moving and renaming a new table', async () => {
     let stored = {
       tableId: 'draft-stable',
+      draftFingerprint: 'opened',
       serviceId: 'original-db',
       tableName: 'OLD',
       publishStatus: 'N',
@@ -40,6 +41,7 @@ describe('draft table properties persistence', () => {
       { request } as unknown as LocodeApiClient,
       {
         tableId: 'draft-stable',
+        expectedFingerprint: 'editing-start',
         values: {
           resourceId: 'target-db',
           tableName: 'orders',
@@ -53,6 +55,7 @@ describe('draft table properties persistence', () => {
       },
     );
     expect(stored).toMatchObject({
+      expectedFingerprint: 'editing-start',
       tableId: 'draft-stable',
       serviceId: 'target-db',
       tableName: 'ORDERS',
@@ -69,6 +72,7 @@ describe('draft table properties persistence', () => {
       },
     });
     expect(result).toMatchObject({
+      draftFingerprint: 'opened',
       id: 'draft-stable',
       resourceId: 'target-db',
       tableName: 'ORDERS',
@@ -111,6 +115,7 @@ describe('draft table properties persistence', () => {
     await expect(
       saveLocodeDatabaseDraftTableProperties({ request } as unknown as LocodeApiClient, {
         tableId: 'official-draft',
+        expectedFingerprint: 'editing-start',
         values: {
           resourceId: 'other-db',
           tableName: 'ORDERS',

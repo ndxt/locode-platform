@@ -740,6 +740,8 @@ async function executeLocodeArtifactToolInternal(
       ...(typeof parsed.tableId === 'string' ? { tableId: parsed.tableId } : {}),
       ...(typeof parsed.tableName === 'string' ? { tableName: parsed.tableName } : {}),
       ...(typeof parsed.tableKey === 'string' ? { tableKey: parsed.tableKey } : {}),
+      expectedFingerprint:
+        typeof parsed.expectedFingerprint === 'string' ? parsed.expectedFingerprint : '',
       columns: readRecordArray(parsed.columns),
       ...(Object.hasOwn(parsed, 'indexes')
         ? { indexes: parsed.indexes as DatabaseDraftIndex[] }

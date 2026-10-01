@@ -9,7 +9,7 @@ Source contracts are in `packages/editor-plugins/database-er/src/types.ts`, `doc
 
 ## Live Locode Resource Storage
 
-Bound DB resources use module `table-design` as the runtime authority for ER display, layout, diff, physical scan, draft tables, metadata sync, and publish results. AI should not read raw module data directly.
+Live structure authority is split by responsibility: `F_TABLE_STRUCT` holds one shared draft per database/table, formal metadata holds runtime structure and business configuration, and JDBC reads physical facts. Each V2 design file owns its members, groups, positions and relation design. AI reads current tool context rather than treating raw graph JSON or hidden snapshots as a save receipt.
 
 The shell exposes derived hidden DB files for AI:
 
@@ -36,18 +36,18 @@ Use the index only to find the target table context. Use the target table contex
 
 Live draft table tools accept complete column lists using table-structure fields:
 
-- `columnName`: physical column name.
+- `columnName`: uppercase physical column code, such as `PARENT_ID`; letters must be uppercase, with digits and underscores allowed after the initial letter.
 - `fieldLabelName`: business label.
-- `fieldType`: logical Locode field type such as `string`, `long`, `double`, or date/time types.
+- `fieldType`: use exactly one supported logical code: `identity`, `string`, `integer`, `decimal`, `float`, `money`, `double`, `long`, `boolean`, `date`, `datetime`, `timestamp`, `fileId`, `enum`, `text`, `bytes`, `file`, `object`. `NUMBER` is a Java constant whose value is `decimal`; do not send `number`. Stream aliases reuse `bytes`/`text`. `list` is not supported. Keep logical codes distinct from the physical SQL type shown by JDBC.
 - `maxLength`: length where meaningful.
-- `scale`: numeric precision/scale where meaningful.
+- `scale`: digits after the decimal point where meaningful; `maxLength` supplies total precision for `decimal`. `money` uses the fixed-point mapping (24,4). Use `identity` for auto-increment fields; do not add database-specific attributes or a conflicting separate auto-increment flag.
 - `primaryKey`: boolean.
 - `mandatory`: boolean.
 - `defaultValue`: optional string/default literal.
 - `columnComment`: business remark.
 - `index`: display/order number.
 
-Use `db_save_draft_table_columns` to save these fields to `/res/table`. Use `db_preview_publish_table_sql` and `db_publish_table` to apply them to the real physical table.
+Use `db_save_draft_table_columns` to save these fields to `/res/table` and `F_TABLE_STRUCT`. The selected live table context exposes `draftFingerprint`; send the fingerprint read before editing as `expectedFingerprint`. The backend rejects stale replacements atomically. Keep the intended changes and reread/review on conflict. Use `db_preview_publish_table_sql` and `db_publish_table` to apply them to the real physical table.
 
 ## Offline DatabaseERDocument
 
@@ -87,15 +87,15 @@ Required offline fields: `id`, `type: "table"`, `position`, `data.tableName`, an
 
 Each offline column follows `ColumnDef`:
 
-- `name`: physical column name.
+- `name`: uppercase physical column code, such as `PARENT_ID`.
 - `propertyName`: lowerCamelCase runtime field key used by pages and Gateway API payloads.
-- `type`: database type such as `VARCHAR(64)`, `DATE`, `TIMESTAMP`, `DECIMAL(18,2)`.
+- `type`: the same common logical code as live `fieldType`, such as `string`, `date`, `timestamp`, or `decimal`; use `length` and `scale` for relevant sizes. Use `identity` for auto-increment. Do not generate `list` or physical SQL type strings.
 - `fieldLabelName`: optional user-facing label.
 - `comment`: optional business description.
 - `isPrimaryKey`, `isForeignKey`, `notNull`, `autoIncrement`, `defaultValue`.
 - `syncState`: optional `added`, `modified`, `deleted`, or `synced`.
 
-`name` is not the PageSchema/API payload field key. Use `propertyName` for generated page fields and API payload fields.
+`data.tableName` and column `name` follow `[A-Z][A-Z0-9_]*`. `name` is not the PageSchema/API payload field key. Use `propertyName` for generated page fields and API payload fields; do not uppercase it.
 
 ## Offline Relation Edge And Groups
 

@@ -223,16 +223,16 @@ public class MetaDataController extends BaseController {
         return JSONObject.of("databaseId", databaseId, "tables", tables);
     }
 
-    @Operation(summary = "获取数据库中指定表的元数据（含字段）")
+    @Operation(summary = "获取数据库中指定表的元数据（含字段、支持的索引及视图定义）")
     @GetMapping("/database/{databaseId}/{tableName}")
     @WrapUpResponseBody
-    public SimpleTableInfo getDatabaseTableMetadata(
+    public JSONObject getDatabaseTableMetadata(
             @Parameter(description = "数据库ID", required = true) @PathVariable String databaseId,
             @Parameter(description = "表名", required = true) @PathVariable String tableName,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         applicationResourcesManager.assertDataServicePower(databaseId, currentUser.getUserCode());
-        return metaDataManager.getRealTableWithColumns(databaseId, tableName);
+        return metaDataManager.getRealTableDetails(databaseId, tableName);
     }
 
     @Operation(summary = "只读核验物理表字段、主键、索引和外键，读取失败不返回部分结构")

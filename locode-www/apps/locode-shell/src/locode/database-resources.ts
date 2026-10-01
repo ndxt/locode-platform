@@ -640,7 +640,7 @@ function normalizeSourceColumnBase(
       allowZero: true,
     })[1];
   const fieldType = pickString(value, ['fieldType']);
-  const defaultValue = pickString(value, ['defaultValue']);
+  const defaultValue = typeof value.defaultValue === 'string' ? value.defaultValue : undefined;
   const propertyName = pickColumnPropertyName(value);
   const behavior =
     source === 'metadata'
@@ -672,7 +672,7 @@ function normalizeSourceColumnBase(
     ...(format ? { format } : {}),
     ...(notNull ? { notNull: true } : {}),
     ...(pickBoolean(value, ['autoIncrement', 'isAutoIncrement']) ? { autoIncrement: true } : {}),
-    ...(defaultValue ? { defaultValue } : {}),
+    ...(defaultValue !== undefined ? { defaultValue } : {}),
     ...(behavior?.autoCreateRule ? { autoCreateRule: behavior.autoCreateRule } : {}),
     ...(behavior?.autoCreateCondition ? { autoCreateCondition: behavior.autoCreateCondition } : {}),
     ...(behavior?.autoCreateParam ? { autoCreateParam: behavior.autoCreateParam } : {}),
@@ -710,6 +710,21 @@ function buildPhysicalTablePosition(index: number) {
   };
 }
 
+function readTableSupplement(value: Record<string, unknown>) {
+  const indexes = Array.isArray(value.indexes)
+    ? value.indexes.filter(isRecord).map((index) => ({
+        indexName: String(index.indexName ?? ''),
+        indexType: String(index.indexType ?? ''),
+        indexFields: Array.isArray(index.indexFields) ? index.indexFields.map(String) : [],
+        ...(typeof index.indexComment === 'string' ? { indexComment: index.indexComment } : {}),
+      }))
+    : undefined;
+  return {
+    ...(indexes ? { indexes } : {}),
+    ...(typeof value.viewSql === 'string' ? { viewSql: value.viewSql } : {}),
+  };
+}
+
 function normalizeShallowPhysicalTable(
   value: unknown,
   index: number,
@@ -733,6 +748,7 @@ function normalizeShallowPhysicalTable(
 
   return {
     id: `${serviceId}:${tableName}`,
+    ...readTableSupplement(value),
     tableName,
     ...(tableLabelName ? { tableLabelName } : {}),
     ...(tableComment ? { tableComment } : {}),
@@ -763,6 +779,7 @@ function normalizeDetailedPhysicalTable(
 
   return {
     id: fallback.id,
+    ...readTableSupplement(value),
     tableName,
     ...(pickString(value, ['tableLabelName']) || fallback.tableLabelName
       ? { tableLabelName: pickString(value, ['tableLabelName']) ?? fallback.tableLabelName }
@@ -881,6 +898,16 @@ function normalizeTableStructDetail(
     id: tableId,
     tableName,
     ...readTableBusinessProperties(orm),
+    ...readTableSupplement({
+      ...definition,
+      ...(typeof value.viewSql === 'string' && value.viewSql.trim()
+        ? { viewSql: value.viewSql }
+        : {}),
+    }),
+    ...(typeof value.tableType === 'string' ? { tableType: value.tableType } : {}),
+    ...(typeof value.draftFingerprint === 'string'
+      ? { draftFingerprint: value.draftFingerprint }
+      : {}),
     ...(tableLabelName ? { tableLabelName } : {}),
     ...(tableComment ? { tableComment } : {}),
     position,
@@ -1213,12 +1240,14 @@ export interface PublishLocodeDatabaseTableInput {
 
 export interface SaveLocodeDatabaseDraftTableColumnsInput {
   tableId: string;
+  expectedFingerprint: string;
   columns: ColumnDef[];
   indexes?: DatabaseDraftIndex[];
 }
 
 export interface SaveLocodeDatabaseDraftTablePropertiesInput {
   tableId: string;
+  expectedFingerprint: string;
   values: TablePropertyValues;
 }
 
@@ -1453,7 +1482,7 @@ function serializeTableDesignColumn<TColumn extends SchemaColumnSnapshot>(
     ...(column.propertyName ? { propertyName: column.propertyName } : {}),
     ...(column.notNull ? { notNull: true } : {}),
     ...(column.autoIncrement ? { autoIncrement: true } : {}),
-    ...(column.defaultValue ? { defaultValue: column.defaultValue } : {}),
+    ...(column.defaultValue !== undefined ? { defaultValue: column.defaultValue } : {}),
     ...(column.raw ? { raw: cloneRawRecord(column.raw) } : {}),
   } as TColumn;
 }
@@ -1628,7 +1657,7 @@ function createAiContextColumn(column: SchemaColumnSnapshot): LocodeDatabaseAiCo
     ...(column.isForeignKey ? { isForeignKey: true } : {}),
     ...(column.notNull ? { notNull: true } : {}),
     ...(column.autoIncrement ? { autoIncrement: true } : {}),
-    ...(column.defaultValue ? { defaultValue: column.defaultValue } : {}),
+    ...(column.defaultValue !== undefined ? { defaultValue: column.defaultValue } : {}),
     ...(column.autoCreateRule ? { autoCreateRule: column.autoCreateRule } : {}),
     ...(column.autoCreateCondition ? { autoCreateCondition: column.autoCreateCondition } : {}),
     ...(column.autoCreateParam ? { autoCreateParam: column.autoCreateParam } : {}),
@@ -3260,6 +3289,8 @@ export async function saveLocodeDatabaseDraftTableColumns(
     throw new Error('缺少表结构草稿ID');
   }
 
+  if (!input.expectedFingerprint?.trim()) throw new Error('缺少草稿编辑基线，请重新读取表结构');
+
   const currentPayload = await client.request<unknown>(`/res/table/${tableId}`);
   if (!isRecord(currentPayload)) {
     throw new Error('表结构草稿读取失败');
@@ -3292,6 +3323,7 @@ export async function saveLocodeDatabaseDraftTableColumns(
       ...currentPayload,
       tableId,
       metadataJson,
+      expectedFingerprint: input.expectedFingerprint,
     },
   });
 
@@ -3321,6 +3353,7 @@ export async function saveLocodeDatabaseDraftTableProperties(
   client: LocodeApiClient,
   input: SaveLocodeDatabaseDraftTablePropertiesInput,
 ): Promise<DraftTableSnapshot> {
+  if (!input.expectedFingerprint?.trim()) throw new Error('缺少草稿编辑基线，请重新读取表结构');
   const current = await client.request<unknown>(`/res/table/${encodeURIComponent(input.tableId)}`);
   if (!isRecord(current)) throw new Error('表结构草稿不存在');
   const oldName = pickString(current, ['tableName']) ?? '';
@@ -3337,6 +3370,7 @@ export async function saveLocodeDatabaseDraftTableProperties(
   const body = {
     ...current,
     tableId: input.tableId,
+    expectedFingerprint: input.expectedFingerprint,
     serviceId: input.values.resourceId ?? current.serviceId,
     tableName,
     tableLabelName: input.values.tableLabelName,

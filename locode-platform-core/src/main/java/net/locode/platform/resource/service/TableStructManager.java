@@ -15,7 +15,7 @@ public interface TableStructManager {
 
     TableStruct updateViewSql(TableStruct tableStruct);
 
-    void updateTableStruct(TableStruct tableStruct);
+    void updateTableStruct(TableStruct tableStruct, String expectedFingerprint);
 
     TableStruct updateFromSql(TableStruct tableStruct);
 

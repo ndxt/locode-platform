@@ -4,6 +4,37 @@ import { TablePropertiesPanel } from './TablePropertiesPanel';
 import { toTablePropertyValues } from '../table-properties';
 
 describe('table business properties', () => {
+  it('keeps the editing fingerprint and input when another page saves first', async () => {
+    const save = vi.fn().mockRejectedValue(new Error('草稿已被其他页面修改，请重新读取'));
+    const values = toTablePropertyValues({ tableName: 'ORDERS', tableComment: '原描述' });
+    const view = render(
+      <TablePropertiesPanel
+        values={values}
+        draftFingerprint="opened"
+        resourceName="测试库"
+        canRename
+        onSave={save}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText('描述'), { target: { value: '我的未保存修改' } });
+    view.rerender(
+      <TablePropertiesPanel
+        values={{ ...values, tableComment: '另一页面修改' }}
+        draftFingerprint="other-page"
+        resourceName="测试库"
+        canRename
+        onSave={save}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '保存属性' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('草稿已被其他页面修改');
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({ tableComment: '我的未保存修改' }),
+      'opened',
+    );
+    expect(screen.getByLabelText('描述')).toHaveValue('我的未保存修改');
+    expect(screen.getByRole('button', { name: '保存属性' })).toBeEnabled();
+  });
   it('uppercases new table codes and saves business settings together without writing on each edit', async () => {
     const save = vi.fn(async () => undefined);
     const values = toTablePropertyValues({
@@ -38,6 +69,7 @@ describe('table business properties', () => {
           fulltextSearch: 'T',
           writeOptLog: 'T',
         }),
+        '',
       ),
     );
   });
@@ -60,6 +92,7 @@ describe('table business properties', () => {
     await waitFor(() =>
       expect(save).toHaveBeenCalledWith(
         expect.objectContaining({ tableName: 'ORDERS', deleteTagField: '' }),
+        '',
       ),
     );
   });
@@ -93,6 +126,7 @@ describe('table business properties', () => {
     await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
     expect(save).toHaveBeenLastCalledWith(
       expect.objectContaining({ tableComment: '尚未保存MiXeD' }),
+      '',
     );
     await waitFor(() => expect(screen.getByRole('button', { name: '保存属性' })).toBeDisabled());
   });

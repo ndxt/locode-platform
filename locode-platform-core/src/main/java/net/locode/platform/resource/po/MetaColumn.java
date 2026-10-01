@@ -1,5 +1,7 @@
 package net.locode.platform.resource.po;
 
+import com.alibaba.fastjson2.annotation.JSONField;
+
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.database.metadata.SimpleTableField;
 import com.centit.support.database.metadata.TableField;
@@ -180,6 +182,12 @@ public class MetaColumn  implements TableField {
     @Override
     public String getColumnType() {
         return FieldType.mapToDatabaseType(this.columnType, this.databaseType);
+    }
+
+    @Transient
+    @JSONField(deserialize = false)
+    public boolean isAutoIncrement() {
+        return FieldType.IDENTITY.equals(this.fieldType);
     }
 
     /**

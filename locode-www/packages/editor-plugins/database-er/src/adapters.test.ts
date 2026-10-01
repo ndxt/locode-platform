@@ -7,6 +7,9 @@ describe('database schema adapters', () => {
   it('projects complete table properties and uppercase field codes without rewriting source values', () => {
     const table = {
       id: 'draft',
+      draftFingerprint: 'opened',
+      indexes: [{ indexName: 'IDX', indexType: 'NORMAL', indexFields: ['ITEM_CODE'] }],
+      viewSql: 'select ITEM_CODE from SOURCE',
       resourceId: 'db',
       tableName: ' external ',
       tableLabelName: '外部MiXeD',
@@ -35,6 +38,9 @@ describe('database schema adapters', () => {
     const document = syncDocumentWithSchemaBundle(createEmptyDatabaseDocument('file'), bundle);
     expect(document.nodes[0]?.data).toMatchObject({
       tableName: 'EXTERNAL',
+      draftFingerprint: 'opened',
+      indexes: [{ indexName: 'IDX', indexType: 'NORMAL', indexFields: ['ITEM_CODE'] }],
+      viewSql: 'select ITEM_CODE from SOURCE',
       tableLabelName: '外部MiXeD',
       tableComment: '描述MiXeD',
       deleteTagField: 'isValid=MiXeD',

@@ -35,12 +35,23 @@ it('saves inactive multi-database layouts as V2 while preserving independent ide
   const doc = normalizeDatabaseDocument(source);
   doc.docId = 'remote-file';
   doc.nodes[0]!.position = { x: 200, y: 300 };
+  doc.nodes[0]!.data.draftFingerprint = 'fresh-read';
+  doc.nodes[0]!.data.indexes = [{ indexName: 'IDX', indexType: 'NORMAL', indexFields: ['ID'] }];
+  doc.nodes[0]!.data.viewSql = 'select ID from SOURCE';
   const saved = serializeDesignDocument(doc);
   expect(saved.version).toBe(2);
   expect(saved.tables[0]).toMatchObject({
     id: 'node-a',
     extension: 'keep',
-    sources: { draft: { id: 'draft-a' }, metadata: { id: 'meta-a' } },
+    sources: {
+      draft: {
+        id: 'draft-a',
+        draftFingerprint: 'fresh-read',
+        indexes: [{ indexName: 'IDX', indexType: 'NORMAL', indexFields: ['ID'] }],
+        viewSql: 'select ID from SOURCE',
+      },
+      metadata: { id: 'meta-a' },
+    },
   });
   expect((saved.graph.tables as object[])[0]).toMatchObject({
     position: { x: 200, y: 300 },
@@ -51,6 +62,11 @@ it('saves inactive multi-database layouts as V2 while preserving independent ide
     target: 'node-b',
   });
   expect(source.graph.tables[0]!.position).toEqual({ x: 1, y: 2 });
+  expect(normalizeDatabaseDocument(saved).nodes[0]?.data).toMatchObject({
+    draftFingerprint: 'fresh-read',
+    indexes: doc.nodes[0]!.data.indexes,
+    viewSql: 'select ID from SOURCE',
+  });
 });
 
 it.each([

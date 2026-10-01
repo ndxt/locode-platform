@@ -350,6 +350,22 @@ function createDifferentBlankCertSchemaBundle(document: DatabaseERDocument) {
   });
 }
 
+function createResourceOpenResult(
+  document: DatabaseERDocument,
+  schemaBundle = createPublishedBlankCertSchemaBundle(
+    document,
+    document.nodes.map((node) => node.data.tableName),
+  ),
+) {
+  return {
+    resource: { serviceId: 'resource-1', serviceName: document.name },
+    fileId: 'db-search-guard-file',
+    document,
+    schemaBundle,
+    schemaBundleSource: 'module',
+  };
+}
+
 function seedPublishedRelationFixture() {
   const source = createLocodeResourceDocument(createRelationHighlightDocument());
   const document = {
@@ -977,30 +993,49 @@ describe('ER canvas search guard', () => {
     });
   });
 
-  it('does not reopen a Locode resource when sidebar already seeded document and compare result', async () => {
+  it('refreshes a seeded Locode resource once on activation and preserves its graph', async () => {
     const document = createLocodeResourceDocument();
     seedLocodeResourceStore(document);
+    const openResult = createResourceOpenResult(document);
     const commands = {
-      execute: vi.fn(async () => undefined),
+      execute: vi.fn(async (command: string) =>
+        command === 'locode.database.openResourceDraft' ? openResult : undefined,
+      ),
     };
 
     renderCanvas({ document, commands });
 
     await waitFor(() => {
       expect(reactFlowMockState.props?.nodes as unknown[]).toHaveLength(document.nodes.length);
+      expect(
+        useDatabaseErStore.getState().compareResultsByFileId['db-search-guard-file']?.scannedAt,
+      ).toBe(openResult.schemaBundle.scannedAt);
     });
 
-    expect(commands.execute).not.toHaveBeenCalledWith(
-      'locode.database.openResourceDraft',
-      expect.anything(),
+    expect(
+      commands.execute.mock.calls.filter(
+        ([command]) => command === 'locode.database.openResourceDraft',
+      ),
+    ).toHaveLength(1);
+    expect(useDatabaseErStore.getState().documentsByFileId['db-search-guard-file']).toBe(document);
+    expect(reactFlowMockState.props?.nodes).toMatchObject(
+      document.nodes.map(({ id, position, data }) => ({
+        id,
+        position,
+        data: { columns: data.columns.map(({ name }) => ({ name })) },
+      })),
     );
+    expect(reactFlowMockState.props?.edges).toMatchObject(document.edges);
   });
 
   it('keeps a seeded Locode ER document when the active tab content is hidden AI context', async () => {
     const document = createLocodeResourceDocument();
     seedLocodeResourceStore(document);
+    const openResult = createResourceOpenResult(document);
     const commands = {
-      execute: vi.fn(async () => undefined),
+      execute: vi.fn(async (command: string) =>
+        command === 'locode.database.openResourceDraft' ? openResult : undefined,
+      ),
     };
 
     renderCanvas({
@@ -1015,13 +1050,17 @@ describe('ER canvas search guard', () => {
 
     await waitFor(() => {
       expect(reactFlowMockState.props?.nodes as unknown[]).toHaveLength(document.nodes.length);
+      expect(
+        useDatabaseErStore.getState().compareResultsByFileId['db-search-guard-file']?.scannedAt,
+      ).toBe(openResult.schemaBundle.scannedAt);
     });
 
     expect(useDatabaseErStore.getState().documentsByFileId['db-search-guard-file']).toBe(document);
-    expect(commands.execute).not.toHaveBeenCalledWith(
-      'locode.database.openResourceDraft',
-      expect.anything(),
-    );
+    expect(
+      commands.execute.mock.calls.filter(
+        ([command]) => command === 'locode.database.openResourceDraft',
+      ),
+    ).toHaveLength(1);
   });
 
   it('force scans the latest publish reveal after reusing a stale create hydration', async () => {
@@ -1906,19 +1945,17 @@ describe('ER canvas search guard', () => {
       viewport: { x: 24, y: 36, zoom: 1 },
     };
     const publishedBundle = createPublishedBlankCertSchemaBundle(refreshedDocument);
+    const initialBundle = createDraftOnlyBlankCertSchemaBundle(
+      document,
+      document.nodes.map((node) => node.data.tableName),
+    );
+    let externalRefresh = false;
     const commands = {
       execute: vi.fn(async (command: string) => {
         if (command === 'locode.database.openResourceDraft') {
-          return {
-            resource: {
-              serviceId: 'resource-1',
-              serviceName: refreshedDocument.name,
-            },
-            fileId: 'db-search-guard-file',
-            document: refreshedDocument,
-            schemaBundle: publishedBundle,
-            schemaBundleSource: 'module',
-          };
+          return externalRefresh
+            ? createResourceOpenResult(refreshedDocument, publishedBundle)
+            : createResourceOpenResult(document, initialBundle);
         }
         if (command === 'locode.database.listFieldTypeLabels') {
           return {};
@@ -1935,12 +1972,17 @@ describe('ER canvas search guard', () => {
 
     await waitFor(() => {
       expect(reactFlowMockState.props?.nodes as unknown[]).toHaveLength(document.nodes.length);
+      expect(
+        useDatabaseErStore.getState().compareResultsByFileId['db-search-guard-file']?.scannedAt,
+      ).toBe(initialBundle.scannedAt);
     });
-    expect(commands.execute).not.toHaveBeenCalledWith(
-      'locode.database.openResourceDraft',
-      expect.anything(),
-    );
+    expect(
+      commands.execute.mock.calls.filter(
+        ([command]) => command === 'locode.database.openResourceDraft',
+      ),
+    ).toHaveLength(1);
 
+    externalRefresh = true;
     const externalContent = {
       ...document,
       viewport: { x: 12, y: 18, zoom: 1 },
@@ -1962,6 +2004,11 @@ describe('ER canvas search guard', () => {
         fileId: 'db-search-guard-file',
         openTab: false,
       });
+      expect(
+        commands.execute.mock.calls.filter(
+          ([command]) => command === 'locode.database.openResourceDraft',
+        ),
+      ).toHaveLength(2);
     });
     await waitFor(() => {
       const table = useDatabaseErStore
@@ -1980,6 +2027,9 @@ describe('ER canvas search guard', () => {
       expect(tableNode?.data.schemaStatus).toBe('synced');
       expect(tableNode?.data.displayStatus).toBe('synced');
     });
+    expect(
+      useDatabaseErStore.getState().documentsByFileId['db-search-guard-file']?.viewport,
+    ).toEqual(refreshedDocument.viewport);
   });
 
   it('applies relation layout and persists positions when external relation refresh adds edges', async () => {
@@ -2003,17 +2053,13 @@ describe('ER canvas search guard', () => {
         },
       ],
     };
+    const initialOpenResult = createResourceOpenResult(initialDocument);
+    const refreshedOpenResult = createResourceOpenResult(refreshedDocument);
+    let externalRefresh = false;
     const commands = {
       execute: vi.fn(async (command: string) => {
         if (command === 'locode.database.openResourceDraft') {
-          return {
-            resource: {
-              serviceId: 'resource-1',
-              serviceName: refreshedDocument.name,
-            },
-            fileId: 'db-search-guard-file',
-            document: refreshedDocument,
-          };
+          return externalRefresh ? refreshedOpenResult : initialOpenResult;
         }
         if (command === 'locode.database.listFieldTypeLabels') {
           return {};
@@ -2030,8 +2076,19 @@ describe('ER canvas search guard', () => {
 
     await waitFor(() => {
       expect(reactFlowMockState.props?.nodes as unknown[]).toHaveLength(3);
+      expect(
+        useDatabaseErStore.getState().compareResultsByFileId['db-search-guard-file']?.scannedAt,
+      ).toBe(initialOpenResult.schemaBundle.scannedAt);
     });
+    expect(reactFlowMockState.props?.edges).toEqual([]);
+    expect(
+      commands.execute.mock.calls.filter(
+        ([command]) => command === 'locode.database.openResourceDraft',
+      ),
+    ).toHaveLength(1);
+    commands.execute.mockClear();
 
+    externalRefresh = true;
     rerender(
       <ERCanvasRenderer
         context={createContext(initialDocument, {

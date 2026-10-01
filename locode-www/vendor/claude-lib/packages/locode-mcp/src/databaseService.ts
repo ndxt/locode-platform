@@ -1,5 +1,5 @@
 import { type LocodeBackendClient } from './client.js';
-import { normalizeDatabaseDraftIndexes } from '@shenbi/schema';
+import { DATABASE_FIELD_TYPES, normalizeDatabaseDraftIndexes } from '@shenbi/schema';
 import type {
   LocodeApplicationInfo,
   LocodeDatabaseDeleteTableRowsInput,
@@ -176,6 +176,10 @@ export class LocodeDatabaseService {
             );
           }
           tableContext.draftTableId = table.draftTableId;
+          tableContext.draftFingerprint = requireNonEmptyString(
+            isRecord(draft) ? draft.draftFingerprint : undefined,
+            'draftFingerprint',
+          );
           tableContext.draftColumns = definition.columns;
           if (!table.hasMetadata) {
             tableContext.columns = definition.columns;
@@ -1015,7 +1019,7 @@ export class LocodeDatabaseService {
     input: LocodeDatabaseDraftTableCreateInput,
   ): Promise<LocodeDatabaseDraftTableMutationResult> {
     const resource = await this.resolveResource(input.resourceId);
-    const tableName = requireNonEmptyString(input.tableName, 'tableName');
+    const tableName = requireNonEmptyString(input.tableName, 'tableName').toUpperCase();
     const tableLabelName = requireNonEmptyString(input.tableLabelName, 'tableLabelName');
     const columns = normalizeDraftColumns(input.columns);
     const indexes = normalizeDatabaseDraftIndexes(
@@ -1095,6 +1099,10 @@ export class LocodeDatabaseService {
     input: LocodeDatabaseDraftTableColumnsSaveInput,
   ): Promise<LocodeDatabaseDraftTableMutationResult> {
     const resource = await this.resolveResource(input.resourceId);
+    const expectedFingerprint = requireNonEmptyString(
+      input.expectedFingerprint,
+      'expectedFingerprint',
+    );
     const draftTable = await this.resolveDraftTable(resource.serviceId, input);
     const columns = normalizeDraftColumns(input.columns);
     const currentPayload = await this.options.client.request<unknown>(
@@ -1118,6 +1126,7 @@ export class LocodeDatabaseService {
     const body = {
       ...currentPayload,
       tableId: draftTable.tableId,
+      expectedFingerprint,
       metadataJson,
     };
     if (input.confirmWrite !== true) {
@@ -2221,7 +2230,18 @@ function normalizeDraftColumns(value: unknown): LocodeDatabaseDraftColumnInput[]
     if (!isRecord(column)) {
       throw new Error(`columns[${index}] must be an object.`);
     }
-    return { ...column };
+    const fieldType = requireNonEmptyString(column.fieldType, `columns[${index}].fieldType`);
+    if (!DATABASE_FIELD_TYPES.some((type) => type === fieldType)) {
+      throw new Error(`columns[${index}].fieldType must be a supported common database type.`);
+    }
+    return {
+      ...column,
+      fieldType,
+      columnName: requireNonEmptyString(
+        column.columnName,
+        `columns[${index}].columnName`,
+      ).toUpperCase(),
+    };
   });
 }
 

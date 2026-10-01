@@ -1,8 +1,12 @@
 import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CanvasRendererRenderContext } from '@shenbi/editor-plugin-api';
+import type {
+  CanvasRendererRenderContext,
+  SidebarTabRenderContext,
+} from '@shenbi/editor-plugin-api';
 import { ERCanvasRenderer } from './ErCanvas';
+import { DatabaseGroupPanel } from '../panels/DatabaseGroupPanel';
 import { useDatabaseErStore } from '../store';
 import { createEmptyDatabaseDocument } from '../document';
 import { createDatabaseSchemaBundle } from '../adapters';
@@ -175,6 +179,90 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('ER canvas startup feedback', () => {
+  it('switches an existing sidebar group and the canvas together using the ordinary file id', async () => {
+    const doc = document();
+    doc.docId = 'layout-document-id';
+    doc.groups = [
+      { id: 'business', name: '已有业务组', order: 10 },
+      { id: 'other', name: '其他组', order: 20 },
+    ];
+    doc.nodes[0]!.data.groupIds = ['business'];
+    doc.nodes.push({
+      ...doc.nodes[0]!,
+      id: 'other-table',
+      data: { ...doc.nodes[0]!.data, tableName: 'OTHER', groupIds: ['other'] },
+    });
+    const fileId = 'ordinary-file-id';
+    const execute = vi.fn(async (command: string) =>
+      command === 'locode.database.openResourceDraft' ? loaded(doc, fileId) : undefined,
+    );
+    const renderContext = context(doc, execute, fileId);
+    const sidebarContext: SidebarTabRenderContext = {
+      file: renderContext.file,
+      selection: {},
+      commands: {},
+      environment: renderContext.environment,
+    };
+    render(
+      <>
+        <DatabaseGroupPanel context={sidebarContext} />
+        <ERCanvasRenderer context={renderContext} />
+      </>,
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId('canvas-nodes')).toHaveTextContent('other-table'),
+    );
+    fireEvent.click(screen.getByRole('button', { name: '已有业务组', exact: true }));
+    expect(screen.getByText('当前分组：已有业务组')).toBeInTheDocument();
+    expect(screen.getByTestId('canvas-nodes')).toHaveTextContent('users');
+    expect(screen.getByTestId('canvas-nodes')).not.toHaveTextContent('other-table');
+    expect(useDatabaseErStore.getState().selectedGroupByFileId[fileId]).toBe('business');
+    expect(useDatabaseErStore.getState().selectedGroupByFileId[doc.docId]).toBeUndefined();
+    fireEvent.click(screen.getByRole('button', { name: '全部', exact: true }));
+    expect(screen.getByText('当前分组：全部')).toBeInTheDocument();
+    expect(screen.getByTestId('canvas-nodes')).toHaveTextContent('other-table');
+  });
+  it('refreshes an activated shared draft and window focus without replacing unsaved layout', async () => {
+    const doc = document();
+    doc.docId = 'shared-design';
+    useDatabaseErStore.getState().setDocument('file', doc);
+    useDatabaseErStore
+      .getState()
+      .setCompareResult('file', compareDatabaseSchemas(doc, loaded(doc).schemaBundle!.metadata));
+    let opened = 0;
+    const execute = vi.fn(async (command: string) => {
+      if (command !== 'locode.database.openResourceDraft') return undefined;
+      opened++;
+      const next = loaded(doc);
+      next.schemaBundle!.draft.tables[0]!.draftFingerprint = `read-${opened}`;
+      next.schemaBundle!.draft.tables[0]!.columns = [
+        ...doc.nodes[0]!.data.columns,
+        { name: `EXTERNAL_${opened}`, type: 'INT' },
+      ];
+      return next;
+    });
+    const renderContext = context(doc, execute);
+    renderContext.file.isDirty = true;
+    doc.nodes[0]!.position = { x: 555, y: 666 };
+    render(<ERCanvasRenderer context={renderContext} />);
+    await waitFor(() =>
+      expect(
+        useDatabaseErStore.getState().compareResultsByFileId.file!.draftSnapshot.tables[0]
+          ?.draftFingerprint,
+      ).toBe('read-1'),
+    );
+    fireEvent(window, new Event('focus'));
+    await waitFor(() =>
+      expect(
+        useDatabaseErStore.getState().compareResultsByFileId.file!.draftSnapshot.tables[0]
+          ?.draftFingerprint,
+      ).toBe('read-2'),
+    );
+    const refreshed = useDatabaseErStore.getState().documentsByFileId.file!;
+    expect(refreshed.nodes[0]?.position).toEqual({ x: 555, y: 666 });
+    expect(refreshed.nodes[0]?.data.columns.map((column) => column.name)).toEqual(['ID']);
+    expect(renderContext.document!.markDirty).not.toHaveBeenCalledWith(false);
+  });
   it.each(['resource', 'resource-2'])(
     'creates a shared draft in application database %s and registers its design membership',
     async (resourceId) => {
@@ -556,14 +644,16 @@ describe('ER canvas startup feedback', () => {
     });
   });
 
-  it('paints loading before building a cached graph without downloading it again', async () => {
+  it('paints the cached graph and revalidates its shared draft on activation', async () => {
     const doc = document();
     const result = loaded(doc);
     useDatabaseErStore.setState({
       documentsByFileId: { file: doc },
       compareResultsByFileId: { file: compareDatabaseSchemas(doc, result.schemaBundle!.metadata) },
     });
-    const execute = vi.fn();
+    const execute = vi.fn(async (command: string) =>
+      command === 'locode.database.openResourceDraft' ? result : undefined,
+    );
     render(<ERCanvasRenderer context={context(doc, execute)} />);
     expect(screen.getByText('正在加载数据库结构')).toBeInTheDocument();
     expect(screen.getByTestId('canvas-nodes')).not.toHaveTextContent('users');
@@ -571,7 +661,7 @@ describe('ER canvas startup feedback', () => {
     expect(screen.queryByText('正在加载数据库结构')).not.toBeInTheDocument();
     expect(
       execute.mock.calls.some(([command]) => command === 'locode.database.openResourceDraft'),
-    ).toBe(false);
+    ).toBe(true);
   });
 
   it('shows loading before requesting the resource and keeps it until the graph is ready', async () => {
@@ -632,7 +722,7 @@ describe('ER canvas startup feedback', () => {
         openTab: false,
       }),
     );
-    expect(screen.getByTestId('canvas-nodes')).toHaveTextContent('users');
+    await waitFor(() => expect(screen.getByTestId('canvas-nodes')).toHaveTextContent('users'));
     await act(async () =>
       pending.resolve({
         ...initial,

@@ -1,8 +1,4 @@
-import type {
-  BackendDatabaseType,
-  DatabaseResourceSummary,
-  DatabaseType,
-} from './types';
+import type { BackendDatabaseType, DatabaseResourceSummary, DatabaseType } from './types';
 
 const BACKEND_DATABASE_TYPE_ALIASES: Record<string, BackendDatabaseType> = {
   postgres: 'postgresql',
@@ -55,6 +51,8 @@ export function normalizeBackendDatabaseType(value: unknown): BackendDatabaseTyp
 
 export function mapBackendDatabaseTypeToDatabaseType(value: unknown): DatabaseType {
   switch (normalizeBackendDatabaseType(value)) {
+    case 'h2':
+      return 'h2';
     case 'mysql':
       return 'mysql';
     case 'oracle':

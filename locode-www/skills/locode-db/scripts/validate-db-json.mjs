@@ -5,6 +5,7 @@ import path from 'node:path';
 const root = process.argv[2];
 const errors = [];
 const LOCODE_ID_PATTERN = /^[A-Za-z0-9_-]+$/;
+const DATABASE_CODE_PATTERN = /^[A-Z][A-Z0-9_]*$/;
 const DATABASE_TYPES = new Set(['generic', 'mysql', 'oracle', 'postgresql', 'sqlserver']);
 const RELATION_TYPES = new Set(['1:1', '1:N', 'N:1', 'N:N']);
 const SYNC_STATES = new Set(['added', 'modified', 'deleted', 'synced']);
@@ -21,7 +22,10 @@ function walkJsonFiles(dir) {
   const entries = fs.readdirSync(dir, { withFileTypes: true });
   const files = [];
   for (const entry of entries) {
-    if (entry.name.startsWith('.') || ['node_modules', 'dist', 'build', 'coverage'].includes(entry.name)) {
+    if (
+      entry.name.startsWith('.') ||
+      ['node_modules', 'dist', 'build', 'coverage'].includes(entry.name)
+    ) {
       continue;
     }
     const fullPath = path.join(dir, entry.name);
@@ -54,7 +58,9 @@ function validateId(filePath, label, value) {
     return false;
   }
   if (!LOCODE_ID_PATTERN.test(value)) {
-    errors.push(`${filePath}: ${label} must be a stable backend id containing only letters, digits, underscores or hyphens`);
+    errors.push(
+      `${filePath}: ${label} must be a stable backend id containing only letters, digits, underscores or hyphens`,
+    );
     return false;
   }
   return true;
@@ -63,8 +69,10 @@ function validateId(filePath, label, value) {
 function looksLikeDbDocument(filePath, doc) {
   if (!isObject(doc)) return false;
   if (filePath.endsWith('.db.json')) return true;
-  return Array.isArray(doc.nodes)
-    && doc.nodes.some(node => isObject(node) && node.type === 'table' && isObject(node.data));
+  return (
+    Array.isArray(doc.nodes) &&
+    doc.nodes.some((node) => isObject(node) && node.type === 'table' && isObject(node.data))
+  );
 }
 
 function validateColumn(filePath, tableId, column) {
@@ -74,24 +82,35 @@ function validateColumn(filePath, tableId, column) {
   }
   if (typeof column.name !== 'string' || !column.name.trim()) {
     errors.push(`${filePath}: table ${tableId} column missing string name`);
+  } else if (!DATABASE_CODE_PATTERN.test(column.name)) {
+    errors.push(
+      `${filePath}: table ${tableId} column ${column.name} must use an uppercase database code`,
+    );
   }
   if (typeof column.type !== 'string' || !column.type.trim()) {
-    errors.push(`${filePath}: table ${tableId} column ${column.name ?? '<unknown>'} missing string type`);
+    errors.push(
+      `${filePath}: table ${tableId} column ${column.name ?? '<unknown>'} missing string type`,
+    );
   }
   for (const key of ['isPrimaryKey', 'isForeignKey', 'notNull', 'autoIncrement']) {
     if (column[key] !== undefined && typeof column[key] !== 'boolean') {
-      errors.push(`${filePath}: table ${tableId} column ${column.name ?? '<unknown>'}.${key} must be boolean`);
+      errors.push(
+        `${filePath}: table ${tableId} column ${column.name ?? '<unknown>'}.${key} must be boolean`,
+      );
     }
   }
   if (column.syncState !== undefined && !SYNC_STATES.has(column.syncState)) {
-    errors.push(`${filePath}: table ${tableId} column ${column.name ?? '<unknown>'}.syncState is invalid`);
+    errors.push(
+      `${filePath}: table ${tableId} column ${column.name ?? '<unknown>'}.syncState is invalid`,
+    );
   }
   return column.isPrimaryKey === true;
 }
 
 function validateDb(filePath, doc) {
   validateId(filePath, 'DB document id', doc.id);
-  if (typeof doc.name !== 'string' || !doc.name.trim()) errors.push(`${filePath}: DB document missing string name`);
+  if (typeof doc.name !== 'string' || !doc.name.trim())
+    errors.push(`${filePath}: DB document missing string name`);
   if (doc.databaseType !== undefined && !DATABASE_TYPES.has(doc.databaseType)) {
     errors.push(`${filePath}: databaseType must be one of ${[...DATABASE_TYPES].join(', ')}`);
   }
@@ -101,7 +120,9 @@ function validateDb(filePath, doc) {
   if (!Array.isArray(doc.nodes) || !Array.isArray(doc.edges)) return;
 
   const nodeIds = new Set();
-  const groupIds = new Set(Array.isArray(doc.groups) ? doc.groups.map(group => group?.id).filter(Boolean) : []);
+  const groupIds = new Set(
+    Array.isArray(doc.groups) ? doc.groups.map((group) => group?.id).filter(Boolean) : [],
+  );
 
   if (doc.groups !== undefined && Array.isArray(doc.groups)) {
     for (const group of doc.groups) {
@@ -109,9 +130,12 @@ function validateDb(filePath, doc) {
         errors.push(`${filePath}: group must be an object`);
         continue;
       }
-      if (typeof group.id !== 'string' || !group.id.trim()) errors.push(`${filePath}: group missing string id`);
-      if (typeof group.name !== 'string' || !group.name.trim()) errors.push(`${filePath}: group ${group.id ?? '<unknown>'} missing string name`);
-      if (!isNumber(group.order)) errors.push(`${filePath}: group ${group.id ?? '<unknown>'}.order must be a number`);
+      if (typeof group.id !== 'string' || !group.id.trim())
+        errors.push(`${filePath}: group missing string id`);
+      if (typeof group.name !== 'string' || !group.name.trim())
+        errors.push(`${filePath}: group ${group.id ?? '<unknown>'} missing string name`);
+      if (!isNumber(group.order))
+        errors.push(`${filePath}: group ${group.id ?? '<unknown>'}.order must be a number`);
     }
   }
 
@@ -136,9 +160,13 @@ function validateDb(filePath, doc) {
     }
     if (typeof node.data.tableName !== 'string' || !node.data.tableName.trim()) {
       errors.push(`${filePath}: node ${node.id} missing data.tableName`);
+    } else if (!DATABASE_CODE_PATTERN.test(node.data.tableName)) {
+      errors.push(`${filePath}: node ${node.id} tableName must use an uppercase database code`);
     }
     if (node.data.groupId !== undefined && !groupIds.has(node.data.groupId)) {
-      errors.push(`${filePath}: node ${node.id} groupId "${node.data.groupId}" does not match any group`);
+      errors.push(
+        `${filePath}: node ${node.id} groupId "${node.data.groupId}" does not match any group`,
+      );
     }
     if (node.data.syncState !== undefined && !SYNC_STATES.has(node.data.syncState)) {
       errors.push(`${filePath}: node ${node.id} data.syncState is invalid`);
@@ -147,13 +175,17 @@ function validateDb(filePath, doc) {
       errors.push(`${filePath}: node ${node.id} data.columns must be a non-empty array`);
       continue;
     }
-    const primaryKeyCount = node.data.columns.filter(column => validateColumn(filePath, node.id, column)).length;
+    const primaryKeyCount = node.data.columns.filter((column) =>
+      validateColumn(filePath, node.id, column),
+    ).length;
     if (primaryKeyCount === 0) {
       errors.push(`${filePath}: node ${node.id} should declare at least one primary key column`);
     }
     for (const column of node.data.columns) {
       if (isObject(column) && column.isPrimaryKey === true && column.notNull !== true) {
-        errors.push(`${filePath}: node ${node.id} primary key ${column.name ?? '<unknown>'} must set notNull: true`);
+        errors.push(
+          `${filePath}: node ${node.id} primary key ${column.name ?? '<unknown>'} must set notNull: true`,
+        );
       }
     }
   }
@@ -163,10 +195,14 @@ function validateDb(filePath, doc) {
       errors.push(`${filePath}: edge must be an object`);
       continue;
     }
-    if (typeof edge.id !== 'string' || !edge.id.trim()) errors.push(`${filePath}: edge missing string id`);
-    if (edge.type !== undefined && edge.type !== 'relation') errors.push(`${filePath}: edge ${edge.id ?? '<unknown>'} type must be "relation"`);
-    if (!nodeIds.has(edge.source)) errors.push(`${filePath}: edge ${edge.id ?? '<unknown>'} has missing source ${edge.source}`);
-    if (!nodeIds.has(edge.target)) errors.push(`${filePath}: edge ${edge.id ?? '<unknown>'} has missing target ${edge.target}`);
+    if (typeof edge.id !== 'string' || !edge.id.trim())
+      errors.push(`${filePath}: edge missing string id`);
+    if (edge.type !== undefined && edge.type !== 'relation')
+      errors.push(`${filePath}: edge ${edge.id ?? '<unknown>'} type must be "relation"`);
+    if (!nodeIds.has(edge.source))
+      errors.push(`${filePath}: edge ${edge.id ?? '<unknown>'} has missing source ${edge.source}`);
+    if (!nodeIds.has(edge.target))
+      errors.push(`${filePath}: edge ${edge.id ?? '<unknown>'} has missing target ${edge.target}`);
     if (edge.data?.relationType !== undefined && !RELATION_TYPES.has(edge.data.relationType)) {
       errors.push(`${filePath}: edge ${edge.id ?? '<unknown>'} relationType is invalid`);
     }

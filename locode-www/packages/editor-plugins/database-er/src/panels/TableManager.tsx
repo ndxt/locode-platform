@@ -31,7 +31,11 @@ import {
   type DataGridHandle,
   type RenderEditCellProps,
 } from 'react-data-grid';
-import type { MetadataColumnBehaviorPersistenceFields } from '@shenbi/schema';
+import {
+  DATABASE_FIELD_TYPE_OPTIONS,
+  getDatabaseFieldTypeSizing,
+  type MetadataColumnBehaviorPersistenceFields,
+} from '@shenbi/schema';
 import {
   canSyncMetadata,
   isMetadataReadonlyCompareKind,
@@ -96,9 +100,17 @@ export interface TableManagerProps {
   resourceName?: string | undefined;
   resourceOptions?: DatabaseResourceSummary[] | undefined;
   canEditTableIdentity?: boolean | undefined;
-  onSaveProperties?: ((values: TablePropertyValues) => void | Promise<void>) | undefined;
+  onSaveProperties?:
+    | ((values: TablePropertyValues, expectedFingerprint: string) => void | Promise<string | void>)
+    | undefined;
   fieldTypeLabels?: FieldTypeLabelMap | undefined;
-  onSaveColumns?: ((nodeId: string, columns: ColumnDef[]) => void | Promise<void>) | undefined;
+  onSaveColumns?:
+    | ((
+        nodeId: string,
+        columns: ColumnDef[],
+        expectedFingerprint: string,
+      ) => void | Promise<string | void>)
+    | undefined;
   canSaveColumns?: boolean | undefined;
   saveDisabledReason?: string | undefined;
   onPublishTable?: (() => void | Promise<void>) | undefined;
@@ -216,59 +228,6 @@ type EditableDisplayColumn = DisplayColumn & {
   __dirtyCells: Partial<Record<StructureColumnKey, true>>;
 };
 
-const DEFAULT_FIELD_TYPE_OPTIONS = [
-  'string',
-  'long',
-  'integer',
-  'double',
-  'datetime',
-  'date',
-  'boolean',
-  'text',
-];
-
-const FIELD_TYPE_ALIASES = new Map<string, string>([
-  ['STRING', 'VARCHAR'],
-  ['VARCHAR2', 'VARCHAR'],
-  ['NVARCHAR2', 'NVARCHAR'],
-  ['CHARACTER VARYING', 'VARCHAR'],
-  ['CHARACTER', 'CHAR'],
-  ['INTEGER', 'INT'],
-  ['INT4', 'INT'],
-  ['LONG', 'BIGINT'],
-  ['INT8', 'BIGINT'],
-  ['BOOL', 'BOOLEAN'],
-  ['DOUBLE PRECISION', 'DOUBLE'],
-  ['CLOB', 'TEXT'],
-]);
-
-const STRING_LENGTH_FIELD_TYPES = new Set([
-  'VARCHAR',
-  'NVARCHAR',
-  'CHAR',
-  'NCHAR',
-  'BINARY',
-  'VARBINARY',
-]);
-
-const NUMERIC_SCALE_FIELD_TYPES = new Set([
-  'DECIMAL',
-  'NUMERIC',
-  'NUMBER',
-  'MONEY',
-  'FLOAT',
-  'DOUBLE',
-  'REAL',
-]);
-const STRING_DEFAULT_FIELD_TYPES = new Set([
-  ...STRING_LENGTH_FIELD_TYPES,
-  'TEXT',
-  'TINYTEXT',
-  'MEDIUMTEXT',
-  'LONGTEXT',
-  'CLOB',
-  'NCLOB',
-]);
 const SAFE_SQL_DEFAULT_EXPRESSIONS = new Set([
   'NULL',
   'CURRENT_DATE',
@@ -331,13 +290,14 @@ function parseColumnTypeParts(value?: string | null): {
   if (!text) {
     return {};
   }
-  const match = text.match(/^\s*([^(\s]+)\s*(?:\(([^)]*)\))?/);
+  const match = text.match(/^\s*([^()]+?)\s*(?:\(([^)]*)\))?$/);
   if (!match) {
     return { baseType: text };
   }
 
   const args = (match[2] ?? '')
     .split(',')
+    .filter((item) => item.trim().length > 0)
     .map((item) => Number(item.trim()))
     .filter((item) => Number.isFinite(item));
   const baseType = normalizeDisplayText(match[1]);
@@ -359,24 +319,34 @@ function normalizeEditableNumber(value: unknown): number | undefined {
   return Math.trunc(parsed);
 }
 
-function resolveColumnFieldType(column: ColumnDef): string {
+function resolveColumnFieldType(
+  column: Pick<ColumnDef, 'type' | 'fieldType' | 'autoIncrement'>,
+): string {
+  if (column.autoIncrement) return 'identity';
   const parsedType = parseColumnTypeParts(column.type);
-  return normalizeDisplayText(column.fieldType) ?? parsedType.baseType ?? 'string';
-}
-
-function normalizeSizingFieldType(row: Pick<ColumnDef, 'fieldType' | 'type'>): string {
-  const rawType =
-    normalizeDisplayText(row.fieldType) ?? parseColumnTypeParts(row.type).baseType ?? row.type;
-  const normalizedType = rawType.trim().toUpperCase();
-  return FIELD_TYPE_ALIASES.get(normalizedType) ?? normalizedType;
+  const current = normalizeDisplayText(column.fieldType) ?? parsedType.baseType ?? 'string';
+  const logical = DATABASE_FIELD_TYPE_OPTIONS.find(
+    ({ value }) => value.toLowerCase() === current.toLowerCase(),
+  );
+  if (logical) return logical.value;
+  // Current JDBC columns may have only their physical type, never offer it as a design option.
+  const physical = current.toUpperCase();
+  if (/CLOB|TEXT|CHARACTER LARGE OBJECT/.test(physical)) return 'text';
+  if (/CHAR|STRING/.test(physical)) return 'string';
+  if (/BIGINT|^LONG$/.test(physical)) return 'long';
+  if (/INT/.test(physical)) return 'integer';
+  if (/DECIMAL|NUMERIC|NUMBER/.test(physical)) return 'decimal';
+  if (/DOUBLE|REAL/.test(physical)) return 'double';
+  if (/FLOAT/.test(physical)) return 'float';
+  if (/DATETIME|TIMESTAMP/.test(physical)) return 'timestamp';
+  if (/DATE|TIME/.test(physical)) return 'date';
+  if (/BOOL/.test(physical)) return 'boolean';
+  if (/BLOB|BINARY|BYTEA/.test(physical)) return 'bytes';
+  return current;
 }
 
 function getColumnSizingCapability(row: Pick<ColumnDef, 'fieldType' | 'type'>) {
-  const fieldType = normalizeSizingFieldType(row);
-  return {
-    length: STRING_LENGTH_FIELD_TYPES.has(fieldType),
-    scale: NUMERIC_SCALE_FIELD_TYPES.has(fieldType),
-  };
+  return getDatabaseFieldTypeSizing(resolveColumnFieldType(row));
 }
 
 function isColumnLengthEditable(row: ColumnDef) {
@@ -388,7 +358,7 @@ function isColumnScaleEditable(row: ColumnDef) {
 }
 
 function isStringDefaultField(row: Pick<ColumnDef, 'fieldType' | 'type'>) {
-  return STRING_DEFAULT_FIELD_TYPES.has(normalizeSizingFieldType(row));
+  return ['string', 'text', 'fileId', 'enum', 'object'].includes(resolveColumnFieldType(row));
 }
 
 function isQuotedSqlStringLiteral(value: string) {
@@ -452,6 +422,9 @@ function pruneUnavailableSizing(row: EditableDisplayColumn): EditableDisplayColu
   if (!sizing.scale) {
     delete nextRow.scale;
   }
+  if ('fixedLength' in sizing && sizing.fixedLength !== undefined)
+    nextRow.length = sizing.fixedLength;
+  if ('fixedScale' in sizing && sizing.fixedScale !== undefined) nextRow.scale = sizing.fixedScale;
   return nextRow;
 }
 
@@ -471,6 +444,7 @@ function normalizeEditableColumn(column: DisplayColumn, index: number): Editable
     __dirtyCells: {},
     type: fieldType,
     fieldType,
+    autoIncrement: fieldType === 'identity',
     ...(column.length !== undefined || rawLength !== undefined || parsedType.length !== undefined
       ? { length: column.length ?? rawLength ?? parsedType.length }
       : {}),
@@ -613,7 +587,7 @@ function toPersistedColumns(columns: readonly EditableDisplayColumn[]): ColumnDe
         fieldType,
         isPrimaryKey: Boolean(column.isPrimaryKey),
         notNull: Boolean(column.notNull),
-        autoIncrement: Boolean(column.autoIncrement),
+        autoIncrement: fieldType === 'identity',
       };
       if (label) nextColumn.label = label;
       if (column.isForeignKey !== undefined) nextColumn.isForeignKey = column.isForeignKey;
@@ -640,10 +614,7 @@ function getFieldTypeLabel(fieldTypeLabels: FieldTypeLabelMap | undefined, value
   );
 }
 
-function buildFieldTypeOptions(
-  fieldTypeLabels: FieldTypeLabelMap | undefined,
-  rows: readonly EditableDisplayColumn[],
-) {
+function buildFieldTypeOptions(fieldTypeLabels: FieldTypeLabelMap | undefined) {
   const options = new Map<string, string>();
   const addOption = (value: string | undefined, label?: string) => {
     const normalizedValue = normalizeDisplayText(value);
@@ -653,14 +624,9 @@ function buildFieldTypeOptions(
     options.set(normalizedValue, normalizeDisplayText(label) ?? normalizedValue);
   };
 
-  DEFAULT_FIELD_TYPE_OPTIONS.forEach((value) =>
-    addOption(value, getFieldTypeLabel(fieldTypeLabels, value)),
+  DATABASE_FIELD_TYPE_OPTIONS.forEach(({ value, label }) =>
+    addOption(value, getFieldTypeLabel(fieldTypeLabels, value) ?? label),
   );
-  Object.entries(fieldTypeLabels ?? {}).forEach(([value, label]) => addOption(value, label));
-  rows.forEach((row) =>
-    addOption(row.fieldType ?? row.type, getFieldTypeLabel(fieldTypeLabels, row.fieldType)),
-  );
-
   return [...options.entries()].map(([value, label]) => ({ value, label }));
 }
 
@@ -682,13 +648,6 @@ function renderDefaultReadonlyCell(row: Pick<ColumnDef, 'defaultValue' | 'fieldT
 function renderSizingReadonlyCell(value: number | undefined, enabled: boolean) {
   const text = value === undefined || (!enabled && value === 0) ? '' : String(value);
   return renderReadonlyCell(text, enabled ? undefined : 'er-table-drawer__cell-text--disabled');
-}
-
-function isIntegerField(row: ColumnDef) {
-  const fieldType = (row.fieldType ?? parseColumnTypeParts(row.type).baseType ?? row.type)
-    .trim()
-    .toLowerCase();
-  return ['int', 'integer', 'long', 'bigint'].includes(fieldType);
 }
 
 function ColumnTypeEditor({
@@ -777,6 +736,11 @@ export function TableManager({
     'savedRows',
     [],
   );
+  const [structureFingerprint, setStructureFingerprint] = useDatabaseEditState(
+    editSession,
+    'structureFingerprint',
+    documentNode?.data.draftFingerprint ?? '',
+  );
   const [selectedStructureRowId, setSelectedStructureRowId] = useState<string | null>(null);
   const [pendingNameEditRowId, setPendingNameEditRowId] = useState<string | null>(null);
   const [structureGridResetKey, setStructureGridResetKey] = useState(0);
@@ -842,10 +806,17 @@ export function TableManager({
     () => serializeEditableColumns(sourceStructureRows.map(normalizeEditableColumn)),
     [sourceStructureRows],
   );
+  const sourceFingerprint = documentNode?.data.draftFingerprint ?? '';
   const sourceStructureRowsRef = useRef(sourceStructureRows);
   sourceStructureRowsRef.current = sourceStructureRows;
   const appliedStructureSourceRef = useRef<
-    { nodeId: string; signature: string; session: DatabaseEditSession | undefined } | undefined
+    | {
+        nodeId: string;
+        signature: string;
+        fingerprint: string;
+        session: DatabaseEditSession | undefined;
+      }
+    | undefined
   >(undefined);
   const savedRowsById = useMemo(
     () => new Map(savedRows.map((row) => [row.__editId, row])),
@@ -887,10 +858,7 @@ export function TableManager({
   const selectedRowHasChanges = Boolean(
     selectedStructureRow && selectedStructureRow.__editStatus !== 'clean',
   );
-  const fieldTypeOptions = useMemo(
-    () => buildFieldTypeOptions(fieldTypeLabels, draftRows),
-    [draftRows, fieldTypeLabels],
-  );
+  const fieldTypeOptions = useMemo(() => buildFieldTypeOptions(fieldTypeLabels), [fieldTypeLabels]);
   const metadataColumnsByName = useMemo(
     () =>
       new Map(
@@ -940,6 +908,7 @@ export function TableManager({
     if (
       applied?.nodeId === displayNode.id &&
       applied.signature === structureRowsSignature &&
+      applied.fingerprint === sourceFingerprint &&
       applied.session === editSession
     )
       return;
@@ -947,16 +916,25 @@ export function TableManager({
     appliedStructureSourceRef.current = {
       nodeId: displayNode.id,
       signature: structureRowsSignature,
+      fingerprint: sourceFingerprint,
       session: editSession,
     };
     setDraftRows(nextRows);
     setSavedRows(nextRows);
+    setStructureFingerprint(sourceFingerprint);
     setStructureSaveError(undefined);
     setSelectedStructureRowId((current) =>
       current && nextRows.some((row) => row.__editId === current) ? current : null,
     );
     setPendingNameEditRowId(null);
-  }, [displayNode.id, structureRowsSignature, editSession, hasStructureChanges, isSavingColumns]);
+  }, [
+    displayNode.id,
+    structureRowsSignature,
+    sourceFingerprint,
+    editSession,
+    hasStructureChanges,
+    isSavingColumns,
+  ]);
 
   useEffect(() => {
     setSqlQuery(`SELECT * FROM ${displayNode.data.tableName} LIMIT 100;`);
@@ -1148,7 +1126,16 @@ export function TableManager({
     setStructureSaveError(undefined);
     try {
       const nextColumns = toPersistedColumns(draftRows);
-      await Promise.resolve((onSaveColumns ?? onUpdateColumns)(documentNode.id, nextColumns));
+      if (onSaveColumns) {
+        const nextFingerprint = await onSaveColumns(
+          documentNode.id,
+          nextColumns,
+          structureFingerprint,
+        );
+        if (typeof nextFingerprint === 'string') setStructureFingerprint(nextFingerprint);
+      } else {
+        onUpdateColumns(documentNode.id, nextColumns);
+      }
       editSession?.report('structure', { dirty: false, saving: false });
       const nextRows = draftRows.map(markRowSaved);
       setDraftRows(nextRows);
@@ -1231,40 +1218,6 @@ export function TableManager({
     { id: 1, name: 'Alice', role: 'Admin' },
     { id: 2, name: 'Bob', role: 'Editor' },
   ];
-  const ddlColumns = useMemo(
-    () =>
-      draftRows.length > 0
-        ? toPersistedColumns(draftRows)
-        : (documentNode?.data.columns ?? displayColumns),
-    [displayColumns, documentNode?.data.columns, draftRows],
-  );
-  const generateDDL = () => {
-    let ddl = `CREATE TABLE ${displayNode.data.tableName} (\n`;
-    ddlColumns.forEach((column, index) => {
-      ddl += `  ${column.name} ${column.type}`;
-      if (column.notNull || column.isPrimaryKey) {
-        ddl += ' NOT NULL';
-      }
-      if (column.autoIncrement) {
-        ddl += ' AUTO_INCREMENT';
-      }
-      if (column.defaultValue) {
-        ddl += ` DEFAULT '${column.defaultValue}'`;
-      }
-      if (column.comment) {
-        ddl += ` COMMENT '${column.comment}'`;
-      }
-      if (column.isPrimaryKey) {
-        ddl += ' PRIMARY KEY';
-      }
-      if (index < ddlColumns.length - 1) {
-        ddl += ',\n';
-      }
-    });
-    ddl += '\n);';
-    return ddl;
-  };
-
   const structureGridColumns = useMemo<readonly Column<EditableDisplayColumn>[]>(
     () => [
       {
@@ -1379,14 +1332,18 @@ export function TableManager({
           getStructureCellClass(
             row,
             'isPrimaryKey',
-            isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly),
+            isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly) ||
+              row.fieldType === 'identity',
           ),
         renderCell: ({ row }) => (
           <span className="er-table-drawer__rdg-checkbox-cell">
             <input
               type="checkbox"
               checked={Boolean(row.isPrimaryKey)}
-              disabled={isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly)}
+              disabled={
+                isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly) ||
+                row.fieldType === 'identity'
+              }
               onChange={(event) =>
                 handleUpdateColumn(row.__editId, { isPrimaryKey: event.target.checked })
               }
@@ -1421,28 +1378,10 @@ export function TableManager({
         key: 'autoIncrement',
         name: '自增',
         width: 60,
-        cellClass: (row) =>
-          getStructureCellClass(
-            row,
-            'autoIncrement',
-            isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly) ||
-              !row.isPrimaryKey ||
-              !isIntegerField(row),
-          ),
+        cellClass: (row) => getStructureCellClass(row, 'autoIncrement', true),
         renderCell: ({ row }) => (
           <span className="er-table-drawer__rdg-checkbox-cell">
-            <input
-              type="checkbox"
-              checked={Boolean(row.autoIncrement)}
-              disabled={
-                isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly) ||
-                !row.isPrimaryKey ||
-                !isIntegerField(row)
-              }
-              onChange={(event) =>
-                handleUpdateColumn(row.__editId, { autoIncrement: event.target.checked })
-              }
-            />
+            <input type="checkbox" checked={row.fieldType === 'identity'} disabled />
           </span>
         ),
       },
@@ -1552,7 +1491,13 @@ export function TableManager({
         if (columnKey === 'fieldType') {
           const fieldType = normalizeDisplayText(nextRow.fieldType) ?? 'string';
           return applyRowEditState(
-            pruneUnavailableSizing({ ...currentRow, fieldType, type: fieldType }),
+            pruneUnavailableSizing({
+              ...currentRow,
+              fieldType,
+              type: fieldType,
+              autoIncrement: fieldType === 'identity',
+              ...(fieldType === 'identity' ? { isPrimaryKey: true } : {}),
+            }),
             savedRowsById.get(currentRow.__editId),
           );
         }
@@ -1941,22 +1886,19 @@ export function TableManager({
         flexDirection: 'column',
       }}
     >
-      <textarea
-        className="er-table-drawer__code"
-        readOnly
-        value={generateDDL()}
-        style={{
-          flex: 1,
-          width: '100%',
-          resize: 'none',
-          fontFamily: 'monospace',
-          fontSize: '12px',
-          background: 'var(--er-drawer-code-bg)',
-          border: '1px solid var(--color-border)',
-          padding: '12px',
-          color: 'var(--color-text)',
-        }}
-      />
+      <Alert type="info" message="保存草稿后，打开发布预览查看本次发布的 SQL，再确认执行。" />
+      {structureSaveError && <Alert type="error" message={structureSaveError} />}
+      <Button
+        icon={<FileCode2 size={14} />}
+        style={{ alignSelf: 'flex-start', marginTop: 12 }}
+        disabled={!canPublishStructure}
+        loading={isPublishingTable}
+        title={publishButtonTitle}
+        onClick={() => void handlePublishColumns()}
+      >
+        查看发布预览
+      </Button>
+      {!canPublishStructure && <p>{publishButtonTitle}</p>}
     </div>
   );
 
@@ -2082,6 +2024,7 @@ export function TableManager({
         >
           <TablePropertiesPanel
             editSession={editSession}
+            draftFingerprint={documentNode?.data.draftFingerprint}
             values={tableProperties ?? toTablePropertyValues(displayNode.data)}
             resourceName={resourceName ?? displayNode.data.resourceId ?? '当前数据库'}
             resourceOptions={resourceOptions}
