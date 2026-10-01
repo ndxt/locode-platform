@@ -86,8 +86,66 @@ public final class TableDdlDefaults {
 
     private static boolean isDefaultValueChanged(TableField oldColumn, TableField newColumn) {
         return !Strings.CS.equals(
-                StringUtils.trimToEmpty(oldColumn.getDefaultValue()),
-                StringUtils.trimToEmpty(newColumn.getDefaultValue()));
+                normalizeDefaultValue(oldColumn.getDefaultValue()),
+                normalizeDefaultValue(newColumn.getDefaultValue()));
+    }
+
+    /**
+     * 默认值的语义归一：不同来源对同一默认值使用的文本形态不同——草稿存字面量原文
+     * （如 {@code '升'}），物理回读经 JDBC COLUMN_DEF 写入元数据时可能是 Unicode
+     * 转义字面量（H2 对非 ASCII 字符串返回 {@code U&'\5347'}）或不带引号的裸值
+     * （MySQL）。裸文本比较会让同一默认值永远判不等，发布反复生成同一条
+     * {@code set default} 且执行后仍不收敛。比较前统一解码为裸值：
+     * {@code U&'…'} 解析 {@code \XXXX} 转义；单引号字面量剥壳并还原 {@code ''}；
+     * 其余（数字、表达式）仅去空白。
+     */
+    static String normalizeDefaultValue(String value) {
+        String trimmed = StringUtils.trimToEmpty(value);
+        if (trimmed.isEmpty()) {
+            return trimmed;
+        }
+        String unicodeDecoded = decodeUnicodeLiteral(trimmed);
+        return unquoteLiteral(unicodeDecoded);
+    }
+
+    /** H2 的 Unicode 字符串字面量 {@code U&'\XXXX'}（转义符默认反斜杠）；非该形态原样返回。 */
+    private static String decodeUnicodeLiteral(String value) {
+        if (value.length() < 4 || !value.regionMatches(true, 0, "U&'", 0, 3)
+                || value.charAt(value.length() - 1) != '\'') {
+            return value;
+        }
+        String body = value.substring(3, value.length() - 1);
+        StringBuilder buffer = new StringBuilder(body.length());
+        for (int index = 0; index < body.length(); index++) {
+            char current = body.charAt(index);
+            if (current != '\\') {
+                buffer.append(current);
+                continue;
+            }
+            if (index + 1 < body.length() && body.charAt(index + 1) == '\\') {
+                buffer.append('\\');
+                index++;
+                continue;
+            }
+            if (index + 5 <= body.length()) {
+                String hex = body.substring(index + 1, index + 5);
+                if (hex.matches("[0-9a-fA-F]{4}")) {
+                    buffer.append((char) Integer.parseInt(hex, 16));
+                    index += 4;
+                    continue;
+                }
+            }
+            buffer.append(current);
+        }
+        return "'" + buffer + "'";
+    }
+
+    /** 单引号字面量剥壳并把内部的 {@code ''} 还原为 {@code '}；非字面量原样返回。 */
+    private static String unquoteLiteral(String value) {
+        if (value.length() < 2 || value.charAt(0) != '\'' || value.charAt(value.length() - 1) != '\'') {
+            return value;
+        }
+        return value.substring(1, value.length() - 1).replace("''", "'");
     }
 
     private static String appendDefaultValueSql(String sql, TableField column) {

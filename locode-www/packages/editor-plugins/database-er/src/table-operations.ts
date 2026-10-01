@@ -225,7 +225,12 @@ export async function executeTableOperation(
     };
   } catch (error) {
     if ((error as { code?: string })?.code === 'DATABASE_TARGET_PROTECTED')
-      return { phase: 'skipped', message: errorMessage(error) };
+      // 本地编辑保护（未保存的表结构/设计文件修改）不允许静默跳过：明确判为失败，
+      // 提示操作人员先保存；保存确认后可用面板的"仅重试失败项"继续执行。
+      return {
+        phase: 'failed',
+        message: `发布被本地编辑保护阻止（${errorMessage(error)}）。请先保存文档中的未保存修改（Ctrl+S），确认保存后再重试发布。`,
+      };
     if ((error as { committed?: boolean })?.committed)
       return { phase: 'success', message: `操作已成功，但刷新失败：${errorMessage(error)}` };
     if (!writeStarted) return { phase: 'failed', message: errorMessage(error) };

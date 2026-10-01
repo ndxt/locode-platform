@@ -374,6 +374,55 @@ class MetadataLayersH2Test {
                 JSON.toJSONString(design.previewPublish(d.getTableId())));
     }
 
+    @Test void nonAsciiColumnDefaultConvergesAcrossUnicodeEscapeReadback() throws Exception {
+        // H2 对非 ASCII 字符串默认值回读为 Unicode 转义字面量（U&'\5347'），而草稿存普通
+        // 字面量 '升'。两者是同一默认值，裸文本比较会永远判不等：发布反复生成同一条
+        // set default、执行成功后回读仍是转义形态，状态永远停在 W（publish_unverified）。
+        ddl("create table CJK (ID bigint primary key, UNIT varchar(16) default '升')");
+        TableStruct d = draft("CJK"); reverse("CJK");
+        d.getMetadataJson().getJSONArray("columns")
+                .add(JSONObject.of("columnName", "UNIT", "fieldType", FieldType.STRING,
+                        "maxLength", 16, "defaultValue", "'升'"));
+        drafts.updateObject(new String[]{"metadataJson"}, d);
+        JSONObject preview = design.previewPublish(d.getTableId());
+        assertEquals(0, preview.getJSONArray("sql").size(), () -> "SQL was: " + preview.getJSONArray("sql"));
+        net.locode.platform.system.po.UserInfo user = new net.locode.platform.system.po.UserInfo();
+        user.setUserCode("tester");
+        assertEquals(0, design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), user).getCode(),
+                JSON.toJSONString(design.previewPublish(d.getTableId())));
+        assertEquals("S", batch.status(drafts.getObjectById(d.getTableId())));
+    }
+
+    @Test void publishStatusFieldStaysPublishedAcrossSequentialPublishes() throws Exception {
+        // 前端批量发布是逐表循环（preview→publishReviewed）。每张表发布成功后，
+        // 库内 PUBLISH_STATUS 字段必须保持 S：后续表的发布链路（syncDb/record）与
+        // 下一轮面板的反复预览都不得把它打回 W——否则用户看到"发布成功但状态未更新"。
+        ddl("create table SEQ_A (ID bigint primary key, UNIT varchar(16) default '升')");
+        ddl("create table SEQ_B (ID bigint primary key, NAME varchar(40))");
+        TableStruct a = draft("SEQ_A"); reverse("SEQ_A");
+        TableStruct b = draft("SEQ_B"); reverse("SEQ_B");
+        batch.revert(batch.previewRevert(JSONArray.of(ref(a)), "tester"), "tester");
+        batch.revert(batch.previewRevert(JSONArray.of(ref(b)), "tester"), "tester");
+        net.locode.platform.system.po.UserInfo user = new net.locode.platform.system.po.UserInfo();
+        user.setUserCode("tester");
+        for (TableStruct d : List.of(a, b)) {
+            JSONObject preview = design.previewPublish(d.getTableId());
+            assertEquals(0, design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), user).getCode(),
+                    JSON.toJSONString(design.previewPublish(d.getTableId())));
+        }
+        for (TableStruct d : List.of(a, b))
+            assertEquals("S", jdbc.queryForObject(
+                    "select PUBLISH_STATUS from F_TABLE_STRUCT where TABLE_ID = ?", String.class, d.getTableId()));
+        // 第二轮：对 B 重复"仅元数据"发布、对 A 反复预览（面板刷新的真实形态），A/B 状态不得回退。
+        JSONObject again = design.previewPublish(b.getTableId());
+        assertEquals(0, design.publishReviewed(b.getTableId(), again.getString("fingerprint"), user).getCode());
+        design.previewPublish(a.getTableId());
+        design.previewPublish(a.getTableId());
+        for (TableStruct d : List.of(a, b))
+            assertEquals("S", jdbc.queryForObject(
+                    "select PUBLISH_STATUS from F_TABLE_STRUCT where TABLE_ID = ?", String.class, d.getTableId()));
+    }
+
     @Test void retryAfterInterruptedPublishDoesNotRecreateExistingTable() throws Exception {
         // 模拟发布收尾中断：物理表已按草稿建成，但元数据卡在待重建（tableState=W）。
         ddl("create table SAMPLE (ID bigint primary key, NAME varchar(40))");

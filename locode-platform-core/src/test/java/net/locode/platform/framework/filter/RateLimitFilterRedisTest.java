@@ -95,10 +95,25 @@ class RateLimitFilterRedisTest {
         assertExpiryWithin(20);
     }
 
-    private MockHttpServletResponse request() throws Exception {
+    @Test
+    void readOnlyRequestsBypassLimitWithoutCounting() throws Exception {
+        redisTemplate.opsForValue().set(key, "140");
         UserInfo user = new UserInfo();
         user.setUserCode(userCode);
         MockHttpServletRequest request = new MockHttpServletRequest("GET", PATH);
+        request.getSession().setAttribute("userInfo", user);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        new RateLimitFilter(100, 10, 1, redisTemplate)
+                .doFilter(request, response, new MockFilterChain());
+        // 只读请求不计入限流：编辑器批量只读操作（发布后的结构刷新/diff 扫描）不得被 429 打断。
+        Assertions.assertEquals(200, response.getStatus());
+        Assertions.assertEquals("140", redisTemplate.opsForValue().get(key));
+    }
+
+    private MockHttpServletResponse request() throws Exception {
+        UserInfo user = new UserInfo();
+        user.setUserCode(userCode);
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", PATH);
         request.getSession().setAttribute("userInfo", user);
         MockHttpServletResponse response = new MockHttpServletResponse();
         new RateLimitFilter(100, 10, 1, redisTemplate)

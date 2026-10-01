@@ -91,6 +91,15 @@ public final class TableStructureState {
         if (table.getColumns() != null) for (var column : table.getColumns()) {
             JSONObject item = fields(persistentFields(column), COLUMN_FIELDS);
             item.put("columnName", key(column.getColumnName()));
+            // 默认值按语义归一：与 TableDdlDefaults 的 DDL 差异判据保持同一规则
+            // （H2 非 ASCII 回读为 U&'\XXXX' 转义字面量、MySQL 回读为不带引号裸值），
+            // 否则 status() 的元数据哈希比对与 DDL 清单比对结论不一致，状态无法收敛。
+            String defaultValue = item.getString("defaultValue");
+            if (defaultValue != null) {
+                String normalized = TableDdlDefaults.normalizeDefaultValue(defaultValue);
+                if (normalized.isBlank()) item.remove("defaultValue");
+                else item.put("defaultValue", normalized);
+            }
             // 字段类型按语义归一（datetime 与 timestamp 互为数据库别名），
             // 草稿与物理回读的类型比较才对称。
             String fieldType = FieldType.normalizeFieldType(column.getFieldType());

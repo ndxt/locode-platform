@@ -1,6 +1,6 @@
 # H2 测试库（TestOnt01）表结构发布状态不收敛：排障记录
 
-日期：2026-09-28 ～ 2026-09-30
+日期：2026-09-28 ～ 2026-10-01
 现象：19 张 H2 测试表反复发布后状态无法收敛为"已发布 S"，形态包括
 "内部错误"、"DDL 已提交但回读核验未完成"、"待确认 仅发布元数据"、
 "待确认 1-2 条 SQL"，以及批量确认发布后部分表"跳过：编辑会话有未保存修改，已跳过"。
@@ -145,3 +145,50 @@ status()==S"时自愈 PUBLISH_STATUS=S（自愈在指纹计算之前，保证预
 - apps/locode-shell/src/locode/synced-vfs.ts（withDatabaseDesignProtection 过滤）
 - apps/preview/src/features/admin/database-admin-host.ts（批量发布提示文案）
 - 相关测试：synced-vfs-v2.test.ts、useWorkspaceHost.test.tsx
+
+## 六、附：表结构设计页面 Diff 按钮机制（2026-10-01 梳理）
+
+**作用**：强制对"物理真实库 / 设计草稿（F_TABLE_STRUCT）/ 已发布元数据（F_META_TABLE、
+F_META_COLUMN）"三方做一次结构比对，刷新画布上每张表的状态结论。它是页面所有状态显示的数据源头。
+
+**链路**：
+
+```
+Diff 按钮（ErCanvas.tsx:3773，runDiff(undefined, {forceRemoteScan: true})）
+  → enqueueResourceDiffScan({force: true})                     ErCanvas.tsx:1384
+  → host 命令 enqueueLocodeDatabaseDiffScan                    locode-shell database-resource-host.ts:2531
+      force=true：清内存缓存（authoritativeSchemaSuccessReads + 元数据表清单缓存）
+  → scanSchemaBundle 并发 4 三方只读扫描（后台任务"数据库 Diff · 资源名"带进度条）
+  → 结果持久化 → readCachedSchemaBundle 取回
+  → 前端 compareDatabaseSchemas 计算 → setCompareResult
+```
+
+**比对结果的消费方**：
+- 画布节点颜色：图例五档"已一致/草稿新增/有差异/未对齐/删除缺失"（STATUS_LEGEND_ITEMS）；
+- 工具栏角标：发布 (N)、反向工程 (N) = `buildTableOperationRows(...).filter(eligible)`（ErCanvas.tsx:3735）；
+- **发布/反向工程面板的行状态列**（未发布/待发布更新/物理结构有变化/已发布/仅物理表/待重建）
+  ——来自这次前端比对，**不是直接读 PUBLISH_STATUS 字段**；
+- 行级 eligible/reason 判定（"没有待发布变更""请先处理物理表与元数据差异"等）。
+
+**force 语义**：打开设计文件时自动跑一次（每文件一次）；之后面板刷新（如发布完成后 read()）
+命中 authoritativeSchemaSuccessReads 缓存直接返回、不发请求；点 Diff 按钮 = 绕过缓存强制重扫
+（并带 refreshMetadata: true）。适用场景：状态疑似过期、有人用数据库工具直接改过库、
+发布后面板刷新被打断后手动补齐状态。
+
+**与本次排障的关联**："数据库状态读取失败，请稍后刷新重试""操作已成功，但刷新失败：请求过于频繁"
+都是这条链路被打断的表现——前者是 openTableOperation 的 read()（即 diff 扫描）失败，
+后者是限流 429（该误伤 2026-10-01 已修：RateLimitFilter 放行 GET/HEAD/OPTIONS，只统计写请求）。
+
+## 七、附：Redis 宕机影响（2026-10-01）
+
+本地 application.yaml 已把 cache-redis / session-redis 都指向 127.0.0.1:6379，且
+RedisSessionPersistenceConfig 的 @ConditionalOnProperty 被注释（session-redis 强制启用）。
+Redis 起不来时页面基本不可用，不只是 Diff：
+
+1. **session 读写全挂**（session 存 db4）——Spring Session 解析登录态就要连 Redis，
+   几乎所有带会话的请求（含 Diff 的只读 GET）都会失败；
+2. **写请求（POST，含发布/保存）** 还会先撞限流过滤器 redisTemplate.execute 抛连接异常 → 500
+   （GET/HEAD/OPTIONS 放行只解决"不碰限流 Redis"，救不了 session）；
+3. 恢复优先 `brew services start redis`（配置无密码，起来即用）；短期确实起不了可恢复
+   @ConditionalOnProperty 并设 `framework.session-redis.enabled: false` 走容器内存 session
+   （仅适合单机调试，无跨进程共享 session）。

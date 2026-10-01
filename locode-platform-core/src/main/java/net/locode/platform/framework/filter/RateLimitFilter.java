@@ -22,6 +22,10 @@ import java.util.Collections;
  * - 默认接口：defaultLimit 次/分钟
  * - 登录接口：loginLimit 次/分钟
  * - 短信接口：smsLimit 次/分钟
+ * <p>
+ * 只统计写请求（非 GET/HEAD/OPTIONS）：限流目标是防暴力破解与写滥用；编辑器的
+ * 批量只读操作（逐表发布后的结构刷新、diff 扫描每表多个只读接口）会在固定窗口内
+ * 密集命中同一路径，被限流会直接打断批量流程（429），不属于要拦截的滥用形态。
  */
 public class RateLimitFilter extends OncePerRequestFilter {
 
@@ -58,6 +62,11 @@ public class RateLimitFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(@NotNull HttpServletRequest request, @NotNull HttpServletResponse response,
                                     @NotNull FilterChain filterChain) throws ServletException, IOException {
+        String method = request.getMethod();
+        if ("GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method) || "OPTIONS".equalsIgnoreCase(method)) {
+            filterChain.doFilter(request, response);
+            return;
+        }
         String identity = resolveIdentity(request);
         String path = request.getRequestURI();
         int limit = resolveLimit(path);

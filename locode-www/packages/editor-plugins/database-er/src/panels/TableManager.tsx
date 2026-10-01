@@ -836,7 +836,16 @@ export function TableManager({
     onEditStateChange,
     editSession,
   ]);
-  useEffect(() => () => onEditStateChange?.({ dirty: false, saving: false }), [onEditStateChange]);
+  // 卸载时同步清空 editSession 的结构编辑状态：面板关闭后本地草稿行已随之丢弃，
+  // 若只在宿主回调清零，session.states 会残留 dirty，pending 恒真——宿主 tab 被反复
+  // 拉脏（Ctrl+S 后仍显示待保存），且"表编辑器有未保存修改"保护条目永不消失。
+  useEffect(
+    () => () => {
+      onEditStateChange?.({ dirty: false, saving: false });
+      editSession?.report('structure', { dirty: false, saving: false });
+    },
+    [onEditStateChange, editSession],
+  );
   const selectedRowHasChanges = Boolean(
     selectedStructureRow && selectedStructureRow.__editStatus !== 'clean',
   );
