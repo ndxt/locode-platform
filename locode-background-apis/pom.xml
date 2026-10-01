@@ -13,6 +13,10 @@
 
     <dependencies>
         <dependency>
+            <groupId>org.springframework.session</groupId>
+            <artifactId>spring-session-jdbc</artifactId>
+        </dependency>
+        <dependency>
             <groupId>net.locode</groupId>
             <artifactId>locode-platform-core</artifactId>
             <version>${project.version}</version>

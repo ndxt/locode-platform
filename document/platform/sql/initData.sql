@@ -11,7 +11,7 @@ VALUES('U0000000', '平台管理员', 'admin', 'admin', 'M', 'T', '$2a$10$LrVkQv
 
 -- 初始化租户
 INSERT INTO f_tenant_info
-(top_unit, tenant_name, own_user, tenant_status, tenant_desc, use_limit_time, tenant_fee, database_number_limit, app_number_limit, file_space_limit, data_space_limit, user_number_limit, unit_number_limit, gateway_url, LOGO_FILE_ID, creator, create_time, last_updator, last_update_time, tenant_route)
+(top_unit, tenant_name, own_user, tenant_status, tenant_desc, use_limit_time, tenant_fee, service_number_limit, app_number_limit, file_space_limit, data_space_limit, user_number_limit, unit_number_limit, gateway_url, LOGO_FILE_ID, creator, create_time, last_updator, last_update_time, tenant_route)
 VALUES('system', '乐扣平台', 'U0000000', 'T', '乐扣平台', '2099-11-12 00:00:00', 1000000, 100, 100, 100, 100, 100, 100, NULL, NULL, 'U0000000', NULL, 'U0000000', '2025-11-12 00:00:00', NULL);
 
 INSERT INTO f_unit_info

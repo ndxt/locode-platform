@@ -13,8 +13,8 @@ import org.apache.commons.lang3.Strings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.session.Session;
-import org.springframework.session.data.redis.RedisIndexedSessionRepository;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -35,7 +35,7 @@ public class SessionDataManagerImpl implements SessionDataManager {
     private ApplicationProperties applicationProperties;
 
     @Autowired
-    private RedisIndexedSessionRepository sessionRepository;
+    private FindByIndexNameSessionRepository<? extends Session> sessionRepository;
 
     @Override
     public Session getSessionById(String sessionId){

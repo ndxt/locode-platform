@@ -25,7 +25,6 @@ import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
@@ -51,7 +50,6 @@ import static org.mockito.Mockito.when;
 /** API 应用真实 Controller/Service AOP 动态 JDBC scope 验证。 */
 @SpringBootTest(classes = IdePlatformApplication.class)
 @ActiveProfiles("test")
-@Import(BackgroundApisContextLoadTest.TestSessionConfiguration.class)
 @TestPropertySource(properties = "spring.sql.init.mode=never")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class BackgroundApisDynamicJdbcScopeTest {

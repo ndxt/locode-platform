@@ -1477,7 +1477,7 @@ CREATE TABLE `f_work_group` (
 create view V_FLOW_INST_STATE as select aa.FLOW_INST_ID, group_concat(DISTINCT bb.Node_Name) as node_name
         from f_flow_node_instance cc join f_flow_instance aa on (aa.FLOW_INST_ID = cc.FLOW_INST_ID)
          join f_flow_node_info bb on (cc.NODE_ID = bb.NODE_ID)
-         group by aa.FLOW_INST_ID
+         group by aa.FLOW_INST_ID;
 
 
 -- 本体层（ontology）发布快照与运行索引，设计见 document/model-design/ontology-storage-design.md

@@ -2,7 +2,6 @@ package net.locode.platform.config;
 
 import com.alibaba.fastjson2.support.spring6.data.redis.GenericFastJsonRedisSerializer;
 import com.centit.support.security.SecurityOptUtils;
-import net.locode.platform.framework.session.SmartHttpSessionResolver;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -34,17 +33,6 @@ public class RedisSessionPersistenceConfig {
     public SessionRepositoryCustomizer<RedisIndexedSessionRepository> safeRedisSessionMapper() {
         return repository -> repository.setRedisSessionMapper(new SafeRedisSessionMapper(
                 repository.getSessionRedisOperations(), RedisIndexedSessionRepository.DEFAULT_NAMESPACE));
-    }
-
-    @Bean
-    public SmartHttpSessionResolver smartHttpSessionStrategy(){
-        ApplicationProperties.SessionConfig sessionConfig = applicationProperties.getSession();
-        return new SmartHttpSessionResolver(
-                sessionConfig.isCookieFist(),
-                sessionConfig.getCookiePath(),
-                sessionConfig.isCookieHttpOnly(),
-                sessionConfig.isCookieSecure(),
-                sessionConfig.getCookieSameSite());
     }
 
     @Bean

@@ -8,16 +8,16 @@ import net.locode.platform.resource.transaction.MetadataJdbcTransactionAspect;
 import net.locode.platform.resource.transaction.ResourcePoolLifecycle;
 import net.locode.platform.system.controller.McpAccessTokenController;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Assertions;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.ApplicationContext;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
-import org.springframework.data.redis.core.RedisTemplate;
-import org.springframework.session.data.redis.RedisIndexedSessionRepository;
+import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+
+import javax.sql.DataSource;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -27,7 +27,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 @SpringBootTest(classes = IdePlatformApplication.class)
 @ActiveProfiles("test")
-@Import(BackgroundApisContextLoadTest.TestSessionConfiguration.class)
 @TestPropertySource(properties = "spring.sql.init.mode=never")
 class BackgroundApisContextLoadTest {
 
@@ -40,6 +39,9 @@ class BackgroundApisContextLoadTest {
     @Test
     void contextLoads() {
         assertNotNull(context, "主应用应以 H2 + 禁用 Redis/ES 启动");
+        assertNotNull(context.getBean(JdbcIndexedSessionRepository.class));
+        Assertions.assertSame(context.getBean("dataSource"), context.getBean(DataSource.class));
+        Assertions.assertSame(context.getBean("transactionManager"), context.getBean(PlatformTransactionManager.class));
         assertNotNull(context.getBean(ResourcePoolLifecycle.class),
             "主应用应注册动态资源池生命周期 Bean");
         assertNotNull(context.getBean(MetadataJdbcTransactionAspect.class),
@@ -56,30 +58,4 @@ class BackgroundApisContextLoadTest {
             "Locode 后台默认应允许云端前台建立 WebSocket 连接");
     }
 
-    /** 测试环境不连接 Redis，但保留 SessionDataManager 的仓库类型依赖。 */
-    @TestConfiguration(proxyBeanMethods = false)
-    static class TestSessionConfiguration {
-
-        @Bean
-        RedisIndexedSessionRepository sessionRepository() {
-            return new NoOpRedisIndexedSessionRepository();
-        }
-    }
-
-    private static final class NoOpRedisIndexedSessionRepository extends RedisIndexedSessionRepository {
-
-        private NoOpRedisIndexedSessionRepository() {
-            super(new RedisTemplate<String, Object>());
-        }
-
-        @Override
-        public void afterPropertiesSet() {
-            // 测试仓库不连接 Redis，也不注册过期监听器。
-        }
-
-        @Override
-        public void destroy() {
-            // 无外部资源需要释放。
-        }
-    }
 }
