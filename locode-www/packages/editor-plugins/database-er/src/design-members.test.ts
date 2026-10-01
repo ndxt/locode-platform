@@ -14,7 +14,7 @@ const blank: DatabaseERDocument = { id: 'design', name: '设计', nodes: [], edg
 describe('shared design membership', () => {
   it('adds one shared draft to multiple groups without duplicate nodes and survives save/reopen', () => {
     const a = addDesignMembers(blank, resource, ['ORDERS'], bundle, 'g-a');
-    const b = addDesignMembers(a, resource, ['orders'], bundle, 'g-b');
+    const b = addDesignMembers(a, resource, [' orders '], bundle, 'g-b');
     const repeated = addDesignMembers(b, resource, ['ORDERS'], bundle, 'g-a');
     expect(repeated.nodes).toHaveLength(1);
     expect(repeated.nodes[0]?.data).toMatchObject({

@@ -224,15 +224,8 @@ public class TableBatchManagerImpl implements TableBatchManager {
 
     /** 物理索引证据：与发布回读同一严格 JDBC 读取。 */
     private JSONObject verifyIndexEvidence(String resourceId, String tableName) {
-        DataService resource = metaDataCache.getDataService(resourceId);
-        try (Connection connection = AbstractDBConnectPools.getDbcpConnect(resource)) {
-            String schema = resource.getExtProps() == null ? null : resource.getExtProps().getString("schema");
-            if ((schema == null || schema.isBlank()) && resource.getDatabaseUrl().toLowerCase(Locale.ROOT).contains("oracle"))
-                schema = resource.getUsername().toUpperCase(Locale.ROOT);
-            if (schema == null || schema.isBlank()) schema = connection.getSchema();
-            JSONObject result = JdbcTableVerification.read(connection, schema, tableName);
-            if (!connection.getAutoCommit()) connection.commit();
-            return result;
+        try {
+            return JdbcTableVerification.read(metaDataCache.getDataService(resourceId), tableName);
         } catch (SQLException e) {
             throw new ObjectException(ObjectException.DATABASE_OPERATE_EXCEPTION,
                     I18nSupport.getMessage("error.500.table_verification_failed", tableName), e);

@@ -1,5 +1,7 @@
 # 应用-数据库资源绑定逻辑重构计划
 
+> 后续实现说明（2026-10-01）：本历史记录中的三层寻址、旧 REST 包装及兼容兜底不再描述现行代码。有效存量文档继续读取，设计文件使用普通 VFS 的 docId 读写与版本/CAS 保护；结构缓存更新不再保存布局文件。旧包装已直接删除，现行依据见 [数据库设计代码梳理与简化记录](../../../metadata/process/20261001-database-design-simplification.md)。
+
 > 状态：**已实施完毕**（2026-09-11 在 master 上落地，含用户验收后的两点修正：所有 tableDesign 文档可打开、存量迁移撤销；执行记录与实际偏差见 §8）
 > 日期：2026-09-09 定稿 / 2026-09-11 实施
 > 前置：[application-document-refactor-plan.md](./application-document-refactor-plan.md)（`F_APPLICATION_DOCUMENT` 已落地，tableDesign 文档已支持 DOC_NAME 多文档与 docId 寻址）

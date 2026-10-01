@@ -1,3 +1,4 @@
+import { normalizeDatabaseIdentifier } from './table-identity';
 import { migrateTableDesign } from './table-design-migration';
 import { readTableBusinessProperties, toTablePropertyValues } from './table-properties';
 import type {
@@ -17,24 +18,6 @@ const BLANK_TEMPLATE_VERSION = 'blank-v1';
 
 const VALID_RELATION_TYPES = new Set<RelationType>(['1:1', '1:N', 'N:1', 'N:N']);
 const VALID_SYNC_STATES = new Set<SyncState>(['added', 'modified', 'deleted', 'synced']);
-const LEGACY_DEMO_TEMPLATE_VERSIONS = new Set(['demo-v1', 'demo-v2', 'demo-v3']);
-const LEGACY_DEMO_NODE_IDS = new Set([
-  'table-department',
-  'table-job',
-  'table-employee',
-  'table-customer',
-  'table-sales-order',
-  'table-order-item',
-]);
-const LEGACY_DEMO_EDGE_IDS = new Set([
-  'edge-employee-department',
-  'edge-employee-job',
-  'edge-sales-order-customer',
-  'edge-order-item-order',
-  'edge-sales-order-employee',
-]);
-const LEGACY_DEMO_GROUP_IDS = new Set(['group-organization', 'group-trade']);
-
 const DATABASE_TYPE_ALIASES: Record<string, DatabaseType> = {
   db: 'generic',
   database: 'generic',
@@ -130,7 +113,7 @@ function normalizeColumn(value: unknown): ColumnDef | null {
 
   const name =
     typeof value.name === 'string' && value.name.trim().length > 0
-      ? value.name.trim().toUpperCase()
+      ? normalizeDatabaseIdentifier(value.name)
       : undefined;
   const type =
     typeof value.type === 'string' && value.type.trim().length > 0 ? value.type.trim() : undefined;
@@ -185,7 +168,7 @@ function normalizeTableNodeData(value: unknown): TableNodeData | null {
 
   const tableName =
     typeof value.tableName === 'string' && value.tableName.trim().length > 0
-      ? value.tableName.trim().toUpperCase()
+      ? normalizeDatabaseIdentifier(value.tableName)
       : undefined;
 
   if (!tableName) {
@@ -361,7 +344,7 @@ export function parseDatabaseType(value: unknown): DatabaseType | undefined {
   return DATABASE_TYPE_ALIASES[normalizeTypeAlias(value)];
 }
 
-export function inferDatabaseType(name: string | undefined): DatabaseType | undefined {
+function inferDatabaseType(name: string | undefined): DatabaseType | undefined {
   if (!name) {
     return undefined;
   }
@@ -389,64 +372,7 @@ export function normalizeDatabaseType(value: unknown, fallbackName?: string): Da
   return parseDatabaseType(value) ?? inferDatabaseType(fallbackName) ?? 'generic';
 }
 
-function stripLegacyDemoSeed(document: DatabaseERDocument): DatabaseERDocument {
-  const legacyNodeIds = new Set(
-    document.nodes.filter((node) => LEGACY_DEMO_NODE_IDS.has(node.id)).map((node) => node.id),
-  );
-  const hasLegacyDemoMarker =
-    Boolean(document.templateVersion) &&
-    LEGACY_DEMO_TEMPLATE_VERSIONS.has(document.templateVersion ?? '');
-  const hasLegacySeed =
-    hasLegacyDemoMarker ||
-    legacyNodeIds.size > 0 ||
-    document.edges.some((edge) => LEGACY_DEMO_EDGE_IDS.has(edge.id)) ||
-    document.groups.some((group) => LEGACY_DEMO_GROUP_IDS.has(group.id));
-
-  if (!hasLegacySeed) {
-    return document;
-  }
-
-  const nextDocument: DatabaseERDocument = {
-    ...document,
-    nodes: document.nodes.filter((node) => !LEGACY_DEMO_NODE_IDS.has(node.id)),
-    edges: document.edges.filter(
-      (edge) =>
-        !LEGACY_DEMO_EDGE_IDS.has(edge.id) &&
-        !legacyNodeIds.has(edge.source) &&
-        !legacyNodeIds.has(edge.target),
-    ),
-    groups: document.groups.filter((group) => !LEGACY_DEMO_GROUP_IDS.has(group.id)),
-  };
-
-  if (
-    !nextDocument.templateVersion ||
-    !LEGACY_DEMO_TEMPLATE_VERSIONS.has(nextDocument.templateVersion)
-  ) {
-    return nextDocument;
-  }
-
-  const withoutTemplateVersion = { ...nextDocument };
-  delete withoutTemplateVersion.templateVersion;
-  return withoutTemplateVersion;
-}
-
 export function createEmptyDatabaseDocument(
-  name = '未命名数据库',
-  databaseType: DatabaseType = 'generic',
-): DatabaseERDocument {
-  return {
-    id: `db-${Date.now()}`,
-    name,
-    databaseType,
-    nodes: [],
-    edges: [],
-    groups: [],
-    templateVersion: BLANK_TEMPLATE_VERSION,
-    viewport: { x: 0, y: 0, zoom: 1 },
-  };
-}
-
-export function createBlankDatabaseDocument(
   name = '未命名数据库',
   databaseType: DatabaseType = 'generic',
 ): DatabaseERDocument {
@@ -571,7 +497,7 @@ export function normalizeDatabaseDocument(
     viewport,
   };
 
-  return stripLegacyDemoSeed(document);
+  return document;
 }
 
 export function getVisibleDatabaseGraph<

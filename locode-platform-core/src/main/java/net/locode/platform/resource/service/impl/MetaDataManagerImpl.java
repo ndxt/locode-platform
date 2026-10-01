@@ -83,9 +83,6 @@ public class MetaDataManagerImpl implements MetaDataManager {
     private net.locode.platform.resource.service.TableBatchManager tableBatchManager;
 
 
-    public MetaDataManagerImpl(){
-    }
-
     @Override
     public List<DataService> listDatabase(String applicationId) {
         return dataServiceDao.listServicesByAppId(applicationId);
@@ -141,11 +138,6 @@ public class MetaDataManagerImpl implements MetaDataManager {
         return buildSyncDbResult(databaseCode, tableNames, dbTables);
     }
 
-    @Override
-    public void syncSingleTable(String databaseCode, String recorder, String tableName, String tableId){
-        syncDb(databaseCode, recorder, new String[]{tableName});
-    }
-
     private List<SimpleTableInfo> getJdbcMetadata(String databaseCode, boolean withColumn, String[] tableNames) {
         DataService sourceInfo = metaDataCache.getDataService(databaseCode);
         JdbcMetadata jdbcMetadata = new JdbcMetadata();
@@ -169,21 +161,8 @@ public class MetaDataManagerImpl implements MetaDataManager {
 
     @Override
     public JSONObject verifyRealTable(String databaseCode, String tableName) {
-        DataService sourceInfo = metaDataCache.getDataService(databaseCode);
-        try (Connection connection = AbstractDBConnectPools.getDbcpConnect(sourceInfo)) {
-            String schema;
-            if (sourceInfo.getExtProps() != null && sourceInfo.getExtProps().containsKey(CONTAIN_SCHEMA)) {
-                schema = sourceInfo.getExtProps().getString(CONTAIN_SCHEMA);
-            } else if (Strings.CI.contains(sourceInfo.getDatabaseUrl(), CONTAIN_ORACLE)) {
-                schema = sourceInfo.getUsername().toUpperCase(Locale.ROOT);
-            } else {
-                schema = connection.getSchema();
-            }
-            JSONObject result = JdbcTableVerification.read(connection, schema, tableName);
-            if (!connection.getAutoCommit()) {
-                connection.commit();
-            }
-            return result;
+        try {
+            return JdbcTableVerification.read(metaDataCache.getDataService(databaseCode), tableName);
         } catch (SQLException e) {
             logger.warn("Physical table verification failed for {}.{}", databaseCode, tableName, e);
             throw new ObjectException(ObjectException.DATABASE_OPERATE_EXCEPTION,
@@ -699,20 +678,20 @@ public class MetaDataManagerImpl implements MetaDataManager {
 
     @Override
     public void updateMetaColumn(MetaColumn metaColumn) {
-        normalizeMetaColumnBehavior(metaColumn);
-        MetaColumn persisted = validateMetaColumnBehavior(metaColumn);
-        metaColumnDao.updateObject(metaColumn);
-        copyChangedColumnBusinessProperties(persisted, metaColumn, false);
-        metaDataCache.evictTableInfo(metaColumn.getTableId());
-        tableBatchManager.refreshDraftStatus(metaColumn.getTableId());
+        updateMetaColumn(metaColumn, false);
     }
 
     @Override
     public void updateMetaColumnWithNullField(MetaColumn metaColumn) {
+        updateMetaColumn(metaColumn, true);
+    }
+
+    private void updateMetaColumn(MetaColumn metaColumn, boolean complete) {
         normalizeMetaColumnBehavior(metaColumn);
-        MetaColumn persisted = validateMetaColumnBehavior(metaColumn, true);
-        metaColumnDao.updateObjectWithNullField(metaColumn);
-        copyChangedColumnBusinessProperties(persisted, metaColumn, true);
+        MetaColumn persisted = validateMetaColumnBehavior(metaColumn, complete);
+        if (complete) metaColumnDao.updateObjectWithNullField(metaColumn);
+        else metaColumnDao.updateObject(metaColumn);
+        copyChangedColumnBusinessProperties(persisted, metaColumn, complete);
         metaDataCache.evictTableInfo(metaColumn.getTableId());
         tableBatchManager.refreshDraftStatus(metaColumn.getTableId());
     }
@@ -777,11 +756,9 @@ public class MetaDataManagerImpl implements MetaDataManager {
                 applyPatch(table, patch, TABLE_PROPS);
                 metaTableDao.updateObject(patch.keySet().toArray(String[]::new), table);
                 metaDataCache.evictTableInfo(table.getTableId());
-            }
-            TableStruct draft = tableStructDao.getTableByName(table.getServiceId(), table.getTableName());
-            if (draft != null) {
-                draft = tableStructDao.getObjectById(draft.getTableId());
-                if (!columnPatch) {
+                TableStruct draft = tableStructDao.getTableByName(table.getServiceId(), table.getTableName());
+                if (draft != null) {
+                    draft = tableStructDao.getObjectById(draft.getTableId());
                     JSONObject definition = draft.getMetadataJson() == null ? new JSONObject() : draft.getMetadataJson();
                     JSONObject orm = definition.getJSONObject("orm");
                     if (orm == null) orm = new JSONObject();
@@ -792,8 +769,8 @@ public class MetaDataManagerImpl implements MetaDataManager {
                     if (patch.containsKey("tableLabelName")) draft.setTableLabelName(table.getTableLabelName());
                     if (patch.containsKey("tableComment")) draft.setTableComment(table.getTableComment());
                     tableStructDao.updateObject(new String[]{"metadataJson", "tableLabelName", "tableComment"}, draft);
+                    tableStructDao.updatePublishStatus(draft.getTableId(), tableBatchManager.status(draft));
                 }
-                tableStructDao.updatePublishStatus(draft.getTableId(), tableBatchManager.status(draft));
             }
             item.put("status", "updated"); result.add(item);
         }
@@ -855,8 +832,6 @@ public class MetaDataManagerImpl implements MetaDataManager {
             metaColumn.setReferenceData(null);
         }
     }
-
-    private MetaColumn validateMetaColumnBehavior(MetaColumn submitted) { return validateMetaColumnBehavior(submitted, false); }
 
     private MetaColumn validateMetaColumnBehavior(MetaColumn submitted, boolean complete) {
         if (submitted == null || StringUtils.isAnyBlank(

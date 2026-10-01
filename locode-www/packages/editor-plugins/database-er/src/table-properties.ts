@@ -1,3 +1,4 @@
+import { normalizeDatabaseIdentifier } from './table-identity';
 import type { TableBusinessProperties, TablePropertyValues } from './types';
 
 export const tableBusinessPropertyKeys = [
@@ -28,7 +29,7 @@ export function toTablePropertyValues(
 ): TablePropertyValues {
   return {
     ...(table.resourceId ? { resourceId: table.resourceId } : {}),
-    tableName: table.tableName,
+    tableName: normalizeDatabaseIdentifier(table.tableName),
     tableLabelName: table.tableLabelName ?? '',
     tableComment: table.tableComment ?? '',
     deleteTagField: table.deleteTagField ?? '',

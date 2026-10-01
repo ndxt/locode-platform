@@ -1,3 +1,4 @@
+import { normalizeDatabaseIdentifier } from './table-identity';
 import type {
   DatabaseERDocument,
   MetadataTableSnapshot,
@@ -53,7 +54,7 @@ export function buildRelationPublishRows(
   return document.edges.flatMap((edge) => {
     const parent = document.nodes.find((node) => node.id === edge.source);
     const child = document.nodes.find((node) => node.id === edge.target);
-    if (!parent || !child || isCrossDatabaseRelation(edge, document.nodes)) return [];
+    if (!parent || !child) return [];
     const resourceId = parent.data.resourceId ?? fallbackResourceId ?? '';
     const childResourceId = child.data.resourceId ?? fallbackResourceId ?? '';
     if (!resourceId || resourceId !== childResourceId) return [];
@@ -61,7 +62,8 @@ export function buildRelationPublishRows(
       metadataTables.find(
         (table) =>
           (table.resourceId ?? fallbackResourceId) === resourceId &&
-          table.tableName.toUpperCase() === node.data.tableName.toUpperCase(),
+          normalizeDatabaseIdentifier(table.tableName) ===
+            normalizeDatabaseIdentifier(node.data.tableName),
       );
     const parentMeta = findMeta(parent);
     const childMeta = findMeta(child);

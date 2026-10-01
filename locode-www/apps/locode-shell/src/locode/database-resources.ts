@@ -7,6 +7,7 @@ import {
   normalizeDatabaseDocument,
   serializeDesignDocument,
   tableIdentityKey,
+  normalizeDatabaseIdentifier,
   aggregateResourceBundles,
   type DatabaseTablePublishPreview,
   type DatabaseTableRevertInput,
@@ -91,30 +92,6 @@ export const LOCODE_DATABASE_AI_CONTEXT_TYPE = 'database-er-ai-context';
 export const LOCODE_DATABASE_AI_TABLE_CONTEXT_TYPE = 'database-er-ai-table-context';
 export const LOCODE_DATABASE_AI_CONTEXT_VERSION = 1;
 const TABLE_DESIGN_RELATION_TYPES = new Set<RelationType>(['1:1', '1:N', 'N:1', 'N:N']);
-const LEGACY_DEMO_TABLE_NAMES = new Set([
-  'DEPARTMENT',
-  'JOB',
-  'EMPLOYEE',
-  'CUSTOMER',
-  'SALES_ORDER',
-  'ORDER_ITEM',
-]);
-const LEGACY_DEMO_TABLE_IDS = new Set([
-  'table-department',
-  'table-job',
-  'table-employee',
-  'table-customer',
-  'table-sales-order',
-  'table-order-item',
-]);
-const LEGACY_DEMO_GROUP_IDS = new Set(['group-organization', 'group-trade']);
-const LEGACY_DEMO_EDGE_IDS = new Set([
-  'edge-employee-department',
-  'edge-employee-job',
-  'edge-sales-order-customer',
-  'edge-order-item-order',
-  'edge-sales-order-employee',
-]);
 
 export interface LocodeDatabaseModuleTableDesignTableLayout {
   resourceId?: string;
@@ -1112,10 +1089,6 @@ function metadataTableToContextSchema(table: MetadataTableSnapshot): ContextValu
   };
 }
 
-function normalizeLookupName(value: string): string {
-  return value.trim().toUpperCase();
-}
-
 async function mapWithConcurrency<TInput, TOutput>(
   items: readonly TInput[],
   concurrency: number,
@@ -1202,17 +1175,6 @@ export interface CreateLocodeDatabaseResourceInput {
   password: string;
   serviceDesc?: string;
   dbtype: BackendDatabaseType;
-}
-
-export interface ReadLocodeDatabaseResourceTableDesignInput {
-  docId?: string;
-  applicationId: string;
-  resource: DatabaseResourceSummary;
-}
-
-export interface WriteLocodeDatabaseResourceTableDesignInput extends ReadLocodeDatabaseResourceTableDesignInput {
-  schemaBundle: DatabaseSchemaBundle;
-  document?: DatabaseERDocument;
 }
 
 export interface SyncLocodeDatabaseMetadataInput {
@@ -1324,25 +1286,14 @@ export interface LocodeDatabaseResourceApi {
   testConnection: (input: CreateLocodeDatabaseResourceInput) => Promise<void>;
   createResource: (input: CreateLocodeDatabaseResourceInput) => Promise<DatabaseResourceSummary>;
   updateResource: (input: UpdateLocodeDatabaseResourceInput) => Promise<DatabaseResourceSummary>;
-  readResourceSchemaSnapshot?: (
-    input: ReadLocodeDatabaseResourceTableDesignInput,
-  ) => Promise<LocodeDatabaseModuleTableDesignSnapshot | undefined>;
-  writeResourceTableDesign?: (input: WriteLocodeDatabaseResourceTableDesignInput) => Promise<void>;
+  readResourceSchemaSnapshot?: (input: {
+    applicationId: string;
+    resource: DatabaseResourceSummary;
+  }) => Promise<LocodeDatabaseModuleTableDesignSnapshot | undefined>;
   /** 应用下全部 tableDesign 文档摘要（应用级 + 模块级） */
   listTableDesignDocuments?: (input: {
     applicationId: string;
   }) => Promise<LocodeTableDesignDocumentSummary[]>;
-  /** 按 docId 读取文档并解析为画布快照 */
-  readTableDesignDocument?: (input: {
-    docId: string;
-  }) => Promise<LocodeDatabaseModuleTableDesignSnapshot | undefined>;
-  /** 新建应用级空白设计文档 */
-  createTableDesignDocument?: (input: {
-    applicationId: string;
-    docName: string;
-  }) => Promise<LocodeTableDesignDocumentSummary>;
-  /** 按 docId 删除文档 */
-  deleteTableDesignDocument?: (input: { docId: string }) => Promise<void>;
   deleteResource: (input: { resourceId: string }) => Promise<void>;
   readTableData: (input: DatabaseTableDataReadInput) => Promise<DatabaseTableDataReadResult>;
   readTableDataMetadata?: (input: {
@@ -1403,89 +1354,8 @@ export interface LocodeDatabaseResourceApi {
   ) => Promise<DatabaseSchemaBundle>;
 }
 
-function normalizeTableDesignName(value: string): string {
-  return value.trim().toUpperCase();
-}
-
 function getUnifiedTableDesignKey(tableName: string): string {
-  return `table:${normalizeTableDesignName(tableName)}`;
-}
-
-function hasLegacyDemoTableDesignMarkers(graph: LocodeDatabaseModuleTableDesignGraph): boolean {
-  return (
-    graph.groups.some((group) => LEGACY_DEMO_GROUP_IDS.has(group.id)) ||
-    graph.tables.some(
-      (table) =>
-        LEGACY_DEMO_TABLE_IDS.has(table.id) ||
-        Boolean(table.groupIds?.some((id) => LEGACY_DEMO_GROUP_IDS.has(id))),
-    ) ||
-    graph.relations.some((relation) => LEGACY_DEMO_EDGE_IDS.has(relation.id))
-  );
-}
-
-function isLegacyDemoTableDesignTable(input: {
-  id?: string;
-  tableName: string;
-  groupIds?: string[];
-}): boolean {
-  return (
-    Boolean(input.id && LEGACY_DEMO_TABLE_IDS.has(input.id)) ||
-    Boolean(input.groupIds?.some((id) => LEGACY_DEMO_GROUP_IDS.has(id))) ||
-    LEGACY_DEMO_TABLE_NAMES.has(normalizeTableDesignName(input.tableName))
-  );
-}
-
-function stripLegacyDemoModuleTableDesign(
-  graph: LocodeDatabaseModuleTableDesignGraph,
-  tables: LocodeDatabaseModuleUnifiedTableContent[],
-): {
-  graph: LocodeDatabaseModuleTableDesignGraph;
-  tables: LocodeDatabaseModuleUnifiedTableContent[];
-} {
-  if (!hasLegacyDemoTableDesignMarkers(graph)) {
-    return { graph, tables };
-  }
-
-  const droppedTableIds = new Set<string>();
-  const nextGraphTables = graph.tables.filter((table) => {
-    const shouldDrop = isLegacyDemoTableDesignTable(table);
-    if (shouldDrop) {
-      droppedTableIds.add(table.id);
-    }
-    return !shouldDrop;
-  });
-  const droppedTableNames = new Set(
-    graph.tables
-      .filter((table) => droppedTableIds.has(table.id))
-      .map((table) => normalizeTableDesignName(table.tableName)),
-  );
-  for (const table of tables) {
-    if (isLegacyDemoTableDesignTable(table)) {
-      droppedTableIds.add(table.id);
-      droppedTableNames.add(normalizeTableDesignName(table.tableName));
-    }
-  }
-  const nextTables = tables.filter(
-    (table) =>
-      !isLegacyDemoTableDesignTable(table) &&
-      !droppedTableNames.has(normalizeTableDesignName(table.tableName)),
-  );
-
-  return {
-    graph: {
-      ...graph,
-      tableIds: graph.tableIds.filter((tableId) => !droppedTableIds.has(tableId)),
-      tables: nextGraphTables,
-      relations: graph.relations.filter(
-        (relation) =>
-          !LEGACY_DEMO_EDGE_IDS.has(relation.id) &&
-          !droppedTableIds.has(relation.source) &&
-          !droppedTableIds.has(relation.target),
-      ),
-      groups: graph.groups.filter((group) => !LEGACY_DEMO_GROUP_IDS.has(group.id)),
-    },
-    tables: nextTables,
-  };
+  return `table:${normalizeDatabaseIdentifier(tableName)}`;
 }
 
 function cloneTableDesignPosition(position: { x: number; y: number }): { x: number; y: number } {
@@ -1522,7 +1392,7 @@ function createModuleTableDesignRelations<TTable extends { id: string; tableName
 
   const tableById = new Map(tables.map((table) => [table.id, table]));
   const tableIdByName = new Map(
-    tables.map((table) => [normalizeTableDesignName(table.tableName), table.id]),
+    tables.map((table) => [normalizeDatabaseIdentifier(table.tableName), table.id]),
   );
   const tableNameByDocumentNodeId = new Map(
     document.nodes.map((node) => [node.id, node.data.tableName]),
@@ -1535,10 +1405,10 @@ function createModuleTableDesignRelations<TTable extends { id: string; tableName
       const targetName =
         tableNameByDocumentNodeId.get(edge.target) ?? tableById.get(edge.target)?.tableName;
       const source = sourceName
-        ? tableIdByName.get(normalizeTableDesignName(sourceName))
+        ? tableIdByName.get(normalizeDatabaseIdentifier(sourceName))
         : undefined;
       const target = targetName
-        ? tableIdByName.get(normalizeTableDesignName(targetName))
+        ? tableIdByName.get(normalizeDatabaseIdentifier(targetName))
         : undefined;
       if (!source || !target) {
         return undefined;
@@ -1631,7 +1501,7 @@ function collectUnifiedTableDesignNames(bundle: DatabaseSchemaBundle): string[] 
   const seen = new Set<string>();
   const orderedNames: string[] = [];
   const append = (tableName: string): void => {
-    const normalizedName = normalizeTableDesignName(tableName);
+    const normalizedName = normalizeDatabaseIdentifier(tableName);
     if (seen.has(normalizedName)) {
       return;
     }
@@ -1656,19 +1526,19 @@ function createUnifiedTableDesignGraph(
   document?: DatabaseERDocument,
 ): LocodeDatabaseModuleTableDesignGraph {
   const documentNodeByTableName = new Map(
-    (document?.nodes ?? []).map((node) => [normalizeTableDesignName(node.data.tableName), node]),
+    (document?.nodes ?? []).map((node) => [normalizeDatabaseIdentifier(node.data.tableName), node]),
   );
   const physicalByName = new Map(
-    bundle.physical.tables.map((table) => [normalizeTableDesignName(table.tableName), table]),
+    bundle.physical.tables.map((table) => [normalizeDatabaseIdentifier(table.tableName), table]),
   );
   const metadataByName = new Map(
-    bundle.metadata.tables.map((table) => [normalizeTableDesignName(table.tableName), table]),
+    bundle.metadata.tables.map((table) => [normalizeDatabaseIdentifier(table.tableName), table]),
   );
   const draftByName = new Map(
-    bundle.draft.tables.map((table) => [normalizeTableDesignName(table.tableName), table]),
+    bundle.draft.tables.map((table) => [normalizeDatabaseIdentifier(table.tableName), table]),
   );
   const tables = collectUnifiedTableDesignNames(bundle).map((tableName, index) => {
-    const normalizedName = normalizeTableDesignName(tableName);
+    const normalizedName = normalizeDatabaseIdentifier(tableName);
     const documentNode = documentNodeByTableName.get(normalizedName);
     const metadataTable = metadataByName.get(normalizedName);
     const physicalTable = physicalByName.get(normalizedName);
@@ -1708,17 +1578,17 @@ function createUnifiedTableDesignTables(
   bundle: DatabaseSchemaBundle,
 ): LocodeDatabaseModuleUnifiedTableContent[] {
   const physicalByName = new Map(
-    bundle.physical.tables.map((table) => [normalizeTableDesignName(table.tableName), table]),
+    bundle.physical.tables.map((table) => [normalizeDatabaseIdentifier(table.tableName), table]),
   );
   const metadataByName = new Map(
-    bundle.metadata.tables.map((table) => [normalizeTableDesignName(table.tableName), table]),
+    bundle.metadata.tables.map((table) => [normalizeDatabaseIdentifier(table.tableName), table]),
   );
   const draftByName = new Map(
-    bundle.draft.tables.map((table) => [normalizeTableDesignName(table.tableName), table]),
+    bundle.draft.tables.map((table) => [normalizeDatabaseIdentifier(table.tableName), table]),
   );
 
   return collectUnifiedTableDesignNames(bundle).map((tableName) => {
-    const normalizedName = normalizeTableDesignName(tableName);
+    const normalizedName = normalizeDatabaseIdentifier(tableName);
     const physicalTable = physicalByName.get(normalizedName);
     const metadataTable = metadataByName.get(normalizedName);
     const rawDraftTable = draftByName.get(normalizedName);
@@ -1778,7 +1648,7 @@ function createStableHash(value: string): string {
 }
 
 export function createLocodeDatabaseAiTableKey(tableName: string): string {
-  const normalizedName = normalizeTableDesignName(tableName);
+  const normalizedName = normalizeDatabaseIdentifier(tableName);
   const safeName = normalizedName
     .replace(/[^\w.-]+/g, '_')
     .replace(/^_+|_+$/g, '')
@@ -1852,19 +1722,19 @@ export function createLocodeDatabaseAiTableContextContents(
 ): LocodeDatabaseAiTableContextContent[] {
   const bundle = cloneDatabaseSchemaBundle(schemaBundle);
   const physicalByName = new Map(
-    bundle.physical.tables.map((table) => [normalizeTableDesignName(table.tableName), table]),
+    bundle.physical.tables.map((table) => [normalizeDatabaseIdentifier(table.tableName), table]),
   );
   const metadataByName = new Map(
-    bundle.metadata.tables.map((table) => [normalizeTableDesignName(table.tableName), table]),
+    bundle.metadata.tables.map((table) => [normalizeDatabaseIdentifier(table.tableName), table]),
   );
   const draftByName = new Map(
-    bundle.draft.tables.map((table) => [normalizeTableDesignName(table.tableName), table]),
+    bundle.draft.tables.map((table) => [normalizeDatabaseIdentifier(table.tableName), table]),
   );
   const databaseType =
     bundle.metadata.databaseType ?? bundle.physical.databaseType ?? bundle.draft.databaseType;
 
   return collectUnifiedTableDesignNames(bundle).map((tableName) => {
-    const normalizedName = normalizeTableDesignName(tableName);
+    const normalizedName = normalizeDatabaseIdentifier(tableName);
     const metadataTable = metadataByName.get(normalizedName);
     const physicalTable = physicalByName.get(normalizedName);
     const rawDraftTable = draftByName.get(normalizedName);
@@ -2414,7 +2284,8 @@ function getUnifiedTableLayout(
     graph.tables.find(
       (layout) =>
         layout.resourceId === table.resourceId &&
-        normalizeTableDesignName(layout.tableName) === normalizeTableDesignName(table.tableName),
+        normalizeDatabaseIdentifier(layout.tableName) ===
+          normalizeDatabaseIdentifier(table.tableName),
     )
   );
 }
@@ -2580,12 +2451,11 @@ function parseUnifiedModuleTableDesignContent(
   const tables = payload.tables
     .map(parseUnifiedTableDesignContent)
     .filter((table): table is LocodeDatabaseModuleUnifiedTableContent => Boolean(table));
-  const sanitized = stripLegacyDemoModuleTableDesign(graph, tables);
   const byResource = Object.fromEntries(
     resources.map((resource) => {
-      const owned = sanitized.tables.filter((table) => table.resourceId === resource.resourceId);
+      const owned = tables.filter((table) => table.resourceId === resource.resourceId);
       const partitionGraph = {
-        ...sanitized.graph,
+        ...graph,
         id: resource.resourceId,
         name: resource.resourceName,
       };
@@ -2613,9 +2483,9 @@ function parseUnifiedModuleTableDesignContent(
     draft: combined.draft,
     physical: combined.physical,
     metadata: combined.metadata,
-    graph: sanitized.graph,
-    physicalGraph: sanitized.graph,
-    metadataGraph: sanitized.graph,
+    graph: graph,
+    physicalGraph: graph,
+    metadataGraph: graph,
     format: 'unified',
     raw: { ...payload },
   };
@@ -2872,29 +2742,6 @@ export async function updateLocodeDatabaseResource(
   return result;
 }
 
-export async function readLocodeDatabaseResourceTableDesign(
-  client: LocodeApiClient,
-  input: ReadLocodeDatabaseResourceTableDesignInput,
-): Promise<LocodeDatabaseModuleTableDesignSnapshot | undefined> {
-  const docId = input.docId?.trim();
-  if (!docId) throw new Error('读取设计文件必须指定 docId，请从文件树打开设计文件');
-  return readLocodeTableDesignDocument(client, docId);
-}
-
-export async function writeLocodeDatabaseResourceTableDesign(
-  client: LocodeApiClient,
-  input: WriteLocodeDatabaseResourceTableDesignInput,
-): Promise<void> {
-  const docId = input.docId?.trim() || input.document?.docId?.trim();
-  if (!docId) throw new Error('保存设计文件必须指定 docId，请从文件树打开设计文件');
-  const content = createLocodeDatabaseModuleTableDesignContent(
-    input.resource,
-    input.schemaBundle,
-    input.document,
-  );
-  await writeLocodeTableDesignDocument(client, docId, content);
-}
-
 export interface LocodeTableDesignDocumentSummary {
   docId: string;
   applicationId: string;
@@ -2951,93 +2798,6 @@ export async function listLocodeTableDesignDocuments(
   return extractList<unknown>(payload)
     .map((item) => normalizeTableDesignDocumentSummary(item, trimmed))
     .filter((item): item is LocodeTableDesignDocumentSummary => Boolean(item));
-}
-
-/**
- * 按 docId 读取 tableDesign 文档并解析为画布快照；文档不存在或格式不识别返回 undefined
- */
-export async function readLocodeTableDesignDocument(
-  client: LocodeApiClient,
-  docId: string,
-): Promise<LocodeDatabaseModuleTableDesignSnapshot | undefined> {
-  const trimmed = docId.trim();
-  if (!trimmed) {
-    return undefined;
-  }
-  const payload = await client.request<unknown>(`/app/document/${trimmed}`);
-  return parseLocodeDatabaseModuleTableDesignContent(payload);
-}
-
-export async function writeLocodeTableDesignDocument(
-  client: LocodeApiClient,
-  docId: string,
-  docContent: LocodeDatabaseModuleTableDesignContent,
-): Promise<void> {
-  const trimmed = docId.trim();
-  if (!trimmed) {
-    return;
-  }
-  await client.request(`/app/document`, {
-    method: 'PUT',
-    body: {
-      docId: trimmed,
-      docContent: JSON.stringify(docContent),
-    },
-  });
-}
-
-/**
- * 新建应用级空白设计文档（无 resourceId，属纯 ER 设计，不关联数据库资源）
- */
-export async function createLocodeTableDesignDocument(
-  client: LocodeApiClient,
-  input: { applicationId: string; docName: string },
-): Promise<LocodeTableDesignDocumentSummary> {
-  const applicationId = input.applicationId.trim();
-  const docName = input.docName.trim();
-  const payload = await client.request<unknown>('/app/document', {
-    method: 'POST',
-    body: {
-      applicationId,
-      moduleId: applicationId,
-      docType: 'tableDesign',
-      docName,
-      docContent: JSON.stringify({
-        type: MODULE_TABLE_DESIGN_TYPE,
-        version: MODULE_TABLE_DESIGN_VERSION,
-        resources: [],
-        resourceId: '',
-        resourceName: docName,
-        scannedAt: new Date().toISOString(),
-        format: 'unified',
-        graph: {
-          id: applicationId,
-          name: docName,
-          tableIds: [],
-          tables: [],
-          relations: [],
-          groups: [],
-        },
-        tables: [],
-      }),
-    },
-  });
-  const summary = normalizeTableDesignDocumentSummary(payload, applicationId);
-  if (!summary) {
-    throw new Error('设计文档创建失败');
-  }
-  return summary;
-}
-
-export async function deleteLocodeTableDesignDocument(
-  client: LocodeApiClient,
-  docId: string,
-): Promise<void> {
-  const trimmed = docId.trim();
-  if (!trimmed) {
-    return;
-  }
-  await client.request(`/app/document/${trimmed}`, { method: 'DELETE' });
 }
 
 export async function deleteLocodeDatabaseResource(
@@ -3622,8 +3382,8 @@ function findTableOptionByName<T extends { tableName: string }>(
   tables: T[],
   tableName: string,
 ): T | undefined {
-  const normalizedName = normalizeTableDesignName(tableName);
-  return tables.find((table) => normalizeTableDesignName(table.tableName) === normalizedName);
+  const normalizedName = normalizeDatabaseIdentifier(tableName);
+  return tables.find((table) => normalizeDatabaseIdentifier(table.tableName) === normalizedName);
 }
 
 function unwrapLocodeResponseData(value: unknown): unknown {
@@ -4272,12 +4032,8 @@ export function createLocodeDatabaseResourceApi(
         createLocodeDatabaseModuleTableDesignContent(input.resource, bundle),
       );
     },
-    writeResourceTableDesign: (input) => writeLocodeDatabaseResourceTableDesign(client, input),
     listTableDesignDocuments: (input) =>
       listLocodeTableDesignDocuments(client, input.applicationId),
-    readTableDesignDocument: (input) => readLocodeTableDesignDocument(client, input.docId),
-    createTableDesignDocument: (input) => createLocodeTableDesignDocument(client, input),
-    deleteTableDesignDocument: (input) => deleteLocodeTableDesignDocument(client, input.docId),
     deleteResource: (input) => deleteLocodeDatabaseResource(client, input),
     readTableData: (input) => readLocodeDatabaseTableData(client, input),
     readTableDataMetadata: (input) => readLocodeDatabaseTableDataMetadata(client, input),

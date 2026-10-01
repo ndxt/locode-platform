@@ -96,7 +96,7 @@ public class TableStructManagerImpl implements TableStructManager {
         tableStruct.normalizeFieldTypes();
         TableStruct dbStruct = tableStructDao.getTableByName(tableStruct.getServiceId(), tableStruct.getTableName());
         if(dbStruct == null) {
-            dbStruct = tableStructDao.getObjectById(tableStruct.getTableId());
+            dbStruct = original;
             if (dbStruct == null) {
                 tableStructDao.saveNewObject(tableStruct);
                 return;
@@ -257,21 +257,6 @@ public class TableStructManagerImpl implements TableStructManager {
     }
 
     @Override
-    public TableStruct retrieveTableStruct(String tableId) {
-        TableStruct existing = tableStructDao.getObjectById(tableId);
-        if (existing != null) return existing;
-        MetaTable meta = metaTableDao.getObjectWithReferences(tableId);
-        if (meta == null) return null;
-        TableStruct byName = tableStructDao.getTableByName(meta.getServiceId(), meta.getTableName());
-        if (byName != null) return tableStructDao.getObjectById(byName.getTableId());
-        JSONObject supplement = tableBatchManager.captureTable(meta.getServiceId(), meta.getTableName());
-        if (supplement == null)
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    I18nSupport.getMessage("error.metadata.physical_missing", meta.getTableName()));
-        return TableStructureState.restore(meta, supplement, null);
-    }
-
-    @Override
     public List<TableStruct> listDatabaseTables(String databaseId, Map<String, Object> filterMap, PageDesc pageDesc) {
         filterMap.put("serviceId", databaseId);
         return tableStructDao.listObjectsByProperties(filterMap, pageDesc);
@@ -302,15 +287,13 @@ public class TableStructManagerImpl implements TableStructManager {
 
     /**
      * 将表结构同步到元数据中
-     * @param currentUser 操作用户
      * @param pendingTable 表结构中的字段信息
      */
-    private void savePendingToMeta(UserInfo currentUser, MetaTable pendingTable) {
+    private void savePendingToMeta(MetaTable pendingTable) {
         MetaTable meta = metaTableDao.getMetaTableByName(pendingTable.getServiceId(), pendingTable.getTableName());
         if (meta == null) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.metadata.target_missing"));
         pendingTable.setTableId(meta.getTableId());
         if (pendingTable.getColumns() != null) for (MetaColumn column : pendingTable.getColumns()) column.setTableId(meta.getTableId());
-        if (pendingTable.getRelations() != null) for (MetaRelation relation : pendingTable.getRelations()) relation.setParentTableId(meta.getTableId());
         metaTableDao.updateOrmConfigField(pendingTable);
         // 重建发布已完成：清除待重建标记（updateOrmConfigField 不更新 tableState 列）。
         if (!"S".equals(meta.getTableState())) {
@@ -509,7 +492,7 @@ public class TableStructManagerImpl implements TableStructManager {
             }
             // Actual readback is authoritative, including the no-DDL ORM-only case.
             metaDataManager.syncDb(struct.getServiceId(), recorder.getUserCode(), new String[]{struct.getTableName()});
-            savePendingToMeta(recorder, pending);
+            savePendingToMeta(pending);
             // A successful view DDL may be rewritten by the database (qualification/aliases).
             // Accept only its actual readback after this reviewed execution; reverse never edits drafts.
             if (VIEW.equals(struct.getTableType()) && !sql.isEmpty()) {
@@ -575,52 +558,6 @@ public class TableStructManagerImpl implements TableStructManager {
         return ResponseData.makeErrorMessageWithData(JSONObject.of("results", results, "successTables", success,
                 "remainingTables", targets.size() - success), success == targets.size() ? 0 : 1,
                 I18nSupport.getMessage("info.200.publish_database_summary", success, results.size() - success));
-    }
-
-    @Override
-    public void batchCreateColumns(TableStruct existingStruct, TableStruct newStruct) {
-        if (newStruct.getMetadataJson() == null || !newStruct.getMetadataJson().containsKey("columns")) {
-            return;
-        }
-
-        com.alibaba.fastjson2.JSONArray newColumns = newStruct.getMetadataJson().getJSONArray("columns");
-        com.alibaba.fastjson2.JSONObject existingMetadata = existingStruct.getMetadataJson();
-        if (existingMetadata == null) {
-            existingMetadata = new com.alibaba.fastjson2.JSONObject();
-            existingStruct.setMetadataJson(existingMetadata);
-        }
-
-        com.alibaba.fastjson2.JSONArray existingColumns = existingMetadata.getJSONArray("columns");
-        if (existingColumns == null) {
-            existingColumns = new com.alibaba.fastjson2.JSONArray();
-            existingMetadata.put("columns", existingColumns);
-        }
-
-        for (Object newColObj : newColumns) {
-            if (newColObj instanceof com.alibaba.fastjson2.JSONObject newCol) {
-                //新增列名统一大写，与既有草稿标识符风格对齐
-                Object columnName = newCol.get("columnName");
-                if (columnName instanceof String str && StringUtils.isNotBlank(str)) {
-                    newCol.put("columnName", str.trim().toUpperCase(Locale.ROOT));
-                }
-                String newColumnName = newCol.getString("columnName");
-                boolean found = false;
-
-                for (int i = 0; i < existingColumns.size(); i++) {
-                    Object existingColObj = existingColumns.get(i);
-                    if (existingColObj instanceof com.alibaba.fastjson2.JSONObject existingCol) {
-                        if (newColumnName.equalsIgnoreCase(existingCol.getString("columnName"))) {
-                            found = true;
-                            break;
-                        }
-                    }
-                }
-
-                if (!found) {
-                    existingColumns.add(com.alibaba.fastjson2.JSON.parseObject(newCol.toJSONString()));
-                }
-            }
-        }
     }
 
 }

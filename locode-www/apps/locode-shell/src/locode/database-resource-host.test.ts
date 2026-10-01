@@ -23,6 +23,7 @@ import {
   listLocodeBoundDatabaseResourceOptions,
   listLocodeDatabaseMetadataTableOptions,
   listLocodeDatabaseResourceList,
+  listLocodeTableDesignDocumentList,
   listLocodePhysicalTables,
   createLocodeDatabaseDraftTable,
   createLocodeDatabaseResourceEntry,
@@ -592,6 +593,36 @@ function createApi(overrides: Partial<LocodeDatabaseResourceApi> = {}): LocodeDa
 }
 
 describe('database resource host helpers', () => {
+  it('lists document summaries and local files without requiring document body readers', async () => {
+    const filesystem = createMemoryFilesystem();
+    filesystem.files.set('remote-doc', { name: '数据库设计.db.json', content: {} });
+    filesystem.files.set('local-doc', { name: '本地设计.db.json', content: {} });
+    const summary = {
+      docId: 'remote-doc',
+      applicationId: 'summary-app',
+      moduleId: 'summary-app',
+      docType: 'tableDesign' as const,
+      docName: '数据库设计.db.json',
+    };
+    const api = createApi({ listTableDesignDocuments: vi.fn(async () => [summary]) });
+    const result = await listLocodeTableDesignDocumentList(
+      {
+        applicationId: 'summary-app',
+        topUnit: 'test-unit',
+        filesystem,
+        persistence: createMemoryPersistence(),
+      },
+      api,
+    );
+    expect(result.documents).toEqual([
+      { ...summary, draftFileId: 'remote-doc' },
+      expect.objectContaining({ docId: 'local-doc', draftFileId: 'local-doc' }),
+    ]);
+    expect(result.canCreate).toBe(true);
+    expect(filesystem.readFile).not.toHaveBeenCalled();
+    expect(api.scanSchemaBundle).not.toHaveBeenCalled();
+  });
+
   it('tracks a renamed and moved shared draft by ID when opening another design, preserving node, groups and edges', async () => {
     const oldResource = { serviceId: 'tracked-old-db', serviceName: '旧库' };
     const targetResource = { serviceId: 'tracked-target-db', serviceName: '目标库' };
@@ -1021,7 +1052,6 @@ describe('database resource host helpers', () => {
       const api = createApi({
         listResources: vi.fn(async () => [resource]),
         createDraftTable,
-        writeResourceTableDesign: vi.fn(async () => undefined),
       });
       const result = await createLocodeDatabaseDraftTable(
         {
@@ -1091,7 +1121,6 @@ describe('database resource host helpers', () => {
     const api = createApi({
       listResources: vi.fn(async () => [resource]),
       createDraftTable,
-      writeResourceTableDesign: vi.fn(async () => undefined),
     });
     const opened = await openLocodeDatabaseResourceDraft(context, api, {
       resource,
@@ -1385,7 +1414,6 @@ describe('database resource host helpers', () => {
     };
     const api = createApi({
       listResources: vi.fn(async () => [resource]),
-      writeResourceTableDesign: vi.fn(),
     });
     const opened = await openLocodeTableDesignDocumentDraft(context, api, {
       docId: 'design-a',
@@ -1398,7 +1426,6 @@ describe('database resource host helpers', () => {
     });
     expect(JSON.stringify(filesystem.files.get('design-b'))).toBe(untouched);
     expect(filesystem.files.get('design-a')?.content.tables).toEqual([]);
-    expect(api.writeResourceTableDesign).not.toHaveBeenCalled();
     expect(api.publishTable).not.toHaveBeenCalled();
   });
 
@@ -1431,7 +1458,6 @@ describe('database resource host helpers', () => {
       readSingleTableSchema: vi.fn(async (_resource, input) => ({
         draft: drafts.find((draft) => draft.tableName === input.tableName)!,
       })),
-      writeResourceTableDesign: vi.fn(),
     });
     const context: LocodeDatabaseCommandContext = {
       applicationId: 'reload-design-app',
@@ -1506,7 +1532,6 @@ describe('database resource host helpers', () => {
       data: { groupIds: ['group-a', 'group-b'] },
     });
     expect(reopened?.document.edges).toEqual(document.edges);
-    expect(api.writeResourceTableDesign).not.toHaveBeenCalled();
     expect(api.publishTable).not.toHaveBeenCalled();
   });
 
@@ -1873,7 +1898,6 @@ describe('database resource host helpers', () => {
       readResourceSchemaSnapshot: vi.fn(async () =>
         createModuleTableDesignSnapshot(resource, schemaBundle),
       ),
-      writeResourceTableDesign: vi.fn(async () => undefined),
     });
 
     const opened = await openLocodeDatabaseResourceDraft(context, api, {
@@ -1884,7 +1908,6 @@ describe('database resource host helpers', () => {
     expect(opened?.schemaBundleSource).toBe('module');
     expect(opened?.schemaBundle?.metadata.tables[0]?.tableName).toBe('USERS');
     expect(api.scanSchemaBundle).not.toHaveBeenCalled();
-    expect(api.writeResourceTableDesign).not.toHaveBeenCalled();
     expect(filesystem.files.get(opened!.fileId)?.name).toBe(
       getLocodeDatabaseAiContextFileName(resource.serviceId),
     );
@@ -1936,7 +1959,6 @@ describe('database resource host helpers', () => {
     const api = createApi({
       listResources: vi.fn(async () => [resource]),
       readResourceSchemaSnapshot: vi.fn(async () => undefined),
-      writeResourceTableDesign: vi.fn(async () => undefined),
       scanSchemaBundle,
     });
 
@@ -1996,7 +2018,6 @@ describe('database resource host helpers', () => {
     const api = createApi({
       listResources: vi.fn(async () => [resource]),
       readResourceSchemaSnapshot: vi.fn(async () => undefined),
-      writeResourceTableDesign: vi.fn(async () => undefined),
       scanSchemaBundle,
     });
 
@@ -2071,7 +2092,6 @@ describe('database resource host helpers', () => {
     const api = createApi({
       listResources: vi.fn(async () => [resource]),
       readResourceSchemaSnapshot: vi.fn(async () => tableDesignDeferred.promise),
-      writeResourceTableDesign: vi.fn(async () => undefined),
     });
 
     const openWithTab = openLocodeDatabaseResourceDraft(context, api, { resource });
@@ -2091,7 +2111,6 @@ describe('database resource host helpers', () => {
     expect(firstOpen?.schemaBundleSource).toBe('module');
     expect(secondOpen?.schemaBundleSource).toBe('module');
     expect(api.scanSchemaBundle).not.toHaveBeenCalled();
-    expect(api.writeResourceTableDesign).not.toHaveBeenCalled();
     expect(openTab).toHaveBeenCalledTimes(1);
     expect(openTab).toHaveBeenCalledWith(firstOpen!.fileId);
   });
@@ -2128,7 +2147,6 @@ describe('database resource host helpers', () => {
       listResources: vi.fn(async () => [resource]),
       readResourceSchemaSnapshot: vi.fn(async () => tableDesignDeferred.promise),
       scanSchemaBundle: vi.fn(async () => scanDeferred.promise),
-      writeResourceTableDesign: vi.fn(async () => undefined),
     });
 
     const firstOpenPromise = openLocodeDatabaseResourceDraft(context, api, {
@@ -2155,8 +2173,6 @@ describe('database resource host helpers', () => {
     expect(firstOpen?.fileId).toBe(secondOpen?.fileId);
     expect(firstOpen?.schemaBundleSource).toBe('module');
     expect(secondOpen?.schemaBundleSource).toBe('module');
-    expect(api.writeResourceTableDesign).not.toHaveBeenCalled();
-    expect(api.writeResourceTableDesign).not.toHaveBeenCalled();
   });
 
   it('opens unified module tableDesign with remote draft source and table keys', async () => {
@@ -2205,7 +2221,6 @@ describe('database resource host helpers', () => {
       readResourceSchemaSnapshot: vi.fn(async () =>
         createUnifiedModuleTableDesignSnapshot(resource, schemaBundle),
       ),
-      writeResourceTableDesign: vi.fn(async () => undefined),
     });
 
     const opened = await openLocodeDatabaseResourceDraft(context, api, {
@@ -2252,13 +2267,10 @@ describe('database resource host helpers', () => {
       }),
     );
     expect(api.scanSchemaBundle).not.toHaveBeenCalled();
-    expect(api.writeResourceTableDesign).not.toHaveBeenCalled();
 
     await persistLocodeDatabaseResourceTableDesign(context, api, {
       fileId: opened!.fileId,
     });
-
-    expect(api.writeResourceTableDesign).not.toHaveBeenCalled();
   });
 
   it('backfills metadata relations into module tableDesign when opening a stale resource snapshot', async () => {
@@ -2296,7 +2308,6 @@ describe('database resource host helpers', () => {
       readResourceSchemaSnapshot: vi.fn(async () =>
         createUnifiedModuleTableDesignSnapshot(resource, schemaBundle),
       ),
-      writeResourceTableDesign: vi.fn(async () => undefined),
       listMetadataRelations: vi.fn(async ({ tableId }) =>
         tableId === 'metadata-warehouse'
           ? [
@@ -2340,7 +2351,6 @@ describe('database resource host helpers', () => {
         relationDetail: { id: 'warehouse_id' },
       }),
     ]);
-    expect(api.writeResourceTableDesign).not.toHaveBeenCalled();
   });
 
   it('restores groups and relations from unified module tableDesign', async () => {
@@ -2390,7 +2400,6 @@ describe('database resource host helpers', () => {
           ],
         }),
       ),
-      writeResourceTableDesign: vi.fn(async () => undefined),
     });
 
     const opened = await openLocodeDatabaseResourceDraft(context, api, {
@@ -2485,7 +2494,6 @@ describe('database resource host helpers', () => {
       readResourceSchemaSnapshot: vi.fn(async () =>
         createModuleTableDesignSnapshot(resource, schemaBundle),
       ),
-      writeResourceTableDesign: vi.fn(async () => undefined),
       listMetadataRelations: vi.fn(async () => []),
       createMetadataRelation: vi.fn(async (input) => ({
         ...input,
@@ -2520,7 +2528,6 @@ describe('database resource host helpers', () => {
       }),
     );
 
-    expect(api.writeResourceTableDesign).not.toHaveBeenCalled();
     expect(result.schemaBundle.metadata.relations).toEqual([
       expect.objectContaining({
         relationId: 'metadata-relation-users-orders',
@@ -2583,7 +2590,6 @@ describe('database resource host helpers', () => {
       readResourceSchemaSnapshot: vi.fn(async () =>
         createModuleTableDesignSnapshot(resource, schemaBundle),
       ),
-      writeResourceTableDesign: vi.fn(async () => undefined),
       listMetadataRelations: vi.fn(async () => []),
       createMetadataRelation: vi.fn(async (input) => ({
         ...input,
@@ -2650,7 +2656,6 @@ describe('database resource host helpers', () => {
       readResourceSchemaSnapshot: vi.fn(async () =>
         createModuleTableDesignSnapshot(resource, schemaBundle),
       ),
-      writeResourceTableDesign: vi.fn(async () => undefined),
       listMetadataRelations: vi.fn(async () => []),
       createMetadataRelation: vi.fn(async () => {
         throw new Error('should reject before backend save');
@@ -2718,7 +2723,6 @@ describe('database resource host helpers', () => {
       readResourceSchemaSnapshot: vi.fn(async () =>
         createModuleTableDesignSnapshot(resource, schemaBundle),
       ),
-      writeResourceTableDesign: vi.fn(async () => undefined),
       listMetadataRelations: vi.fn(async () => [
         {
           relationId: 'existing-relation',
@@ -2796,7 +2800,6 @@ describe('database resource host helpers', () => {
       readResourceSchemaSnapshot: vi.fn(async () =>
         createModuleTableDesignSnapshot(resource, schemaBundle),
       ),
-      writeResourceTableDesign: vi.fn(async () => undefined),
       listMetadataRelations: vi.fn(async () => []),
       createMetadataRelation: vi.fn(async () => {
         throw new Error('should reject before backend save');
@@ -2813,7 +2816,6 @@ describe('database resource host helpers', () => {
       }),
     ).rejects.toThrow('请先发布或同步到元数据');
     expect(api.createMetadataRelation).not.toHaveBeenCalled();
-    expect(api.writeResourceTableDesign).not.toHaveBeenCalled();
   });
 
   it('runs a full scan and writes module tableDesign when the module has no value', async () => {
@@ -2843,7 +2845,6 @@ describe('database resource host helpers', () => {
     const api = createApi({
       listResources: vi.fn(async () => [resource]),
       readResourceSchemaSnapshot: vi.fn(async () => undefined),
-      writeResourceTableDesign: vi.fn(async () => undefined),
       scanSchemaBundle: vi.fn(async () => schemaBundle),
     });
 
@@ -2854,7 +2855,6 @@ describe('database resource host helpers', () => {
 
     expect(opened?.schemaBundleSource).toBe('module');
     expect(api.scanSchemaBundle).toHaveBeenCalledTimes(1);
-    expect(api.writeResourceTableDesign).not.toHaveBeenCalled();
     expect(filesystem.files.get(opened!.fileId)?.content.type).toBe('database-er-ai-context');
     expect(filesystem.files.size).toBe(2);
   });
@@ -3104,7 +3104,6 @@ describe('database resource host helpers', () => {
     const api = createApi({
       listResources: vi.fn(async () => [resource]),
       scanSchemaBundle: vi.fn(async () => schemaBundle),
-      writeResourceTableDesign: vi.fn(async () => undefined),
     });
 
     const opened = await openLocodeDatabaseResourceDraft(context, api, {
@@ -3115,8 +3114,6 @@ describe('database resource host helpers', () => {
       fileId: opened!.fileId,
       force: true,
     });
-
-    expect(api.writeResourceTableDesign).not.toHaveBeenCalled();
   });
 
   it('cleans stale single-table AI context files after table removal', async () => {
@@ -3348,7 +3345,6 @@ describe('database resource host helpers', () => {
     };
     const api = createApi({
       listResources: vi.fn(async () => [resource]),
-      writeResourceTableDesign: vi.fn(async () => undefined),
       scanSchemaBundle: vi.fn(async () =>
         createSchemaBundle(resource, {
           metadataTables: [
@@ -3415,7 +3411,6 @@ describe('database resource host helpers', () => {
         physicalTableId: 'physical-users',
       }),
     );
-    expect(api.writeResourceTableDesign).not.toHaveBeenCalled();
   });
 
   it('persists module tableDesign on explicit save without reading ER raw from local context', async () => {
@@ -3453,7 +3448,6 @@ describe('database resource host helpers', () => {
     const api = createApi({
       listResources: vi.fn(async () => [resource]),
       readResourceSchemaSnapshot: vi.fn(async () => undefined),
-      writeResourceTableDesign: vi.fn(async () => undefined),
       scanSchemaBundle: vi.fn(async () => schemaBundle),
     });
 
@@ -3463,7 +3457,6 @@ describe('database resource host helpers', () => {
     });
     vi.mocked(api.scanSchemaBundle!).mockClear();
     vi.mocked(api.readResourceSchemaSnapshot!).mockClear();
-    vi.mocked(api.writeResourceTableDesign!).mockClear();
     const movedDocument = {
       ...opened!.document,
       nodes: opened!.document.nodes.map((node) =>
@@ -3483,7 +3476,6 @@ describe('database resource host helpers', () => {
 
     expect(api.scanSchemaBundle).not.toHaveBeenCalled();
     expect(api.readResourceSchemaSnapshot).not.toHaveBeenCalled();
-    expect(api.writeResourceTableDesign).not.toHaveBeenCalled();
     expect(filesystem.files.get(opened!.fileId)?.content.type).toBe('database-er-ai-context');
     expect(filesystem.files.get(opened!.fileId)?.content).not.toHaveProperty('nodes');
   });
@@ -3529,7 +3521,6 @@ describe('database resource host helpers', () => {
     const api = createApi({
       listResources: vi.fn(async () => [resource]),
       readResourceSchemaSnapshot: vi.fn(async () => undefined),
-      writeResourceTableDesign: vi.fn(async () => undefined),
       scanSchemaBundle: vi.fn(async () => schemaBundle),
     });
 
@@ -3537,7 +3528,6 @@ describe('database resource host helpers', () => {
       resource,
       openTab: false,
     });
-    vi.mocked(api.writeResourceTableDesign!).mockClear();
     const movedDocument = {
       ...opened!.document,
       nodes: opened!.document.nodes.map((node) => ({
@@ -3568,7 +3558,6 @@ describe('database resource host helpers', () => {
       ],
     });
 
-    expect(api.writeResourceTableDesign).not.toHaveBeenCalled();
     const cached = await readCachedLocodeDatabaseSchemaBundle(context, api, {
       fileId: opened!.fileId,
     });
@@ -3675,7 +3664,6 @@ describe('database resource host helpers', () => {
     });
     const api = createApi({
       listResources: vi.fn(async () => [resource]),
-      writeResourceTableDesign: vi.fn(async () => undefined),
       scanSchemaBundle: vi.fn(async () => initialBundle),
       syncTables: vi.fn(async (input) => ({
         databaseId: input.databaseId,
@@ -3712,7 +3700,6 @@ describe('database resource host helpers', () => {
       force: true,
     });
     vi.mocked(api.scanSchemaBundle).mockClear();
-    vi.mocked(api.writeResourceTableDesign!).mockClear();
 
     const result = await syncLocodeDatabaseSingleTableMetadata(context, api, {
       fileId: opened!.fileId,
@@ -3747,7 +3734,6 @@ describe('database resource host helpers', () => {
     expect(result?.draft.tables).toEqual([
       expect.objectContaining({ id: 'draft-orders', tableName: 'orders' }),
     ]);
-    expect(api.writeResourceTableDesign).not.toHaveBeenCalled();
 
     const aiContext = filesystem.files.get(opened!.fileId)?.content as AiContextContentForTest;
     expect(aiContext.type).toBe('database-er-ai-context');
@@ -3819,7 +3805,6 @@ describe('database resource host helpers', () => {
     const api = createApi({
       listResources: vi.fn(async () => [resource]),
       scanSchemaBundle: vi.fn(async () => initialBundle),
-      writeResourceTableDesign: vi.fn(async () => undefined),
       createDraftTable,
     });
 
@@ -3832,7 +3817,6 @@ describe('database resource host helpers', () => {
       force: true,
     });
     vi.mocked(api.scanSchemaBundle).mockClear();
-    vi.mocked(api.writeResourceTableDesign!).mockClear();
 
     const result = await createLocodeDatabaseDraftTable(context, api, {
       fileId: opened!.fileId,
@@ -3899,7 +3883,6 @@ describe('database resource host helpers', () => {
     expect(result?.physical.tables).toEqual([
       expect.objectContaining({ id: 'physical-users', tableName: 'users' }),
     ]);
-    expect(api.writeResourceTableDesign).not.toHaveBeenCalled();
 
     const aiContext = filesystem.files.get(opened!.fileId)?.content as AiContextContentForTest;
     expect(aiContext.tables.find((table) => table.tableName === 'orders')).toEqual(
@@ -3967,7 +3950,6 @@ describe('database resource host helpers', () => {
     const api = createApi({
       listResources: vi.fn(async () => [resource]),
       scanSchemaBundle: vi.fn(async () => initialBundle),
-      writeResourceTableDesign: vi.fn(async () => undefined),
       saveDraftTableColumns: vi.fn(async (input) => ({
         id: input.tableId,
         tableName: 'users',
@@ -3990,7 +3972,6 @@ describe('database resource host helpers', () => {
       force: true,
     });
     vi.mocked(api.scanSchemaBundle).mockClear();
-    vi.mocked(api.writeResourceTableDesign!).mockClear();
 
     const result = await saveLocodeDatabaseDraftTableColumns(context, api, {
       fileId: opened!.fileId,
@@ -4054,7 +4035,6 @@ describe('database resource host helpers', () => {
     expect(result?.physical.tables).toEqual([
       expect.objectContaining({ id: 'physical-orders', tableName: 'orders' }),
     ]);
-    expect(api.writeResourceTableDesign).not.toHaveBeenCalled();
 
     const aiContext = filesystem.files.get(opened!.fileId)?.content as AiContextContentForTest;
     const usersTableContext = getAiTableContext(filesystem, aiContext, 'users');
@@ -4246,7 +4226,6 @@ describe('database resource host helpers', () => {
     const api = createApi({
       listResources: vi.fn(async () => [resource]),
       scanSchemaBundle: vi.fn(async () => initialBundle),
-      writeResourceTableDesign: vi.fn(async () => undefined),
       publishTable: vi.fn(async () => undefined),
       readSingleTableSchema: vi.fn(async () => ({
         physical: {
@@ -4275,7 +4254,6 @@ describe('database resource host helpers', () => {
       force: true,
     });
     vi.mocked(api.scanSchemaBundle).mockClear();
-    vi.mocked(api.writeResourceTableDesign!).mockClear();
 
     const result = await publishLocodeDatabaseDraftTable(context, api, {
       fileId: opened!.fileId,
@@ -4750,7 +4728,6 @@ describe('database resource host helpers', () => {
       const api = createApi({
         listResources: vi.fn(async () => [resource]),
         scanSchemaBundle: vi.fn(async () => scannedBundle),
-        writeResourceTableDesign: vi.fn(async () => undefined),
       });
       const context = { applicationId, filesystem, persistence };
 
@@ -4767,7 +4744,6 @@ describe('database resource host helpers', () => {
           ? expect.objectContaining({ byResource: { [resource.serviceId]: scannedBundle } })
           : scannedBundle,
       );
-      expect(api.writeResourceTableDesign).not.toHaveBeenCalled();
       expect(filesystem.files.get(fileId)?.content).toEqual(original);
       expect(vi.mocked(filesystem.writeFile).mock.calls.some(([id]) => id === fileId)).toBe(false);
       expect(vi.mocked(filesystem.deleteFile).mock.calls.some(([id]) => id === fileId)).toBe(false);

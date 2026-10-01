@@ -10,14 +10,13 @@ import {
 import { canPublishTable, canSyncMetadata } from './compare-kind';
 import {
   ALL_DATABASE_GROUP_ID,
-  createBlankDatabaseDocument,
   createEmptyDatabaseDocument,
   getVisibleDatabaseGraph,
 } from './document';
 
 function createCompareFixtureDocument() {
   return {
-    ...createBlankDatabaseDocument('fixture'),
+    ...createEmptyDatabaseDocument('fixture'),
     nodes: [
       {
         id: 'table-synced',
@@ -106,7 +105,7 @@ describe('database compare helpers', () => {
     };
     const metadata = { tables: [table] };
     const document = {
-      ...createBlankDatabaseDocument('table properties'),
+      ...createEmptyDatabaseDocument('table properties'),
       nodes: [
         {
           id: table.id,
@@ -134,7 +133,7 @@ describe('database compare helpers', () => {
       position: { x: 0, y: 0 },
       columns: [{ name: 'ID', type: 'BIGINT' }],
     };
-    const document = { ...createBlankDatabaseDocument('table properties'), nodes: [] };
+    const document = { ...createEmptyDatabaseDocument('table properties'), nodes: [] };
     const metadata = { tables: [{ ...table, writeOptLog: 'F', groupIds: ['other'] }] };
     const physicalDrift = computePhysicalDrift(metadata, { tables: [table] });
     const draftSnapshot = {
@@ -168,7 +167,7 @@ describe('database compare helpers', () => {
       position: { x: 0, y: 0 },
       columns: [{ name: 'ID', type: 'BIGINT', isPrimaryKey: true }],
     };
-    const document = createBlankDatabaseDocument('independent relations');
+    const document = createEmptyDatabaseDocument('independent relations');
     const relation = {
       relationId: 'published-details',
       relationName: 'DETAILS',
@@ -214,7 +213,7 @@ describe('database compare helpers', () => {
         tables: [{ ...table, columns: [{ ...table.columns[0]!, defaultValue: physicalValue }] }],
       };
       const document = {
-        ...createBlankDatabaseDocument('defaults'),
+        ...createEmptyDatabaseDocument('defaults'),
         nodes: [
           {
             id: table.id,
@@ -251,7 +250,7 @@ describe('database compare helpers', () => {
     const physicalDrift = computePhysicalDrift(metadata, physical);
     expect(physicalDrift.driftedColumnCount).toBe(1);
     const document = {
-      ...createBlankDatabaseDocument('defaults'),
+      ...createEmptyDatabaseDocument('defaults'),
       nodes: [
         {
           id: table.id,
@@ -321,7 +320,7 @@ describe('database compare helpers', () => {
   });
 
   it('keeps physical-only tables out of main display while preserving physical drift diagnostics', () => {
-    const document = createBlankDatabaseDocument('demo');
+    const document = createEmptyDatabaseDocument('demo');
     const metadataSnapshot = {
       id: 'metadata',
       name: 'metadata',
@@ -422,7 +421,7 @@ describe('database compare helpers', () => {
       },
     };
     const document = {
-      ...createBlankDatabaseDocument('physical-canvas'),
+      ...createEmptyDatabaseDocument('physical-canvas'),
       nodes: [syncedNode, physicalOnlyNode],
     };
     const metadataSnapshot = {
@@ -510,7 +509,7 @@ describe('database compare helpers', () => {
 
   it('keeps physical column drift out of main table status and publish preview', () => {
     const document = {
-      ...createBlankDatabaseDocument('demo'),
+      ...createEmptyDatabaseDocument('demo'),
       nodes: [
         {
           id: 'users-node',
@@ -612,7 +611,7 @@ describe('database compare helpers', () => {
 
   it('treats VARCHAR(1) and CHAR as equivalent column types', () => {
     const document = {
-      ...createBlankDatabaseDocument('demo'),
+      ...createEmptyDatabaseDocument('demo'),
       nodes: [
         {
           id: 'users-node',
@@ -693,7 +692,7 @@ describe('database compare helpers', () => {
       { name: 'AMOUNT', type: 'DECIMAL', length: 18, scale: 2 },
     ];
     const document = {
-      ...createBlankDatabaseDocument('demo'),
+      ...createEmptyDatabaseDocument('demo'),
       nodes: [
         {
           id: 'users-node',
@@ -764,7 +763,7 @@ describe('database compare helpers', () => {
 
   it('does not mark draft metadata columns different only because metadata decimal precision is missing', () => {
     const document = {
-      ...createBlankDatabaseDocument('demo'),
+      ...createEmptyDatabaseDocument('demo'),
       nodes: [
         {
           id: 'warehouse-node',
@@ -823,7 +822,7 @@ describe('database compare helpers', () => {
 
   it('keeps draft metadata decimal columns different when metadata reports another precision', () => {
     const document = {
-      ...createBlankDatabaseDocument('demo'),
+      ...createEmptyDatabaseDocument('demo'),
       nodes: [
         {
           id: 'warehouse-node',
@@ -885,7 +884,7 @@ describe('database compare helpers', () => {
 
   it('treats semantic integer draft metadata columns as equivalent across TINYINT database mapping', () => {
     const document = {
-      ...createBlankDatabaseDocument('demo'),
+      ...createEmptyDatabaseDocument('demo'),
       nodes: [
         {
           id: 'warehouse-node',
@@ -940,7 +939,7 @@ describe('database compare helpers', () => {
 
   it('uses fieldType labels for draft and metadata columns without physical-only overlays', () => {
     const document = {
-      ...createBlankDatabaseDocument('demo'),
+      ...createEmptyDatabaseDocument('demo'),
       nodes: [
         {
           id: 'users-node',
@@ -1092,7 +1091,7 @@ describe('database compare helpers', () => {
 
   it('treats draft varchar length and metadata varchar type name as equivalent', () => {
     const document = {
-      ...createBlankDatabaseDocument('demo'),
+      ...createEmptyDatabaseDocument('demo'),
       nodes: [
         {
           id: 'meta-new-node',
@@ -1151,7 +1150,7 @@ describe('database compare helpers', () => {
 
   it('treats backend tableType Z as metadata table missing in physical database', () => {
     const document = {
-      ...createBlankDatabaseDocument('demo'),
+      ...createEmptyDatabaseDocument('demo'),
       nodes: [
         {
           id: 'newtable-node',
@@ -1237,7 +1236,7 @@ describe('database compare helpers', () => {
 
   it('marks draft-only tables as local additions when physical and metadata are empty', () => {
     const document = {
-      ...createBlankDatabaseDocument('demo'),
+      ...createEmptyDatabaseDocument('demo'),
       nodes: [
         {
           id: 'meta-new-node',
@@ -1304,7 +1303,7 @@ describe('database compare helpers', () => {
 
   it('marks draft-only columns as additions and draft-missing existing columns as metadata-only', () => {
     const document = {
-      ...createBlankDatabaseDocument('demo'),
+      ...createEmptyDatabaseDocument('demo'),
       nodes: [
         {
           id: 'users-node',
@@ -1463,7 +1462,7 @@ describe('database compare helpers', () => {
 
   it('hydrates table and column display labels/comments without writing them back to the document', () => {
     const document = {
-      ...createBlankDatabaseDocument('demo'),
+      ...createEmptyDatabaseDocument('demo'),
       nodes: [
         {
           id: 'table-1',
@@ -1579,7 +1578,7 @@ describe('database compare helpers', () => {
 
   it('keeps the test mysql mock remote snapshot empty for a blank baseline', () => {
     const document = {
-      ...createBlankDatabaseDocument('测试 MySQL', 'mysql'),
+      ...createEmptyDatabaseDocument('测试 MySQL', 'mysql'),
       mockResourceKey: 'production-mysql' as const,
       mockResourceVersion: 'mock-db-v2',
     };

@@ -27,9 +27,7 @@ import {
   readLocodeDatabaseMetadataTableSnapshot,
   readLocodeDatabasePhysicalSchema,
   readLocodeDatabasePhysicalTableSchema,
-  readLocodeDatabaseResourceTableDesign,
   readLocodeDatabaseSingleTableSchema,
-  readLocodeTableDesignDocument,
   scanLocodeDatabaseSchemaBundle,
   previewLocodeDatabasePublishTableSql,
   publishLocodeDatabaseTable,
@@ -39,7 +37,6 @@ import {
   updateLocodeDatabaseResource,
   updateLocodeDatabaseMetadataColumn,
   updateLocodeDatabaseResourceWorkflow,
-  writeLocodeDatabaseResourceTableDesign,
   type LocodeDatabaseResourceApi,
 } from './database-resources';
 
@@ -2076,7 +2073,7 @@ describe('database resources adapters', () => {
     });
   });
 
-  it('reads the application-level tableDesign document matched by resourceId', async () => {
+  it('round-trips three source snapshots through canonical table design JSON', async () => {
     const resource = {
       serviceId: 'svc-1',
       serviceName: 'AI测试库',
@@ -2151,33 +2148,9 @@ describe('database resources adapters', () => {
       },
     };
     const docContent = createLocodeDatabaseModuleTableDesignContent(resource, schemaBundle);
-    const client = {
-      request: vi.fn(async (path: string) => {
-        if (path === '/app/document/list/app-1?docType=tableDesign') {
-          return [
-            {
-              docId: 'doc-app-1-svc-1',
-              applicationId: 'app-1',
-              moduleId: 'app-1',
-              docType: 'tableDesign',
-              docName: 'AI测试库',
-            },
-          ];
-        }
-        if (path === '/app/document/doc-app-1-svc-1') {
-          return docContent;
-        }
-        throw new Error(`Unexpected request: ${path}`);
-      }),
-    } as unknown as LocodeApiClient;
 
-    const result = await readLocodeDatabaseResourceTableDesign(client, {
-      docId: 'doc-app-1-svc-1',
-      applicationId: 'app-1',
-      resource,
-    });
+    const result = parseLocodeDatabaseModuleTableDesignContent(docContent);
 
-    expect(client.request).toHaveBeenCalledWith('/app/document/doc-app-1-svc-1');
     expect(result?.resourceId).toBe('svc-1');
     expect(result?.format).toBe('unified');
     expect(result?.physical.tables[0]?.tableName).toBe('users');
@@ -2193,15 +2166,11 @@ describe('database resources adapters', () => {
     expect(result?.graph.tables[0]?.position).toEqual({ x: 10, y: 20 });
   });
 
-  it('strips legacy demo tables when reading unified module tableDesign JSON', async () => {
-    const resource = {
-      serviceId: 'svc-demo-strip',
-      serviceName: 'AI测试库',
-      dbtype: 'mysql' as const,
-    };
+  it('preserves canonical user tables, groups and relations with former demo names', async () => {
     const documentPayload = {
       type: 'database-er-module-table-design',
-      version: 1,
+      version: 2,
+      resources: [{ resourceId: 'svc-demo-strip', resourceName: 'AI测试库' }],
       resourceId: 'svc-demo-strip',
       resourceName: 'AI测试库',
       scannedAt: '2026-05-21T07:00:00.000Z',
@@ -2213,13 +2182,15 @@ describe('database resources adapters', () => {
         tables: [
           {
             id: 'table:USERS',
+            resourceId: 'svc-demo-strip',
             tableName: 'users',
             position: { x: 10, y: 20 },
           },
           {
             id: 'table:CUSTOMER',
+            resourceId: 'svc-demo-strip',
             tableName: 'CUSTOMER',
-            groupId: 'group-trade',
+            groupIds: ['group-trade'],
             position: { x: 760, y: 70 },
           },
         ],
@@ -2235,10 +2206,12 @@ describe('database resources adapters', () => {
       tables: [
         {
           id: 'table:USERS',
+          resourceId: 'svc-demo-strip',
           tableName: 'users',
           sources: {
             metadata: {
               id: 'meta-users',
+              resourceId: 'svc-demo-strip',
               tableName: 'users',
               columns: [{ name: 'id', type: 'BIGINT' }],
             },
@@ -2246,10 +2219,12 @@ describe('database resources adapters', () => {
         },
         {
           id: 'table:CUSTOMER',
+          resourceId: 'svc-demo-strip',
           tableName: 'CUSTOMER',
           sources: {
             metadata: {
               id: 'meta-customer',
+              resourceId: 'svc-demo-strip',
               tableName: 'CUSTOMER',
               columns: [{ name: 'CUSTOMER_ID', type: 'INT' }],
             },
@@ -2257,36 +2232,19 @@ describe('database resources adapters', () => {
         },
       ],
     };
-    const client = {
-      request: vi.fn(async (path: string) => {
-        if (path === '/app/document/list/app-1?docType=tableDesign') {
-          return [
-            {
-              docId: 'doc-app-1-svc-demo-strip',
-              applicationId: 'app-1',
-              moduleId: 'app-1',
-              docType: 'tableDesign',
-              docName: 'AI测试库',
-            },
-          ];
-        }
-        if (path === '/app/document/doc-app-1-svc-demo-strip') {
-          return documentPayload;
-        }
-        throw new Error(`Unexpected request: ${path}`);
+
+    const result = parseLocodeDatabaseModuleTableDesignContent(documentPayload);
+
+    expect(result?.metadata.tables.map((table) => table.tableName)).toEqual(['users', 'CUSTOMER']);
+    expect(result?.graph.tableIds).toEqual(['table:USERS', 'table:CUSTOMER']);
+    expect(result?.graph.groups).toEqual([{ id: 'group-trade', name: '交易订单', order: 20 }]);
+    expect(result?.graph.relations).toEqual([
+      expect.objectContaining({
+        id: 'edge-sales-order-customer',
+        source: 'table:CUSTOMER',
+        target: 'table:USERS',
       }),
-    } as unknown as LocodeApiClient;
-
-    const result = await readLocodeDatabaseResourceTableDesign(client, {
-      docId: 'doc-app-1-svc-demo-strip',
-      applicationId: 'app-1',
-      resource,
-    });
-
-    expect(result?.metadata.tables.map((table) => table.tableName)).toEqual(['users']);
-    expect(result?.graph.tableIds).toEqual(['table:USERS']);
-    expect(result?.graph.groups).toEqual([]);
-    expect(result?.graph.relations).toEqual([]);
+    ]);
   });
 
   it('creates compact AI context with metadata taking priority over physical and draft tables', () => {
@@ -2555,15 +2513,11 @@ describe('database resources adapters', () => {
     expect(logsTable).not.toHaveProperty('metadataTableId');
   });
 
-  it('ignores legacy synthetic draft sources in unified module tableDesign JSON', async () => {
-    const resource = {
-      serviceId: 'svc-synthetic-draft',
-      serviceName: 'AI测试库',
-      dbtype: 'mysql' as const,
-    };
+  it('excludes generated canvas IDs from shared draft sources', async () => {
     const documentPayload = {
       type: 'database-er-module-table-design',
-      version: 1,
+      version: 2,
+      resources: [{ resourceId: 'svc-synthetic-draft', resourceName: 'AI测试库' }],
       resourceId: 'svc-synthetic-draft',
       resourceName: 'AI测试库',
       scannedAt: '2026-05-21T07:00:00.000Z',
@@ -2575,6 +2529,7 @@ describe('database resources adapters', () => {
         tables: [
           {
             id: 'table:USERS',
+            resourceId: 'svc-synthetic-draft',
             tableName: 'users',
             position: { x: 10, y: 20 },
           },
@@ -2585,20 +2540,24 @@ describe('database resources adapters', () => {
       tables: [
         {
           id: 'table:USERS',
+          resourceId: 'svc-synthetic-draft',
           tableName: 'users',
           sources: {
             physical: {
               id: 'physical-users',
+              resourceId: 'svc-synthetic-draft',
               tableName: 'users',
               columns: [{ name: 'id', type: 'BIGINT' }],
             },
             metadata: {
               id: 'meta-users',
+              resourceId: 'svc-synthetic-draft',
               tableName: 'users',
               columns: [{ name: 'id', type: 'BIGINT' }],
             },
             draft: {
               id: 'table:USERS',
+              resourceId: 'svc-synthetic-draft',
               tableName: 'users',
               columns: [{ name: 'id', type: 'BIGINT' }],
             },
@@ -2606,38 +2565,15 @@ describe('database resources adapters', () => {
         },
       ],
     };
-    const client = {
-      request: vi.fn(async (path: string) => {
-        if (path === '/app/document/list/app-1?docType=tableDesign') {
-          return [
-            {
-              docId: 'doc-app-1-svc-synthetic-draft',
-              applicationId: 'app-1',
-              moduleId: 'app-1',
-              docType: 'tableDesign',
-              docName: 'AI测试库',
-            },
-          ];
-        }
-        if (path === '/app/document/doc-app-1-svc-synthetic-draft') {
-          return documentPayload;
-        }
-        throw new Error(`Unexpected request: ${path}`);
-      }),
-    } as unknown as LocodeApiClient;
 
-    const result = await readLocodeDatabaseResourceTableDesign(client, {
-      docId: 'doc-app-1-svc-synthetic-draft',
-      applicationId: 'app-1',
-      resource,
-    });
+    const result = parseLocodeDatabaseModuleTableDesignContent(documentPayload);
 
     expect(result?.draft.tables).toEqual([]);
     expect(result?.metadata.tables[0]?.tableName).toBe('users');
     expect(result?.physical.tables[0]?.tableName).toBe('users');
   });
 
-  it('writes tableDesign JSON to the resolved application-level document', async () => {
+  it('creates canonical table design JSON with document layouts and relation properties', async () => {
     const resource = {
       serviceId: 'svc-2',
       serviceName: 'AI测试库',
@@ -2750,44 +2686,7 @@ describe('database resources adapters', () => {
         driftedColumnCount: 0,
       },
     };
-    const client = {
-      request: vi.fn(async (path: string) => {
-        if (path === '/app/document/list/app-1?docType=tableDesign') {
-          return [
-            {
-              docId: 'doc-app-1-svc-2',
-              applicationId: 'app-1',
-              moduleId: 'app-1',
-              docType: 'tableDesign',
-              docName: 'AI测试库',
-            },
-          ];
-        }
-        if (path === '/app/document/doc-app-1-svc-2') {
-          return {
-            type: 'database-er-module-table-design',
-            version: 1,
-            resourceId: 'svc-2',
-            resourceName: 'AI测试库',
-            scannedAt: '2026-05-21T07:00:00.000Z',
-            format: 'unified',
-            graph: {
-              id: 'svc-2',
-              name: 'AI测试库',
-              tableIds: [],
-              tables: [],
-              relations: [],
-              groups: [],
-            },
-            tables: [],
-          };
-        }
-        if (path === '/app/document') {
-          return undefined;
-        }
-        throw new Error(`Unexpected request: ${path}`);
-      }),
-    } as unknown as LocodeApiClient;
+
     const document = {
       id: 'svc-2',
       name: 'AI测试库',
@@ -2824,28 +2723,11 @@ describe('database resources adapters', () => {
       groups: [{ id: 'group-core', name: '核心表', order: 1 }],
     };
 
-    await writeLocodeDatabaseResourceTableDesign(client, {
-      applicationId: 'app-1',
-      docId: 'doc-app-1-svc-2',
+    const body = createLocodeDatabaseModuleTableDesignContent(
       resource,
       schemaBundle,
       document,
-    });
-
-    expect(client.request).toHaveBeenCalledWith('/app/document', {
-      method: 'PUT',
-      body: expect.objectContaining({
-        docId: 'doc-app-1-svc-2',
-        docContent: expect.any(String),
-      }),
-    });
-    const putCalls = (client.request as ReturnType<typeof vi.fn>).mock.calls.filter(
-      (call) => call[1]?.method === 'PUT',
-    );
-    const requestBody = putCalls[0]?.[1]?.body as {
-      docContent: string;
-    };
-    const body = JSON.parse(requestBody.docContent) as ModuleTableDesignBodyForTest;
+    ) as unknown as ModuleTableDesignBodyForTest;
     expect(body).toEqual(
       expect.objectContaining({
         type: 'database-er-module-table-design',
@@ -2959,410 +2841,43 @@ describe('database resources adapters', () => {
     );
   });
 
-  it('rejects unrecognized non-unified documents without replacing their contents', async () => {
-    const resource = {
-      serviceId: 'svc-old',
-      serviceName: '旧结构库',
-      dbtype: 'mysql' as const,
-    };
-    const payloads = [
-      {
-        type: 'database-er-module-table-design',
-        version: 1,
-        resourceId: 'svc-old',
-        resourceName: '旧结构库',
-        scannedAt: '2026-05-21T07:00:00.000Z',
-        dbTables: [],
-        metaTables: [],
-      },
-    ];
-
-    for (const payload of payloads) {
-      const client = {
-        request: vi.fn(async (path: string) => {
-          if (path === '/app/document/list/app-1?docType=tableDesign') {
-            return [
-              {
-                docId: 'doc-app-1-svc-old',
-                applicationId: 'app-1',
-                moduleId: 'app-1',
-                docType: 'tableDesign',
-                docName: '旧结构库',
-              },
-            ];
-          }
-          return payload;
-        }),
-      } as unknown as LocodeApiClient;
-
-      await expect(
-        readLocodeDatabaseResourceTableDesign(client, {
-          docId: 'doc-app-1-svc-old',
-          applicationId: 'app-1',
-          resource,
-        }),
-      ).rejects.toThrow('版本');
-    }
-  });
-
-  it('treats empty module tableDesign payloads as missing data', async () => {
-    const resource = {
-      serviceId: 'svc-empty',
-      serviceName: '空资源',
-      dbtype: 'mysql' as const,
-    };
-    for (const payload of [null, undefined, {}]) {
-      const client = {
-        request: vi.fn(async (path: string) => {
-          if (path === '/app/document/list/app-1?docType=tableDesign') {
-            return [
-              {
-                docId: 'doc-app-1-svc-empty',
-                applicationId: 'app-1',
-                moduleId: 'app-1',
-                docType: 'tableDesign',
-                docName: '空资源',
-              },
-            ];
-          }
-          return payload;
-        }),
-      } as unknown as LocodeApiClient;
-
-      await expect(
-        readLocodeDatabaseResourceTableDesign(client, {
-          docId: 'doc-app-1-svc-empty',
-          applicationId: 'app-1',
-          resource,
-        }),
-      ).resolves.toBeUndefined();
-    }
-  });
-
-  it('requires explicit document identity without scanning the application', async () => {
-    const resource = {
-      serviceId: 'svc-missing',
-      serviceName: '无文档库',
-      dbtype: 'mysql' as const,
-    };
-    const client = {
-      request: vi.fn(async (path: string) => {
-        if (path === '/app/document/list/app-1?docType=tableDesign') {
-          return [];
-        }
-        throw new Error(`Unexpected request: ${path}`);
-      }),
-    } as unknown as LocodeApiClient;
-
-    await expect(
-      readLocodeDatabaseResourceTableDesign(client, {
-        applicationId: 'app-1',
-        resource,
-      }),
-    ).rejects.toThrow('必须指定 docId');
-    expect(client.request).not.toHaveBeenCalled();
-  });
-
-  it('rejects ambiguous resource links regardless of document module', async () => {
-    const resource = {
-      serviceId: 'svc-dual',
-      serviceName: '双文档库',
-      dbtype: 'mysql' as const,
-    };
-    const unifiedContent = {
+  it('rejects unrecognized non-unified documents without replacing their contents', () => {
+    const payload = {
       type: 'database-er-module-table-design',
       version: 1,
-      resourceId: 'svc-dual',
-      resourceName: '双文档库',
-      scannedAt: '2026-05-21T07:00:00.000Z',
+      resourceId: 'svc-old',
+      resourceName: '旧结构库',
+      dbTables: [],
+      metaTables: [],
+    };
+    expect(() => parseLocodeDatabaseModuleTableDesignContent(payload)).toThrow('版本');
+    expect(payload).toHaveProperty('dbTables');
+  });
+
+  it('treats empty module tableDesign payloads as missing data', () => {
+    for (const payload of [null, undefined, {}])
+      expect(parseLocodeDatabaseModuleTableDesignContent(payload)).toBeUndefined();
+  });
+
+  it('parses unified documents without a resource identity', () => {
+    const result = parseLocodeDatabaseModuleTableDesignContent({
+      type: 'database-er-module-table-design',
+      version: 2,
       format: 'unified',
+      resources: [],
       graph: {
-        id: 'svc-dual',
-        name: '双文档库',
+        id: 'blank-design',
+        name: '空白设计',
         tableIds: [],
         tables: [],
         relations: [],
         groups: [],
       },
       tables: [],
-    };
-    // 独立持有 mock 引用：client 断言为 LocodeApiClient 后 .mock 不在类型上
-    const requestMock = vi.fn(async (path: string) => {
-      if (path === '/app/document/list/app-1?docType=tableDesign') {
-        return [
-          {
-            docId: 'doc-legacy-module',
-            applicationId: 'app-1',
-            moduleId: 'app-1_svc-dual',
-            docType: 'tableDesign',
-            docName: '旧模块文档',
-          },
-          {
-            docId: 'doc-app-level',
-            applicationId: 'app-1',
-            moduleId: 'app-1',
-            docType: 'tableDesign',
-            docName: '应用级文档',
-          },
-        ];
-      }
-      if (path === '/app/document/doc-legacy-module' || path === '/app/document/doc-app-level') {
-        return unifiedContent;
-      }
-      throw new Error(`Unexpected request: ${path}`);
     });
-    const client = { request: requestMock } as unknown as LocodeApiClient;
-
-    await expect(
-      readLocodeDatabaseResourceTableDesign(client, {
-        applicationId: 'app-1',
-        resource,
-      }),
-    ).rejects.toThrow('必须指定 docId');
-    expect(
-      requestMock.mock.calls.filter(([path]) => path === '/app/document/doc-app-level'),
-    ).toHaveLength(0);
-    expect(
-      requestMock.mock.calls.filter(([path]) => path === '/app/document/doc-legacy-module'),
-    ).toHaveLength(0);
-  });
-
-  it('opens the explicit document without choosing another document for the same resource', async () => {
-    const resource = {
-      serviceId: 'svc-legacy',
-      serviceName: '存量模块库',
-      dbtype: 'mysql' as const,
-    };
-    const client = {
-      request: vi.fn(async (path: string) => {
-        if (path === '/app/document/list/app-1?docType=tableDesign') {
-          return [
-            {
-              docId: 'doc-legacy-only',
-              applicationId: 'app-1',
-              moduleId: 'app-1_svc-legacy',
-              docType: 'tableDesign',
-              docName: '存量模块文档',
-            },
-          ];
-        }
-        if (path === '/app/document/doc-legacy-only') {
-          return {
-            type: 'database-er-module-table-design',
-            version: 1,
-            resourceId: 'svc-legacy',
-            resourceName: '存量模块库',
-            scannedAt: '2026-05-21T07:00:00.000Z',
-            format: 'unified',
-            graph: {
-              id: 'svc-legacy',
-              name: '存量模块库',
-              tableIds: [],
-              tables: [],
-              relations: [],
-              groups: [],
-            },
-            tables: [],
-          };
-        }
-        throw new Error(`Unexpected request: ${path}`);
-      }),
-    } as unknown as LocodeApiClient;
-
-    await expect(
-      readLocodeDatabaseResourceTableDesign(client, {
-        docId: 'doc-legacy-only',
-        applicationId: 'app-1',
-        resource,
-      }),
-    ).resolves.toBeDefined();
-    expect(client.request).toHaveBeenCalledWith('/app/document/doc-legacy-only');
-  });
-
-  it('parses unified documents without a resource identity', async () => {
-    const client = {
-      request: vi.fn(async () => ({
-        type: 'database-er-module-table-design',
-        version: 1,
-        resourceId: '',
-        resourceName: '',
-        scannedAt: '',
-        format: 'unified',
-        graph: {
-          id: 'blank-design',
-          name: '空白设计',
-          tableIds: [],
-          tables: [],
-          relations: [],
-          groups: [],
-        },
-        tables: [],
-      })),
-    } as unknown as LocodeApiClient;
-
-    const result = await readLocodeTableDesignDocument(client, 'doc-blank-1');
-
     expect(result).toBeDefined();
     expect(result?.format).toBe('unified');
     expect(result?.metadata.tables).toEqual([]);
-  });
-
-  it('writes a docId-keyed draft back to the document itself', async () => {
-    const resource = {
-      serviceId: 'doc-module-1',
-      serviceName: '订单模块',
-    };
-    const schemaBundle = {
-      scannedAt: '2026-05-21T07:00:00.000Z',
-      draft: {
-        id: 'doc-module-1',
-        name: '订单模块',
-        tables: [],
-      },
-      metadata: {
-        id: 'doc-module-1',
-        name: '订单模块',
-        tables: [],
-      },
-      physical: {
-        id: 'doc-module-1',
-        name: '订单模块',
-        tables: [],
-      },
-      physicalDrift: {
-        tables: [],
-        matchedCount: 0,
-        metadataMissingCount: 0,
-        physicalOnlyCount: 0,
-        driftedTableCount: 0,
-        driftedColumnCount: 0,
-      },
-    };
-    const client = {
-      request: vi.fn(async (path: string, options?: { method?: string; body?: unknown }) => {
-        if (path === '/app/document/list/app-1?docType=tableDesign') {
-          return [
-            {
-              docId: 'doc-module-1',
-              applicationId: 'app-1',
-              moduleId: 'module-orders',
-              docType: 'tableDesign',
-              docName: '订单模块',
-            },
-          ];
-        }
-        if (path === '/app/document/doc-module-1') {
-          return {
-            type: 'database-er-module-table-design',
-            version: 1,
-            resourceId: '',
-            resourceName: '订单模块',
-            scannedAt: '2026-05-21T07:00:00.000Z',
-            format: 'unified',
-            graph: {
-              id: 'module-design',
-              name: '订单模块',
-              tableIds: [],
-              tables: [],
-              relations: [],
-              groups: [],
-            },
-            tables: [],
-          };
-        }
-        if (path === '/app/document' && options?.method === 'PUT') {
-          return undefined;
-        }
-        throw new Error(`Unexpected request: ${path}`);
-      }),
-    } as unknown as LocodeApiClient;
-
-    await writeLocodeDatabaseResourceTableDesign(client, {
-      applicationId: 'app-1',
-      resource,
-      schemaBundle,
-      document: {
-        id: 'doc-module-1',
-        docId: 'doc-module-1',
-        name: '订单模块',
-        nodes: [],
-        edges: [],
-        groups: [],
-      },
-    });
-
-    expect(client.request).toHaveBeenCalledWith('/app/document', {
-      method: 'PUT',
-      body: expect.objectContaining({
-        docId: 'doc-module-1',
-        docContent: expect.any(String),
-      }),
-    });
-  });
-
-  it('rejects saving a resource without a linked document', async () => {
-    const resource = {
-      serviceId: 'svc-fallback',
-      serviceName: '兜底库',
-      dbtype: 'mysql' as const,
-    };
-    const schemaBundle = {
-      scannedAt: '2026-05-21T07:00:00.000Z',
-      draft: {
-        id: 'svc-fallback',
-        name: '兜底库',
-        databaseType: 'mysql' as const,
-        tables: [],
-      },
-      metadata: {
-        id: 'svc-fallback',
-        name: '兜底库',
-        databaseType: 'mysql' as const,
-        tables: [],
-      },
-      physical: {
-        id: 'svc-fallback',
-        name: '兜底库',
-        databaseType: 'mysql' as const,
-        tables: [],
-      },
-      physicalDrift: {
-        tables: [],
-        matchedCount: 0,
-        metadataMissingCount: 0,
-        physicalOnlyCount: 0,
-        driftedTableCount: 0,
-        driftedColumnCount: 0,
-      },
-    };
-    const client = {
-      request: vi.fn(async (path: string) => {
-        if (path === '/app/document/list/app-1?docType=tableDesign') {
-          return [];
-        }
-        if (path === '/app/document') {
-          return undefined;
-        }
-        throw new Error(`Unexpected request: ${path}`);
-      }),
-    } as unknown as LocodeApiClient;
-
-    await expect(
-      writeLocodeDatabaseResourceTableDesign(client, {
-        applicationId: 'app-1',
-        resource,
-        schemaBundle,
-        document: {
-          id: 'svc-fallback',
-          name: '兜底库',
-          databaseType: 'mysql' as const,
-          nodes: [],
-          edges: [],
-          groups: [],
-        },
-      }),
-    ).rejects.toThrow('必须指定 docId');
-    expect(client.request).not.toHaveBeenCalled();
   });
 });
 

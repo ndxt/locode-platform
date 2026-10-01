@@ -1,4 +1,4 @@
-import { createBlankDatabaseDocument } from './document';
+import { createEmptyDatabaseDocument } from './document';
 import type { DatabaseERDocument, DatabaseType } from './types';
 
 export type MockDatabasePresetKey = 'local-postgresql' | 'production-mysql' | 'integration-oracle';
@@ -18,7 +18,7 @@ const MOCK_DATABASE_PRESETS: Array<{
     name: '测试 MySQL',
     type: 'mysql',
     legacyNames: ['生产 MySQL'],
-    createContent: createBlankDatabaseDocument,
+    createContent: createEmptyDatabaseDocument,
   },
   { key: 'integration-oracle', name: '集成 Oracle', type: 'oracle' },
 ];
@@ -36,7 +36,7 @@ function createMockResource(
   type: DatabaseType,
 ): MockDatabaseResource {
   const preset = findMockPreset(key);
-  const createContent = preset?.createContent ?? createBlankDatabaseDocument;
+  const createContent = preset?.createContent ?? createEmptyDatabaseDocument;
   const content = createContent(name, type);
   return {
     key,

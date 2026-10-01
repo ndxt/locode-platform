@@ -3,6 +3,8 @@ package net.locode.platform.resource.utils;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.database.utils.FieldType;
+import net.locode.platform.resource.po.DataService;
+import net.locode.platform.resource.transaction.AbstractDBConnectPools;
 import org.apache.commons.lang3.StringUtils;
 
 import java.sql.Connection;
@@ -14,6 +16,18 @@ import java.util.*;
 /** Strict JDBC evidence. No SQL execution, inferred defaults, or partial-success fallback. */
 public final class JdbcTableVerification {
     private JdbcTableVerification() {
+    }
+
+    public static JSONObject read(DataService resource, String tableName) throws SQLException {
+        try (Connection connection = AbstractDBConnectPools.getDbcpConnect(resource)) {
+            String schema = resource.getExtProps() == null ? null : resource.getExtProps().getString("schema");
+            if (StringUtils.isBlank(schema) && StringUtils.containsIgnoreCase(resource.getDatabaseUrl(), "oracle"))
+                schema = resource.getUsername().toUpperCase(Locale.ROOT);
+            if (StringUtils.isBlank(schema)) schema = connection.getSchema();
+            JSONObject result = read(connection, schema, tableName);
+            if (!connection.getAutoCommit()) connection.commit();
+            return result;
+        }
     }
 
     public static JSONObject read(Connection connection, String schema, String tableName)

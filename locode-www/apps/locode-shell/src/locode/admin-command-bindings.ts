@@ -2623,13 +2623,11 @@ export function createLocodeAdminCommandBindings({
           'locode.database.createTableDesignDocument': (payload: unknown) =>
             createLocodeTableDesignDocumentEntry(
               locodeDatabaseCommandContext,
-              locodeDatabaseApi,
               (payload ?? {}) as { docName: string },
             ),
           'locode.database.deleteTableDesignDocument': (payload: unknown) =>
             deleteLocodeTableDesignDocumentEntry(
               locodeDatabaseCommandContext,
-              locodeDatabaseApi,
               (payload ?? {}) as { docId: string },
             ),
           'locode.database.openTableDesignDocument': (payload: unknown) =>

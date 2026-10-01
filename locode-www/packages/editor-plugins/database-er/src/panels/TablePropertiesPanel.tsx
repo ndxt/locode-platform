@@ -4,7 +4,7 @@ import { useDatabaseEditState, type DatabaseEditSession } from '../edit-sessions
 import type { DatabaseResourceSummary, TablePropertyValues } from '../types';
 import type { TableManagerEditState } from './TableManager';
 
-export interface TablePropertiesPanelProps {
+interface TablePropertiesPanelProps {
   editSession?: DatabaseEditSession | undefined;
   values: TablePropertyValues;
   resourceName: string;

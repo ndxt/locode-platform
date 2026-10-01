@@ -1,16 +1,16 @@
 import type { DatabaseCompareResult } from '../types';
-
-const normalizeName = (value: string) => value.trim().toUpperCase();
+import { normalizeDatabaseIdentifier } from '../table-identity';
 
 /** Resolve from published metadata, never from a graph, physical or draft ID. */
 export function resolveTableDataSource(
   result: DatabaseCompareResult | undefined,
   tableName: string,
 ) {
-  const name = normalizeName(tableName);
+  const name = normalizeDatabaseIdentifier(tableName);
   const matches =
-    result?.metadataSnapshot.tables.filter((table) => normalizeName(table.tableName) === name) ??
-    [];
+    result?.metadataSnapshot.tables.filter(
+      (table) => normalizeDatabaseIdentifier(table.tableName) === name,
+    ) ?? [];
   if (!result) return { reason: '正在读取数据库元数据，请稍候。' };
   if (matches.length > 1)
     return { reason: '表名对应多份元数据，暂时无法确定数据来源，请检查元数据登记。' };
@@ -22,7 +22,7 @@ export function resolveTableDataSource(
     };
   }
   const physical = result.physicalDrift.tables.find(
-    (table) => normalizeName(table.tableName) === name,
+    (table) => normalizeDatabaseIdentifier(table.tableName) === name,
   );
   if (physical?.status === 'metadata_missing_in_physical') {
     return {

@@ -18,26 +18,17 @@ export type {
   DatabaseResourceEditorResult,
   OpenDatabaseResourceEditorPayload,
 } from './components/DatabaseResourceEditorHost';
-export {
-  createBlankDatabaseDocument,
-  createEmptyDatabaseDocument,
-  normalizeDatabaseDocument,
-} from './document';
+export { createEmptyDatabaseDocument, normalizeDatabaseDocument } from './document';
 export {
   cloneDatabaseSchemaBundle,
   cloneDraftDatabaseSnapshot,
   cloneMetadataDatabaseSnapshot,
   clonePhysicalDatabaseSnapshot,
-  cloneRemoteDatabaseSnapshot,
   createDatabaseSchemaBundle,
-  createDatabaseSchemaApplyRequest,
   createEmptyDraftDatabaseSnapshot,
   createEmptyMetadataDatabaseSnapshot,
   createEmptyPhysicalDatabaseSnapshot,
-  createEmptyPhysicalDriftResult,
-  normalizeDatabaseSchemaReadResponseDto,
   syncDocumentWithSchemaBundle,
-  toRemoteDatabaseSnapshot,
 } from './adapters';
 export { computePhysicalDrift } from './compare';
 export {
@@ -47,8 +38,8 @@ export {
 } from './resource-adapters';
 export * from './types';
 
-export { tableIdentityKey, requireTableIdentity } from './table-identity';
-export type { DatabaseTableReference, DatabaseDesignResource } from './table-identity';
+export { tableIdentityKey, normalizeDatabaseIdentifier } from './table-identity';
+export type { DatabaseDesignResource } from './table-identity';
 export { migrateTableDesign } from './table-design-migration';
 export type { TableDesignV2, TableDesignTable } from './table-design-migration';
 export type { DatabaseTablePublishPreview } from './types';

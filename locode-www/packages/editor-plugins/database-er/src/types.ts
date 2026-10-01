@@ -454,67 +454,6 @@ export interface InteractiveRelationEdge extends Edge<InteractiveRelationEdgeDat
   type: 'relation';
 }
 
-export interface DatabaseSchemaReadColumnDto {
-  name: string;
-  type: string;
-  label?: string;
-  primaryKey?: boolean;
-  foreignKey?: boolean;
-  comment?: string;
-  length?: number;
-  scale?: number;
-  fieldType?: string;
-  notNull?: boolean;
-  autoIncrement?: boolean;
-  defaultValue?: string;
-  raw?: Record<string, unknown>;
-}
-
-export interface DatabaseSchemaReadTableDto {
-  id: string;
-  name: string;
-  tableLabelName?: string;
-  tableComment?: string;
-  groupIds?: string[];
-  position: { x: number; y: number };
-  columns: DatabaseSchemaReadColumnDto[];
-}
-
-export interface DatabaseSchemaReadResponseDto {
-  id: string;
-  name: string;
-  databaseType?: DatabaseType;
-  tables: DatabaseSchemaReadTableDto[];
-}
-
-export interface DatabaseSchemaApplyColumnDto {
-  name: string;
-  type: string;
-  isPrimaryKey?: boolean;
-  isForeignKey?: boolean;
-  comment?: string;
-  notNull?: boolean;
-  autoIncrement?: boolean;
-  defaultValue?: string;
-}
-
-export interface DatabaseSchemaApplyTableDto {
-  id: string;
-  tableName: string;
-  groupIds?: string[];
-  position: { x: number; y: number };
-  columns: DatabaseSchemaApplyColumnDto[];
-}
-
-export interface DatabaseSchemaApplyRequestDto {
-  id: string;
-  name: string;
-  databaseType?: DatabaseType;
-  scannedAt: string;
-  pushPreview: string[];
-  tables: DatabaseSchemaApplyTableDto[];
-}
-
 export interface ColumnCompareState {
   tableName: string;
   columnName: string;

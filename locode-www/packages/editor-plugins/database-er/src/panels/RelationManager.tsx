@@ -1,3 +1,4 @@
+import { normalizeDatabaseIdentifier } from '../table-identity';
 import { useState } from 'react';
 import { Alert, Button, Input, Select } from 'antd';
 import { EditorDrawer } from '@shenbi/editor-ui/editor-drawer';
@@ -42,8 +43,10 @@ export function RelationManager({
       return;
     }
     if (
-      new Set(details.map((detail) => detail.parentColumn.toUpperCase())).size !== details.length ||
-      new Set(details.map((detail) => detail.childColumn.toUpperCase())).size !== details.length
+      new Set(details.map((detail) => normalizeDatabaseIdentifier(detail.parentColumn))).size !==
+        details.length ||
+      new Set(details.map((detail) => normalizeDatabaseIdentifier(detail.childColumn))).size !==
+        details.length
     ) {
       setError('同一个字段不能重复映射');
       return;

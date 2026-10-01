@@ -41,7 +41,7 @@ Diff 按钮 runDiff(forceRemoteScan: true)
       draft    ：readLocodeDatabaseDraftSchema（/res/table 系列只读接口）
       metadata ：readLocodeDatabaseMetadataSchema（/res/meta 系列只读接口，refreshMetadata=true 时强制刷新）
       physicalDrift = computePhysicalDrift(metadata, physical)   —— ③↔① 的物理漂移
-  → writeSchemaBundlePersistence 结果持久化
+  → writeSchemaBundleContext 更新结构上下文及缓存（不保存设计文件）
   → 'locode.database.readCachedSchemaBundle' 取回
   → 前端 compareDatabaseSchemas(设计文档, metadata, {draftSnapshot, physicalDrift})
                                                             database-er compare.ts:1609
@@ -50,6 +50,10 @@ Diff 按钮 runDiff(forceRemoteScan: true)
 
 扫描以后台任务形式运行（右下角任务栏"数据库 Diff · {资源名}"，带 current/total 进度）。
 多数据库资源的设计文档按 resource 分组分别扫描、分别比对后汇总（compare.ts:1621-1674）。
+
+设计文件通过普通 VFS 保存与回读，以 docId 寻址，并沿用版本/CAS 保护。
+结构扫描只更新上下文，不构造或覆盖文件布局；表与字段代码的匹配共用
+`normalizeDatabaseIdentifier`（去除首尾空格并转大写），业务属性名、默认值及表达式保持原值。
 
 ## 4. 缓存与 force 语义
 

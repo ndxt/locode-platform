@@ -9,7 +9,6 @@ import {
   createDatabaseSchemaBundle,
   createEmptyMetadataDatabaseSnapshot,
   createEmptyPhysicalDatabaseSnapshot,
-  createEmptyPhysicalDriftResult,
 } from '@shenbi/editor-plugin-database-er';
 
 describe('draft table properties persistence', () => {
@@ -88,7 +87,6 @@ describe('draft table properties persistence', () => {
         id: resource.serviceId,
         name: resource.serviceName,
       }),
-      physicalDrift: createEmptyPhysicalDriftResult(),
     });
     const restored = parseLocodeDatabaseModuleTableDesignContent(
       createLocodeDatabaseModuleTableDesignContent(resource, bundle),

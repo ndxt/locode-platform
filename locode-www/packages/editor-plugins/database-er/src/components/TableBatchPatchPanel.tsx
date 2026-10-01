@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Alert, Checkbox, Input, Modal, Select, Table } from 'antd';
 import type { TableOperationRow } from '../table-operations';
+import { normalizeDatabaseIdentifier } from '../table-identity';
 
 export type TableBatchAction = 'tableProps' | 'columnProps' | 'addColumn' | 'deleteColumn';
 export const tableBatchLabels: Record<TableBatchAction, string> = {
@@ -75,7 +76,7 @@ export function TableBatchPatchPanel({
       return;
     }
     const props: Record<string, unknown> =
-      action === 'tableProps' ? {} : { columnName: columnName.trim().toUpperCase() };
+      action === 'tableProps' ? {} : { columnName: normalizeDatabaseIdentifier(columnName) };
     if (metadata) props[property] = clear ? null : value;
     if (action === 'addColumn') props.fieldType = columnType;
     setBusy(true);

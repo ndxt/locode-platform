@@ -1,3 +1,4 @@
+import { normalizeDatabaseIdentifier } from './table-identity';
 import type { DatabaseERDocument, DatabaseResourceSummary, DatabaseSchemaBundle } from './types';
 import { ALL_DATABASE_GROUP_ID } from './document';
 
@@ -10,11 +11,11 @@ export function addDesignMembers(
   groupId: string,
 ): DatabaseERDocument {
   const part = bundle.byResource?.[resource.serviceId] ?? bundle;
-  const names = new Set(tableNames.map((name) => name.toUpperCase()));
+  const names = new Set(tableNames.map(normalizeDatabaseIdentifier));
   const nodes = document.nodes.map((node) => {
     if (
       node.data.resourceId !== resource.serviceId ||
-      !names.delete(node.data.tableName.toUpperCase())
+      !names.delete(normalizeDatabaseIdentifier(node.data.tableName))
     )
       return node;
     return {
@@ -29,8 +30,12 @@ export function addDesignMembers(
     };
   });
   for (const name of names) {
-    const draft = part.draft.tables.find((table) => table.tableName.toUpperCase() === name);
-    const metadata = part.metadata.tables.find((table) => table.tableName.toUpperCase() === name);
+    const draft = part.draft.tables.find(
+      (table) => normalizeDatabaseIdentifier(table.tableName) === name,
+    );
+    const metadata = part.metadata.tables.find(
+      (table) => normalizeDatabaseIdentifier(table.tableName) === name,
+    );
     const table = draft ?? metadata;
     if (!table) throw new Error(`表 ${name} 没有可关联的设计或元数据，请刷新后重试`);
     nodes.push({

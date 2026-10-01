@@ -1,4 +1,4 @@
-import { tableIdentityKey } from './table-identity';
+import { normalizeDatabaseIdentifier, tableIdentityKey } from './table-identity';
 import { canPublishTable } from './compare-kind';
 import type {
   DatabaseCompareResult,
@@ -36,7 +36,7 @@ export interface TableOperationResult {
   message: string;
 }
 export const tableOperationKey = (name: string, resourceId?: string) =>
-  resourceId ? tableIdentityKey(resourceId, name) : name.trim().toUpperCase();
+  resourceId ? tableIdentityKey(resourceId, name) : normalizeDatabaseIdentifier(name);
 
 // Callers freeze the database/view/selection scope before showing the review dialog.
 export function buildTableOperationRows(

@@ -69,15 +69,6 @@ public interface MetaDataManager {
     JSONArray syncDb(String databaseCode, String recorder, String[] tableNames);
 
     /**
-     * 同步数据库中单个表信息，反向工程
-     * @param databaseCode 数据源id
-     * @param recorder 操作人员
-     * @param tableName 同步的表格
-     * @param tableId 指定ID，这个是可选的
-     */
-    void syncSingleTable(String databaseCode, String recorder, String tableName, String tableId);
-
-    /**
      * 更新元数据信息
      * @param metaTable 元数据信息
      */

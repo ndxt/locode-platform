@@ -606,7 +606,6 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
         listResources: vi.fn(async () => [resource]),
         readPhysicalSchema: vi.fn(async () => physical),
         scanSchemaBundle: vi.fn(async () => scannedBundle),
-        writeResourceTableDesign: vi.fn(async () => undefined),
       } as unknown as import('./database-resources').LocodeDatabaseResourceApi;
       const context = { applicationId: projectId, filesystem, persistence };
       const opened = await openLocodeDatabaseResourceDraft(context, api, {

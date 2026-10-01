@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  createDatabaseSchemaBundle,
-  createDatabaseSchemaApplyRequest,
-  normalizeDatabaseSchemaReadResponseDto,
-  syncDocumentWithSchemaBundle,
-  toRemoteDatabaseSnapshot,
-} from './adapters';
-import { buildDisplayNodes, compareDatabaseSchemas, createMockRemoteSnapshot } from './compare';
+import { createDatabaseSchemaBundle, syncDocumentWithSchemaBundle } from './adapters';
+import { buildDisplayNodes, compareDatabaseSchemas } from './compare';
 import { createEmptyDatabaseDocument } from './document';
 
 describe('database schema adapters', () => {
@@ -14,7 +8,7 @@ describe('database schema adapters', () => {
     const table = {
       id: 'draft',
       resourceId: 'db',
-      tableName: 'external',
+      tableName: ' external ',
       tableLabelName: '外部MiXeD',
       tableComment: '描述MiXeD',
       deleteTagField: 'isValid=MiXeD',
@@ -24,7 +18,7 @@ describe('database schema adapters', () => {
       position: { x: 0, y: 0 },
       columns: [
         {
-          name: 'item_code',
+          name: ' item_code ',
           type: 'VARCHAR',
           propertyName: 'itemCode',
           label: '字段MiXeD',
@@ -65,110 +59,9 @@ describe('database schema adapters', () => {
       name: 'ITEM_CODE',
       displayName: 'itemCode',
     });
-    expect(bundle.draft.tables[0]?.columns[0]?.name).toBe('item_code');
-  });
-
-  it('normalizes different wire payload styles into the same remote snapshot', () => {
-    const camelPayload = {
-      id: 'remote-1',
-      name: '订单库',
-      databaseType: 'mysql',
-      tables: [
-        {
-          id: 'table-1',
-          tableName: 'CUSTOMER',
-          groupIds: ['group-trade'],
-          position: { x: 10, y: 20 },
-          columns: [
-            {
-              name: 'CUSTOMER_ID',
-              type: 'INT',
-              isPrimaryKey: true,
-              notNull: true,
-              autoIncrement: true,
-              comment: '客户主键',
-            },
-          ],
-        },
-      ],
-    };
-
-    const snakePayload = {
-      schema_id: 'remote-1',
-      schema_name: '订单库',
-      db_type: 'mysql',
-      table_list: [
-        {
-          table_id: 'table-1',
-          table_name: 'CUSTOMER',
-          group_ids: ['group-trade'],
-          pos_x: 10,
-          pos_y: 20,
-          fields: [
-            {
-              column_name: 'CUSTOMER_ID',
-              column_type: 'INT',
-              is_primary_key: 1,
-              is_not_null: 'Y',
-              is_auto_increment: 'true',
-              column_comment: '客户主键',
-            },
-          ],
-        },
-      ],
-    };
-
-    const camelSnapshot = toRemoteDatabaseSnapshot(
-      normalizeDatabaseSchemaReadResponseDto(camelPayload),
-    );
-    const snakeSnapshot = toRemoteDatabaseSnapshot(
-      normalizeDatabaseSchemaReadResponseDto(snakePayload),
-    );
-
-    const stripRaw = (value: unknown): unknown => {
-      if (Array.isArray(value)) {
-        return value.map(stripRaw);
-      }
-      if (value && typeof value === 'object') {
-        return Object.fromEntries(
-          Object.entries(value)
-            .filter(([key]) => key !== 'raw')
-            .map(([key, entry]) => [key, stripRaw(entry)]),
-        );
-      }
-      return value;
-    };
-
-    expect(stripRaw(camelSnapshot)).toEqual(stripRaw(snakeSnapshot));
-    expect(camelSnapshot.tables[0]?.columns[0]?.raw).toEqual(camelPayload.tables[0]?.columns[0]);
-    expect(snakeSnapshot.tables[0]?.columns[0]?.raw).toEqual(snakePayload.table_list[0]?.fields[0]);
-  });
-
-  it('builds a stable apply request from the persistent document and compare result', () => {
-    const document = createEmptyDatabaseDocument('demo');
-    document.nodes = [
-      {
-        id: 'table-users',
-        type: 'table',
-        position: { x: 0, y: 0 },
-        data: {
-          tableName: 'USERS',
-          columns: [{ name: 'ID', type: 'BIGINT', isPrimaryKey: true }],
-        },
-      },
-    ];
-    const compareResult = compareDatabaseSchemas(document, createMockRemoteSnapshot(document));
-    const applyRequest = createDatabaseSchemaApplyRequest(document, compareResult);
-
-    expect(applyRequest.id).toBe(document.id);
-    expect(applyRequest.name).toBe(document.name);
-    expect(applyRequest.tables.length).toBeGreaterThan(0);
-    expect(
-      applyRequest.tables.every((table) =>
-        table.columns.every((column) => !('displayStatus' in column)),
-      ),
-    ).toBe(true);
-    expect(applyRequest.pushPreview).toEqual(compareResult.pushPreview);
+    document.nodes[0]!.data.columns[0]!.raw!.columnName = 'runtime-only';
+    expect(bundle.draft.tables[0]?.columns[0]?.name).toBe(' item_code ');
+    expect(bundle.draft.tables[0]?.columns[0]?.raw?.columnName).toBe('item_code');
   });
 
   it('syncs document nodes from the union of metadata, draft and physical tables', () => {

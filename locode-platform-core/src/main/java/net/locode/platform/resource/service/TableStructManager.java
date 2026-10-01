@@ -31,14 +31,10 @@ public interface TableStructManager {
 
     TableStruct getTableStruct(String tableId);
 
-    TableStruct retrieveTableStruct(String tableId);
-
     List<TableStruct> listDatabaseTables(String databaseId, Map<String, Object> filterMap, PageDesc pageDesc);
 
     ResponseData publishTable(TableStruct struct, UserInfo recorder);
 
     ResponseData publishDatabaseTables(String databaseId, com.alibaba.fastjson2.JSONArray targets, UserInfo recorder);
-
-    void batchCreateColumns(TableStruct existingStruct, TableStruct newStruct);
 
 }

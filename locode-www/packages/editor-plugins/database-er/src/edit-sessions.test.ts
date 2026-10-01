@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { createBlankDatabaseDocument } from './document';
+import { createEmptyDatabaseDocument } from './document';
 import { DatabaseEditSessions } from './edit-sessions';
 import { readWorkspaceProtection } from '@shenbi/editor-core';
 
@@ -44,7 +44,7 @@ describe('workspace database edit sessions', () => {
       notify = fn;
       return () => {};
     });
-    const document = createBlankDatabaseDocument('file', 'design');
+    const document = createEmptyDatabaseDocument('file', 'design');
     document.protectionScope = 'unsaved-resource-test';
     document.resources = [{ resourceId: 'new-db', resourceName: 'New' }];
     store.trackDesign('file', document);

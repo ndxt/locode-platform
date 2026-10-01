@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   ALL_DATABASE_GROUP_ID,
-  createBlankDatabaseDocument,
   createEmptyDatabaseDocument,
   getVisibleDatabaseGraph,
   normalizeDatabaseDocument,
@@ -131,7 +130,7 @@ describe('database document helpers', () => {
   });
 
   it('creates blank database documents without demo groups or tables', () => {
-    const document = createBlankDatabaseDocument('测试 MySQL', 'mysql');
+    const document = createEmptyDatabaseDocument('测试 MySQL', 'mysql');
 
     expect(document.name).toBe('测试 MySQL');
     expect(document.databaseType).toBe('mysql');
@@ -231,80 +230,106 @@ describe('database document helpers', () => {
     expect(graph.edges.map((edge) => edge.id)).toEqual(['edge-a-b']);
   });
 
-  it('strips legacy demo-v1 seed content instead of migrating sample tables', () => {
-    const document = normalizeDatabaseDocument({
-      id: 'db-4',
-      name: 'demo',
-      templateVersion: 'demo-v1',
-      groups: [{ id: 'group-organization', name: '组织架构', order: 10 }],
-      nodes: [
+  it.each([
+    { format: 'runtime', templateVersion: undefined },
+    { format: 'runtime', templateVersion: 'demo-v1' },
+    { format: 'unified-v1', templateVersion: 'demo-v2' },
+    { format: 'unified-v2', templateVersion: 'demo-v3' },
+  ])(
+    'preserves user content with sample-like identities in $format ($templateVersion)',
+    ({ format, templateVersion }) => {
+      const groups = [
+        { id: 'group-organization', name: '员工业务', order: 10 },
+        { id: 'group-trade', name: '客户业务', order: 20 },
+      ];
+      const nodes = [
         {
-          id: 'table-department',
+          id: 'table-customer',
           type: 'table',
-          position: { x: 0, y: 0 },
-          data: { tableName: 'DEPARTMENT', columns: [] },
+          position: { x: 80, y: 120 },
+          data: {
+            resourceId: 'db',
+            tableName: 'CUSTOMER',
+            tableLabelName: '真实客户',
+            tableComment: 'Customer MiXeD',
+            checkVersionField: 'versionId',
+            writeOptLog: 'T',
+            groupIds: ['group-trade'],
+            columns: [{ name: 'ID', type: 'BIGINT', isPrimaryKey: true }],
+          },
         },
         {
           id: 'table-employee',
           type: 'table',
-          position: { x: 0, y: 0 },
-          data: { tableName: 'EMPLOYEE', columns: [] },
+          position: { x: 400, y: 120 },
+          data: {
+            resourceId: 'db',
+            tableName: 'EMPLOYEE',
+            groupIds: ['group-organization', 'group-trade'],
+            columns: [{ name: 'CUSTOMER_ID', type: 'BIGINT' }],
+          },
         },
-      ],
-      edges: [
+      ];
+      const edges = [
         {
-          id: 'edge-employee-department',
+          id: 'edge-sales-order-customer',
           type: 'relation',
-          source: 'table-employee',
-          target: 'table-department',
-          data: { relationType: '1:N' },
-        },
-      ],
-    });
-
-    expect(document.templateVersion).toBeUndefined();
-    expect(document.groups).toEqual([]);
-    expect(document.nodes).toEqual([]);
-    expect(document.edges).toEqual([]);
-  });
-
-  it('strips legacy demo-v2 seed content instead of keeping sample handles', () => {
-    const document = normalizeDatabaseDocument({
-      id: 'db-5',
-      name: 'demo',
-      templateVersion: 'demo-v2',
-      groups: [{ id: 'group-organization', name: '组织架构', order: 10 }],
-      nodes: [
-        {
-          id: 'table-job',
-          type: 'table',
-          position: { x: 0, y: 0 },
-          data: { tableName: 'JOB', columns: [] },
-        },
-        {
-          id: 'table-employee',
-          type: 'table',
-          position: { x: 0, y: 0 },
-          data: { tableName: 'EMPLOYEE', columns: [] },
-        },
-      ],
-      edges: [
-        {
-          id: 'edge-employee-job',
-          type: 'relation',
-          source: 'table-job',
+          source: 'table-customer',
           target: 'table-employee',
-          data: { relationType: '1:N' },
+          sourceHandle: 'source-ID',
+          targetHandle: 'target-CUSTOMER_ID',
+          data: { relationName: '实际客户关联', relationDetail: { ID: 'CUSTOMER_ID' } },
         },
-      ],
-    });
+      ];
+      const graph = {
+        id: 'user-design',
+        name: '用户设计',
+        groups,
+        templateVersion,
+        viewport: { x: 12, y: 24, zoom: 0.8 },
+      };
+      const extension = { businessOwner: 'Customer MiXeD' };
+      const content =
+        format === 'runtime'
+          ? { ...graph, nodes, edges, extension }
+          : {
+              type: 'database-er-module-table-design',
+              format: 'unified',
+              version: format === 'unified-v1' ? 1 : 2,
+              resourceId: 'db',
+              resourceName: '业务数据库',
+              resources: [{ resourceId: 'db', resourceName: '业务数据库' }],
+              extension,
+              tables: nodes.map((node) => ({
+                id: node.id,
+                resourceId: 'db',
+                tableName: node.data.tableName,
+                sources: { draft: { ...node.data, id: `draft-${node.id}` } },
+              })),
+              graph: {
+                ...graph,
+                tables: nodes.map((node) => ({
+                  id: node.id,
+                  tableName: node.data.tableName,
+                  position: node.position,
+                  groupIds: node.data.groupIds,
+                })),
+                relations: edges,
+              },
+            };
+      const document = normalizeDatabaseDocument(content);
 
-    expect(document.templateVersion).toBeUndefined();
-    expect(document.groups).toEqual([]);
-    expect(document.nodes).toEqual([]);
-    expect(document.edges).toEqual([]);
-  });
-
+      expect(document.nodes.map((node) => node.id)).toEqual(nodes.map((node) => node.id));
+      expect(document.nodes[0]).toMatchObject(nodes[0]);
+      expect(document.nodes[1]).toMatchObject(nodes[1]);
+      expect(document.groups).toEqual(groups);
+      expect(document.edges).toEqual(edges);
+      expect(document.templateVersion).toBe(templateVersion);
+      expect(document.viewport).toEqual(graph.viewport);
+      expect((document.tableDesignSource ?? document).extension).toEqual(extension);
+      expect(content).toMatchObject({ extension });
+    },
+  );
   it('strips display and runtime fields from persisted document content', () => {
     const hoverColumn = () => {};
     const document = normalizeDatabaseDocument({

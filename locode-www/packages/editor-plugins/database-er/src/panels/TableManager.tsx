@@ -1,5 +1,6 @@
+import { normalizeDatabaseIdentifier } from '../table-identity';
 import { useDatabaseEditState, type DatabaseEditSession } from '../edit-sessions';
-import { EditorDrawer, resolveEditorDrawerHeight } from '@shenbi/editor-ui/editor-drawer';
+import { EditorDrawer } from '@shenbi/editor-ui/editor-drawer';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Button } from 'antd';
 import {
@@ -113,8 +114,6 @@ export interface TableManagerProps {
     | ((column: ColumnDef, values: MetadataColumnBehaviorPersistenceFields) => void | Promise<void>)
     | undefined;
 }
-
-export const resolveTableManagerHeight = resolveEditorDrawerHeight;
 
 function isReadonlyColumn(column: DisplayColumn, hasPersistentSource: boolean, readOnly?: boolean) {
   const editStatus =
@@ -607,7 +606,9 @@ function toPersistedColumns(columns: readonly EditableDisplayColumn[]): ColumnDe
       const fieldType = normalizeDisplayText(column.fieldType) ?? resolveColumnFieldType(column);
       const label = normalizeDisplayText(column.label);
       const nextColumn: ColumnDef = {
-        name: (normalizeDisplayText(column.name) ?? `NEW_COLUMN_${index + 1}`).toUpperCase(),
+        name: normalizeDatabaseIdentifier(
+          normalizeDisplayText(column.name) ?? `NEW_COLUMN_${index + 1}`,
+        ),
         type: fieldType,
         fieldType,
         isPrimaryKey: Boolean(column.isPrimaryKey),
@@ -822,10 +823,10 @@ export function TableManager({
     // The document owns draft membership. A compare refresh may temporarily mark every
     // display row as a projection; that must not erase persisted draft columns.
     const displayedByName = new Map(
-      displayColumns.map((column) => [column.name.trim().toUpperCase(), column]),
+      displayColumns.map((column) => [normalizeDatabaseIdentifier(column.name), column]),
     );
     return documentNode.data.columns.map<DisplayColumn>((column) => {
-      const displayed = displayedByName.get(column.name.trim().toUpperCase());
+      const displayed = displayedByName.get(normalizeDatabaseIdentifier(column.name));
       const comparison = displayed && !displayed.isProjected ? displayed : displayNode.data;
       return {
         ...displayed,
@@ -894,7 +895,7 @@ export function TableManager({
     () =>
       new Map(
         (metadataColumns ?? []).map(
-          (column) => [column.name.trim().toUpperCase(), column] as const,
+          (column) => [normalizeDatabaseIdentifier(column.name), column] as const,
         ),
       ),
     [metadataColumns],
@@ -1489,7 +1490,7 @@ export function TableManager({
         minWidth: 72,
         resizable: false,
         renderCell: ({ row }) => {
-          const metadataColumn = metadataColumnsByName.get(row.name.trim().toUpperCase());
+          const metadataColumn = metadataColumnsByName.get(normalizeDatabaseIdentifier(row.name));
           const enabled = Boolean(metadataColumn && onConfigureMetadataColumn);
           return (
             <span className="er-table-drawer__rdg-checkbox-cell">
