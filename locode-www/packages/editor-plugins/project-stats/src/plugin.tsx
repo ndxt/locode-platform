@@ -32,8 +32,6 @@ export function createProjectStatsPlugin(
           icon: LayoutDashboard,
           order: options.activityOrder ?? 5,
           section: 'main',
-          // 打开项目时左侧默认选中本项（order 小于 files 的 30，两者并存取先者）。
-          active: true,
           target: { type: 'panel', panelId: PROJECT_STATS_PRIMARY_PANEL_ID },
           relatedViewIds: [PROJECT_STATS_OVERVIEW_VIEW_ID],
         },

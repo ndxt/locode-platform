@@ -829,6 +829,7 @@ interface StoredLayoutState {
   showAssistantPanel?: boolean;
   activeAuxiliaryPanelId?: string;
   activePrimaryPanelId?: string;
+  activeActivityItemId?: string;
   showFileContextPanel?: boolean;
   activeFileContextTabId?: string;
   sidebarSize?: number;
@@ -2938,6 +2939,23 @@ export function AppShell({
           } else if (nextState.activePrimaryPanelId !== undefined) {
             setActivePrimaryPanelId(nextState.activePrimaryPanelId);
           }
+          if (
+            !hasWorkbenchPanelSync &&
+            (nextState.activeActivityItemId !== undefined ||
+              nextState.activePrimaryPanelId !== undefined)
+          ) {
+            const restoredActivityItem = resolvedActivityItems.find(
+              (item) => item.id === nextState.activeActivityItemId && !item.hidden,
+            );
+            const activityItemId = restoredActivityItem?.id ?? defaultActivityItemId;
+            const activityItem = resolvedActivityItems.find((item) => item.id === activityItemId);
+            setActiveActivityItemId(activityItemId);
+            if (activityItem) {
+              setActivePrimaryPanelId(
+                resolveActivityItemPanelId(activityItem, primaryPanels) ?? '',
+              );
+            }
+          }
           if (hasWorkbenchPanelSync) {
             setShowFileContextPanel(typeof workbenchPanelSyncId === 'string');
           } else if (nextState.showFileContextPanel !== undefined) {
@@ -3036,6 +3054,9 @@ export function AppShell({
     initialWorkbenchModeId,
     layoutHydrated,
     workspaceId,
+    resolvedActivityItems,
+    defaultActivityItemId,
+    primaryPanels,
   ]);
 
   React.useEffect(() => {
@@ -3055,6 +3076,7 @@ export function AppShell({
       showInspector,
       showConsole,
       activePrimaryPanelId,
+      activeActivityItemId,
       activeWorkbenchModeId,
       showFileContextPanel,
       activeFileContextTabId,
@@ -3082,6 +3104,7 @@ export function AppShell({
   }, [
     activeFileContextTabId,
     activePrimaryPanelId,
+    activeActivityItemId,
     activeWorkbenchModeId,
     activeAuxiliaryPanelId,
     activityBarOrder,

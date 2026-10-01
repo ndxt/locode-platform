@@ -1335,6 +1335,68 @@ describe('AppShell', () => {
     });
   });
 
+  it.each([undefined, 'stats', 'removed'])(
+    '恢复项目导航标签 %s，缺失时使用默认文件标签',
+    async (savedItemId) => {
+      const adapter: WorkspacePersistenceAdapter = {
+        getJSON: vi.fn().mockResolvedValue({ activeActivityItemId: savedItemId }),
+        setJSON: vi.fn().mockResolvedValue(undefined),
+        remove: vi.fn().mockResolvedValue(undefined),
+      };
+      const plugins = [
+        defineEditorPlugin({
+          id: 'plugin.navigation-memory',
+          name: 'Navigation Memory',
+          contributes: {
+            activityBarItems: ['stats', 'files'].map((id, order) => ({
+              id,
+              label: id,
+              icon: MockIcon,
+              order,
+              active: id === 'files',
+              target: { type: 'panel' as const, panelId: `${id}-panel` },
+            })),
+            primaryPanels: ['stats', 'files'].map((id) => ({
+              id: `${id}-panel`,
+              label: id,
+              render: () => <div>{id} navigation content</div>,
+            })),
+          },
+        }),
+      ];
+      render(
+        <AppShell
+          workspaceId="navigation-project"
+          persistenceAdapter={adapter}
+          plugins={plugins}
+        />,
+      );
+      const expectedItemId = savedItemId === 'stats' ? 'stats' : 'files';
+      await waitFor(() => {
+        expect(screen.getByText(`${expectedItemId} navigation content`)).toBeInTheDocument();
+        expect(adapter.setJSON).toHaveBeenCalledWith(
+          'navigation-project',
+          'layout',
+          'workbench',
+          expect.objectContaining({ activeActivityItemId: expectedItemId }),
+        );
+      });
+      fireEvent.click(
+        screen.getByRole('button', { name: expectedItemId === 'stats' ? 'files' : 'stats' }),
+      );
+      await waitFor(() => {
+        expect(adapter.setJSON).toHaveBeenCalledWith(
+          'navigation-project',
+          'layout',
+          'workbench',
+          expect.objectContaining({
+            activeActivityItemId: expectedItemId === 'stats' ? 'files' : 'stats',
+          }),
+        );
+      });
+    },
+  );
+
   it('会通过自定义 persistenceAdapter 读写布局状态', async () => {
     const adapter: WorkspacePersistenceAdapter = {
       getJSON: vi.fn().mockResolvedValue({
