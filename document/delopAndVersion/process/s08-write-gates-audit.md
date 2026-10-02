@@ -1,6 +1,6 @@
 # S08 同项目恢复与写入门禁核对
 
-核对日期：2026-10-02。第 1～7 节保留前两切片核对过程，第 8 节为接线结果；第 2 节的“尚需补”是最初发现，不表示这些入口现在仍未实现。恢复持久编排与公开路由已接并通过定向 Maven 测试；三类 DDL 已实际迁移、新 API 已本地部署，登录/代理及缺 generation、非法 Restore 请求的实际拒绝检查通过。实际 MySQL 竞态、真实恢复与运行完整基线、远端 Git 和浏览器验收仍待完成，S08 尚未完成整步验收。最新证据以[当前进度](project-version-and-release-progress.md)为准。
+核对日期：2026-10-02。第 1～7 节保留前两切片核对过程，第 8 节为接线结果；第 2 节的“尚需补”是最初发现，不表示这些入口现在仍未实现。恢复持久编排与公开路由已接并通过定向 Maven 测试；三类 DDL 已实际迁移、新 API 已本地部署，登录/代理及缺 generation、非法 Restore 请求的实际拒绝检查通过。实际 MySQL 竞态、真实恢复与运行完整基线、远端 Git 和浏览器验收仍待完成，S08 尚未完成整步验收。最新证据以[当前进度](project-version-and-release-progress.md)及末节实际filter链修复为准；用户已因压缩要求暂停研发。
 
 ## 1. 当前可以复用的能力
 
@@ -148,3 +148,11 @@ metadata 发布预览已删除 GET 自愈写入，明确发布才改变状态。
 Restore 原键事务及准确采集最新 16 项 H2 全通过：CREATE/UPDATE/REMOVE/REUSE、一次计数和回执同事务、异常回滚、实际 UserRole/正式模块/共享表阻断、先证明旧表再移除关联、仅控制字段变化无计数，以及锁内配置 revision 再核验。`captureInVersionTransaction` 必须已有 VERSION scope 与平台事务，复用同一原生 loader/assemble，读取自己的未提交正文及预计计数；已在实际 Apply callback 内采集，并与 DB_APPLIED checkpoint 同事务保存。它不能在 CONTENT/no-scope 或独立读事务使用。
 
 `ProjectRestoreManager/Impl` 已实现固定历史 SHA、源/保护两包先持久、锁内原键 apply、DB_APPLIED 后确切产物与前向 Git。不可变恢复结果树在同一数据库事务内存入原 operation CLOB，后续 Git 失败显示 DB_APPLIED_GIT_PENDING；显式重试只补原产物/原 Git 阶段，后来的普通内容编辑不会被回采。准确大树与普通日志限额分开，公开回执隐藏树及路径。原结果损坏、已经记录的 ZIP 丢失/损坏或配置/generation/HEAD 漂移都拒绝继续，不增加自动恢复。已同步严格七字段合同、Controller、恢复预览/确认和真实 replacement/UI。两轮当前定向 Maven 分别 31/31（Apply/operation/decoder）和 31/31（编排/Artifact/CLOB），均无跳过；H2/本地 bare 不是实际 MySQL read-view/gap/collation、运行行完整基线、远端或浏览器验收。
+
+## 9. 实际结构化header过滤链修复与暂停边界（2026-10-02）
+
+真实TestDB独占数据服务的表草稿POST虽携带原冻结X-Project-Generations，但XssHttpServletRequestWrapper把JSON引号转成HTML entity，ProjectWriteTargetResolver因无法解析返回611。已仅对该结构化header（大小写无关）保留raw；统一resolver继续严格验证canonical string map，普通文本header和参数的HTML转义保留。没有绕开门禁、补GET新generation或放宽资源App集合。
+
+真实XssFilter链4项与Gate H2 16项合计20/20通过、0跳过，日志project-generation-xss-filter-tests.log。随后双阶段构建并在8080部署PID25944；相同冻结TestDB:'0'创建/发布类别表实际成功。发布客户端超时后只读核实publishStatus S、正式metadata/物理3列与验证成功，未重放。申请表未创建，B/C未绑定；原专用test六表三视图最终DDL/原行摘要不变。
+
+local-mysql使用已有H2 session，领域数据仍locodetest；本地Redis rate-limit关闭避免原登录500，生产默认未改。7账号真实登录通过。用户现在要求暂停，后续MySQL竞态、实际Restore与运行数据完整保护仍是未完成验收，不以本次header/单表发布证明整步完成。秘密与receipt只留ACL私有目录，精确恢复点见当前交接。

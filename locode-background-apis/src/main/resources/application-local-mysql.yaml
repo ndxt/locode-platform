@@ -1,0 +1,17 @@
+# Local integration against the configured MySQL development database.
+# Session persistence uses the existing H2 store; domain data remains in MySQL.
+framework:
+  session-redis:
+    enabled: false
+  session:
+    cookie-secure: false
+  # The local integration profile does not require the remote Redis rate limiter.
+  rate-limit:
+    enabled: false
+
+platform:
+  timed-tasks:
+    flow-enabled: false
+    third-auth-cleanup-cron: '-'
+    flow-data-cleanup-cron: '-'
+    flow-archive-cron: '-'

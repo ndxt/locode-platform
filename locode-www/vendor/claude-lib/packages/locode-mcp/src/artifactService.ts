@@ -836,6 +836,13 @@ export class LocodeArtifactService {
     artifact: LocodeArtifactInput,
     existing?: LocodeArtifactRef,
   ): string | undefined {
+    if (
+      artifact.fileType === 'page' ||
+      artifact.fileType === 'mobile' ||
+      artifact.fileType === REACT_PAGE_FILE_TYPE
+    ) {
+      return normalizeString(artifact.moduleId) ?? existing?.moduleId;
+    }
     if (artifact.fileType !== 'api' && artifact.fileType !== 'flow') return undefined;
     return (
       normalizeString(artifact.moduleId) ??
@@ -3219,6 +3226,7 @@ export class LocodeArtifactService {
         ...common,
         pageId: artifact.fileId,
         pageName: artifact.name,
+        moduleId: artifact.moduleId,
         pageDefinition: buildReactPageDraftPageDefinition(
           artifact.input.source ?? '',
           artifact.input.modules,
@@ -3233,6 +3241,7 @@ export class LocodeArtifactService {
         ...common,
         pageId: artifact.fileId,
         pageName: artifact.name,
+        moduleId: artifact.moduleId,
         ...splitPageSchemaForDraft(schema),
       };
     }

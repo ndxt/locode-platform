@@ -1,21 +1,25 @@
-# 必要时新会话首条提示词
+# 新会话首条提示词
 
-用户最新要求持续在当前会话执行，不按小切片交接停止；仅频繁上下文压缩导致效率低时使用本提示词。
+用户因频繁上下文压缩明确要求暂停，并保存代码/文档后由新会话继续。复制下面全文即可；本次未自动创建新会话。
 
 ~~~text
-继续 D:\projects\centit\locode-platform 的“项目版本与发布”实施。先读取根 AGENTS.md、document/delopAndVersion/process/session-handoff-20261002.md 和 project-version-and-release-progress.md；修改现代前端前读 locode-www/AGENTS.md。按已确认计划接续，不重新做全仓审计或方案设计。
+继续 D:\projects\centit\locode-platform 的“项目版本与发布”实施，恢复上次明确暂停的研发。
 
-当前 master，检查点12746d1af及恢复提交6c36664e4已推送，随后冷Git/UI/no-op/迁移修复的最新commit/工作树以Git log和进度为准。保留未提交及未跟踪文件。不要改动无关 document/metadata/process/task-histories.md；用户已授权继续提交并推送本任务代码。另一份版本 task-histories 也不为格式清理整文件转码，两份历史都保留未纳入本轮提交。
+先读根 AGENTS.md、document/delopAndVersion/process/session-handoff-20261002.md、project-version-and-release-progress.md；修改前端前读 locode-www/AGENTS.md。按交接接续，不重新审计或设计。master最新提交及推送状态以git log/status为准（此前12746d1af、6c36664e4、76fdd8cba均已推送，之后还有暂停检查点）。保留未提交/未跟踪文件，两份document/metadata/process/task-histories.md与document/delopAndVersion/process/task-histories.md均保持原样、排除本任务提交。已授权提交并推送相关代码/文档，持续完成；不按小段另起会话。
 
-上一切片 S08/S11 当前源码收尾已完成：Java编译、Apply8/ConfigurationDAO2、实际Role/ontology/shared table-meta门禁、MCP627中626通过/1既有跳过、前端真实clean replacement和相关typecheck/定向测试通过。各轮重叠，不代表全仓通过。不要重新做这些已完成接线或用发送时GET新generation绕过保护。
+S08/S11源码与Restore持久事务/前向编排/原产物重试、MCP剩余失败、真实clean replacement、冷Git、导入UI和严格no-op已接并测试；不要重做。最新XSS结构化header修复Java20/20、page/mobile/React模块原owner修复MCP定向80/80+type-check通过，最新core/API已双阶段构建部署。各轮重叠；不是全仓或完整验收。
 
-Restore 已接完整固定SHA计划、源/保护双包先持久、锁内原键Apply与配置复核、captureInVersionTransaction准确原生结果树和DB_APPLIED同事务存原operation CLOB、前向Git/原结果阶段重试、严格七字段公开合同/路由与工作台Restore/diff。两轮最新定向Maven各31/31零跳过，shell43文件726项全过。不可用REQUIRES_NEW capture或apply后另事务回采当前内容，Git重试只补原结果不采后来编辑；准确树或已登记ZIP损坏拒绝。UI复用真实clean replacement，未知回执旧冻结session保留tracking并明确阻止重复恢复，不通过GET新代数解冻旧任务。三项dev origin失败已按直接import.meta.env读取与测试隔离修复，无需用户修改.env.local。不要重做这些已完成接线，不加worker/自动恢复/兼容通道。
+平台/开发库是192.168.134.250:30308/locodetest；版本三DDL已实际迁移。用户批准当前平台创建TestDB/B/C，已创建（租户Toftxj8v、PM UserD），不再询问测试位置。可复用document/model-design/process/test-ontplogy-case.md账号，既有TestOnt01/02未覆盖。专用OA业务库192.168.137.63:30308/test可创建/删除测试表；两库实际连接通过但曾瞬断。用户已授权H2 session配置：当前local-mysql领域仍MySQL、session已有H2、本地Redis限流关闭；7账号登录通过。当前后端PID25944、http://127.0.0.1:8080/apis，5173代理/apis/locode；启动/停止先重新核实真实进程，不把旧PID1192当端口。
 
-保持原生JSON和统一PrettyFormat，Git全量/原主键，交换支持部分追加，同包导入B/C主键独立。现有Git/发布/交换/导入实现复用，不重写；无SSH、无历史兼容，避免二期框架。实际B/C目前只有模块/目录H2独立分配/落库证据，不是完整MySQL/UI验收。
+TestDB模块、角色/UserRole、流程dvOaApprover/leaveReview、专用服务GMNv2cAOQp2jqIdX6zEuKA和Git配置已实际建立，仅TestDB W绑定，B/C未绑定。TestDB Git configRevision1，隔离开发dv-version-t01-20261002、发布dv-release-t01-20261002、tag前缀dv-t01-；HTTP读取VERIFIED，产品写NOT_VERIFIED，无产品远端commit/tag。
 
-冷Git私有remote refs、原父链CAS、导入资源/精确版本/RolePower复合键UI、在线旧gitlab-sync清理和严格no-op均已接并通过最新定向测试。shell/preview构建成功，最后RolePower小修已做定向DOM/typecheck/格式检查，未重跑整包。operation/import_mapping/release新DDL已在真实locodetest隔离演练/备份后应用，原89项目身份/计数保留；旧API13204已备份停止，双阶段构建及pnpm frozen install成功，新Java17 API PID1192本地部署。登录及直连/5173代理12 GET、非法Restore和缺generation实际拒绝检查通过。这些不是真实业务恢复/导入或远端验收。
+最小起点是T01：先安全读取C:/Users/codef/.locode/version-work/2026-10-02/t01-table-live.json。类别已完成：草稿L024uyIoRLKwsJi0YQ8BRw，正式twJq9Y_AeqDc9ClRdTiISQ，物理dv_oa_leave_category，3列及verification通过，原test六表三视图最终不变。publish超时但后端成功，已只读核实，绝不重放或重建。申请表create从未发送，草稿/正式/物理均无，下一步只创建/预览/原fingerprint发布申请表并核实；用t01-table-payloads/request.post.draft.json真实14列，generation仍原CONTENT基线0，服务写map原来仅TestDB:'0'，若事实漂移必须按原保护拒绝/建立明确新工作，不能重标旧任务。
 
-TestDB/OA来源与实际验收边界见交接。秘密从私有目录安全读取，不输出/提交，不重复索要Token。配置probe/H2不能替代TestDB OA。只有实际Git访问必要才检查VPN；重建遵守AGENTS双阶段构建和相关依赖安装。浏览器先前协议策略拒绝不可绕过。
+随后核真实OptDataScope列容量/A-M权限、补文档、正式table IDs与原workspace baseRevision。t01-artifact-bindings.json已分配十工件ID，不重新分配；三页六API一步flow原生草案位于私有t01-artifacts，离线validation通过、真实stage/commit/发布/运行未执行。私有stage-t01-artifacts.mjs硬编码误用了127.0.0.1:1192及/locode2/api；先修为实际8080及/apis并同步私有usage/guard，再核完整bindings/baseRevision/confirmation、只读preview，审核冻结原请求后原stage commit/原receipt核实。私有mock31/31及native preview1/1只是模拟证据，不是线上验收。
 
-接下来执行真实TestDB/OA、同包部分追加B/C独立键及未选sentinel、MySQL恢复/竞态/故障重试、第5/6类运行完整基线、HTTP Token远端保存/tag/下载及浏览器验收。测试位置已请求选择当前locodetest新建隔离TestDB/B/C或提供已有后端，以用户最新答复为准，不擅自认定目标。持续完成已授权工作，约60秒给简短进展，可独立代理并行，Maven统一执行。只在必须由我决策时提问；区分源码实现、测试通过、实际部署与验收，持续更新进度，不按小切片停止或切换会话。
+建立真实OA/B0-D1及第5/6类运行完整基线；先在TestDB独占该业务服务时完成源正向Restore，再准备B/C共享REUSE绑定、同包整体/部分追加、独立键和未选sentinel。之后按交接推进真实MySQL竞态/故障原阶段重试、HTTP Token远端commit/tag/下载及浏览器验收。当前S15未完成；不要用配置probe/H2/离线/DOM/登录代理代替实际验收。
+
+坚持原生JSON/统一PrettyFormat，Git全量原键、交换部分追加、B/C独立；产品无SSH/历史兼容/worker自动恢复，不通过发送时获取新generation绕过保护。未知写只查询原operation/receipt，保留原请求，不盲目重放。秘密只从ACL私有目录读取，不输出、不提交，不重复索要。浏览器协议安全策略拒绝不可绕过。Maven由根代理统一用Java17且实际测试显式-DskipTests=false，skipTests打包不算测试；重启遵守AGENTS双阶段/依赖安装规则。不启动5180旧IM/定时agent。
+
+只在必须由我决策时提问，约60秒给简短进展；区分源码实现、测试通过、实际部署和验收。按本提示词恢复持续研发，完成具体工作后更新进度；只有频繁压缩使效率明显下降时再提出新会话。
 ~~~

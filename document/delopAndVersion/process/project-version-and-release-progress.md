@@ -1,35 +1,35 @@
 # 项目版本与发布实施进度
 
-用户最新指示（2026-10-02）：已授权提交并推送本任务代码，排除无关 metadata/process/task-histories.md。继续在当前会话执行；不按小切片主动换会话，只有频繁上下文压缩使当前会话效率明显降低时才另起会话。以下“下一起点”是工作顺序，不是停止本会话。
+用户最新指示（2026-10-02）：因频繁上下文压缩，现在暂停研发，提交并推送本任务代码与文档，整理新会话首条提示词。已停止新业务写入；只收尾在途请求的只读核实与交接。不自动创建新会话。两份既有 task-histories.md 均保持原样并排除提交。
 
 更新日期：2026-10-02。本记录用于逐会话交接，不记录 Token、密文或其他秘密。
 
 ## 当前状态
 
-用户已确认方案并要求连续推进。**以本页及[续接记录](session-handoff-20261002.md)为当前事实入口**；[备用首条提示词](next-session-prompt.md)仅在需要新会话时使用。任务检查点 `12746d1af` 和恢复提交 `6c36664e4` 已推送；随后冷 Git 缓存、导入资源/精确版本 UI、在线旧同步清理、严格 no-op 回执及 MySQL 迁移表达式修复已完成定向验证，本轮统一提交以 Git log 为准。operation/mapping/release 三类 DDL 已实际应用，新 Java17 API 已在本地 8080 部署，登录、5173 代理及实际拒绝检查通过。三项 dev origin 测试失败已修复，无需用户改本地配置。下一工作顺序是确认 TestDB 位置并执行 OA、完整 MySQL B/C、真实恢复/运行基线、远端 GitLab 和浏览器验收；这些验收未完成，不能称一期交付。下文历史切片结果按当时记录保留，不代表当前全仓测试通过。
+用户已明确批准在开发平台 locodetest 创建隔离 TestDB/B/C，并使用专用 test 库存放 OA 业务表；不再等待测试位置决策。代码检查点 `12746d1af`、`6c36664e4`、`76fdd8cba` 已推送，本次暂停提交以 Git log 为准。三类版本 DDL 已实际应用于 locodetest，当前 Java17 API 使用 local-mysql/H2 session 在本地 8080 部署，7 账号登录通过；结构化 generation header 的 XSS 转义缺陷已修复，20 项 Java 测试通过并重新部署。MCP 页面模块归属修复的相关 80 项测试及 type-check 通过。TestDB 模块、角色、用户角色、流程上下文、资源和 Git 配置已真实创建，类别表发布已由只读回读核实成功；申请表和十个 OA 工件尚未真实提交。完整 MySQL B/C、真实恢复及第5/6类运行基线、产品远端 commit/tag 与浏览器验收尚未完成，不能称一期交付。**以本页及[交接记录](session-handoff-20261002.md)为当前事实入口**；[新会话首条提示词](next-session-prompt.md)用于恢复研发。历史切片结果按当时记录保留，各轮有重叠，不代表当前全仓通过。
 
 ## S0～S15 当前状态（2026-10-02）
 
 S0 为方案确认，原实施表从 S01 开始。源码、测试、部署和验收分别记录；步骤未满足实际验收前不标为整步完成。
 
-| 阶段 | 当前证据 | 剩余工作 |
+| 阶段 | 源码/测试与实际进展 | 未完成的验收 |
 | --- | --- | --- |
-| S0 方案 | 已确认一期范围、原生 JSON、Git 全量/交换部分追加、B/C 独立键 | 无待决策业务规则 |
-| S01 契约 | 已冻结并有执行向量；恢复七字段已同步 | 随实现维护 |
-| S02 配置 | HTTP Token/设置及配置测试；5 项目迁移已验证，已本地部署 | TestDB 配置、联调 |
-| S03 采集 | 原生全量/部分采集与 typed 依赖测试通过 | OA 真实内容基线 |
-| S04 项目包 | PrettyFormat、FULL/PARTIAL、统一预检测试通过 | 真实包验收 |
-| S05 Git | 保存/历史/固定读取/重试及冷缓存原父链测试通过；已本地部署 | 实际 HTTP/GitLab 全链路 |
-| S06 映射 | 持久来源映射、B/C 独立分配测试通过 | 完整实际 B/C 验收 |
-| S07 引用/资源 | 依赖、转换、授权和配置测试通过 | 真实资源绑定验收 |
-| S08 恢复/门禁 | 门禁、恢复持久编排/重试及严格 no-op 已接；已本地部署 | MySQL 竞态、真实恢复与完整运行基线验收 |
-| S09 发布 | 正式包、tag、失败重试测试通过 | 实际远端 tag 验收 |
-| S10 交换 | 整体/部分导出、上传冻结和预检测试通过 | 真实下载/交换 |
-| S11 追加 | Apply8、配置 DAO、同包 B/C H2 测试通过 | 完整 MySQL/UI 验收 |
-| S12 Git 工作台 | Restore/diff、真实 replacement 已接；在线旧 GitLab VFS 同步入口已移除 | 浏览器验收 |
-| S13 发布/导出 UI | 面板及依赖/最终绑定显示已接；受影响应用构建通过 | 实际发布/交换交互验收 |
-| S14 导入 UI | 资源/包外文件/精确版本绑定、更新确认、缓存替换及严格 no-op 已接 | 真实 B/C、选择范围与浏览器验收 |
-| S15 全链路 | 三类 DDL 已实际应用、API 已本地部署；登录/代理 smoke 通过；T01 仅离线准备 | OA、B/C、远端与完整运行基线验收 |
+| S0 方案 | 完成：一期范围及核心规则已确认 | 无待决策业务规则 |
+| S01 契约 | 完成：原生包/命令/持久化合同及执行向量，恢复七字段已同步 | 随实现维护 |
+| S02 配置 | HTTP Token、设置及配置测试通过；5项目迁移和隔离 probe 验证；TestDB Git 配置已保存 | TestDB 远端写权限与完整联调 |
+| S03 采集 | 原生全量/部分及 typed 依赖测试通过 | OA 真实内容基线对照 |
+| S04 项目包 | PrettyFormat、FULL/PARTIAL、统一预检测试通过 | OA 真实包验收 |
+| S05 Git | 保存/历史/固定读取/原产物重试/冷缓存原父链测试通过；TestDB 只读连接 VERIFIED | 产品 HTTP/GitLab commit 全链路 |
+| S06 映射 | 持久映射、同包 B/C 独立分配/DAO测试通过 | 完整 MySQL B/C 独立键对照 |
+| S07 引用/资源 | 依赖、转换、授权和配置测试通过；TestDB 实际绑定专用 test 数据服务 | 完整真实绑定/引用闭合 |
+| S08 恢复/门禁 | 门禁、同事务结果/DB_APPLIED、恢复编排/原重试/no-op已接并测试；真实 header 缺陷修复已部署 | MySQL 竞态、真实恢复、完整运行数据保持 |
+| S09 发布 | 正式包、tag、失败重试测试通过 | 产品远端正式 tag 验收 |
+| S10 交换 | 整体/部分导出、上传冻结/预检测试通过 | 真实下载/交换 |
+| S11 追加 | Apply8、配置 DAO2、同包 B/C H2测试通过；原七项已复跑 | 完整 MySQL/UI 追加、sentinel保护 |
+| S12 Git 工作台 | Restore/diff/真实 clean replacement 已接；旧在线 GitLab VFS 同步入口已移除 | 实际浏览器恢复交互 |
+| S13 发布/导出 UI | 面板/依赖/最终绑定已接；受影响应用构建与定向测试通过 | 实际发布/交换交互 |
+| S14 导入 UI | 资源/包外依赖/精确版本/更新确认/缓存替换/no-op已接并测试 | 实际 B/C、范围选择和浏览器交互 |
+| S15 全链路 | 部分完成：DDL/本地部署/登录代理；TestDB/B/C及OA基础对象真实创建，类别表已发布 | 申请表、OA工件/运行B0-D1、B/C、恢复、远端及浏览器全链路 |
 
 用户进一步确认：现有 Git/版本接口没有真实投入使用、没有其他调用。两控制器按新目标直接改造，废弃接口及旧合同直接删除，不保留兼容路由、旧格式读取、旧来源映射迁入或双实现。能满足目标的 Git 与原生领域读取、导入主键替换实现优先改造复用；归档不使用业务 codec 格式转换，其他活动领域行为和用户数据仍须保护。
 
@@ -214,3 +214,57 @@ Restore 缓存窄核对完成：页面/流程草稿及本体文档每次直接�
 实际迁移私有备份/原DDL/精确行摘要在 `C:/Users/codef/.locode/version-work/2026-10-02/schema-applied-20261002-205454-009e49a8/`；隔离演练记录在 `schema-20261002-205100-4bc106e1/`，旧JAR及启动/HTTP日志同属私有目录，秘密不进仓库。MySQL8.0.30、lower_case_table_names=1、max_allowed_packet=50MiB；超大恢复结果的数据库传输容量与统一包256MiB上限有区别，当前小样例不需调全局参数，不宣称任意256MiB结果可写成功。
 
 接下来在本会话做真实 TestDB/OA、部分追加、B/C独立键/未选哨兵、运行第5/6类基线、恢复与Git故障、发布tag/下载及浏览器验收。当前TestDB位置选择仍待用户回答；只需确定在现locodetest新建隔离TestDB/B/C还是提供已有后端，不需要用户修dev origin测试或手动执行构建/迁移。上述本地部署/拒绝检查不能替代这些验收，S08/S11/S15不标整步完成。
+
+## 暂停检查点：真实 T01 准备、H2 session 与 header 修复（2026-10-02）
+
+本节覆盖前文较早“无TestDB/仅离线/PID1192/等待位置答复”的状态。用户已批准当前平台创建隔离项目，随后因频繁压缩明确要求暂停研发并提交推送；已停止所有新写，只读核实在途发布后各代理已停工。暂无必须由用户决策或手动执行的事项。
+
+### 数据库、session 和本地部署
+
+- 版本schema隔离演练及真实迁移使用开发库 **192.168.134.250:30308/locodetest**，不是专用test；operation/mapping/release三DDL已应用，原89项目行及原版本0行保留。
+- 专用业务库 **192.168.137.63:30308/test** 两次实际连接验证通过（MySQL8.0.30），允许测试建/删表。其原6空表+3视图已备份并最终证明DDL/行摘要不变。3视图原查询已有1356错误，不修既有definer/依赖。实测建表、UTF8、事务insert/update/rollback与精确probe清理通过。期间发生TCP/SQL超时，最终两库只读连接又成功；不能声称链路永不重置。
+- 用户明确允许H2保存session。新增 `locode-background-apis/src/main/resources/application-local-mysql.yaml`：关闭session Redis，使用现有H2SessionPersistenceConfig；本地Redis rate-limit也关闭，流程定时任务关闭。领域JDBC仍是locodetest，生产默认配置未改。实际H2文件位置 `D:/projects/RunData/locodeHome/dbs/locode-sessions`。
+- 当前API **PID25944**、**http://127.0.0.1:8080/apis**；5173代理 `/apis/locode`。7个现有账号真实登录/currentUser/loginInfo/userPower通过；最后UserD代理与TestDB查询通过。core安装/API重新打包成功，skipTests不算测试；此前正规pnpm frozen install成功。停服务前须重新核实际PID，不把PID当端口。
+- 首次H2启动的MySQL握手EOF使13548启动失败但仍占JAR；已核实停止。29184随后成功，再因header修复重建替换为25944。打包一次rename失败后清理已确认失败JVM并重试成功，不影响其他Java进程。
+
+### 已真实创建的对象
+
+| 对象 | 已存事实 |
+| --- | --- |
+| TestDB / B / C | 均在租户Toftxj8v，PM UserD；identity分别Ss0PwEnzQviyzayuRcTodw / DQtkiA7rR8Ss7qfMzcqOFw / F2NW7NYjRumZAM8j369EXg；generation创建为0，本轮只有CONTENT写，尚无VERSION操作 |
+| TestDB模块 | common TestDB_common；类别wLBQmRWxS7ml-MuBN19yPQ；申请审批1QuNM-HzROi-jlx-8AjRAw |
+| 项目角色/成员 | applicant R5g25tjpve、approver Rv9cj4fen5，UserA Urlk7ejo和UserB Uscubjwi按正常UserRole已分配；A/M权限及scope尚未创建 |
+| 流程上下文 | request模块已创建dvOaApprover业务角色和leaveReview阶段；NodeInfo的BJ不是FlowRoleDefine字段。workTeam固定UserB，无真实流程实例 |
+| 专用数据服务 | GMNv2cAOQp2jqIdX6zEuKA，连接专用test；正常testConnect与create成功，仅TestDB默认W绑定。B/C未绑定；TestOnt01/02未覆盖 |
+| TestDB Git配置 | configRevision1，HTTP testlocorepo；开发dv-version-t01-20261002、发布dv-release-t01-20261002、tag前缀dv-t01-；最新连接READ_VERIFIED/VERIFIED，branchCount1，两隔离分支未存在、写NOT_VERIFIED，无产品远端commit/tag |
+| 类别表 | 草稿L024uyIoRLKwsJi0YQ8BRw，正式metadata twJq9Y_AeqDc9ClRdTiISQ，publishStatus S；物理dv_oa_leave_category，3列CATEGORY_ID varchar32 PK NOT NULL、CATEGORY_NAME varchar80 NOT NULL、ENABLED varchar1 NOT NULL；正式propertyName为categoryId/categoryName/enabled，验证code0 |
+| 申请表 | **未创建**：create从未发送，草稿/正式/物理均无；下一会话只继续它，不重建或重发布类别表 |
+
+类别发布使用真实preview及原fingerprint；客户端60秒超时后，后台实际完成。已只读核实草稿/正式/物理，并将原pending转confirmed-readback，**没有重放publish**。正常平台建表具备外部DDL副作用；版本恢复/导入不可执行这种发布。
+
+### 本轮代码修复与验证边界
+
+| 变更/验证 | 结果 |
+| --- | --- |
+| 结构化header | 实际 `/res/table` 首次返回611，原因XssHttpServletRequestWrapper转义JSON引号。现在仅case-insensitive X-Project-Generations保留raw，由ProjectWriteTargetResolver严格解析；其他文本header/参数仍HTML转义 |
+| Java定向 | `ProjectGenerationHeaderFilterTest,ProjectWriteGateManagerH2Test` **20/20，0失败/0跳过**；真实filter chain、非法/缺失map、大BIGINT、普通XSS行为均核对；随后重新部署，原冻结TestDB:'0'创建/发布实际成功 |
+| MCP模块 | page/mobile/React page不再丢显式或原owner moduleId，原PageDraft与持久preparedRequest保留；相关4测试文件 **80/80**、type-check、4目标Prettier通过。原跨代拒绝、准确POST、未知原回执恢复回归没有放宽 |
+| MCP历史全套 | 前一检查点627中626通过/1既有跳过；本轮只重跑相关80，不宣称最新全套MCP已再跑 |
+| OA私有正文 | 三页/六API/单步flow共10份真实native草案，统一validation true/0 issues、离线HTTP0/写0；Gateway引用及11 VM/stub检查通过，未运行真实Nashorn/API |
+| 私有stage入口 | guard mock31/31、十工件native模拟preview1/1（10upserts/4directories/owner/正式metadata引用/不可变原请求）；均模拟边界，真实stage/commit/发布/运行未执行 |
+| 整包前端 | dev origin三失败已修，定向23/23；Restore提交时shell43文件726全过。本轮后续更改只定向测试，不宣称最新整包/全仓通过 |
+
+私有stage helper尚有明确错误：`stage-t01-artifacts.mjs` hardcode **127.0.0.1:1192 + /locode2/api**，误用了旧PID；未真实执行，下一会话须先改为实际 **127.0.0.1:8080 + /apis** 并同步私有usage/guard。这不是产品源码缺陷。context尚缺实际baseRevision、正式申请表ID及confirmation；bindingsReady=false严格阻断。修正地址和填写baseline是新工作，不可借此给原未知/过期任务换generation。
+
+### 私有材料与精确恢复起点
+
+唯一私有根目录 `C:/Users/codef/.locode/version-work/2026-10-02/`，有ACL。凭据、tokens、密文、DB备份、API payload及日志不提交。用户账号来源为仓库 `document/model-design/process/test-ontplogy-case.md`，不要在新文档复写密码。
+
+- `t01-table-live.json`、`t01-table-readonly-reconciliation.json`、`t01-category-formal-columns-final.json`：类别完成证据/原超时、request未发；原冻结service map仅TestDB:'0'。
+- `t01-table-payloads/request.post.draft.json`、`column-readback-expectations.json`：申请14列；native fieldType string/decimal/datetime，U/N为UUID32，days decimal(8,2)。不能按旧意图S/N/D或UUID22生成。
+- `t01-live-state.json`保存创建时回执，projectRevision会因后续CONTENT写增长，不能拿其旧revision当实时baseline。`t01-artifact-bindings.json`保存已分配十工件原键；**不重新分配**。其中source资源正式ID/baseRevision/confirmation仍需补齐；`t01-module-role-live.json`、`t01-flow-context-live.json`、`t01-user-identities.json`有实际回读。
+- `t01-artifacts/`：10份JSON、validation evidence、stage-t01-artifacts.mjs和stage-entry-usage.md。MCP目录运行 `node --import tsx <私有entry> --help`/`--offline`；真实preview只通过stdin接受认证与原冻结事实，审核同一预览后原stage commit。不能把离线或mock通过解释成可运行。
+- `db_connection.py`及`test_db_connection.py`用于两库；`t01_api_client.py`支持headers/代理和既有用户登录，返回包装与错误严格核对。服务密码仅在私有已建资源中；test用户粘贴的尾部HTML空格已按实际认证解决，不需用户再提供。
+- `project-generation-xss-filter-tests.log`、`h2-session-auth-preflight.json`、`json-header-deployment-smoke.json`、`json-header-core-install.log`、`json-header-api-package-retry.log`、`json-header-backend.stdout.log`保存本轮证据。
+
+恢复后：先读现有receipt→完成申请表→核实际OptDataScope列容量（注解16而生成UUID22，不猜/截断）和A/M授权→准备原要求文档、冻结真实workspace baseline→修私有入口地址、预览/提交10工件→正常发布并执行OA建立第5/6类基线及B0/D1。源正向Restore先保持TestDB独占业务服务，之后才准备B/C REUSE绑定/追加/独立键/sentinel。不要重做已完成S08/S11编排、重新采旧操作、提前共享资源或发送时GET新generation。

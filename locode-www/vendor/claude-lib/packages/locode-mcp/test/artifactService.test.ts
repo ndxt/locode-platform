@@ -4029,7 +4029,7 @@ test('LocodeArtifactService creates missing fileId drafts and updates shared fil
   ]);
   assert.equal(stage.ok, true);
   assert.equal(stage.artifacts[0]?.operation, 'create');
-  assert.equal(stage.artifacts[0]?.moduleId, undefined);
+  assert.equal(stage.artifacts[0]?.moduleId, 'business-module');
   const result = await service.commitStage(stage.stageId!);
   const writes = requests.filter((request) => request.body);
   assert.equal(writes.length, 1);
@@ -4039,7 +4039,7 @@ test('LocodeArtifactService creates missing fileId drafts and updates shared fil
   assert.equal(directoryNode.name, '目录');
   assert.equal(pageNode.parentId, directoryNode.id);
   assert.equal(pageNode.remoteId, 'page1');
-  assert.equal(readRecord(operations[1]!.draft).moduleId, undefined);
+  assert.equal(readRecord(operations[1]!.draft).moduleId, 'business-module');
   const tree = await service.listFileTree();
   assert.ok(tree.nodes.some((node) => node.id === 'empty-dir'));
   assert.equal(statusPosts.length, 1);
@@ -4093,7 +4093,7 @@ test('LocodeArtifactService keeps module grouping independent from workspace dis
     },
   ]);
   assert.equal(stage.ok, true);
-  assert.equal(stage.artifacts[0]?.moduleId, undefined);
+  assert.equal(stage.artifacts[0]?.moduleId, 'business');
   assert.equal(stage.artifacts[0]?.path, 'Design/Page.page.json');
 });
 

@@ -11,6 +11,11 @@ external agents. The agent chooses and assembles artifacts using the `locode`, `
 `locode-api`, and `locode-flow` skills, then uses these tools for context, validation, staging, and
 confirmed atomic workspace draft commits. Publishing is a separate explicit operation.
 
+Page, mobile and React page stages retain the reviewed artifact `moduleId` in the native
+PageDraft payload, alongside API and flow ownership. The module travels in the persisted
+workspace prepared request; commit does not recalculate it from a path or later caller edits.
+An uncertain commit retains that same request and reads its original operation receipt.
+
 `context_get` returns a compact application/module index, complete artifact counts and default
 module IDs. It does not return all draft bodies or raw backend records. Module pages and
 `file_search` use offset/limit (default 50, maximum 100), stable ID order, total/hasMore/nextOffset;
@@ -353,7 +358,8 @@ request uncertain. Later invocations only read the native operation receipt; a m
 receipt resolves it without another POST. Unknown, denied or mismatched receipts stay unresolved.
 The exact request and original identities are retained; this does not automatically publish drafts.
 
-Workspace paths are independent of business modules. Pages have no required module. APIs keep their
+Workspace paths are independent of business modules. Page modules remain optional; an explicitly
+selected module or the existing page's recorded owner is retained in its native draft. APIs keep their
 selected business module and new unclassified APIs use the application's common module. Flows require
 an explicit business module for variables, roles, organizations and stages. Context inventory queries
 are application-wide. No `_files` or `_flow` modules are created or used as file containers.
