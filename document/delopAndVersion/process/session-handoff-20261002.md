@@ -1,5 +1,25 @@
 # 项目版本与发布：会话交接（2026-10-02）
 
+## 最新 UI 只读验核切片（2026-10-03）
+
+本节更新当前 UI 状态，其余实现、后端测试、部署和原操作身份沿用下节。用户已在右侧 IAB 原 TestDB 登录并明确授权工具检查；根代理正常获取同一 existing IAB tab3，实际为 UserD/Tydmpovh。本次没有 URL/协议拒绝，没有绕过。旧拒绝保留为当时历史，不再当作当前阻塞或等待用户人工结果。
+
+| 实际只读范围 | 本次结果与边界 |
+| --- | --- |
+| 四版本页签/Git | 四个页签均实际打开，分支正确；已有 D1 `ee7821c99500a68e51fae29d7305a25b0289cd40` 和恢复前向 `028ced498fb4692b1fd54395ea1af68f4d8ba9b8` 历史/正文及四文件 diff 可读，没有重新保存或恢复 |
+| diff 呈现修复 | 原长 JSON 将两列各撑至约46742px；窄 CSS 只改 `repeat(2, minmax(0, 1fr))` 和两 section 的 `minWidth: 0`，原 JSON 文本保持。既有前端测试7/7、app-settings typecheck、目标 Prettier、白名单 diff-check 通过。Vite HMR 实测 viewport816、两 section 约360px且都在可见区，pre 约46740px正文内部滚动；修正 JPEG 已保存 |
+| B0/下载 | B0 页面显示已发布，最终收束在该页，无 spinner/Alert。原一次下载点击后20秒工具未收到事件，落盘 **NOT_VERIFIED**；SDK120秒及无成功 toast 不足判为产品 bug，没有额外下载或重发。旧 API ZIP 字节证明不冒充浏览器下载通过 |
+| 导出/导入面板 | 导出只读显示61对象/54文件，ALL及目录选择可见；导入 ZIP 选择控件可见。未 preview、upload、plan 或执行写交互，未把控件可见当作闭包选择/确认通过 |
+| D1/metadata | 申请页 D1 标题、mine `optDesc=' D1'`、冻结审批节点 D1 名称可读。metadata 画布/drawer 优先正式元数据，没有 D1 正常；Git D1 原生 draft 正文实际 tableId `Uzd4jTskRX2BMbpgJm7BOQ`、DV_OA_LEAVE_REQUEST、tableComment末D1、publishStatus W，`git-d1-request-draft.ax.txt/.jpg`已保存。当前draftModel画布未测，不发布来让正式对象变D1 |
+| 原 OA 数据 | UserD 已有授权的表数据界面显示两启用类别、原三申请 APPROVED/REJECTED/PENDING及09:00；没有提交/审批，没有用此替代 A/B 运行角色的 UI 再验 |
+| B/C 呈现 | 已有目录、D1页面和 sentinel JSON 可读；tasks/flows/loadTask 属性分别使用 B `NjNM_osnR426DrhXrMUq2A`、C `klQphpCDQGOKIOR7AlnzcQ`。独立键/110声明引用仍以原实际证明为准，任意脚本跨项目运行未验证 |
+
+本轮只新增上述前端窄修及只读 UI 观察，没有新增后端构建/部署/测试，下节9类85项保持上轮证据身份。前端7项实际输出未另存日志，不虚构日志文件。私有 `s15-browser-readonly-observed-20261003/observed.json` SHA `c69c036466f49f312aed16755a7d53cbf4e6fe460de8014f5a81d031238ea50b`、proofDigest `8350e080bf111aed02e0b1d6322e828b5b41884686df1426b44c3d68930454d7`；同目录 `record.md` SHA `88a3af45f966d9b9a0ee2fd6e4cce5235539bd50bff769ed4d5d1f096425bd1e`，JPEG/AX 位于 `ui-browser-20261003-evidence`。12项观察为9 PASS/2 PARTIAL/1 NOT_VERIFIED，S15仍未完成；旧清单/失败/private proof不改，最新提交以git log核实。
+
+浏览器前后完整85对象（locotest82表+1视图，testapp2表）schema/typed rows零变化。before snapshotDigest `ca6f5ff35618a3c7c16a6d6cb19e5f2a5f69d7193f9432c32777e001a28e2201`，after `b0d534dfbfc378f4276ac9a1d8e2a1729e82f975cc264ca900f450772625cd6f`；reviewDigest `ee8618406f6f0fa3e3597a32686a5315a35deed76027977115a27d3ff0e31a82`，allSchemasUnchanged/allColumnsAndRowValuesCompared/allTablesAndViewsCompared均true，tableSetChanges/allClassifiedDifferences均空，不只核第5/6类行数。正常登录在before前，本结论不覆盖登录过程或整个上轮跨度runtime。Source仍75/gen1/ws25/config1/head028，B8/gen4/ws7、C6/gen3/ws5，不给旧任务重标。
+
+S15仍部分完成：浏览器下载落盘、写确认、闭包选择、clean replacement/recovery等实际交互未验证。当前不重新执行既有发布/恢复/导入/OA业务，不将只读面板通过升级为全部交互写验收。
+
 ## 最新切片（2026-10-03，持续实施）
 
 代码 `6ff759ff51f06a3e5cd152580d0967e49d52eac2` 已推送；本节覆盖后文更早状态。两份 task-histories.md 保持原样且不提交，原公司未知stage、原发布及失败记录仍保留。当前本机环境不等于公司原回执已解决。
@@ -25,7 +45,7 @@ B/C真实修复已闭合：新CURRENT FULL/申请PARTIAL ZIP SHA分别 `2feaf4d7
 
 最终fresh `wfr-aligned-final` 原生GET证明 `7a15b02689912a8fcc0d5b961deca8072248ecab071eabcd11f87f8368898879`：110/110声明引用匹配、0残留，40 opaque原字节保持；最终读回相对C repeat after全85对象零差异 review `95da81344d3b4161d7d11bf93158c0c022572139888961186e7be388df5469a2`。Source仍75/gen1/ws25/config1/head `028ced498fb4692b1fd54395ea1af68f4d8ba9b8`；B8/gen4/ws7、C6/gen3/ws5。四笔新原五字段与独立幂等键使用当时真实计数，未重标旧generation；旧EX01–04/原all-string失败史不改。
 
-单账号窗口 `workflow-reference-repair-state/run/windows/wfr-aligned-20261003.finished.json` 已finish，单认证/同一client、允许其他账号恢复，SHA `85ac6d5ebe7f110101d0fe4c8977e84e10c7d1d535674b8e15a0447c6609fcf0`。起始正常登录只原登录行两列变化，proof `2cc94a9b2b5cad29583514c0849ec6546c387d4352ca331d28f66460b3b73236`，跨窗口不虚称runtime全零。任意脚本跨项目运行未验证，本次仅声明转换及opaque原文保持。当前继续点是实际UI：浏览器URL/协议安全拒绝不可绕过，S15未完成；窗口已释放并发用户只读人工清单，等待逐项结果，不重放既有发布/恢复/导入/OA业务。最新S0–S15状态及四份独立stage proof见进度最新节。
+单账号窗口 `workflow-reference-repair-state/run/windows/wfr-aligned-20261003.finished.json` 已finish，单认证/同一client、允许其他账号恢复，SHA `85ac6d5ebe7f110101d0fe4c8977e84e10c7d1d535674b8e15a0447c6609fcf0`。起始正常登录只原登录行两列变化，proof `2cc94a9b2b5cad29583514c0849ec6546c387d4352ca331d28f66460b3b73236`，跨窗口不虚称runtime全零。任意脚本跨项目运行未验证，本切片仅声明转换及opaque原文保持。该窗口释放时曾提供用户只读人工清单；随后本次用户授权的同一 IAB 只读验核已执行，当前结果与余项见最上 UI 切片，不再将旧协议拒绝当当前阻塞，不重放既有发布/恢复/导入/OA业务。最新S0–S15状态及四份独立stage proof见进度最新节。
 
 ## 恢复研发：当前覆盖事实
 
@@ -117,7 +137,7 @@ SOURCE_ID 合同已实现并部署：导出在原生 BODY 内存中将 null 填�
 - **operation、import_mapping、release三个20261002新DDL已在真实库应用**。先只读预检/私有备份，克隆原结构的隔离演练中每脚本执行两次后才实际迁移；原89应用身份/计数和原版本0行保持，没有回填83项目。私有实际备份为 schema-applied-20261002-205454-009e49a8，隔离演练为 schema-20261002-205100-4bc106e1，均在上述private目录。MySQL8.0.30，max_allowed_packet50MiB；不能把256MiB包上限当实际DB传输容量证明。
 - 隔离配置probe DVConfig_20261002真实HTTP配置验证通过，最终清凭据/禁用Git；不是TestDB/OA。测试扩展未知字段不可假定已分类可导出。
 - 用户已批准在当前locodetest平台创建TestDB/B/C，已执行；专用业务库192.168.137.63:30308/test可创建/删除测试表。测试账号可用document/model-design/process/test-ontplogy-case.md中的现有账号。TestOnt01/02只作为既有对照，未覆盖其资源或项目。T01真实准备状态见下节。
-- 浏览器曾被协议安全策略拒绝读取本地页面，未绕过；不能换浏览器/CDP/raw UI绕过同一拒绝。DOM单元/API验证不等于实际UI验收。
+- 浏览器曾被协议安全策略拒绝读取本地页面，未绕过；不能换浏览器/CDP/raw UI绕过同一拒绝。这是当时历史；本次用户授权后同一既有 IAB tab正常读取，无协议拒绝，实际只读结果见最新UI切片。DOM单元/API验证仍不等于实际UI验收。
 
 ## 实现及验证
 

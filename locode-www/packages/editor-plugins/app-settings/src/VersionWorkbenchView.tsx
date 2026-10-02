@@ -1088,12 +1088,14 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
         }}
       >
         {diffFile && (
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-            <section aria-label="原提交正文">
+          <div
+            style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 16 }}
+          >
+            <section aria-label="原提交正文" style={{ minWidth: 0 }}>
               <strong>{diffFile.oldPath}</strong>
               <pre className="version-file-text">{diffFile.oldText}</pre>
             </section>
-            <section aria-label="新提交正文">
+            <section aria-label="新提交正文" style={{ minWidth: 0 }}>
               <strong>{diffFile.newPath}</strong>
               <pre className="version-file-text">{diffFile.newText}</pre>
             </section>
