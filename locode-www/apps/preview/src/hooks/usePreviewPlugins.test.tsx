@@ -174,6 +174,10 @@ describe('usePreviewPlugins', () => {
       result.current.find((plugin) => plugin.id === 'shenbi.plugin.project-stats');
     const first = stats();
     expect(first).toBeDefined();
+    const version = result.current.find((plugin) => plugin.id === 'project-version');
+    expect(version?.contributes?.workbenchViews?.map((view) => view.id)).toContain(
+      'project-version',
+    );
     rerender({ applicationId: 'app-1', userCode: 'user-1', tenantRole: 'tenantOwner' });
     expect(stats()).toBe(first);
     rerender({ applicationId: 'app-2', userCode: 'user-1', tenantRole: 'tenantOwner' });

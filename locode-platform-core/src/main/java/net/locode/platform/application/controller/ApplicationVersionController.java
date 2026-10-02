@@ -12,6 +12,7 @@ import net.locode.platform.application.service.ProjectGitManager;
 import net.locode.platform.application.service.ProjectImportManager;
 import net.locode.platform.application.service.ProjectImportPlanManager;
 import net.locode.platform.application.service.ProjectReleaseManager;
+import net.locode.platform.application.service.ProjectRestoreManager;
 import net.locode.platform.application.utils.GitConfigValidator;
 import net.locode.platform.application.utils.ProjectArchiveIO;
 import net.locode.platform.application.utils.ProjectArchiveSupport;
@@ -41,6 +42,27 @@ public class ApplicationVersionController extends BaseController {
     @Autowired private ProjectExchangeManager exchangeManager;
     @Autowired private ProjectImportPlanManager importPlans;
     @Autowired private ProjectImportManager importManager;
+    @Autowired private ProjectRestoreManager restoreManager;
+
+    @Operation(summary = "预览固定提交的全项目开发态恢复", description = "同项目FULL DRAFT原键恢复，列出新增、修改、移除和保护诊断，不写项目内容")
+    @PostMapping("/{applicationId}/restore-plans")
+    @WrapUpResponseBody
+    public JSONObject restorePlan(@PathVariable String applicationId, @RequestBody JSONObject body,
+                                  HttpServletRequest request) throws Exception {
+        if (body == null || !body.keySet().equals(java.util.Set.of("sourceCommitId"))
+                || !(body.get("sourceCommitId") instanceof String commitId) || !commitId.matches("[0-9a-f]{40}")) {
+            throw GitConfigValidator.error("invalid_request");
+        }
+        return restoreManager.plan(applicationId, commitId, SessionDataUtils.assertGetSessionUser(request));
+    }
+
+    @Operation(summary = "执行冻结的全项目开发态恢复", description = "原键开发内容、代数、确切恢复产物和回执同事务提交，随后创建向前Git提交，不执行发布或物理DDL")
+    @PostMapping("/{applicationId}/restores")
+    @WrapUpResponseBody
+    public JSONObject restore(@PathVariable String applicationId, @RequestBody JSONObject body,
+                              HttpServletRequest request) throws Exception {
+        return restoreManager.execute(applicationId, body, SessionDataUtils.assertGetSessionUser(request));
+    }
 
     @Operation(summary = "预览全量发布计划", description = "冻结已发布页面、接口、流程与元数据表结构，不创建提交或标签")
     @PostMapping("/{applicationId}/release-plans")
@@ -154,6 +176,7 @@ public class ApplicationVersionController extends BaseController {
         if (original.getType() == ApplicationVersionOperation.Type.SNAPSHOT) return projectGitManager.retrySnapshot(applicationId, operationId, user);
         if (original.getType() == ApplicationVersionOperation.Type.RELEASE) return releaseManager.retry(applicationId, operationId, user);
         if (original.getType() == ApplicationVersionOperation.Type.IMPORT) return importManager.retry(applicationId, operationId, user);
+        if (original.getType() == ApplicationVersionOperation.Type.RESTORE) return restoreManager.retry(applicationId, operationId, user);
         throw GitConfigValidator.error("invalid_request");
     }
 

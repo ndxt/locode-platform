@@ -78,8 +78,11 @@ class ProjectRestoreApplyManagerH2Test {
             Assertions.assertEquals("Historical module", env.moduleName("original-update"));
             Assertions.assertEquals("Restored module", env.moduleName("original-create"));
             Assertions.assertEquals(0, env.count("F_MODULE_INFO", "MODULE_ID='original-remove'"));
-            Assertions.assertEquals(2, env.count("F_MODULE_INFO", "APPLICATION_ID='B'"));
+            Assertions.assertEquals(3, env.count("F_MODULE_INFO", "APPLICATION_ID='B'"));
             Assertions.assertEquals("DB_APPLIED", env.phase());
+            ProjectArchivePackage frozen = ProjectRestoreAppliedArchiveSupport.read(env.operation());
+            assertCapturedModule(frozen, "Historical module", "8");
+            Assertions.assertEquals(frozen.manifest().getString("contentDigest"), result.getString("restoreContentDigest"));
             JSONObject workspace = env.workspace();
             JSONObject sync = workspace.getJSONObject("workspaceSync");
             Assertions.assertEquals("v2", sync.getString("mode"));
@@ -115,6 +118,7 @@ class ProjectRestoreApplyManagerH2Test {
             Assertions.assertEquals(0, env.count("F_MODULE_INFO", "MODULE_ID='original-create'"));
             Assertions.assertEquals(originalWorkspace, env.workspace().toJSONString());
             Assertions.assertEquals("ARTIFACT_READY", env.phase());
+            Assertions.assertNull(env.operation().getCheckpointJson()); Assertions.assertNull(env.operation().getResultJson());
             env.assertSentinels();
             env.failAfterJournal = false; env.apply(plan); env.assertCounters(8, 3);
             Assertions.assertEquals("DB_APPLIED", env.phase());
@@ -130,6 +134,7 @@ class ProjectRestoreApplyManagerH2Test {
             Assertions.assertTrue(plan.changes().stream().allMatch(value -> value.decision() == Decision.REUSE));
             String before = env.workspace().toJSONString(); JSONObject result = env.apply(plan);
             Assertions.assertFalse(result.getBooleanValue("changed")); env.assertCounters(7, 2);
+            Assertions.assertEquals("7", ProjectRestoreAppliedArchiveSupport.read(env.operation()).manifest().getString("captureRevision"));
             Assertions.assertEquals(before, env.workspace().toJSONString()); Assertions.assertEquals("DB_APPLIED", env.phase());
             env.assertSentinels();
         }
@@ -240,6 +245,64 @@ class ProjectRestoreApplyManagerH2Test {
     }
 
     @Test
+    void lockedApplyRechecksFrozenCanonicalGitConfigRevisionBeforeAnyRestoreDomainWrite() {
+        Environment env = new Environment();
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            FrozenPlan plan = env.prepareReplacement();
+            env.jdbc.update("update F_APPLICATION_INFO set GIT_CONFIG_REVISION=2 where APPLICATION_ID='B'");
+            Assertions.assertThrows(ObjectException.class, () -> env.apply(plan));
+            env.jdbc.update("update F_APPLICATION_INFO set GIT_CONFIG_REVISION=1 where APPLICATION_ID='B'");
+            for (Object configRevision : new Object[]{null, 1L, "01", "2"}) {
+                if (configRevision == null) env.operationFacts.remove("configRevision"); else env.operationFacts.put("configRevision", configRevision);
+                Assertions.assertThrows(ObjectException.class, () -> env.apply(plan));
+                Assertions.assertEquals("Current module", env.moduleName("original-update"));
+                Assertions.assertEquals(0, env.count("F_MODULE_INFO", "MODULE_ID='original-create'"));
+                Assertions.assertEquals("ARTIFACT_READY", env.phase()); Assertions.assertNull(env.operation().getCheckpointJson()); env.assertCounters(7, 2);
+            }
+            env.operationFacts.put("configRevision", "1"); env.apply(plan); env.assertCounters(8, 3);
+        }
+    }
+
+    @Test
+    void appliedCheckpointKeepsTheExactNativeTreeAfterLaterProjectWritesWithoutRecapturing() {
+        Environment env = new Environment();
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            FrozenPlan plan = env.prepareReplacement(); env.apply(plan);
+            ApplicationVersionOperation applied = env.operation();
+            Map<String, byte[]> original = ProjectArchiveIO.treeFiles(ProjectRestoreAppliedArchiveSupport.read(applied));
+            env.transaction.executeWithoutResult(status -> env.gate.execute("B", "3", env.user, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
+                env.jdbc.update("update F_MODULE_INFO set MODULE_NAME='Later project edit' where MODULE_ID='original-update'");
+                env.gate.markChanged("B"); return null;
+            }));
+            ProjectArchivePackage retry = ProjectRestoreAppliedArchiveSupport.read(env.operation());
+            assertCapturedModule(retry, "Historical module", "8"); env.assertCounters(9, 3);
+            Map<String, byte[]> recovered = ProjectArchiveIO.treeFiles(retry);
+            Assertions.assertEquals(original.keySet(), recovered.keySet());
+            original.forEach((path, bytes) -> Assertions.assertArrayEquals(bytes, recovered.get(path)));
+            JSONObject nativeApplication = JSON.parseObject(recovered.get(".locode/application.json"));
+            Assertions.assertTrue(nativeApplication.containsKey("applicationDesc")); Assertions.assertNull(nativeApplication.get("applicationDesc"));
+        }
+    }
+
+    @Test
+    void failedFinalNativeCaptureRollsBackAllRestoreWritesBeforeDbAppliedCanBeRecorded() {
+        Environment env = new Environment();
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            FrozenPlan plan = env.prepareReplacement();
+            ProjectSnapshotManager broken = Mockito.mock(ProjectSnapshotManager.class);
+            Mockito.when(broken.captureInVersionTransaction("B", env.user)).thenThrow(new IllegalStateException("Explicit final native capture failure"));
+            wire(env.restore, "snapshots", broken);
+            Assertions.assertThrows(IllegalStateException.class, () -> env.apply(plan));
+            Assertions.assertEquals("Current module", env.moduleName("original-update"));
+            Assertions.assertEquals(1, env.count("F_MODULE_INFO", "MODULE_ID='original-remove'"));
+            Assertions.assertEquals(0, env.count("F_MODULE_INFO", "MODULE_ID='original-create'"));
+            Assertions.assertEquals("ARTIFACT_READY", env.phase()); Assertions.assertNull(env.operation().getCheckpointJson());
+            Mockito.verify(env.journal, Mockito.never()).recordDbApplied(Mockito.anyString(), Mockito.anyString(), Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any());
+            env.assertCounters(7, 2); env.assertSentinels();
+        }
+    }
+
+    @Test
     void versionTransactionCaptureReadsUncommittedNativeBodyAndTheProjectedRevisionBeforeRollback() {
         Environment env = new Environment(); ProjectSnapshotManager snapshots = env.snapshotCollector();
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
@@ -336,10 +399,10 @@ class ProjectRestoreApplyManagerH2Test {
 
         Environment() {
             user.setUserCode("developer");
-            jdbc.execute("create table TEST_OPERATION(OPERATION_ID varchar(22) primary key, PHASE varchar(32))");
+            jdbc.execute("create table TEST_OPERATION(OPERATION_ID varchar(22) primary key, PHASE varchar(32), CHECKPOINT_JSON clob, RESULT_JSON clob)");
             jdbc.execute("create table TEST_RUNTIME_AND_BUSINESS(K varchar(32) primary key,V varchar(2000))");
             jdbc.update("insert into TEST_RUNTIME_AND_BUSINESS values('runtime-business-sentinel','preserved')");
-            jdbc.update("insert into F_APPLICATION_INFO(APPLICATION_ID,TOP_UNIT,APP_STATUS,PROJECT_IDENTITY,PROJECT_REVISION,GENERATION,APP_NAME,APP_SET_UP,GIT_CONFIG) values('B','tenant','T',?,7,2,'Project',?,?)", IDENTITY,
+            jdbc.update("insert into F_APPLICATION_INFO(APPLICATION_ID,TOP_UNIT,APP_STATUS,PROJECT_IDENTITY,PROJECT_REVISION,GENERATION,GIT_CONFIG_REVISION,APP_NAME,APP_SET_UP,GIT_CONFIG) values('B','tenant','T',?,7,2,1,'Project',?,?)", IDENTITY,
                     "{\"loginPage\":\"default\",\"im\":{\"groupId\":\"runtime-group\"}}", "{\"tokenCiphertext\":\"private-current\"}");
             jdbc.update("insert into F_MODULE_INFO(MODULE_ID,APPLICATION_ID,MODULE_NAME,MODULE_TYPE) values('original-update','B','Current module','O'),('original-remove','B','Remove this draft','O')");
             jdbc.update("insert into F_PAGE_DEFINE(PAGE_ID,MODULE_ID,APPLICATION_ID,TOP_UNIT,PAGE_DEFINITION,IS_DELETED) values('formal-sentinel','original-update','B','tenant','{\"formal\":true}',false)");
@@ -353,6 +416,7 @@ class ProjectRestoreApplyManagerH2Test {
             ProjectImportNativeReceiptVerifier receipts = new ProjectImportNativeReceiptVerifier(); wire(receipts, "documents", documents);
             wire(verifier, "applications", applications); wire(verifier, "writeGate", gate); wire(verifier, "resources", resources); wire(verifier, "services", services); wire(verifier, "nativeTargets", targets); wire(verifier, "nativeReceipts", receipts);
             wire(restore, "applications", applications); wire(restore, "gate", gate); wire(restore, "targets", targets); wire(restore, "writer", writer); wire(restore, "verifier", verifier); wire(restore, "operations", journal); wire(restore, "services", services);
+            wire(restore, "snapshots", snapshotCollector());
         }
 
         FrozenPlan prepareReplacement() {
@@ -373,7 +437,7 @@ class ProjectRestoreApplyManagerH2Test {
             List<SnapshotDefinition> result = new ArrayList<>();
             result.add(snapshot("application", JSONObject.of("applicationId", "B"), "CURRENT", ProjectRestoreDraftWriter.applicationBody(application())));
             TypedKey workspace = key("document", "docId", ApplicationDocument.buildSingletonDocId("B", "workspace"));
-            for (TypedKey object : List.of(UPDATED, REMOVED, workspace, key("page", "pageId", "formal-sentinel"))) {
+            for (TypedKey object : List.of(UPDATED, REMOVED, key("module", "moduleId", ModuleInfo.commonModuleId("B")), workspace, key("page", "pageId", "formal-sentinel"))) {
                 var proof = targets.loadNativeTargets(application(), List.of(object)).get(object);
                 for (ProjectImportDefinition row : proof.definitions()) result.add(new SnapshotDefinition(row.sourceKey().kind(), row.sourceKey().key(), row.state(), row.version(), row.fileType(), row.scope(), row.body()));
             }
@@ -388,19 +452,24 @@ class ProjectRestoreApplyManagerH2Test {
         }
 
         FrozenPlan register(FrozenPlan prepared) {
-            FrozenPlan plan = prepared.withOperationId(OPERATION); operationFacts = JSONObject.of("restorePlan", plan.toFacts());
-            jdbc.update("insert into TEST_OPERATION values(?, 'ARTIFACT_READY')", OPERATION);
+            FrozenPlan plan = prepared.withOperationId(OPERATION); operationFacts = JSONObject.of("restorePlan", plan.toFacts(), "configRevision", "1");
+            jdbc.update("insert into TEST_OPERATION (OPERATION_ID, PHASE) values(?, 'ARTIFACT_READY')", OPERATION);
             Mockito.when(journal.getInternal("B", OPERATION, user)).thenAnswer(call -> {
-                ApplicationVersionOperation operation = new ApplicationVersionOperation(); operation.setOperationId(OPERATION); operation.setProjectIdentity(IDENTITY); operation.setExpectedRevision(plan.expectedProjectRevision()); operation.setExpectedGeneration(plan.expectedGeneration()); operation.setContentDigest(plan.sourceArchive().manifest().getString("contentDigest")); operation.setOperationType("RESTORE"); operation.setOperationState("RUNNING"); operation.setOperationPhase(phase()); operation.setFrozenInputJson(operationFacts); return operation;
+                ApplicationVersionOperation operation = new ApplicationVersionOperation(); operation.setOperationId(OPERATION); operation.setApplicationId("B"); operation.setTopUnit("tenant"); operation.setProjectIdentity(IDENTITY); operation.setExpectedRevision(plan.expectedProjectRevision()); operation.setExpectedGeneration(plan.expectedGeneration()); operation.setContentDigest(plan.sourceArchive().manifest().getString("contentDigest")); operation.setOperationType("RESTORE"); operation.setOperationState("RUNNING"); operation.setOperationPhase(phase()); operation.setFrozenInputJson(operationFacts);
+                operation.setCheckpointJson(JSON.parseObject(jdbc.queryForObject("select CHECKPOINT_JSON from TEST_OPERATION where OPERATION_ID=?", String.class, OPERATION)));
+                operation.setResultJson(JSON.parseObject(jdbc.queryForObject("select RESULT_JSON from TEST_OPERATION where OPERATION_ID=?", String.class, OPERATION))); return operation;
             });
             Mockito.when(journal.recordDbApplied(Mockito.eq("B"), Mockito.eq(OPERATION), Mockito.eq(ApplicationVersionOperation.Phase.ARTIFACT_READY), Mockito.any(), Mockito.any(), Mockito.eq(user))).thenAnswer(call -> {
-                jdbc.update("update TEST_OPERATION set PHASE='DB_APPLIED' where OPERATION_ID=?", OPERATION);
+                JSONObject checkpoint = new JSONObject((JSONObject) call.getArgument(3)), result = call.getArgument(4);
+                checkpoint.put("dbApplied", true); checkpoint.put("appliedRevision", result.getString("appliedRevision")); checkpoint.put("generation", result.getString("appliedGeneration"));
+                jdbc.update("update TEST_OPERATION set PHASE='DB_APPLIED',CHECKPOINT_JSON=?,RESULT_JSON=? where OPERATION_ID=?", JSON.toJSONString(checkpoint, com.alibaba.fastjson2.JSONWriter.Feature.WriteMapNullValue), JSON.toJSONString(result, com.alibaba.fastjson2.JSONWriter.Feature.WriteMapNullValue), OPERATION);
                 if (failAfterJournal) throw new IllegalStateException("Explicit failure after all restore and journal mutations");
                 return journal.getInternal("B", OPERATION, user);
             }); return plan;
         }
 
         JSONObject apply(FrozenPlan plan) { return transaction.execute(status -> restore.apply("B", plan, user)); }
+        ApplicationVersionOperation operation() { return journal.getInternal("B", OPERATION, user); }
         ApplicationInfo application() { return applications.getObjectById("B"); }
         JSONObject workspace() { return JSON.parseObject(documents.getObjectById(ApplicationDocument.buildSingletonDocId("B", "workspace")).getDocContent()); }
         String moduleName(String id) { return jdbc.queryForObject("select MODULE_NAME from F_MODULE_INFO where MODULE_ID=?", String.class, id); }
@@ -421,7 +490,9 @@ class ProjectRestoreApplyManagerH2Test {
             TableStruct table = new TableStruct(); table.setTableId("original-table"); table.setServiceId("database"); table.setTableName("ORIGINAL_TABLE"); table.setTableType("T"); table.setPublishStatus("N"); tables.saveNewObject(table);
         }
         ProjectSnapshotManager snapshotCollector() {
-            ModuleInfo common = new ModuleInfo(); common.setModuleId(ModuleInfo.commonModuleId("B")); common.setApplicationId("B"); common.setModuleType("C"); common.setModuleName("Common"); modules.saveNewObject(common);
+            if (modules.getObjectById(ModuleInfo.commonModuleId("B")) == null) {
+                ModuleInfo common = new ModuleInfo(); common.setModuleId(ModuleInfo.commonModuleId("B")); common.setApplicationId("B"); common.setModuleType("C"); common.setModuleName("Common"); modules.saveNewObject(common);
+            }
             ProjectSnapshotDatabaseLoader loader = new ProjectSnapshotDatabaseLoader();
             // Every snapshot domain uses its real DAO on this same platform datasource. Empty
             // domains have actual empty H2 tables, rather than mocked successful enumeration.

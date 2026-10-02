@@ -33,9 +33,13 @@ const mocks = vi.hoisted(() => ({
   mcpStatusToken: undefined as string | undefined,
 }));
 
-vi.mock('@shenbi/editor-core', () => ({
-  IndexedDBFileSystemAdapter: class IndexedDBFileSystemAdapter {},
-}));
+vi.mock('@shenbi/editor-core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@shenbi/editor-core')>();
+  return {
+    ...actual,
+    IndexedDBFileSystemAdapter: class IndexedDBFileSystemAdapter {},
+  };
+});
 
 vi.mock('@shenbi/editor-ui', () => ({
   IndexedDBWorkspacePersistenceAdapter: class IndexedDBWorkspacePersistenceAdapter {

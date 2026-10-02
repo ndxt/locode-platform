@@ -64,8 +64,8 @@ DTO 使用专用字段白名单；不接受 ApplicationVersion/ApplicationInfo P
 | Selection | mode、nodeIds、objectKeys | ALL 两数组为空；SELECTED 非空，拒绝未知/重复 key |
 | SnapshotPlan | 当前目标路径；无请求 body | FULL，不提供 selection；返回 expectedRevision/expectedGeneration/expectedHead/contentDigest |
 | SnapshotCommand | planId、fingerprint、expectedRevision、expectedGeneration、expectedHead、idempotencyKey | note、configRevision 可选；expectedHead 必需，完整 40 位 SHA 或明确 null 空分支，不能省略后盲写 |
-| RestorePlan（待实现） | commitId | SHA 固定、同来源/FULL、完整新增修改移除、资源与运行引用冲突；当前没有公开 endpoint 或可执行 schema |
-| RestoreCommand（待实现） | 后续原计划全量开发态 | 真实 FULL restore apply 与所有写门禁完成后冻结请求字段；当前不能提交恢复命令 |
+| RestorePlan | sourceCommitId | 完整40位SHA固定，同项目FULL DRAFT；返回完整增改删、资源/运行引用诊断及冻结源/保护摘要 |
+| RestoreCommand | planId、fingerprint、expectedRevision、expectedGeneration、expectedHead、configRevision、idempotencyKey | 全部必需；expectedHead为40位SHA或明确null，配置/代数必须等原计划；不接收新正文、变更清单或部分选择 |
 | ReleasePlan | versionLabel | note 可选；全量正式来源，版本及物理仓库标签唯一；不批量发布草稿 |
 | ReleaseCommand | planId、fingerprint、expectedRevision、expectedGeneration、idempotencyKey | expectedHead、configRevision 可选 echo，若给出必须等原事实；版本标签/说明来自原计划，执行不能换标签/说明/commit |
 | ExportSourceQuery | sourceType，RELEASE 时 versionId | CURRENT 从服务器，RELEASE 从固定合法版本；返回可信树、补充对象、来源 revision/commit |
@@ -73,7 +73,7 @@ DTO 使用专用字段白名单；不接受 ApplicationVersion/ApplicationInfo P
 | Upload | multipart ZIP | user/tenant/current target/digest/TTL 绑定；仅暂存，返回树与基础诊断 |
 | ImportPlanCommand | uploadId、selection、targetDirectoryId（根用 null）、moduleBindings、resourceBindings、confirmedUpdateKeys、expectedRevision、expectedGeneration | APPEND 固定，no delete/replaceApplication/createResource/copyNamespace |
 | ImportCommand | planId、fingerprint、expectedRevision、expectedGeneration、idempotencyKey | 不再接受正文/新选择/新绑定，只有固定计划 |
-| Retry | 路径中的 operationId；无请求 body | 仅 SNAPSHOT、RELEASE、IMPORT；原 creator 核对原操作，只补确切缺项，不接收重复幂等键或新输入 |
+| Retry | 路径中的 operationId；无请求 body | SNAPSHOT、RESTORE、RELEASE、IMPORT；原 creator 核对原操作，只补确切缺项，不接收重复幂等键或新输入；RESTORE DB_APPLIED后不再落库或采当前正文 |
 
 各独立 endpoint 请求 body 可机器校验的最小规则见 [command schema](contracts/version-command.schema.json)。请求路由选择 schema 中对应 definitions；没有 commandType/operationType 请求字段或泛 EXECUTE 接口。commands.json 的 requestSchema/endpoint 仅测试脚手架，实际 HTTP 只发送 body，null 表示不发送 body。模块/资源绑定采用 {source: objectKey, target: 原生目标 PK 元组, exactVersions?: 来源版本到目标版本的字符串映射}，具体 PK 字段/容量/授权由领域预检核实。plan/upload 默认有效期 30 分钟，来源/目标、权限、绑定或内容变化立即失效；本期不开发 TTL 配置面板。下载只读有效 ExportPlan 冻结产物，重复下载不重采样。未决写操作的冻结产物保留直到结果可核对，不能按普通 upload 到期清理。
 
@@ -86,7 +86,8 @@ DTO 使用专用字段白名单；不接受 ApplicationVersion/ApplicationInfo P
 用户已确认旧公开接口未实际使用且无其他调用。以上仅保留控制器分工，不承诺保留旧 endpoint、DTO 或方法；不符合本合同的直接改造或删除，内部依赖、测试、文档同步替换，不增加兼容别名。可满足新目标的 Git 操作、原生数据读取和导入主键转换能力优先复用。
 
 - `/app/git/{applicationId}/config` GET/PUT、`connection-tests` POST：仅 HTTP/HTTPS Token；读取只给 hasCredential/脱敏配置，秘密仅受保护写入。
-- Git 的 `snapshot-plans/snapshots` POST；`status/commits/commits/{commitId}/commits/{commitId}/files/diffs` GET：全量项目合同，读取固定 SHA 原始文本，不 checkout 共享分支；恢复 endpoint 当前未实现，同步续用原 operation retries。
+- Git 的 `snapshot-plans/snapshots` POST；`status/commits/commits/{commitId}/commits/{commitId}/files/diffs` GET：全量项目合同，读取固定 SHA 原始文本，不 checkout 共享分支。
+- `/app/version/{applicationId}/restore-plans`、`restores` POST：固定同项目FULL DRAFT、原键开发态替换，源/保护先持久；确切恢复结果和DB_APPLIED同事务，随后向前Git。失败使用原operation retries。
 - `/app/version/{applicationId}/release-plans`、`releases` POST；`releases`/`releases/{versionId}`/`releases/{versionId}/archive` GET：最后一项为固定版本整体 ZIP。
 - `export-sources` GET、`export-plans` POST、`exports/{planId}/archive` GET：CURRENT/RELEASE 共用，开发交换无 Git 配置门禁。
 - `uploads/import-plans/imports` POST：可整包/子集，固定当前目标追加。
@@ -116,4 +117,4 @@ Git payload 统一为原生 JSON BODY：设计、文档、工作区、配置和�
 }
 ```
 
-这五个字段是 POST `/app/version/{applicationId}/imports` 的完整白名单。发布执行也必需这五项，可选原 expectedHead/configRevision；研发快照执行额外必需 expectedHead（40 位 SHA 或 null），可选 note/configRevision。说明不放在发布执行 body，而在 release-plans 中固定。`snapshot-plans`、`connection-tests` 和 `operations/{operationId}/retries` 不接受 body；按幂等键查询是 GET operations 的 query 参数，不另设写入命令。FULL RESTORE 的业务方案仍保留为后续目标，不加入当前可执行命令示例。
+这五个字段是 POST `/app/version/{applicationId}/imports` 的完整白名单。发布执行也必需这五项，可选原 expectedHead/configRevision；研发快照执行额外必需 expectedHead（40 位 SHA 或 null），可选 note/configRevision。FULL RESTORE执行七字段全部必需：这五项加expectedHead/configRevision；预览body只有sourceCommitId。说明不放在发布执行body，而在release-plans中固定。`snapshot-plans`、`connection-tests`和`operations/{operationId}/retries`不接受body；按幂等键查询是GET operations的query参数，不另设写入命令。

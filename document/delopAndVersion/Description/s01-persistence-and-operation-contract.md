@@ -136,18 +136,18 @@ VERSION_TYPE、SOURCE_TYPE、MERGE_STATUS、MERGE_TIME 不再驱动新接口。�
 | OPERATION_ID | char(22) ASCII binary，PK | 服务端 UUID22 |
 | TOP_UNIT、APPLICATION_ID | varchar(32)，NOT NULL | 服务端实际租户/项目 |
 | PROJECT_IDENTITY | char(22) ASCII binary，NOT NULL | 防止同名重建项目接管旧操作 |
-| OPERATION_TYPE | varchar(16) ASCII binary，NOT NULL | SNAPSHOT / RESTORE / RELEASE / IMPORT；对应独立持久写入口（RESTORE 待真实 apply 完成后公开），同步/重试续用原操作，不另建类型记录 |
+| OPERATION_TYPE | varchar(16) ASCII binary，NOT NULL | SNAPSHOT / RESTORE / RELEASE / IMPORT；各自独立持久写入口，同步/重试续用原操作，不另建类型记录 |
 | IDEMPOTENCY_KEY | varchar(64) ASCII binary，NOT NULL | 客户端发请求前生成并保存，限定无空白可打印 ASCII `[!-~]{1,64}`，不从标签或时间拼猜 |
 | REQUEST_FINGERPRINT | char(64) ASCII binary，NOT NULL | 不含秘密的原执行计划输入摘要；同键异输入拒绝 |
 | OPERATION_STATE | varchar(16) ASCII binary，NOT NULL | RUNNING / NEEDS_REVIEW / FAILED / SUCCEEDED |
 | OPERATION_PHASE | varchar(32) ASCII binary，NOT NULL | 当前确切处理阶段，和业务版本状态分开 |
-| EXPECTED_REVISION、EXPECTED_GENERATION | bigint，NOT NULL | 持久写操作均来自原计划；RESTORE 尚无公开执行入口，执行前核验 |
+| EXPECTED_REVISION、EXPECTED_GENERATION | bigint，NOT NULL | 持久写操作均来自原计划；RESTORE写入前在真实项目行锁内重新核验原计数和配置修订 |
 | EXPECTED_HEAD | varchar(64) ASCII binary，可空 | Git 原预期父提交；空 ref 的情况由冻结 Git 信息区分 |
 | CONTENT_DIGEST | char(64) ASCII binary，可空 | 冻结内容摘要，确定后不可用重采样产物替换 |
 | ARTIFACT_KEY | varchar(255)，可空 | 服务端受控持久目录/文件的相对定位键，不是客户端路径 |
 | PROTECTION_ARTIFACT_KEY | varchar(255)，可空 | RESTORE 的目标研发保护快照 |
 | FROZEN_INPUT_JSON | longtext，可空，Fastjson2 JSON | 固定选择/依赖/目标目录/映射/冲突决定、来源 SHA/versionId、配置修订和 Git 地址/ref/预期远端信息；不存 Token 或任意可执行命令 |
-| CHECKPOINT_JSON | longtext，可空，Fastjson2 JSON | 已完成的 commit/tag/远端 refs 等证据，不靠一个字符串猜测副作用 |
+| CHECKPOINT_JSON | longtext，可空，Fastjson2 JSON | 已完成的commit/tag/远端refs等证据；RESTORE额外保存同事务准确结果的不可变原生UTF-8树和完整treeDigest，公开响应不返回正文/路径 |
 | RESULT_JSON | longtext，可空，Fastjson2 JSON | 固定回执，包含 appliedRevision/generation、数量、来源说明和版本 ID |
 | ERROR_CODE、ERROR_DETAIL | varchar(64)、varchar(2000)，可空 | 稳定错误类别与脱敏诊断，长度限额，不记录秘密或全部正文 |
 | CREATE_TIME、LAST_UPDATE_TIME | datetime，NOT NULL | 服务端时间 |
@@ -174,6 +174,10 @@ EXPORT_PLAN 是短期只读冻结包，不进入 operation 表，也不分配持
 4. RESTORE/IMPORT 锁真实项目行，再锁 workspace/领域行；复核 revision/generation、资源摘要与绑定。内容、workspace、映射、revision/generation 以及 operation 的 DB_APPLIED 与固定回执在同一平台事务提交。所有活动路径统一锁顺序，不能与旧 workspace-first 路径形成反序。
 5. 事务提交后失效缓存；RESTORE 的 Git 后续记录可以另失败，IMPORT 不自动保存 Git。当前幂等重读先查询原操作，不再次进入领域写事务。
 6. RELEASE 最后在短平台事务内写 RELEASED/releaseTime 与 operation SUCCEEDED；远端已成功而这一步失败时，由原操作的远端证据核对后补记，不重新采样。
+
+RESTORE 的 ARTIFACT_KEY/CONTENT_DIGEST 始终指原 source 包，PROTECTION_ARTIFACT_KEY 指原目标保护包。VERSION事务内全部领域写与markChanged后，使用MANDATORY `captureInVersionTransaction`采集确切原生结果，含manifest的UTF-8完整树、每路径字节摘要构成的treeDigest、restoreContentDigest与captureRevision写入原CHECKPOINT_JSON，与DB_APPLIED和计数同提交；事务内不做ZIP/Git/文件IO。原生树按现有归档条目/单文件/总量限额严格验证，普通journal patch和public result仍限256KiB，后续阶段不能替换此树。
+
+DB_APPLIED之后从该不可变树生成原operation的restore.zip，记录内部restoreArtifactKey并创建expectedHead之后的向前commit；读取ZIP/commit须逐路径原字节匹配冻结树。后来普通CONTENT修改可改变在线revision，但generation/configRevision/repositoryKey/identity和原Git保护条件必须仍成立，续Git不得采入后来内容。Git待补状态由RESTORE+dbApplied+非SUCCEEDED派生DB_APPLIED_GIT_PENDING，不污染不可变回执。原结果损坏、代数/配置/HEAD变化时阻断原重试，不能重新Apply或换原产物。
 
 每个 Git commit/tag 携原 operationId，便于“副作用完成但阶段记录失败”时核对。冻结配置保存 configRevision、无密 repositoryUrl/repositoryKey、branch/tagName；待重试时配置已改变应阻断并展示差异，不能把旧提交推到新配置的仓库。
 

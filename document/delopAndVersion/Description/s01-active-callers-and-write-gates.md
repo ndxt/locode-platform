@@ -171,4 +171,4 @@ S08-A 前端已落盘并定向验证：Workspace snapshot/changes/commit/reconci
 
 前端 shell/native database client 与 MCP 都冻结原 App map；replacement 后新宿主更换 client，旧异步任务仍保留旧 client/map。真实 `withProjectReplacement` 已接干净编辑器、outbox/conflict 保护及 IndexedDB CAS；未知结果保留原操作身份并冻结。工作台已接更新确认后的重新预检，使用原 revision/generation。MCP 最终 627 项中 626 通过、1 既有跳过；前端与 Java 定向验证及未部署边界见[当前进度](../process/project-version-and-release-progress.md)。
 
-FULL RESTORE 原键内部事务及版本事务内准确采集已验证，持久双包编排、结果产物冻结、向前 Git 与公开路由尚未接线；不能据此宣称恢复或一期实际验收完成。
+FULL RESTORE 已接固定历史 SHA 计划、源/保护双包先持久、实际原键事务与同事务准确结果树冻结、DB_APPLIED 后前向 Git、原操作阶段重试及公开路由。大树使用原操作 checkpoint 的不可变原生 UTF-8 tree，普通日志字段继续受大小限制；重试不重新 Apply、不回采后来编辑。恢复 UI 复用真实 clean workspace replacement，Git 待补与未知回执分别保留原操作。相关 Java/前端测试与尚未部署边界见当前进度，不能据此宣称一期实际验收完成。

@@ -11,7 +11,8 @@ and must not be uploaded into TestDB or presented as native database collector o
   It omits the complete workspace document and excludes reverse callers and unrelated objects.
 - commands.json: independent active endpoint request bodies; counters are decimal strings.
   requestSchema/endpoint are test harness metadata, never HTTP fields. null means no request body.
-  There is no commandType, generic EXECUTE envelope or executable FULL RESTORE request.
+  There is no commandType or generic EXECUTE envelope. FULL RESTORE uses a fixed source SHA
+  and a complete seven-field server-frozen execution request; it accepts no partial selection.
 - expectations.json: scope, unchanged ordinary text, typed identity and mapping vectors.
 
 Every definition has one BODY containing an original native JSON object or an aggregate-array

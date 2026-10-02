@@ -7,6 +7,7 @@ import com.centit.support.common.ObjectException;
 import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.application.dao.ApplicationVersionOperationDao;
 import net.locode.platform.application.dto.OperationBeginResult;
+import net.locode.platform.application.dto.ProjectArchivePackage;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ApplicationVersionOperation;
 import net.locode.platform.framework.certification.SecurityMetadata;
@@ -146,6 +147,43 @@ class ApplicationVersionOperationManagerTest {
         manager.recordDbApplied(app.getApplicationId(), id, ApplicationVersionOperation.Phase.ARTIFACT_READY, null, receipt, user);
         Assertions.assertTrue(manager.getOperation(app.getApplicationId(), id, user).getBooleanValue("dbApplied"));
         Assertions.assertThrows(ObjectException.class, () -> manager.recordDbApplied(app.getApplicationId(), id, ApplicationVersionOperation.Phase.ARTIFACT_READY, null, receipt, user));
+    }
+
+    @Test
+    void restoreNativeCheckpointCanExceedMetadataLimitAndSurvivesImmutablePhaseEvidenceWithoutPublicExposure() {
+        ApplicationVersionOperation operation = ready(ApplicationVersionOperation.Type.RESTORE, "restore"); String id = operation.getOperationId();
+        ProjectArchivePackage archive = ProjectRestoreAppliedArchiveSupportTest.archive(app.getApplicationId(), app.getTopUnit(), app.getProjectIdentity(), 9007199254740994L, "Native private body " + "x".repeat(300000));
+        JSONObject checkpoint = ProjectRestoreAppliedArchiveSupport.checkpoint(archive);
+        JSONObject receipt = JSONObject.of("changed", true, "appliedRevision", "9007199254740994", "appliedGeneration", "8", "generation", "8", "restoreContentDigest", archive.manifest().getString("contentDigest"));
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        manager.recordDbApplied(app.getApplicationId(), id, ApplicationVersionOperation.Phase.ARTIFACT_READY, checkpoint, receipt, user);
+        JSONObject pending = manager.getOperation(app.getApplicationId(), id, user);
+        Assertions.assertEquals("DB_APPLIED_GIT_PENDING", pending.getString("syncStatus"));
+        Assertions.assertEquals(archive.manifest().getString("contentDigest"), pending.getJSONObject("result").getString("restoreContentDigest"));
+        Assertions.assertFalse(pending.toJSONString().contains("Native private body")); Assertions.assertFalse(pending.toJSONString().contains("restoreAppliedArchive")); Assertions.assertFalse(pending.toJSONString().contains("snapshot.zip"));
+        Assertions.assertThrows(ObjectException.class, () -> manager.recordPhase(app.getApplicationId(), id, ApplicationVersionOperation.Phase.DB_APPLIED, ApplicationVersionOperation.Phase.DB_APPLIED, checkpoint, null, null, null, user));
+        Assertions.assertThrows(ObjectException.class, () -> manager.recordPhase(app.getApplicationId(), id, ApplicationVersionOperation.Phase.DB_APPLIED, ApplicationVersionOperation.Phase.DB_APPLIED, JSONObject.of("ordinaryMetadata", "x".repeat(300000)), null, null, null, user));
+        manager.recordPhase(app.getApplicationId(), id, ApplicationVersionOperation.Phase.DB_APPLIED, ApplicationVersionOperation.Phase.LOCAL_COMMITTED, JSONObject.of("commitId", commit), null, null, null, user);
+        ApplicationVersionOperation persisted = manager.getInternal(app.getApplicationId(), id, user);
+        Assertions.assertEquals(archive.manifest().getString("contentDigest"), ProjectRestoreAppliedArchiveSupport.read(persisted).manifest().getString("contentDigest"));
+        Assertions.assertFalse(persisted.getResultJson().containsKey("syncStatus"));
+        manager.markNeedsReview(app.getApplicationId(), id, ApplicationVersionOperation.Phase.LOCAL_COMMITTED, "REMOTE_FAILURE", "Synthetic remote failure", user);
+        Assertions.assertEquals("DB_APPLIED_GIT_PENDING", manager.getOperation(app.getApplicationId(), id, user).getString("syncStatus"));
+        manager.retry(app.getApplicationId(), id, ApplicationVersionOperation.Phase.LOCAL_COMMITTED, user);
+        manager.markSucceeded(app.getApplicationId(), id, ApplicationVersionOperation.Phase.LOCAL_COMMITTED, JSONObject.of("commitId", commit, "syncStatus", "LOCAL_ONLY"), user);
+        Assertions.assertEquals("LOCAL_ONLY", manager.getOperation(app.getApplicationId(), id, user).getString("syncStatus"));
+    }
+
+    @Test
+    void restoreDbAppliedRequiresValidatedNativeCheckpointAndImportCannotSmuggleTheArchiveField() {
+        ApplicationVersionOperation restore = ready(ApplicationVersionOperation.Type.RESTORE, "restore");
+        ApplicationVersionOperation imported = ready(ApplicationVersionOperation.Type.IMPORT, "import");
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        JSONObject receipt = JSONObject.of("changed", true, "appliedRevision", "9007199254740994", "appliedGeneration", "8");
+        Assertions.assertThrows(ObjectException.class, () -> manager.recordDbApplied(app.getApplicationId(), restore.getOperationId(), ApplicationVersionOperation.Phase.ARTIFACT_READY, null, receipt, user));
+        ProjectArchivePackage archive = ProjectRestoreAppliedArchiveSupportTest.archive(app.getApplicationId(), app.getTopUnit(), app.getProjectIdentity(), 9007199254740994L, "Original");
+        Assertions.assertThrows(ObjectException.class, () -> manager.recordDbApplied(app.getApplicationId(), imported.getOperationId(), ApplicationVersionOperation.Phase.ARTIFACT_READY, ProjectRestoreAppliedArchiveSupport.checkpoint(archive), receipt, user));
+        Assertions.assertEquals(ApplicationVersionOperation.Phase.ARTIFACT_READY, manager.getInternal(app.getApplicationId(), restore.getOperationId(), user).getPhase());
     }
 
     @Test

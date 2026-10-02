@@ -87,46 +87,58 @@ function fixture() {
 }
 
 describe('Workspace project generation', () => {
-  it('a committed clean import replaces cache and epoch together, then permits fresh editor tasks', async () => {
-    const f = fixture();
-    const adapter = f.create();
-    await adapter.initialize(f.projectId);
-    await adapter.getSyncSummary(f.projectId);
-    await f.baseVfs.writeFile(f.projectId, 'page-node', { marker: 'old body' });
-    const state = (await f.baseVfs.getFileSyncState(f.projectId, 'page-node'))!;
-    await f.baseVfs.putFileSyncState(f.projectId, {
-      ...state,
-      status: 'clean',
-      pendingChange: undefined,
-    });
-    f.request.mockClear();
-    const close = vi.fn(async () => {
-      expect(await f.baseVfs.getWorkspaceMeta(f.projectId, 'workspace-sync:generation')).toBe('1');
-      await expect(f.baseVfs.readFile(f.projectId, 'page-node')).rejects.toThrow(
-        'File content not found',
-      );
-      expect(() => adapter.captureProjectGeneration(f.projectId)).toThrow('核对目录');
-    });
-    const result = await adapter.withProjectReplacement(
-      f.projectId,
-      '0',
-      async () => {
+  it.each(['IMPORT', 'RESTORE'] as const)(
+    'a committed clean %s replaces cache and epoch together, including Git-pending receipts',
+    async (operationType) => {
+      const f = fixture();
+      const adapter = f.create();
+      await adapter.initialize(f.projectId);
+      await adapter.getSyncSummary(f.projectId);
+      await f.baseVfs.writeFile(f.projectId, 'page-node', { marker: 'old body' });
+      const state = (await f.baseVfs.getFileSyncState(f.projectId, 'page-node'))!;
+      await f.baseVfs.putFileSyncState(f.projectId, {
+        ...state,
+        status: 'clean',
+        pendingChange: undefined,
+      });
+      f.request.mockClear();
+      const close = vi.fn(async () => {
+        expect(await f.baseVfs.getWorkspaceMeta(f.projectId, 'workspace-sync:generation')).toBe(
+          '1',
+        );
+        await expect(f.baseVfs.readFile(f.projectId, 'page-node')).rejects.toThrow(
+          'File content not found',
+        );
         expect(() => adapter.captureProjectGeneration(f.projectId)).toThrow('核对目录');
-        await expect(
-          adapter.writeFile(f.projectId, 'page-node', { marker: 'late write' }),
-        ).rejects.toThrow('核对目录');
-        expect(f.request).not.toHaveBeenCalled();
-        f.restore();
-        return { dbApplied: true, generation: '1', state: 'SUCCEEDED', operationId: 'import-1' };
-      },
-      close,
-    );
-    expect(result.operationId).toBe('import-1');
-    expect(close).toHaveBeenCalledOnce();
-    expect(adapter.captureProjectGeneration(f.projectId)).toBe('1');
-    expect(await f.baseVfs.getWorkspaceMeta(f.projectId, 'workspace-sync:revision')).toBe('2');
-    expect(f.request.mock.calls.filter(([path]) => path.endsWith('/snapshot'))).toHaveLength(1);
-  });
+      });
+      const result = await adapter.withProjectReplacement(
+        f.projectId,
+        '0',
+        async () => {
+          expect(() => adapter.captureProjectGeneration(f.projectId)).toThrow('核对目录');
+          await expect(
+            adapter.writeFile(f.projectId, 'page-node', { marker: 'late write' }),
+          ).rejects.toThrow('核对目录');
+          expect(f.request).not.toHaveBeenCalled();
+          f.restore();
+          return {
+            dbApplied: true,
+            generation: '1',
+            state: operationType === 'RESTORE' ? 'NEEDS_REVIEW' : 'SUCCEEDED',
+            phase: operationType === 'RESTORE' ? 'DB_APPLIED' : 'SUCCEEDED',
+            operationType,
+            operationId: `${operationType}-1`,
+          };
+        },
+        close,
+      );
+      expect(result.operationId).toBe(`${operationType}-1`);
+      expect(close).toHaveBeenCalledOnce();
+      expect(adapter.captureProjectGeneration(f.projectId)).toBe('1');
+      expect(await f.baseVfs.getWorkspaceMeta(f.projectId, 'workspace-sync:revision')).toBe('2');
+      expect(f.request.mock.calls.filter(([path]) => path.endsWith('/snapshot'))).toHaveLength(1);
+    },
+  );
 
   it('refuses dirty inactive sessions and durable unsent operations before running the import action', async () => {
     const f = fixture();

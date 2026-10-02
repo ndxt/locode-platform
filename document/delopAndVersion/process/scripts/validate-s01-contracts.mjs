@@ -18,7 +18,7 @@ const readJson = (filename) => JSON.parse(fs.readFileSync(filename, 'utf8'));
 const archiveSchema = ajv.compile(readJson(path.join(schemaRoot, 'project-manifest-v2.schema.json')));
 const commandSchema = ajv.compile(readJson(path.join(schemaRoot, 'version-command.schema.json')));
 const endpointSchemas = new Map(['snapshotPlan', 'exportPlan', 'importPlan', 'snapshotExecute',
-  'releasePlan', 'releaseExecute', 'importExecute', 'retry'].map((name) =>
+  'releasePlan', 'releaseExecute', 'importExecute', 'restorePlan', 'restoreExecute', 'retry'].map((name) =>
   [name, ajv.getSchema(`urn:locode:version-command:v2#/definitions/${name}`)]));
 const sha = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex');
 const normalized = (value) => {
@@ -301,6 +301,20 @@ for (const index of [7, 8]) {
   const command = clone(commands[index]); command.body = {};
   assert(!checkCommand(command), `No body accepted by ${command.endpoint}`); negative++;
 }
-assert(!checkCommand({ requestSchema: 'restoreExecute', body: {} }), 'FULL RESTORE has no implemented execution request'); negative++;
+assert(!checkCommand({ requestSchema: 'restoreExecute', body: {} }), 'Restore requires the complete frozen execution request'); negative++;
+const restorePlan = commands.find((item) => item.requestSchema === 'restorePlan');
+const restoreExecute = commands.find((item) => item.requestSchema === 'restoreExecute');
+for (const [label, original, mutate] of [
+  ['Restore source is a fixed full SHA', restorePlan, (c) => { c.sourceCommitId = 'master'; }],
+  ['Restore does not accept partial selection', restorePlan, (c) => { c.selection = { mode: 'SELECTED', nodeIds: ['dir-category'], objectKeys: [] }; }],
+  ['Restore requires original expected head', restoreExecute, (c) => { delete c.expectedHead; }],
+  ['Restore requires original config revision', restoreExecute, (c) => { delete c.configRevision; }],
+  ['Restore rejects numeric generation', restoreExecute, (c) => { c.expectedGeneration = 3; }],
+  ['Restore rejects revision overflow', restoreExecute, (c) => { c.expectedRevision = '9223372036854775808'; }],
+  ['Restore does not accept caller-supplied changes', restoreExecute, (c) => { c.changes = []; }],
+]) {
+  const command = clone(original); mutate(command.body);
+  assert(!checkCommand(command), label); negative++;
+}
 console.log(`S01 contract vectors: ${positive} positive assertions and ${negative} rejection assertions passed.`);
 console.log('Schema and fixture validation only. No collector/reader/importer, DB, GitLab or TestDB was exercised.');

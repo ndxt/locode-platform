@@ -25,7 +25,7 @@ import java.util.concurrent.locks.ReentrantLock;
 
 @Service("projectVersionArtifactManager")
 public class ProjectVersionArtifactManagerImpl implements ProjectVersionArtifactManager {
-    private static final String KEY = "operations/[A-Za-z0-9_-]{22}/(snapshot|release|restore|protection|import)\\.zip";
+    private static final String KEY = "operations/[A-Za-z0-9_-]{22}/(snapshot|release|restore-source|restore|protection|import)\\.zip";
     private static final Map<Path, ReentrantLock> LOCKS = new ConcurrentHashMap<>();
     private final ApplicationProperties properties;
 

@@ -30,7 +30,7 @@ import { ALL_VERSION_CONTENT, VersionSelectionView } from './VersionSelection';
 import './version-style.css';
 
 type Plan = {
-  kind: 'snapshot' | 'release' | 'import' | 'export';
+  kind: 'snapshot' | 'release' | 'import' | 'export' | 'restore';
   data: VersionRecord;
   updateKeys?: VersionRecord[];
   confirmedUpdateKeys?: VersionRecord[];
@@ -48,6 +48,14 @@ const ACTION_NAMES: Record<string, string> = {
   UPDATE: '更新',
   REUSE: '复用',
   KEEP_TARGET: '保留目标',
+  REMOVE: '删除',
+};
+const GIT_CHANGE_NAMES: Record<string, string> = {
+  ADD: '新增',
+  MODIFY: '修改',
+  DELETE: '删除',
+  RENAME: '重命名',
+  COPY: '复制',
 };
 
 function Diagnostics({ value }: { value: unknown }) {
@@ -354,6 +362,7 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
   const [releases, setReleases] = React.useState<VersionRecord[]>([]);
   const [plan, setPlan] = React.useState<Plan>();
   const [selectedUpdates, setSelectedUpdates] = React.useState<VersionRecord[]>([]);
+  const [restoreConfirmed, setRestoreConfirmed] = React.useState(false);
   const [operation, setOperation] = React.useState<VersionRecord>();
   const [error, setError] = React.useState('');
   const [busy, setBusy] = React.useState(false);
@@ -362,10 +371,24 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
   const [commit, setCommit] = React.useState<VersionRecord>();
   const [filePath, setFilePath] = React.useState<string>();
   const [fileText, setFileText] = React.useState('');
+  const [oldCommit, setOldCommit] = React.useState<string>();
+  const [newCommit, setNewCommit] = React.useState<string>();
+  const [diff, setDiff] = React.useState<{
+    oldCommit: string;
+    newCommit: string;
+    changes: VersionRecord[];
+  }>();
+  const [diffFile, setDiffFile] = React.useState<{
+    oldPath: string;
+    newPath: string;
+    oldText: string;
+    newText: string;
+  }>();
   const requestSequence = React.useRef(0);
   const fileRequestSequence = React.useRef(0);
   React.useEffect(() => {
     setSelectedUpdates([]);
+    setRestoreConfirmed(false);
   }, [plan?.data.planId]);
   const working = async (task: () => Promise<void>) => {
     const sequence = ++requestSequence.current;
@@ -401,6 +424,10 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
     setOperation(undefined);
     setCommit(undefined);
     setFileText('');
+    setOldCommit(undefined);
+    setNewCommit(undefined);
+    setDiff(undefined);
+    setDiffFile(undefined);
     void refresh();
     return () => {
       requestSequence.current++;
@@ -419,9 +446,43 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
       );
       setPlan({ kind, data });
     });
+  const openRestorePlan = (sourceCommitId: unknown) =>
+    working(async () => {
+      const data = versionRecord(await invoke(COMMANDS.restorePlan, { sourceCommitId }));
+      setPlan({ kind: 'restore', data });
+    });
+  const compareCommits = () =>
+    working(async () => {
+      if (!oldCommit || !newCommit) return;
+      setDiffFile(undefined);
+      setDiff({
+        oldCommit,
+        newCommit,
+        changes: versionRows(await invoke(COMMANDS.diff, { oldCommit, newCommit })),
+      });
+    });
+  const openDiffFile = (change: VersionRecord) =>
+    working(async () => {
+      if (!diff) return;
+      const oldPath = versionString(change.oldPath);
+      const newPath = versionString(change.newPath);
+      const sequence = ++fileRequestSequence.current;
+      setDiffFile(undefined);
+      const read = async (commitId: string, path: string) =>
+        !path || path === '/dev/null'
+          ? ''
+          : versionString(versionRecord(await invoke(COMMANDS.file, { commitId, path })).text);
+      const [oldText, newText] = await Promise.all([
+        read(diff.oldCommit, oldPath),
+        read(diff.newCommit, newPath),
+      ]);
+      if (sequence === fileRequestSequence.current)
+        setDiffFile({ oldPath, newPath, oldText, newText });
+    });
   const executePlan = () =>
     working(async () => {
       if (!plan || plan.data.canExecute === false) return;
+      if (plan.kind === 'restore' && (!restoreConfirmed || plan.data.canExecute !== true)) return;
       if (plan.kind === 'export') {
         await invoke(COMMANDS.download, { kind: 'export', id: plan.data.planId });
         setPlan(undefined);
@@ -432,7 +493,9 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
           ? COMMANDS.snapshot
           : plan.kind === 'release'
             ? COMMANDS.release
-            : COMMANDS.import;
+            : plan.kind === 'restore'
+              ? COMMANDS.restore
+              : COMMANDS.import;
       const result = versionRecord(
         await invoke(command, { plan: plan.data, ...(plan.kind === 'snapshot' ? { note } : {}) }),
       );
@@ -458,6 +521,9 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                 {OPERATION_NAMES[versionString(operation.state)] ?? '待查询'}
               </Tag>
               <span>{versionString(operation.operationId)}</span>
+              {operation.syncStatus === 'DB_APPLIED_GIT_PENDING' && (
+                <Tag color="warning">数据库已恢复，Git 待补</Tag>
+              )}
               <Counts value={versionRecord(operation.result ?? {}).counts} />
             </Space>
             {Boolean(operation.error) && (
@@ -467,7 +533,11 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
               <Alert
                 type="info"
                 showIcon
-                title="数据库已提交。重试只补齐原操作回执；工作区刷新失败时请重新载入项目。"
+                title={
+                  operation.operationType === 'RESTORE'
+                    ? '恢复已落库，Git 尚待补齐。保留并核对原操作；工作区冻结时重载项目，不要再次恢复。'
+                    : '数据库已提交。重试只补齐原操作回执；工作区刷新失败时请重新载入项目。'
+                }
               />
             )}
             {operation.state === 'UNKNOWN' && (
@@ -601,26 +671,97 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                       {
                         title: '内容',
                         render: (_, row) => (
-                          <Button
-                            type="link"
-                            onClick={() =>
-                              void working(async () => {
-                                setFileText('');
-                                setFilePath(undefined);
-                                setCommit(
-                                  versionRecord(
-                                    await invoke(COMMANDS.commit, { commitId: row.commitId }),
-                                  ),
-                                );
-                              })
-                            }
-                          >
-                            查看
-                          </Button>
+                          <Space>
+                            <Button
+                              type="link"
+                              disabled={busy}
+                              onClick={() =>
+                                void working(async () => {
+                                  setFileText('');
+                                  setFilePath(undefined);
+                                  setCommit(
+                                    versionRecord(
+                                      await invoke(COMMANDS.commit, { commitId: row.commitId }),
+                                    ),
+                                  );
+                                })
+                              }
+                            >
+                              查看
+                            </Button>
+                            <Button
+                              type="link"
+                              disabled={busy || Boolean(operation)}
+                              onClick={() => void openRestorePlan(row.commitId)}
+                            >
+                              预览恢复
+                            </Button>
+                          </Space>
                         ),
                       },
                     ]}
                   />
+                  <Space wrap>
+                    <Select
+                      aria-label="Git 比较原提交"
+                      placeholder="原提交"
+                      style={{ minWidth: 220 }}
+                      value={oldCommit}
+                      onChange={setOldCommit}
+                      options={history.map((row) => ({
+                        value: versionString(row.commitId),
+                        label: `${versionString(row.commitId).slice(0, 10)} ${versionString(row.message)}`,
+                      }))}
+                    />
+                    <Select
+                      aria-label="Git 比较新提交"
+                      placeholder="新提交"
+                      style={{ minWidth: 220 }}
+                      value={newCommit}
+                      onChange={setNewCommit}
+                      options={history.map((row) => ({
+                        value: versionString(row.commitId),
+                        label: `${versionString(row.commitId).slice(0, 10)} ${versionString(row.message)}`,
+                      }))}
+                    />
+                    <Button
+                      disabled={busy || !oldCommit || !newCommit || oldCommit === newCommit}
+                      onClick={() => void compareCommits()}
+                    >
+                      比较提交
+                    </Button>
+                  </Space>
+                  {diff && (
+                    <Table
+                      aria-label="Git 文件差异"
+                      rowKey={(row) => `${String(row.oldPath)}:${String(row.newPath)}`}
+                      size="small"
+                      pagination={{ pageSize: 10 }}
+                      dataSource={diff.changes}
+                      columns={[
+                        {
+                          title: '变化',
+                          render: (_, row) =>
+                            GIT_CHANGE_NAMES[versionString(row.changeType)] ??
+                            versionString(row.changeType),
+                        },
+                        { title: '原文件', dataIndex: 'oldPath' },
+                        { title: '新文件', dataIndex: 'newPath' },
+                        {
+                          title: '正文',
+                          render: (_, row) => (
+                            <Button
+                              type="link"
+                              disabled={busy}
+                              onClick={() => void openDiffFile(row)}
+                            >
+                              查看正文对比
+                            </Button>
+                          ),
+                        },
+                      ]}
+                    />
+                  )}
                 </Space>
               </Card>
             ),
@@ -743,9 +884,11 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
             ? '导出包预览'
             : plan?.kind === 'import'
               ? '增量导入预览'
-              : plan?.kind === 'release'
-                ? '发布预览'
-                : 'Git 保存预览'
+              : plan?.kind === 'restore'
+                ? '全量恢复预览'
+                : plan?.kind === 'release'
+                  ? '发布预览'
+                  : 'Git 保存预览'
         }
         onCancel={() => setPlan(undefined)}
         okText={
@@ -753,15 +896,19 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
             ? '下载 ZIP'
             : plan?.kind === 'import'
               ? '确认添加到当前项目'
-              : plan?.kind === 'release'
-                ? '确认发布'
-                : '确认保存'
+              : plan?.kind === 'restore'
+                ? '确认全量恢复'
+                : plan?.kind === 'release'
+                  ? '确认发布'
+                  : '确认保存'
         }
         onOk={() => void executePlan()}
         confirmLoading={busy}
         okButtonProps={{
           disabled:
-            plan?.data.canExecute === false || (Boolean(operation) && plan?.kind !== 'export'),
+            plan?.data.canExecute === false ||
+            (plan?.kind === 'restore' && (!restoreConfirmed || plan.data.canExecute !== true)) ||
+            (Boolean(operation) && plan?.kind !== 'export'),
         }}
         width={720}
       >
@@ -774,6 +921,51 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                 title="只添加所选草稿和必要配置，保留目标项目其他内容。"
                 showIcon
               />
+            )}
+            {plan.kind === 'restore' && (
+              <>
+                <Alert
+                  type="warning"
+                  showIcon
+                  title="全量替换同项目开发态，保留来源对象的原主键。"
+                  description="下表列出新增、更新和删除。执行前必须关闭或保存所有未保存内容，并结束本地同步操作；恢复前内容会形成保护快照。"
+                />
+                <span>
+                  来源提交：<code>{versionString(plan.data.sourceCommitId)}</code>
+                </span>
+                <span>
+                  来源摘要：<code>{versionString(plan.data.contentDigest)}</code>
+                </span>
+                <span>
+                  保护快照摘要：<code>{versionString(plan.data.protectionContentDigest)}</code>
+                </span>
+                <Table
+                  size="small"
+                  pagination={{ pageSize: 8 }}
+                  rowKey={(row) => JSON.stringify(row.objectKey)}
+                  dataSource={versionRows(plan.data.changes ?? [])}
+                  columns={[
+                    {
+                      title: '原键对象',
+                      render: (_, row) => {
+                        const key = versionRecord(row.objectKey);
+                        return `${versionString(key.kind)} / ${JSON.stringify(key.key)}`;
+                      },
+                    },
+                    {
+                      title: '恢复处理',
+                      render: (_, row) =>
+                        ACTION_NAMES[versionString(row.decision)] ?? versionString(row.decision),
+                    },
+                  ]}
+                />
+                <Checkbox
+                  checked={restoreConfirmed}
+                  onChange={(event) => setRestoreConfirmed(event.target.checked)}
+                >
+                  已核对具体变更，确认用此提交全量替换当前项目开发态
+                </Checkbox>
+              </>
             )}
             <Diagnostics value={plan.data.diagnostics} />
             {plan.kind === 'import' && Boolean(plan.updateKeys?.length) && (
@@ -851,6 +1043,29 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                 : versionString(plan.data.tagName) || versionString(plan.data.branch)}
             </p>
           </Space>
+        )}
+      </Modal>
+      <Modal
+        open={Boolean(diffFile)}
+        title="Git 文件正文对比"
+        footer={null}
+        width={1000}
+        onCancel={() => {
+          fileRequestSequence.current++;
+          setDiffFile(undefined);
+        }}
+      >
+        {diffFile && (
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+            <section aria-label="原提交正文">
+              <strong>{diffFile.oldPath}</strong>
+              <pre className="version-file-text">{diffFile.oldText}</pre>
+            </section>
+            <section aria-label="新提交正文">
+              <strong>{diffFile.newPath}</strong>
+              <pre className="version-file-text">{diffFile.newText}</pre>
+            </section>
+          </div>
         )}
       </Modal>
       <Modal

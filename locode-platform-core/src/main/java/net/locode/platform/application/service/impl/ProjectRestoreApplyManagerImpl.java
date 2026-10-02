@@ -36,6 +36,7 @@ public class ProjectRestoreApplyManagerImpl implements ProjectRestoreApplyManage
     @Autowired private ProjectImportNativeTargetLoader targets;
     @Autowired private ProjectRestoreDraftWriter writer;
     @Autowired private ApplicationVersionOperationManager operations;
+    @Autowired private ProjectSnapshotManager snapshots;
     @Autowired private DataServiceDao services;
     private static final Set<String> GLOBAL = Set.of("service", "catalog", "rule", "formula");
     private static final Set<String> VIRTUAL = Set.of("directory", "file-node");
@@ -79,14 +80,18 @@ public class ProjectRestoreApplyManagerImpl implements ProjectRestoreApplyManage
     @Transactional
     public JSONObject apply(String applicationId, FrozenPlan plan, UserInfo user) {
         if (plan == null || plan.operationId() == null || !plan.operationId().matches("[A-Za-z0-9_-]{22}") || user == null) throw blocked("PLAN_INVALID", null);
-        JSONObject result = gate.execute(applicationId, plan.expectedGeneration().toString(), user, ProjectWriteGateManager.WriteMode.VERSION, () -> applyLocked(applicationId, plan, user));
-        ApplicationInfo actual = applications.getApplicationForUpdate(applicationId);
-        result.put("appliedRevision", actual.getProjectRevision().toString()); result.put("appliedGeneration", actual.getGeneration().toString());
-        result.put("projectRevision", actual.getProjectRevision().toString()); result.put("generation", actual.getGeneration().toString());
-        operations.recordDbApplied(applicationId, plan.operationId(), ApplicationVersionOperation.Phase.ARTIFACT_READY,
-                JSONObject.of("restorePlanDigest", plan.digest(), "sourceContentDigest", plan.sourceArchive().manifest().getString("contentDigest"),
-                        "protectionContentDigest", plan.protectionArchive().manifest().getString("contentDigest")), result, user);
-        return result;
+        return gate.execute(applicationId, plan.expectedGeneration().toString(), user, ProjectWriteGateManager.WriteMode.VERSION, () -> {
+            JSONObject result = applyLocked(applicationId, plan, user), state = gate.projectState(applicationId);
+            result.put("appliedRevision", state.getString("projectRevision")); result.put("appliedGeneration", state.getString("generation"));
+            result.put("projectRevision", state.getString("projectRevision")); result.put("generation", state.getString("generation"));
+            ProjectArchivePackage applied = snapshots.captureInVersionTransaction(applicationId, user);
+            JSONObject checkpoint = ProjectRestoreAppliedArchiveSupport.checkpoint(applied);
+            checkpoint.put("restorePlanDigest", plan.digest()); checkpoint.put("sourceContentDigest", plan.sourceArchive().manifest().getString("contentDigest"));
+            checkpoint.put("protectionContentDigest", plan.protectionArchive().manifest().getString("contentDigest"));
+            result.put("restoreContentDigest", applied.manifest().getString("contentDigest"));
+            operations.recordDbApplied(applicationId, plan.operationId(), ApplicationVersionOperation.Phase.ARTIFACT_READY, checkpoint, result, user);
+            return result;
+        });
     }
 
     private JSONObject applyLocked(String applicationId, FrozenPlan plan, UserInfo user) {
@@ -99,7 +104,7 @@ public class ProjectRestoreApplyManagerImpl implements ProjectRestoreApplyManage
         validateWorkspace(desired); validateChangeList(plan.changes(), desired, before);
         ProjectImportBindingVerifier currentVerifier = verifier.lockForImport(application, evidence, plan.bindings());
         writer.lockRows(application, plan.changes().stream().map(Change::objectKey).filter(value -> !"application".equals(value.kind()) && !VIRTUAL.contains(value.kind())).toList());
-        requireOperation(operations.getInternal(applicationId, plan.operationId(), user), plan);
+        requireOperation(operations.getInternal(applicationId, plan.operationId(), user), plan, application);
         Map<TypedKey, ProjectImportNativeTargetLoader.NativeTarget> actual = targets.loadNativeTargets(application, plan.changes().stream().map(Change::objectKey).filter(ProjectRestoreApplyManagerImpl::nativeKind).toList(), true);
         for (Change change : plan.changes()) if (!Objects.equals(change.expectedTargetDigest(), targetDigest(application, change.objectKey(), actual, true))) throw blocked("TARGET_CONTENT_CHANGED", change.objectKey());
         writer.assertSafeChanges(application, plan.changes(), desired, user, true);
@@ -246,11 +251,13 @@ public class ProjectRestoreApplyManagerImpl implements ProjectRestoreApplyManage
     private static boolean workspace(ProjectImportDefinition value) { return value != null && "document".equals(value.sourceKey().kind()) && ApplicationDocument.DOC_TYPE_WORKSPACE.equals(value.body().getString("docType")); }
     private static int order(TypedKey key) { return switch (key.kind()) { case "application", "resource-binding" -> 0; case "module" -> 1; case "role" -> key.key().size() == 1 ? 2 : 6; case "table", "data-scope", "flow-role", "flow-organize", "flow-stage", "flow-variable" -> 3; case "page", "api", "flow" -> 4; case "document" -> 5; default -> 7; }; }
     private static String token(TypedKey key) { return key.kind() + ":" + key.keyJson(); }
-    private static void requireOperation(ApplicationVersionOperation operation, FrozenPlan plan) {
+    private static void requireOperation(ApplicationVersionOperation operation, FrozenPlan plan, ApplicationInfo application) {
         if (operation == null || operation.getType() != ApplicationVersionOperation.Type.RESTORE || operation.getState() != ApplicationVersionOperation.State.RUNNING
                 || operation.getPhase() != ApplicationVersionOperation.Phase.ARTIFACT_READY || !plan.expectedProjectIdentity().equals(operation.getProjectIdentity())
                 || !plan.expectedProjectRevision().equals(operation.getExpectedRevision()) || !plan.expectedGeneration().equals(operation.getExpectedGeneration())
                 || !plan.sourceArchive().manifest().getString("contentDigest").equals(operation.getContentDigest()) || operation.getFrozenInputJson() == null
+                || !(operation.getFrozenInputJson().get("configRevision") instanceof String configRevision) || !configRevision.matches("0|[1-9][0-9]*")
+                || application.getGitConfigRevision() == null || !application.getGitConfigRevision().toString().equals(configRevision)
                 || !plan.digest().equals(FrozenPlan.fromFacts(operation.getFrozenInputJson().getJSONObject("restorePlan"), plan.sourceArchive(), plan.protectionArchive()).digest())) throw blocked("OPERATION_CHANGED", null);
     }
     private static final List<String> NODE_CONTROLS = List.of("createdAt", "createdBy", "updatedAt", "updatedBy", "nodeRevision", "contentRevision", "outbox", "dirty", "syncStatus", "receipt", "archiveSources");

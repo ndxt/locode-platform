@@ -452,8 +452,8 @@ workspace 使用“目标现状＋本次选中增量”提交：在目标目录�
 | Git | `GET /app/git/{applicationId}/commits/{commitId}` | manifest、覆盖清单、文件树 |
 | Git | `GET /app/git/{applicationId}/commits/{commitId}/files` | path 为清单内相对路径；返回 path/text 原始文本，不转换业务格式 |
 | Git | `GET /app/git/{applicationId}/diffs` | oldCommit/newCommit 为完整 SHA；返回文件增删改 diff 数组，高级领域比较不在一期 |
-| Git（待实现） | 后续 restore-plans | 固定全项目开发态；当前 Controller 无该 endpoint，完整原键 apply/写门禁后才冻结公开请求 |
-| Git（待实现） | 后续 restores | 当前无可执行 FULL RESTORE 命令、endpoint 或成功占位实现 |
+| Version | `POST /app/version/{applicationId}/restore-plans` | body只有sourceCommitId完整40位SHA；同项目FULL DRAFT原键恢复，冻结源/保护包、完整增改删和原代数/配置/HEAD |
+| Version | `POST /app/version/{applicationId}/restores` | 七字段全部必需：planId/fingerprint/expectedRevision/expectedGeneration/expectedHead/configRevision/idempotencyKey；真实恢复/准确结果/DB_APPLIED同事务，再向前Git，不接选择或正文 |
 | Version | `POST /app/version/{applicationId}/release-plans` | 必需 versionLabel，可选 note；正式来源清单与依赖诊断，标签固定在计划内 |
 | Version | `POST /app/version/{applicationId}/releases` | 必需 planId/fingerprint/expectedRevision/expectedGeneration/idempotencyKey；可选原 expectedHead/configRevision；不接受执行时新标签/说明 |
 | Version | `GET /app/version/{applicationId}/releases` | limit（默认 30）限制的数组，含 tag、commit、digest、发布/待同步状态 |
@@ -467,9 +467,9 @@ workspace 使用“目标现状＋本次选中增量”提交：在目标目录�
 | Version | `POST /app/version/{applicationId}/imports` | 完整五字段 body：planId/fingerprint/expectedRevision/expectedGeneration/idempotencyKey；返回 operationId 和结果 |
 | Version | `GET /app/version/{applicationId}/operations?idempotencyKey=...` | 按客户端已知的原幂等键找回操作及结果，仍校验实际用户和项目归属 |
 | Version | `GET /app/version/{applicationId}/operations/{operationId}` | 原操作阶段、结果、错误及是否可以核对/重试 |
-| Version | `POST /app/version/{applicationId}/operations/{operationId}/retries` | 无 body；原 creator 核对既定副作用后仅补 SNAPSHOT/RELEASE/IMPORT 原操作缺项，FULL RESTORE 待实现 |
+| Version | `POST /app/version/{applicationId}/operations/{operationId}/retries` | 无body；原creator核对既定副作用后仅补SNAPSHOT/RESTORE/RELEASE/IMPORT原操作缺项；RESTORE已DB_APPLIED时只读原恢复结果，不重复恢复或采当前内容 |
 
-这些路由使用各自独立白名单 body，没有 commandType/operationType 请求字段或泛 EXECUTE endpoint。机器合同与合成请求 fixture 按 endpoint 的 schema definition 校验，FULL RESTORE 不加入当前可执行向量。
+这些路由使用各自独立白名单body，没有commandType/operationType请求字段或泛EXECUTE endpoint。机器合同与合成请求fixture按endpoint的schema definition校验，包括固定SHA和完整原计划条件的FULL RESTORE向量；源码及定向测试不代表已部署验收。
 
 plan、operation 和 upload 均绑定实际用户、租户、目标项目与输入摘要，plan/upload 另有有效期，执行计划还绑定目标 revision。导出先读 export-sources 的可信选择树，再携来源 revision 或固定版本做计划；CURRENT 已变化则重新读取，RELEASE 的树来自该 commit，不能借当前 IDE 文件树裁剪旧版本。导出计划绑定来源 revision 或固定版本；导入 fingerprint 另覆盖所选 typed keys、依赖闭包、目标目录、模块/资源映射和明确更新选择，改变任何一项必须重新预检。一期 uploadId 仅供当前目标使用，其他项目重新上传同一个 ZIP。权限或预检内容变化后失效，客户端不能修改计划目标 ID；包内源 applicationId 不产生目标授权。
 

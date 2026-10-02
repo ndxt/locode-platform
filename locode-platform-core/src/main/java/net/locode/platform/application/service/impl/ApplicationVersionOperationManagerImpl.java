@@ -40,10 +40,10 @@ public class ApplicationVersionOperationManagerImpl implements ApplicationVersio
         "authorization", "cookie", "secret", "privatekey", "apikey", "gitconfig", "credentialkey", "serverpath", "absolutepath", "filepath", "artifactpath", "storagepath");
     private static final Set<String> SAFE_EVIDENCE = Set.of("commitId", "localCommitId", "tagName", "tagObjectId", "branch", "branchRef", "branchHead", "tagRef", "tagHead",
         "remoteCommitId", "remoteHead", "remoteRefs", "remoteVerified", "appliedRevision", "appliedGeneration", "generation", "counts", "versionId", "dbApplied",
-        "syncStatus", "pushStatus", "noChange");
+        "syncStatus", "pushStatus", "noChange", "restoreContentDigest");
     private static final Set<String> SAFE_RESULT = Set.of("operationId", "operationType", "state", "phase", "dbApplied", "commitId", "localCommitId", "tagName", "tagObjectId",
         "counts", "appliedRevision", "appliedGeneration", "generation", "syncStatus", "pushStatus", "status", "versionId", "sourceCommitId", "sourceVersionId",
-        "sourceProjectIdentity", "contentDigest", "remoteVerified", "noChange");
+        "sourceProjectIdentity", "contentDigest", "remoteVerified", "noChange", "restoreContentDigest");
 
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -128,7 +128,7 @@ public class ApplicationVersionOperationManagerImpl implements ApplicationVersio
                 && operation.getContentDigest() != null && !operation.getContentDigest().equals(operation.getFrozenInputJson().get("contentDigest"))) throw invalid("evidence_conflict");
         if (next == ApplicationVersionOperation.Phase.ARTIFACT_READY && (operation.getArtifactKey() == null || operation.getContentDigest() == null
                 || operation.getType() == ApplicationVersionOperation.Type.RESTORE && operation.getProtectionArtifactKey() == null)) throw invalid("artifact_required");
-        operation.setCheckpointJson(append(operation.getCheckpointJson(), safeCopy(checkpoint, 256 << 10)));
+        operation.setCheckpointJson(appendCheckpoint(operation, checkpoint, false));
         operation.setOperationPhase(next.name()); save(operation, ApplicationVersionOperation.State.RUNNING, expected, user); return operation;
     }
 
@@ -144,10 +144,12 @@ public class ApplicationVersionOperationManagerImpl implements ApplicationVersio
         revision(receipt.getString("appliedRevision"));
         String generation = receipt.getString("appliedGeneration") == null ? receipt.getString("generation") : receipt.getString("appliedGeneration"); revision(generation);
         if (!(receipt.get("appliedGeneration") instanceof String) && !(receipt.get("generation") instanceof String)) throw invalid("input");
-        JSONObject evidence = safeCopy(checkpoint, 256 << 10); if (evidence == null) evidence = new JSONObject(); evidence.put("dbApplied", true);
+        JSONObject evidence = checkpoint == null ? new JSONObject() : new JSONObject(checkpoint); evidence.put("dbApplied", true);
         evidence.put("appliedRevision", receipt.getString("appliedRevision")); evidence.put("generation", generation);
-        operation.setCheckpointJson(append(operation.getCheckpointJson(), evidence)); operation.setResultJson(append(operation.getResultJson(), receipt));
-        operation.setOperationPhase(ApplicationVersionOperation.Phase.DB_APPLIED.name()); save(operation, ApplicationVersionOperation.State.RUNNING, expected, user); return operation;
+        operation.setCheckpointJson(appendCheckpoint(operation, evidence, operation.getType() == ApplicationVersionOperation.Type.RESTORE)); operation.setResultJson(append(operation.getResultJson(), receipt));
+        operation.setOperationPhase(ApplicationVersionOperation.Phase.DB_APPLIED.name());
+        if (operation.getType() == ApplicationVersionOperation.Type.RESTORE) ProjectRestoreAppliedArchiveSupport.read(operation);
+        save(operation, ApplicationVersionOperation.State.RUNNING, expected, user); return operation;
     }
 
     @Override @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -259,6 +261,20 @@ public class ApplicationVersionOperationManagerImpl implements ApplicationVersio
         if (JSON.toJSONString(result, JSONWriter.Feature.WriteMapNullValue).getBytes(StandardCharsets.UTF_8).length > 256 << 10) throw invalid("input");
         return result;
     }
+    /** The validated native tree is immutable internal evidence; ordinary metadata stays bounded. */
+    private static JSONObject appendCheckpoint(ApplicationVersionOperation operation, JSONObject patch, boolean freezeRestoreArchive) {
+        String field = ProjectRestoreAppliedArchiveSupport.ARCHIVE_FIELD;
+        JSONObject original = operation.getCheckpointJson();
+        boolean originalArchive = original != null && original.containsKey(field), incomingArchive = patch != null && patch.containsKey(field);
+        if (incomingArchive && !freezeRestoreArchive || freezeRestoreArchive && (!incomingArchive || originalArchive)) throw invalid("evidence_conflict");
+        if (originalArchive) ProjectRestoreAppliedArchiveSupport.read(operation);
+        JSONObject metadata = original == null ? null : new JSONObject(original), additions = patch == null ? null : new JSONObject(patch);
+        Object archive = originalArchive ? metadata.remove(field) : incomingArchive ? additions.remove(field) : null;
+        if (additions != null) additions.remove(field);
+        JSONObject result = append(metadata, safeCopy(additions, 256 << 10));
+        if (originalArchive || incomingArchive) result.put(field, archive);
+        return result;
+    }
     private static JSONObject safeCopy(JSONObject value, int maxBytes) {
         if (value == null) return null;
         assertSafe(value, 0);
@@ -309,6 +325,8 @@ public class ApplicationVersionOperationManagerImpl implements ApplicationVersio
         for (String field : List.of("commitId", "tagName", "tagObjectId", "counts", "syncStatus", "appliedRevision", "generation")) {
             if (result.containsKey(field)) view.put(field, result.get(field)); else if (evidence.containsKey(field)) view.put(field, evidence.get(field));
         }
+        if (operation.getType() == ApplicationVersionOperation.Type.RESTORE && evidence.getBooleanValue("dbApplied")
+                && operation.getState() != ApplicationVersionOperation.State.SUCCEEDED) view.put("syncStatus", "DB_APPLIED_GIT_PENDING");
         if (operation.getErrorCode() != null) view.put("error", JSONObject.of("code", operation.getErrorCode(), "detail", operation.getErrorDetail())); return view;
     }
     private static JSONObject publicFields(JSONObject value, Set<String> fields) {

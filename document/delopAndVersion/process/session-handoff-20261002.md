@@ -2,7 +2,7 @@
 
 用户最新指示（2026-10-02）：已授权提交并推送本任务代码，排除无关 metadata/process/task-histories.md。继续在当前会话执行；不按小切片主动换会话，只有频繁上下文压缩使当前会话效率明显降低时才另起会话。以下“下一起点”是工作顺序，不是停止本会话。
 
-本记录已更新为 2026-10-02 续接切片末的实际状态。S08/S11 当前源码收尾及定向验证已完成，恢复内部事务与同事务采集已验证，下一起点是持久恢复编排。不同时间测试有重叠，不能相加当作一次全套通过。
+本记录持续更新当前会话的实际状态。S08/S11 源码收尾已验证，已提交并推送 `12746d1af`；恢复持久编排、准确结果树/DB_APPLIED 同事务、前向 Git/原操作重试、公开路由与 Restore/diff UI 已接线。两轮恢复相关 Maven 各 31/31，shell 整包 43 文件/726 测试通过；下一工作顺序为冷 Git 缓存、UI 剩余交互与旧同步清理。不同时间测试有重叠，不能相加当作一次全套通过。
 
 ## 先读及用户确认
 
@@ -19,7 +19,7 @@
 
 ## 工作树、环境与秘密
 
-- 仓库 D:\projects\centit\locode-platform，分支master，最近本地提交 **b7ac9f7ca**：feat(version): checkpoint archive and import foundations，180文件，未推送。之后大量已跟踪修改和未跟踪新文件都在当前工作树，未再提交。不要reset/clean/重新检出，勿漏未跟踪实现。
+- 仓库 D:\projects\centit\locode-platform，分支 master，最近提交 **12746d1af**：feat(version): implement native release import and project write gates，305 文件，已推送代码 origin/master。之后恢复编排及 UI 续接修改仍在工作树，后续验证完成再提交/推送。不要 reset/clean/重新检出，勿漏未跟踪实现。
 - document/metadata/process/task-histories.md 是无关用户修改，保持原样、提交排除。版本任务的task-histories原为GBK/GB18030，不为清空格整文件转码。
 - 未pull/sync/切分支。8080此前运行S02旧包，曾记录PID13204；5173此前已启动。新会话核实实际PID/命令后才能停服务，新源码尚未部署。流程定时任务关闭，不启动已删除5180独立IM。
 - Java17路径 C:/Program Files/Eclipse Adoptium/jdk-17.0.18.8-hotspot；Maven3.9.8，本地repo D:/appdata/maven3/repo。Maven由根代理统一执行，防止代理争用target。
@@ -41,7 +41,7 @@ ProjectSnapshotManagerImpl、DatabaseLoader、ProjectArchiveIO 和 manifest v2 �
 
 GitRepoManagerImpl 采用 identity/仓库地址定位 bare repo、物理锁、完整树内存提交、40 位 SHA、HEAD CAS、固定 tag、非 force 推送；无 checkout/reset/pull。冷仓库获取远端历史未完成。ProjectGitManager 有冻结快照/历史/原文/diff、持久 ZIP 及原产物重试；Release/Exchange 有正式包发布、CURRENT 独立 Git 交换和固定 RELEASE 部分选择。S03～S10 曾集中 159 项全通过，本轮未全量重跑；不代表当前全仓或实际环境验收。
 
-新接口在 `/app/git/{applicationId}/...`、`/app/version/{applicationId}/...`。后者已有发布、导出/上传、导入计划/执行、操作查询/重试；仍无 Restore 公开路由。
+新接口在 `/app/git/{applicationId}/...`、`/app/version/{applicationId}/...`。后者已有发布、导出/上传、导入计划/执行、恢复计划/执行及操作查询/重试；RESTORE 重试按原 operation 分派，执行严格七字段。
 
 ### S08 当前列明实际写入口已接线
 
@@ -50,7 +50,7 @@ GitRepoManagerImpl 采用 identity/仓库地址定位 bare repo、物理锁、�
 - Role/RolePower 六组实际写使用 `X-Project-Generations`。租户全局角色锁实际租户全部 App，任一未迁移 App 拒绝，不自动迁移。只给真实受原生 A/M 权限、Flow RO 或 ontology policy/propertyRule role 引用影响的 App 计数；UserRole 为运行配置。新增真实角色/应用 writeState GET；前端授权读取时冻结 map。
 - `ProjectResourceWriteManager` 覆盖 table/meta 增改删、批量列、回退、发布、结构同步及 relation 旧、新端点。按实际服务及绑定 App 集合锁 App→服务→表/meta/relation，重核原租户/权限/归属；只实际改变服务所关联 App 计数。基线 GET `/res/service/{serviceId}/write-state`，写入必需 `X-Project-Generations` 的 canonical string map，发送时不 GET。资源关联建立/移除也锁同一服务行；原生 LOB 参与摘要，成功或异常回滚后清缓存，防未提交内容泄漏。
 - `updateViewSql`/`updateFromSql` 仅内存解析，不是 DAO 写。metadata 发布预览已删除 GET 自愈写；明确受门禁发布后才变 S。已有 DECIMAL precision 和缺失 PK 发布行为保留。正常发布仍有平台外 DDL 副作用，恢复/导入不调用它。
-- 当前对应 Structural3、Ontology3、Resource5、Role5、Gate16 和 typed dynamic references4 均通过，详细集中轮见下表。S08 整步仍未完成：Restore 编排/路由及真实环境跨入口验收未做，不称全部设计操作已上线安全。
+- 当前对应 Structural3、Ontology3、Resource5、Role5、Gate16 和 typed dynamic references4 均通过，详细集中轮见下表。Restore 编排/路由已接并有定向验证；S08 尚未完成真实环境跨入口验收，不称全部设计操作已上线安全。
 
 ### S11 导入收尾
 
@@ -59,13 +59,13 @@ GitRepoManagerImpl 采用 identity/仓库地址定位 bare repo、物理锁、�
 - 新增同一原生包分别真实规划并 apply B/C 的 H2 用例：模块/目录独立分配主键、真实 DAO/映射提交、各自一次计数、未选 sentinel 保留。资源授权证明仍是 fixture seam；仅是该范围的 H2 证据，不代替完整 1～4 类 MySQL/UI B/C 验收。Apply 现八项最终全通过。
 - ImportManager 编排仍 NOT_SUPPORTED：相同幂等键先返回原操作，DB_APPLIED 重试只补回执，不重落库。APPEND 不删除未选内容、不扩大源包 W 授权、已有共享表/关系绑定只能 REUSE。
 
-### Restore 内部事务与准确采集已验证；编排尚未接
+### Restore 原键事务、准确结果冻结与持久编排已接
 
-`ProjectRestoreApplyManager/Impl`、`ProjectRestoreDraftWriter` 已编译。H2 13 项全通过：同项目原键 CREATE/UPDATE/REMOVE/REUSE、普通草稿与 workspace 控制重建、一次 revision/generation、真实 DB_APPLIED 日记同事务、日记后异常完整回滚及原计划重试；保护包/目标漂移拒绝、真实 UserRole/正式模块/共享表阻断、来源新增绑定不能证明已有未授权表、先证明旧表再移除资源关联；仅 archive workspace 控制变化不制造业务变更。
+`ProjectRestoreApplyManager/Impl`、`ProjectRestoreDraftWriter` 已编译。最新 H2 16 项全通过：同项目原键 CREATE/UPDATE/REMOVE/REUSE、普通草稿与 workspace 控制重建、一次 revision/generation、真实 DB_APPLIED 日记同事务、日记后异常完整回滚及原计划重试；保护包/目标漂移拒绝、真实 UserRole/正式模块/共享表阻断、来源新增绑定不能证明已有未授权表、先证明旧表再移除资源关联；仅 archive workspace 控制变化不制造业务变更，锁内配置 revision 严格复核。
 
-`ProjectSnapshotManager.captureInVersionTransaction(appId,user)` 是新的内部 FULL DRAFT 采集入口：MANDATORY、要求已有 VERSION scope、复用真实 loader/assemble；markChanged 后按 gate.projectState 预计计数采集，读取自己的未提交原生正文。H2 验证无事务/无 scope/CONTENT 拒绝、提交计数吻合与回滚不留写入。**此入口尚未接 Apply 或外部编排**。原 capture 继续 REQUIRES_NEW 一致性只读，不能用它采未提交恢复结果。
+`ProjectSnapshotManager.captureInVersionTransaction(appId,user)` 是内部 FULL DRAFT 采集入口：MANDATORY、要求已有 VERSION scope、复用真实 loader/assemble；markChanged 后按 gate.projectState 预计计数采集，读取自己的未提交原生正文。已在实际 Apply callback 内使用，并把准确 UTF-8 tree/树摘要/捕获计数与 DB_APPLIED 同事务存原 operation CLOB。普通 metadata/result 限额保留，大树不可变并受统一包限制；公开回执隐藏树/路径。原 capture 继续 REQUIRES_NEW 一致性只读，不能用它采未提交恢复结果。
 
-下一步落实 `ProjectRestoreManager/Impl`：固定历史 SHA、源/保护两包及配置/仓库 key/HEAD，先持久两包再进入实际 TX；TX 内调用原键 apply 并冻结确切恢复结果，与 DB_APPLIED 同提交，再向前 Git commit。准确结果如何持久关联原操作仍未接，不能 apply 后另事务回采当前内容。Git 失败派生 DB_APPLIED_GIT_PENDING，重试只补原产物/原 Git 阶段，不再次恢复或采后来编辑。还须落实相应缓存失效、恢复合同/公开路由/UI及故障意义测试；不得假成功开放。
+`ProjectRestoreManager/Impl` 已固定历史 SHA、源/保护两包及配置/仓库 key/HEAD，先持久两包再实际 TX；DB_APPLIED 后以确切恢复结果创建 ZIP 和前向 commit。Git 失败派生 DB_APPLIED_GIT_PENDING，重试只补原产物/原 Git 阶段，不再次恢复或采后来编辑。已有树损坏、已登记 ZIP 缺失/损坏及配置/generation/HEAD 漂移拒绝测试；数据库事务没有 ZIP/Git/文件 IO。合同、公开路由、恢复预览/显式确认、基础双 SHA diff 与真实 clean replacement 已同步。未知回执仍保留原身份和冻结；恢复 DB 已应用与 Git 待补分开呈现。
 
 ### 前端与 MCP
 
@@ -74,7 +74,7 @@ GitRepoManagerImpl 采用 identity/仓库地址定位 bare repo、物理锁、�
 - 成功 replacement 后轮换 native DB client/context epoch，旧异步任务保持原 client/map；新宿主读取建立新基线。资源读取响应跨 replacement 拒绝；缺实际服务/App 基线或旧、新端点证明，发送前拒绝且不发 GET 补值。Role、ontology 活动前端也已接原冻结 header。
 - 前端 App.tsx 已确认完整并通过 Prettier；未恢复旧文件。API 过期 tracked context.js/index.js 保持删除，TS 为实际入口。
 - MCP 剩余 stage fixture 按当前合同修复，generation/共享 map/receipt 保护、意义测试、README 与活动 skills 已同步。最终 **627：626 通过、1 既有跳过、0 失败**；typecheck、目标 Prettier、diff 检查通过。首轮 Windows stage lock EPERM 单独重跑通过，最终全套无该失败，没有放宽锁。
-- 仍缺实际浏览器/联调验收；工作台包外引用/精确版本/关系绑定的完整交互、Restore/diff 和在线旧 GitLab 同步清理按后续步骤推进，不将源码/DOM 测试当页面验收。
+- 仍缺实际浏览器/联调验收；Restore/diff 已接，工作台包外引用/精确版本/关系绑定的完整交互与在线旧 GitLab 同步清理继续推进，不将源码/DOM 测试当页面验收。
 
 ## 本次实际验证
 
@@ -94,14 +94,14 @@ Java 均 JDK17/UTF-8，Maven 显式 `-DskipTests=false` 与 `-Dsurefire.failIfNo
 | 前端定向 | shell7文件192通过；最后 native client/shared gates34再通过；editor-ui55、preview45、core/IndexedDB11通过；API18、permission88、授权binding24/host1、本体123通过（部分重叠） |
 | 前端静态检查 | shell/preview、API/admin/permission/ontology等相关typecheck，23个replacement相关文件及11个授权相关文件Prettier通过；范围diff检查通过 |
 
-一次错误 pnpm 参数触发 shell 整包测试，出现 `application-runtime-url.test.ts` 三个 dev origin 断言失败后取消；未修改该无关文件，不能称整包测试通过。本轮未跑全仓 Java/前端 build/lint 或完整应用集成。原失败 fixture 没有通过削弱门禁解决。
+此前三项 dev origin 失败已修复：本地 VITE_APPLICATIONS_ORIGIN 泄漏与非直接 import.meta.env 读取绕过测试变换；直接读取、显式隔离及两项优先级回归共 23/23。之后正确整包发现缺 FILE_TYPE_EXTENSIONS 的 mock suite 和漏 captureDatabaseGeneration 的参数断言，已补完整真实导出和原请求合同。最终 shell **43 文件/726 测试全部通过**（maxWorkers=4）；日志 `C:/Users/codef/AppData/Local/Temp/locode-s12-full-shell-20261002.log`。无需用户改环境或本地配置。当前恢复两轮 Maven 各 31/31，日志为 `restore-durable-tree-current-tests.log` 与 `restore-orchestration-current-tests.log`。本轮未跑全仓 Java/前端 build/lint 或完整实际应用集成；fixture 没有通过削弱门禁解决。
 
-## 下一会话执行顺序
+## 当前会话继续执行顺序
 
 1. 读取本记录/当前进度/AGENTS，保留工作树及未跟踪文件；核实实际服务。Apply/配置 DAO、MCP、真实 replacement 已通过，不重做原切片或全仓审计。
-2. 优先 Restore 持久编排：固定 SHA、双包持久、原 FrozenPlan、真实内部 TX 与准确恢复结果冻结、DB_APPLIED 后向前 Git及原操作重试。使用已验证 captureInVersionTransaction；不可使用新事务 capture 回采，不加 worker/自动恢复/兼容通道。
-3. 给实际源码加必要事务/产物/失败重试测试，完善缓存；再同步合同、Controller、工作台 Restore/diff，复用真实 clean replacement。不得先写成功 stub。
+2. 完成当前 Restore 最终缓存/合同/静态检查后提交推送；编排和真实 UI 已接，不能重做或改成新事务回采。
+3. 继续 S05 冷缓存读取原远端 Locode 历史，保持私有 remote refs 只读刷新、本地 HEAD/CAS 和全树身份边界，不接管非 Locode 树。
 4. 按原 S12～S15 收尾版本/发布/交换 UI 的资源选择与旧在线 GitLab 同步接线，再做真实库迁移和受控部署；打包前先停确切后端并依根 AGENTS 双阶段构建。
 5. 核实 TestDB 来源后执行真实部分追加、B/C、OA、正式 tag/下载验收。T01 需三个页面、六组接口、两表、一步审批、B0/D1和B/C未选sentinel；运行行另备不归档，不能用配置 probe 或当前 H2 代替。
 
-本轮无 pull/sync/分支切换、提交/推送、服务重启、真实库迁移或 GitLab 写入。新接口仍未部署；源码/测试完成不等于 S08 整步或一期交付。首条提示词见[next-session-prompt.md](next-session-prompt.md)。
+当前已提交并推送代码 `12746d1af`，无 pull/sync/分支切换、服务重启、真实库迁移或产品测试 GitLab 写入。新接口仍未部署；源码/测试完成不等于 S08 整步或一期交付。继续当前会话，只有频繁压缩明显降低效率时使用[备用首条提示词](next-session-prompt.md)。

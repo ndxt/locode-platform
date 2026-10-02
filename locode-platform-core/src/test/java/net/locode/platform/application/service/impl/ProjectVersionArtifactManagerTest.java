@@ -50,6 +50,17 @@ class ProjectVersionArtifactManagerTest {
         try (var files = Files.list(path(key).getParent())) { Assertions.assertEquals(1, files.count()); }
     }
 
+    @Test void restoreSourceProtectionAndAppliedResultHaveIndependentImmutableArtifacts() throws Exception {
+        ProjectVersionArtifactManagerImpl store = store(); ProjectArchivePackage archive = archive();
+        String source = store.write(OPERATION, "restore-source", archive), protection = store.write(OPERATION, "protection", archive), result = store.write(OPERATION, "restore", archive);
+        Assertions.assertEquals("operations/" + OPERATION + "/restore-source.zip", source);
+        Assertions.assertNotEquals(source, protection); Assertions.assertNotEquals(source, result); Assertions.assertNotEquals(protection, result);
+        for (String key : List.of(source, protection, result)) Assertions.assertEquals(archive.manifest(), store.read(key, archive.manifest().getString("contentDigest")).manifest());
+        JSONObject manifest = archive.manifest(); manifest.put("captureRevision", "8"); ProjectArchivePackage differentEnvelope = ProjectArchiveIO.prepare(new ProjectArchivePackage(manifest, archive.files()));
+        Assertions.assertThrows(ObjectException.class, () -> store.write(OPERATION, "restore-source", differentEnvelope));
+        Assertions.assertEquals(archive.manifest(), store.read(result, archive.manifest().getString("contentDigest")).manifest());
+    }
+
     @Test void sameBusinessDigestWithDifferentFrozenManifestCannotOverwriteOriginalOperation() throws Exception {
         ProjectVersionArtifactManagerImpl store = store(); ProjectArchivePackage archive = archive();
         String key = store.write(OPERATION, "release", archive); byte[] first = Files.readAllBytes(path(key));

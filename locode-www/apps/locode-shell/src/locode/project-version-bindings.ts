@@ -2,7 +2,12 @@ import { PROJECT_VERSION_COMMANDS as IDS } from '@shenbi/editor-plugin-app-setti
 import { LocodeApiClient } from './client';
 
 type RecordValue = Record<string, unknown>;
-type Pending = { kind: 'snapshot' | 'release' | 'import'; command: RecordValue };
+type Pending = {
+  kind: 'snapshot' | 'release' | 'import' | 'restore';
+  command: RecordValue;
+  /** Written only after the real host completed the original receipt's cache replacement. */
+  workspaceReplacedGeneration?: string;
+};
 type Context = {
   client: LocodeApiClient;
   applicationId: string;
@@ -31,6 +36,11 @@ function revision(value: unknown): string {
   if (!/^(0|[1-9]\d*)$/.test(text)) throw new Error('项目修订格式错误');
   return text;
 }
+function commitId(value: unknown): string {
+  const text = string(value);
+  if (!/^[0-9a-f]{40}$/.test(text)) throw new Error('Git 提交必须是完整的 40 位标识');
+  return text;
+}
 
 export function createProjectVersionCommandBindings({
   client,
@@ -45,9 +55,15 @@ export function createProjectVersionCommandBindings({
     const text = localStorage.getItem(pendingKey);
     if (!text) return undefined;
     const data = record(JSON.parse(text));
-    if (!['snapshot', 'release', 'import'].includes(string(data.kind)))
+    if (!['snapshot', 'release', 'import', 'restore'].includes(string(data.kind)))
       throw new Error('本地操作记录需核对');
-    return { kind: data.kind as Pending['kind'], command: record(data.command) };
+    return {
+      kind: data.kind as Pending['kind'],
+      command: record(data.command),
+      ...(data.workspaceReplacedGeneration !== undefined
+        ? { workspaceReplacedGeneration: revision(data.workspaceReplacedGeneration) }
+        : {}),
+    };
   };
   const recover = async () => {
     const pending = readPending();
@@ -64,6 +80,41 @@ export function createProjectVersionCommandBindings({
       }
     );
   };
+  const markRestoreReplacement = (pending: Pending, value: unknown) => {
+    const operation = record(value);
+    if (operation.dbApplied !== true) return;
+    const generation = revision(operation.generation);
+    if (BigInt(generation) <= BigInt(revision(pending.command.expectedGeneration)))
+      throw new Error('恢复回执的代数无效，请保留原操作并核对');
+    const current = readPending();
+    if (!current || current.command.idempotencyKey !== pending.command.idempotencyKey)
+      throw new Error('原操作记录发生变化，请核对');
+    localStorage.setItem(
+      pendingKey,
+      JSON.stringify({ ...current, workspaceReplacedGeneration: generation } satisfies Pending),
+    );
+  };
+  const completeRestoreReplacement = async (pending: Pending, operation: RecordValue) => {
+    const generation = revision(operation.generation);
+    if (pending.workspaceReplacedGeneration !== undefined) {
+      if (pending.workspaceReplacedGeneration !== generation)
+        throw new Error('恢复回执与本地替换记录不一致，请保留原操作并核对');
+      return;
+    }
+    if (!withProjectReplacement) throw new Error('当前宿主尚未提供安全恢复的工作区冻结能力');
+    try {
+      // The original committed receipt is the action; this sends no second restore.
+      const result = await withProjectReplacement(
+        revision(pending.command.expectedGeneration),
+        async () => operation,
+      );
+      markRestoreReplacement(pending, result);
+    } catch (failure) {
+      throw new Error(
+        `${operation.state === 'SUCCEEDED' ? '恢复已完成，工作区尚未完成替换。' : '恢复已落库，Git 尚待补齐。'}请保留原操作，工作区冻结时重载项目后核对，不要再次恢复。${failure instanceof Error ? ` ${failure.message}` : ''}`,
+      );
+    }
+  };
   const execute = async (kind: Pending['kind'], payload: unknown) => {
     if (readPending()) throw new Error('请先核对并结束原操作');
     const input = record(payload),
@@ -77,12 +128,22 @@ export function createProjectVersionCommandBindings({
       idempotencyKey: crypto.randomUUID(),
     };
     if (kind !== 'import') {
-      command.expectedHead = plan.expectedHead ?? null;
-      if (plan.configRevision !== undefined) command.configRevision = revision(plan.configRevision);
+      if (kind === 'restore') {
+        if (!Object.hasOwn(plan, 'expectedHead') || plan.expectedHead === undefined)
+          throw new Error('恢复计划缺少原 Git HEAD');
+        command.expectedHead = plan.expectedHead === null ? null : commitId(plan.expectedHead);
+        command.configRevision = revision(plan.configRevision);
+      } else {
+        command.expectedHead = plan.expectedHead ?? null;
+        if (plan.configRevision !== undefined)
+          command.configRevision = revision(plan.configRevision);
+      }
       if (kind === 'snapshot' && input.note !== undefined) command.note = input.note;
     }
-    if (kind === 'import' && !withProjectReplacement)
-      throw new Error('当前宿主尚未提供安全导入的工作区冻结能力');
+    if ((kind === 'import' || kind === 'restore') && !withProjectReplacement)
+      throw new Error(
+        `当前宿主尚未提供安全${kind === 'restore' ? '恢复' : '导入'}的工作区冻结能力`,
+      );
     // 在请求之前持久化原幂等键和原命令，超时不会产生一个新操作。
     const send = () => {
       localStorage.setItem(pendingKey, JSON.stringify({ kind, command } satisfies Pending));
@@ -91,16 +152,21 @@ export function createProjectVersionCommandBindings({
           ? `${git}/snapshots`
           : kind === 'release'
             ? `${version}/releases`
-            : `${version}/imports`,
+            : kind === 'restore'
+              ? `${version}/restores`
+              : `${version}/imports`,
         {
           method: 'POST',
           body: command,
         },
       );
     };
-    return kind === 'import'
-      ? withProjectReplacement!(revision(command.expectedGeneration), send)
-      : send();
+    if (kind === 'import' || kind === 'restore') {
+      const result = await withProjectReplacement!(revision(command.expectedGeneration), send);
+      if (kind === 'restore') markRestoreReplacement({ kind, command }, result);
+      return result;
+    }
+    return send();
   };
   const targetOptions = async () => {
     const [snapshotValue, modules, services, catalogs, rules, formulas] = await Promise.all([
@@ -158,6 +224,13 @@ export function createProjectVersionCommandBindings({
         query: { path: string(input.path) },
       });
     },
+    [IDS.diff]: async (payload) => {
+      const input = record(payload);
+      if (Object.keys(input).length !== 2) throw new Error('Git 比较只接受两个完整提交');
+      return client.request(`${git}/diffs`, {
+        query: { oldCommit: commitId(input.oldCommit), newCommit: commitId(input.newCommit) },
+      });
+    },
     [IDS.snapshotPlan]: () => client.request(`${git}/snapshot-plans`, { method: 'POST' }),
     [IDS.snapshot]: (payload) => execute('snapshot', payload),
     [IDS.releases]: () => client.request(`${version}/releases`),
@@ -187,6 +260,15 @@ export function createProjectVersionCommandBindings({
     [IDS.importPlan]: (payload) =>
       client.request(`${version}/import-plans`, { method: 'POST', body: record(payload) }),
     [IDS.import]: (payload) => execute('import', payload),
+    [IDS.restorePlan]: async (payload) => {
+      const input = record(payload);
+      if (Object.keys(input).length !== 1) throw new Error('恢复预检只接受来源提交');
+      return client.request(`${version}/restore-plans`, {
+        method: 'POST',
+        body: { sourceCommitId: commitId(input.sourceCommitId) },
+      });
+    },
+    [IDS.restore]: (payload) => execute('restore', payload),
     [IDS.pending]: () => (readPending() ? recover() : Promise.resolve(null)),
     [IDS.recover]: recover,
     [IDS.retry]: async (payload) => {
@@ -201,9 +283,20 @@ export function createProjectVersionCommandBindings({
         client.request(`${version}/operations/${encodeURIComponent(id)}/retries`, {
           method: 'POST',
         });
+      if (pending.kind === 'restore' && operation.dbApplied === true)
+        await completeRestoreReplacement(pending, operation);
       if (pending.kind === 'import' && operation.dbApplied !== true) {
         if (!withProjectReplacement) throw new Error('当前宿主尚未提供安全导入的工作区冻结能力');
         return withProjectReplacement(revision(pending.command.expectedGeneration), send);
+      }
+      if (pending.kind === 'restore' && operation.dbApplied !== true) {
+        if (!withProjectReplacement) throw new Error('当前宿主尚未提供安全恢复的工作区冻结能力');
+        const result = await withProjectReplacement(
+          revision(pending.command.expectedGeneration),
+          send,
+        );
+        markRestoreReplacement(pending, result);
+        return result;
       }
       return send();
     },
@@ -217,6 +310,9 @@ export function createProjectVersionCommandBindings({
         operation.dbApplied === false;
       if (operation.state !== 'SUCCEEDED' && !acknowledgedFailure)
         throw new Error('原操作尚未完成，请继续核对');
+      const pending = readPending();
+      if (pending?.kind === 'restore' && operation.dbApplied === true)
+        await completeRestoreReplacement(pending, operation);
       localStorage.removeItem(pendingKey);
       return { dismissed: true };
     },

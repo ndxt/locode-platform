@@ -100,6 +100,26 @@
       "requestSchema": "retry",
       "endpoint": "POST /app/version/{applicationId}/operations/{operationId}/retries",
       "body": null
+    },
+    {
+      "requestSchema": "restorePlan",
+      "endpoint": "POST /app/version/{applicationId}/restore-plans",
+      "body": {
+        "sourceCommitId": "ffffffffffffffffffffffffffffffffffffffff"
+      }
+    },
+    {
+      "requestSchema": "restoreExecute",
+      "endpoint": "POST /app/version/{applicationId}/restores",
+      "body": {
+        "planId": "ABCDEFGHIJKLMNOPQRSTUV",
+        "fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "idempotencyKey": "original-restore-request",
+        "expectedRevision": "9",
+        "expectedGeneration": "3",
+        "expectedHead": null,
+        "configRevision": "2"
+      }
     }
   ]
 }

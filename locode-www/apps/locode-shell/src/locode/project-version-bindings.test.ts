@@ -209,4 +209,180 @@ describe('version host commands', () => {
       resources: [{ kind: 'module', id: 'module-b', name: '目标模块' }],
     });
   });
+
+  it('previews only a fixed full source commit and compares two fixed commits without writes', async () => {
+    const api = client();
+    const bindings = createProjectVersionCommandBindings({ client: api, applicationId: 'B' });
+    const sourceCommitId = 'a'.repeat(40);
+    await bindings[IDS.restorePlan]!({ sourceCommitId });
+    expect(api.request).toHaveBeenLastCalledWith('/app/version/B/restore-plans', {
+      method: 'POST',
+      body: { sourceCommitId },
+    });
+    await bindings[IDS.diff]!({ oldCommit: sourceCommitId, newCommit: 'b'.repeat(40) });
+    expect(api.request).toHaveBeenLastCalledWith('/app/git/B/diffs', {
+      query: { oldCommit: sourceCommitId, newCommit: 'b'.repeat(40) },
+    });
+    await expect(bindings[IDS.restorePlan]!({ sourceCommitId: 'HEAD' })).rejects.toThrow('40');
+    await expect(
+      bindings[IDS.restorePlan]!({ sourceCommitId, selection: { mode: 'ALL' } }),
+    ).rejects.toThrow('来源提交');
+    await expect(
+      bindings[IDS.diff]!({ oldCommit: 'a'.repeat(10), newCommit: 'HEAD' }),
+    ).rejects.toThrow('40');
+    expect(api.request).toHaveBeenCalledTimes(2);
+    expect(localStorage.length).toBe(0);
+  });
+
+  it('persists the seven frozen restore fields only after the actual clean-workspace check', async () => {
+    const api = client();
+    let inside = false;
+    const receipt = {
+      state: 'NEEDS_REVIEW',
+      operationType: 'RESTORE',
+      phase: 'DB_APPLIED',
+      dbApplied: true,
+      generation: '3',
+      operationId: 'original',
+      canRetry: true,
+    };
+    vi.mocked(api.request).mockImplementation(async (path, options) => {
+      expect(inside).toBe(true);
+      expect(path).toBe('/app/version/B/restores');
+      expect(pending().command).toEqual(options?.body);
+      return receipt;
+    });
+    const bindings = createProjectVersionCommandBindings({
+      client: api,
+      applicationId: 'B',
+      withProjectReplacement: async (generation, action) => {
+        expect(generation).toBe('2');
+        expect(localStorage.length).toBe(0);
+        inside = true;
+        try {
+          return await action();
+        } finally {
+          inside = false;
+        }
+      },
+    });
+    await bindings[IDS.restore]!({
+      plan: { ...plan, expectedHead: 'b'.repeat(40), sourceCommitId: 'a'.repeat(40), changes: [] },
+      note: 'not sent',
+    });
+    expect(Object.keys(pending().command).sort()).toEqual(
+      [
+        'planId',
+        'fingerprint',
+        'idempotencyKey',
+        'expectedRevision',
+        'expectedGeneration',
+        'expectedHead',
+        'configRevision',
+      ].sort(),
+    );
+    expect(pending().command).toMatchObject({
+      expectedGeneration: '2',
+      expectedRevision: '7',
+      expectedHead: 'b'.repeat(40),
+      configRevision: '1',
+    });
+    expect(pending().workspaceReplacedGeneration).toBe('3');
+  });
+
+  it('refuses dirty or incomplete restore plans before recording any intent', async () => {
+    const api = client();
+    const bindings = createProjectVersionCommandBindings({
+      client: api,
+      applicationId: 'B',
+      withProjectReplacement: async () => {
+        throw new Error('存在未保存内容');
+      },
+    });
+    await expect(bindings[IDS.restore]!({ plan })).rejects.toThrow('未保存');
+    const { expectedHead: _head, ...missingHead } = plan;
+    await expect(bindings[IDS.restore]!({ plan: missingHead })).rejects.toThrow('HEAD');
+    const { configRevision: _config, ...missingConfig } = plan;
+    await expect(bindings[IDS.restore]!({ plan: missingConfig })).rejects.toThrow('标识');
+    await expect(
+      bindings[IDS.restore]!({ plan: { ...plan, expectedHead: 'HEAD' } }),
+    ).rejects.toThrow('40');
+    expect(localStorage.length).toBe(0);
+    expect(api.request).not.toHaveBeenCalled();
+  });
+
+  it('replaces once for the committed restore receipt then retries Git only with the original operation', async () => {
+    const api = client();
+    const receipt = {
+      state: 'NEEDS_REVIEW',
+      operationType: 'RESTORE',
+      phase: 'DB_APPLIED',
+      dbApplied: true,
+      generation: '3',
+      operationId: 'original',
+      canRetry: true,
+    };
+    vi.mocked(api.request).mockResolvedValue(receipt);
+    const guard = vi.fn(async (_generation: string, action: () => Promise<unknown>) => action());
+    const bindings = createProjectVersionCommandBindings({
+      client: api,
+      applicationId: 'B',
+      withProjectReplacement: guard,
+    });
+    await bindings[IDS.restore]!({ plan });
+    const original = pending().command;
+    await bindings[IDS.retry]!({ operationId: 'original' });
+    const reopened = createProjectVersionCommandBindings({
+      client: api,
+      applicationId: 'B',
+      withProjectReplacement: guard,
+    });
+    await reopened[IDS.retry]!({ operationId: 'original' });
+    expect(guard).toHaveBeenCalledTimes(1);
+    expect(pending().command).toEqual(original);
+    expect(vi.mocked(api.request).mock.calls.map(([path]) => path)).toEqual([
+      '/app/version/B/restores',
+      '/app/version/B/operations',
+      '/app/version/B/operations/original/retries',
+      '/app/version/B/operations',
+      '/app/version/B/operations/original/retries',
+    ]);
+  });
+
+  it('keeps an unknown committed restore tracked when the old workspace remains frozen', async () => {
+    const api = client();
+    vi.mocked(api.request).mockRejectedValueOnce(new Error('timeout'));
+    const guard = vi.fn(async (_generation: string, action: () => Promise<unknown>) => action());
+    const bindings = createProjectVersionCommandBindings({
+      client: api,
+      applicationId: 'B',
+      withProjectReplacement: guard,
+    });
+    await expect(bindings[IDS.restore]!({ plan })).rejects.toThrow('timeout');
+    const original = pending().command;
+    const receipt = {
+      operationType: 'RESTORE',
+      phase: 'DB_APPLIED',
+      state: 'NEEDS_REVIEW',
+      canRetry: true,
+      dbApplied: true,
+      generation: '3',
+      operationId: 'original',
+    };
+    vi.mocked(api.request).mockResolvedValue(receipt);
+    expect(await bindings[IDS.recover]!()).toEqual(receipt);
+    expect(guard).toHaveBeenCalledTimes(1);
+    guard.mockImplementation(async () => {
+      throw new Error('旧工作区已冻结');
+    });
+    await expect(bindings[IDS.retry]!({ operationId: 'original' })).rejects.toThrow('不要再次恢复');
+    expect(pending().command).toEqual(original);
+    expect(pending().workspaceReplacedGeneration).toBeUndefined();
+    expect(vi.mocked(api.request).mock.calls.every(([path]) => !path.endsWith('/retries'))).toBe(
+      true,
+    );
+    vi.mocked(api.request).mockResolvedValue({ ...receipt, state: 'SUCCEEDED', canRetry: false });
+    await expect(bindings[IDS.dismiss]!()).rejects.toThrow('工作区尚未完成替换');
+    expect(pending().command).toEqual(original);
+  });
 });

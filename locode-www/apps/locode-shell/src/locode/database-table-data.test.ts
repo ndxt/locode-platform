@@ -181,6 +181,7 @@ describe('database table row command safety', () => {
     expect(result?.id).toBe('real-id');
     expect(listReads).toBe(2);
     expect(client.request).toHaveBeenCalledWith('/res/meta/tables/stale-source-test', {
+      captureDatabaseGeneration: 'stale-source-test',
       query: { pageNo: 1, pageSize: -1 },
     });
     expect(api.readSingleTableSchema).not.toHaveBeenCalled();

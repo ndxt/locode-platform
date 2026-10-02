@@ -6,7 +6,30 @@
 
 ## 当前状态
 
-用户已确认方案并要求连续推进。**以[会话交接记录](session-handoff-20261002.md)为最新事实入口**，首条提示词见[next-session-prompt.md](next-session-prompt.md)。本轮按交接完成 S08/S11 当前源码切片：最新 Java 已编译，Apply 原七项及实际配置 DAO 已通过，并新增同包 B/C 原键独立规划/落库 H2 用例；MCP 全套 627 项为 626 通过、1 既有跳过。Role/RolePower、本体、共享 table/meta 实际写入口及活动前端已接原冻结代数，真实 clean workspace replacement 已接且定向测试通过。恢复内部原键事务及同事务准确采集 13 项 H2 通过，尚无双包持久/Git编排或公开路由。下一切片从恢复编排开始，不重做这些已完成接线。新接口仍未部署，真实 TestDB/OA、MySQL B/C、远端 GitLab 和浏览器验收未完成，不能称一期交付。下文保留历史切片的当时结果，不代表最终工作树全仓测试通过。
+用户已确认方案并要求连续推进。**以本页及[续接记录](session-handoff-20261002.md)为当前事实入口**；[备用首条提示词](next-session-prompt.md)仅在需要新会话时使用。S08/S11 当前源码收尾已验证，任务代码已提交并推送 `12746d1af`。恢复已继续接双包持久、实际事务内准确结果树与 DB_APPLIED 同提交、前向 Git、原操作重试、严格合同/公开路由和 Restore/diff UI；当前两轮定向 Maven 各 31/31、零跳过。三项 dev origin 测试失败已修复，原因与复跑见本页最新记录。下一工作顺序是冷 Git 缓存远端读取、UI 资源/版本交互和旧同步清理，然后受控迁移部署及真实验收。新接口仍未部署，TestDB/OA、完整 MySQL B/C、远端 GitLab 和浏览器验收未完成，不能称一期交付。下文历史切片结果按当时记录保留，不代表当前全仓测试通过。
+
+## S0～S15 当前状态（2026-10-02）
+
+S0 为方案确认，原实施表从 S01 开始。源码、测试、部署和验收分别记录；步骤未满足实际验收前不标为整步完成。
+
+| 阶段 | 当前证据 | 剩余工作 |
+| --- | --- | --- |
+| S0 方案 | 已确认一期范围、原生 JSON、Git 全量/交换部分追加、B/C 独立键 | 无待决策业务规则 |
+| S01 契约 | 已冻结并有执行向量；恢复七字段已同步 | 随实现维护 |
+| S02 配置 | HTTP Token/设置源码与配置测试；5 项目迁移已验证 | TestDB 配置、联调 |
+| S03 采集 | 原生全量/部分采集与 typed 依赖测试通过 | OA 真实内容基线 |
+| S04 项目包 | PrettyFormat、FULL/PARTIAL、统一预检测试通过 | 真实包验收 |
+| S05 Git | 保存、历史、固定读取、操作重试测试通过 | 冷缓存远端历史、实际 GitLab |
+| S06 映射 | 持久来源映射、B/C 独立分配测试通过 | 完整实际 B/C 验收 |
+| S07 引用/资源 | 依赖、转换、授权和配置测试通过 | 真实资源绑定验收 |
+| S08 恢复/门禁 | 实际写门禁已接；恢复事务、持久编排与重试测试通过 | 部署后 MySQL 竞态及恢复验收 |
+| S09 发布 | 正式包、tag、失败重试测试通过 | 实际远端 tag 验收 |
+| S10 交换 | 整体/部分导出、上传冻结和预检测试通过 | 真实下载/交换 |
+| S11 追加 | Apply8、配置 DAO、同包 B/C H2 测试通过 | 完整 MySQL/UI 验收 |
+| S12 Git 工作台 | 基础 UI、Restore/diff、真实 replacement 已接 | 旧同步清理、浏览器验收 |
+| S13 发布/导出 UI | 基础面板与注册接线已实现 | 完整交互、联调 |
+| S14 导入 UI | 选择、更新确认与真实缓存替换已接 | 资源/精确版本交互、联调 |
+| S15 全链路 | 尚未完成，T01 仅离线准备 | 部署、OA、B/C、远端及清理验收 |
 
 用户进一步确认：现有 Git/版本接口没有真实投入使用、没有其他调用。两控制器按新目标直接改造，废弃接口及旧合同直接删除，不保留兼容路由、旧格式读取、旧来源映射迁入或双实现。能满足目标的 Git 与原生领域读取、导入主键替换实现优先改造复用；归档不使用业务 codec 格式转换，其他活动领域行为和用户数据仍须保护。
 
@@ -113,7 +136,7 @@ S09发布管理与S10当前/固定发布版本整体和部分导出、上传预�
 
 新增资源关联 context 保留规则及 ER 每个实际 canvas 的原生版本证明后，再定向执行引用转换 21 项、真实目标 H2 9 项，**30 项全部通过**。来源包中的 W 关联不授予目标 W 权限，APPEND 不新建或扩大资源授权；列与表的版本证明分别核对实际来源位置，不能借用同 ID 的另一 canvas 摘要。此轮不重复无修改的已通过测试。
 
-## 当前续接切片：S08/S11 收尾与恢复事务（2026-10-02）
+## 前一续接切片：S08/S11 收尾与恢复内部事务（2026-10-02）
 
 最近本地提交仍为 b7ac9f7ca，未提交/推送本轮变更。所有既有未提交与未跟踪成果保留，无关 metadata/task-histories.md 未动；无 pull/sync/分支切换、服务重启、真实库迁移或远端 Git 写入。8080 仍为此前 S02 包。
 
@@ -139,3 +162,27 @@ Restore 已验证同项目原键增改删/无变化、一次计数和 DB_APPLIED
 完整日志名及失败后复跑经过在[交接记录](session-handoff-20261002.md)。Restore10 首轮 fixture scope/诊断读取失败已按真实合同修，最终13项通过；中间 Gate assertion/Role重复建表 fixture失败已复跑通过。一次误传 pnpm 参数触发 shell 整包测试，在 application-runtime-url.test.ts 出现3个dev origin断言失败后取消，未改该无关文件。不得称全仓前后端测试通过。
 
 下一起点为固定历史 SHA、source/protection 双包持久、准确恢复结果与 DB_APPLIED 同事务冻结、向前 Git 与原产物阶段重试，然后合同/Controller/UI接线和必要故障测试。实际 MySQL read-view/gap/collation、运行数据完整基线、TestDB/OA、B/C全范围、正式tag/下载与浏览器验收尚未完成。真实迁移/部署遵循根AGENTS，不以当前源码和H2结果冒充验收。
+
+## 当前连续实施：已推送与恢复编排接线（2026-10-02）
+
+用户后续明确授权提交并推送，且要求持续在本会话执行，不按小切片切换会话。`12746d1af` 已提交 305 个任务文件并推送配置的代码仓库 origin/master；两份既有 task-histories 修改保留在工作树，未纳入该提交。代码仓库既有传输配置不构成产品 Git 的 SSH 能力；产品继续仅 HTTP/HTTPS Token。无 pull/sync/分支切换，无关 metadata 历史未动。
+
+Restore 计划固定 40 位 sourceCommitId 和源/保护 FULL DRAFT 包、原身份/租户、revision/generation/configRevision、仓库 key 与双 HEAD。执行严格七字段，先持久原源包及保护包，再在实际 VERSION/App 锁内重核配置 revision 并原键 Apply。准确原生结果树通过 captureInVersionTransaction 在同一数据库事务内写入原 operation checkpoint CLOB，与回执、领域写和计数一起提交/回滚，不在数据库事务内做 ZIP/Git/文件 IO。普通字段限额保留，大树独立受统一包总量/条目/UTF-8 检查；后续 phase 追加不能修改树，公开回执不暴露树或路径。
+
+DB_APPLIED 后只物化确切结果 ZIP、生成前向 commit 并验证原树字节和 HEAD；Git 失败派生 DB_APPLIED_GIT_PENDING，显式重试只补原结果/原阶段，不重新 Apply 或采后来编辑。配置/generation/HEAD 漂移、准确树损坏以及已登记 ZIP 缺失/损坏拒绝继续；没有 worker/自动恢复。公开 restore-plans/restores、原操作查询/重试和严格七字段合同已同步。工作台固定历史 SHA 提供恢复预览、保护摘要、增改删清单及显式确认，并接真实 clean replacement；已知 DB_APPLIED 待补 Git 与未知回执继续保留原身份和冻结保护。
+
+| 当前实际验证 | 结果 |
+| --- | --- |
+| restore-durable-tree-current-tests.log | 31/31，零跳过：Apply H2 16、Operation Manager 9、原 DAO H2 3、checkpoint decoder 3 |
+| restore-orchestration-current-tests.log | 31/31，零跳过：真实 ZIP/bare 编排 12、Artifact 18、实际大树 CLOB/SQL CAS/原子回滚 H2 1 |
+| executable Restore 合同向量 | Node 31 正例/44 拒绝通过；不代替 Controller/实际环境验收 |
+| dev origin 定向 | 23/23，包括两项优先级回归；shell typecheck 通过 |
+| Restore 前端定向 | shell 3 文件 65、真实 VFS 11、preview DOM/registry 9 通过；与其他轮重叠 |
+| shell 整包最终复跑 | 43 文件/726 测试全部通过，0 失败；maxWorkers=4；日志 C:/Users/codef/AppData/Local/Temp/locode-s12-full-shell-20261002.log |
+| 恢复前端静态检查 | 最后 shell/preview typecheck 均通过，8 个触及 TS/TSX Prettier 通过 |
+
+此前三个 dev origin 断言失败来自本地 `.env.local` 的 VITE_APPLICATIONS_ORIGIN 泄漏到测试，且 `(import.meta as ...)?.env` 绕过 Vite 对 import.meta.env 的测试变换。已改为直接读取 import.meta.env 并显式隔离测试环境、增加优先级回归；未修改本地配置或 URL 选择规则。无需用户决策或手动操作。shell 整包第一次正确复跑为 677/678：另一个 suite 缺真实 FILE_TYPE_EXTENSIONS mock 导出、一个 DB read 参数断言漏 captureDatabaseGeneration；均已按实际合同修测试，最终恢复全部 suite 后 726/726 通过。
+
+当前工作顺序继续 S05 冷缓存远端历史、S12～S14 资源/精确版本交互和旧在线 GitLab 同步清理；不因记录本段结束会话。实际联调必须确认 TestDB 所在环境，当前 locodetest 无该项目，已请求选择在当前库新建隔离 TestDB/B/C 或提供已有后端。新 DDL 未实际应用，新接口未部署；真实 MySQL/OA/B/C/远端/浏览器验收仍待完成。
+
+Restore 缓存窄核对完成：页面/流程草稿及本体文档每次直接读 DAO，API 缓存只加载未被恢复改动的正式定义，data-scope 每次读取实际权限/范围；RolePower 的提交后失效同时清角色与 scope-configured 缓存。ontology/relation 聚合是正式证明，只 REUSE；本体草稿及 ER 关系原生正文归 document，仍按原 docId 恢复，不写 OntologyDefine/MetaRelation 或物理库。没有为此新增缓存框架或正式写入。

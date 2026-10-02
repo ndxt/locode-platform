@@ -1,6 +1,6 @@
 # S08 同项目恢复与写入门禁核对
 
-核对日期：2026-10-02。第 1～7 节保留前两切片核对过程，第 8 节为当前接线结果；第 2 节的“尚需补”是最初发现，不表示这些入口现在仍未实现。根会话已集中编译并执行定向 Maven 测试；尚未部署、运行真实 MySQL/Git 或浏览器验收，S08 完整恢复仍未完成。
+核对日期：2026-10-02。第 1～7 节保留前两切片核对过程，第 8 节为当前接线结果；第 2 节的“尚需补”是最初发现，不表示这些入口现在仍未实现。根会话已集中编译并执行定向 Maven 测试；恢复源码编排与公开路由已接，尚未部署、运行真实 MySQL/Git 或浏览器验收，S08 尚未完成实际验收。
 
 ## 1. 当前可以复用的能力
 
@@ -145,6 +145,6 @@ metadata 发布预览已删除 GET 自愈写入，明确发布才改变状态。
 
 真实前端 replacement 在 POST 前核对 clean tabs、全局 maintenance、持久 outbox 和冲突；DB_APPLIED 后验证原回执 generation、读取新 snapshot 并以 IndexedDB CAS 原子替换目录/正文/代数，关闭 clean 文件 tab。成功后轮换 native client/context epoch，旧异步任务不取得新 map；未知结果保持冻结。MCP 627 项为 626 通过、1 既有跳过；活动 README/skills 已同步，发送时不取新代数。
 
-Restore 原键事务及准确采集 13 项 H2 全通过：CREATE/UPDATE/REMOVE/REUSE、一次计数和回执同事务、异常回滚、实际 UserRole/正式模块/共享表阻断、先证明旧表再移除关联、仅控制字段变化无计数。新 `captureInVersionTransaction` 必须已有 VERSION scope 与平台事务，复用同一原生 loader/assemble，能看到自己的未提交正文及预计计数；它尚未接 Apply/外部编排。它不能在 CONTENT/no-scope 或独立读事务使用。
+Restore 原键事务及准确采集最新 16 项 H2 全通过：CREATE/UPDATE/REMOVE/REUSE、一次计数和回执同事务、异常回滚、实际 UserRole/正式模块/共享表阻断、先证明旧表再移除关联、仅控制字段变化无计数，以及锁内配置 revision 再核验。`captureInVersionTransaction` 必须已有 VERSION scope 与平台事务，复用同一原生 loader/assemble，读取自己的未提交正文及预计计数；已在实际 Apply callback 内采集，并与 DB_APPLIED checkpoint 同事务保存。它不能在 CONTENT/no-scope 或独立读事务使用。
 
-下一切片按原计划接 `ProjectRestoreManager/Impl`：固定历史 SHA、源/保护两包先持久，锁内重新证明并调用原键 apply；在同事务冻结准确恢复结果和 DB_APPLIED 回执，再向前 Git，失败显示 DB_APPLIED_GIT_PENDING，原操作重试仅补确切产物。准确结果如何持久关联原操作仍需落实，不能只在 apply 返回后另事务采当前项目或在 Git 重试时重采。随后补合同、路由和真实 replacement/UI。H2 不是 MySQL read-view/gap/collation、运行行完整基线、远端或浏览器验收。
+`ProjectRestoreManager/Impl` 已实现固定历史 SHA、源/保护两包先持久、锁内原键 apply、DB_APPLIED 后确切产物与前向 Git。不可变恢复结果树在同一数据库事务内存入原 operation CLOB，后续 Git 失败显示 DB_APPLIED_GIT_PENDING；显式重试只补原产物/原 Git 阶段，后来的普通内容编辑不会被回采。准确大树与普通日志限额分开，公开回执隐藏树及路径。原结果损坏、已经记录的 ZIP 丢失/损坏或配置/generation/HEAD 漂移都拒绝继续，不增加自动恢复。已同步严格七字段合同、Controller、恢复预览/确认和真实 replacement/UI。两轮当前定向 Maven 分别 31/31（Apply/operation/decoder）和 31/31（编排/Artifact/CLOB），均无跳过；H2/本地 bare 不是实际 MySQL read-view/gap/collation、运行行完整基线、远端或浏览器验收。
