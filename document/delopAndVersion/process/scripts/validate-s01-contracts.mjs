@@ -219,17 +219,73 @@ pass('Native JSON retains React source and its IDE path without codec sidecars',
   && !full.files.has('.locode/artifact-index.json')
   && !full.files.has('workspace/React/sample.modules/main.tsx'));
 const vectors = expected.mappingVectors;
-pass('Same source packet, B/C target mapping vector IDs are disjoint', Object.values(vectors.targets.TargetB)
+pass('Shared DB occupies the source keys; B/C mapping vector IDs are disjoint',
+  vectors.sourceKeysOccupiedInSharedDatabase === true && Object.values(vectors.targets.TargetB)
   .every((id) => !Object.values(vectors.targets.TargetC).includes(id)));
-pass('Different source projects cannot share an identity lookup key', canonical([
+pass('Different source projects retain distinct typed identity lookup keys', canonical([
   vectors.sourceA, 'page', 'page-main',
 ]) !== canonical([vectors.sourceD, 'page', 'page-main']));
+const lineage = expected.sourceIdVectors;
+pass('Null native SOURCE_ID exports its own scalar ID; existing lineage is retained',
+  lineage.export.every((item) => item.expectedSourceId === (item.sourceId ?? item.nativeId))
+  && Object.keys(lineage.nativeIdFields).every((kind) => lineage.export.some((item) =>
+    item.kind === kind && item.sourceId === null)));
+for (const [label, packet] of [['FULL', full], ['PARTIAL', partial]]) {
+  pass(`${label} native project BODY carries sourceId without changing its source PK`,
+    packet.manifest.objects.filter((item) => Object.hasOwn(lineage.nativeIdFields,
+      item.objectKey.kind)).every((item) => item.definitions.every((definition) =>
+      definition.locations.every((location) => {
+        let body = JSON.parse(packet.files.get(location.path).toString('utf8'));
+        if (location.pointer) {
+          for (const segment of location.pointer.slice(1).split('/')) {
+            body = body[segment.replaceAll('~1', '/').replaceAll('~0', '~')];
+          }
+        }
+        const nativeField = lineage.nativeIdFields[item.objectKey.kind];
+        return body[nativeField] === item.sourceKey[nativeField]
+          && body.sourceId === item.sourceKey[nativeField];
+      }))));
+}
+const sourceIdCases = lineage.import;
+const matching = sourceIdCases.matchedInTarget;
+pass('Unique target-scoped lineage reuses its ID despite an occupied original ID',
+  canonical(matching.targetScope) === canonical(matching.matchedScope)
+  && matching.sourceId === matching.actualTargetSourceId
+  && matching.originalIdOccupied === true
+  && matching.expectedTargetId === matching.existingTargetId);
+const free = sourceIdCases.originalIdFree;
+pass('No lineage match and globally free original ID preserve the source ID',
+  free.matchedExisting === false && free.originalIdOccupied === false
+  && free.expectedTargetId === free.sourceKey.pageId);
+const occupied = sourceIdCases.originalIdOccupied;
+pass('No lineage match and globally occupied original ID use an independent target ID',
+  occupied.matchedExisting === false && occupied.originalIdOccupied === true
+  && occupied.expectedTargetId !== occupied.sourceKey.pageId);
+const outsideProject = sourceIdCases.outsideTargetProject;
+const outsideTenant = sourceIdCases.outsideTargetTenant;
+pass('SOURCE_ID candidates outside the actual target project or tenant are not matches',
+  outsideProject.targetScope.topUnit === outsideProject.candidateScope.topUnit
+  && outsideProject.targetScope.applicationId !== outsideProject.candidateScope.applicationId
+  && outsideTenant.targetScope.topUnit !== outsideTenant.candidateScope.topUnit
+  && outsideProject.matchedExisting === false && outsideTenant.matchedExisting === false);
+pass('Every applicable import decision retains the source lineage value',
+  Object.values(sourceIdCases).every((item) => item.expectedImportedSourceId === item.sourceId));
+const alias = lineage.lineageAlias;
+pass('Verified lineage alias keeps separate source tuples and explicit update confirmation',
+  canonical(alias.sourceLookupTuples[0]) !== canonical(alias.sourceLookupTuples[1])
+  && alias.sourceIds.every((id) => id === alias.actualTargetSourceId)
+  && alias.expectedTargetIds[0] === alias.expectedTargetIds[1]
+  && alias.requiresVerifiedTargetLineage === true
+  && alias.updateRequiresExplicitConfirmation === true);
 const captured = clone(full.manifest);
 captured.createdAt = '2030-01-01T00:00:00Z'; captured.createdBy = 'different-author';
 captured.captureRevision = '9007199254740994';
 pass('Capture envelope does not change the business digest', businessDigest(captured) === full.manifest.contentDigest);
 
 failArchive('Legacy format rejected', (m) => { m.formatVersion = 1; }, 'SCHEMA');
+failArchive('Native SOURCE_ID is not a source PK field', (m) => {
+  m.objects.find((item) => item.objectKey.kind === 'module').sourceKey.sourceId = 'business';
+}, 'SCHEMA');
 failArchive('Empty SELECTED rejected', (m) => {
   m.packageScope = 'PARTIAL'; m.selection.mode = 'SELECTED';
 }, 'SCHEMA');
@@ -282,6 +338,7 @@ for (const [label, mutate, index] of [
   ['No namespace/copy switch', (c) => { c.importNamespace = 'copy'; }, 2],
   ['No client topUnit', (c) => { c.topUnit = 'forged'; }, 2],
   ['No resource creation switch', (c) => { c.createResource = true; }, 2],
+  ['No SOURCE_ID command envelope', (c) => { c.sourceId = 'origin-page'; }, 2],
   ['No empty command selection', (c) => { c.selection.nodeIds = []; }, 0],
   ['No numeric generation', (c) => { c.expectedGeneration = 3; }, 3],
   ['No generation overflow', (c) => { c.expectedGeneration = '9223372036854775808'; }, 3],

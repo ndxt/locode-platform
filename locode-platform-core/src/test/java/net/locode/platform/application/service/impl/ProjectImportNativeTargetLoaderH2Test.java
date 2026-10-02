@@ -68,6 +68,49 @@ class ProjectImportNativeTargetLoaderH2Test {
     }
     @AfterEach void close() { if (database != null) database.destroy(); }
 
+    @Test void sourceIdentityLookupUsesExactTargetScopeAndGlobalPrimaryKeyCollation() {
+        TypedKey source = key("module", "moduleId", "fresh-source");
+        List<ProjectImportDefinition> incoming = List.of(ProjectImportDefinition.of("module", source.key(), "CURRENT", null, "PROJECT", null,
+                JSONObject.of("moduleId", "fresh-source", "sourceId", "lineage")));
+        var free = loader.sourceIdentityTarget(app, source, incoming, false);
+        Assertions.assertFalse(free.evidence().originalIdOccupied()); Assertions.assertNull(free.target());
+        jdbc.update("insert into F_MODULE_INFO(MODULE_ID,APPLICATION_ID,MODULE_TYPE,SOURCE_ID) values('FRESH-SOURCE','C','O','different'),('foreign-lineage','C','O','lineage'),('local-lineage','B','O','lineage')");
+        var occupied = loader.sourceIdentityTarget(app, source, incoming, false);
+        Assertions.assertTrue(occupied.evidence().originalIdOccupied(), "The actual global PK collation catches a differently cased source ID in another project");
+        Assertions.assertEquals(key("module", "moduleId", "local-lineage"), occupied.target());
+        Assertions.assertEquals("lineage", loader.loadTargets(app, List.of(occupied.target().projectMappingKey())).values().iterator().next().actualSourceId());
+        jdbc.update("insert into F_MODULE_INFO(MODULE_ID,APPLICATION_ID,MODULE_TYPE,SOURCE_ID) values('second-local','B','O','lineage')");
+        Assertions.assertThrows(ObjectException.class, () -> loader.sourceIdentityTarget(app, source, incoming, false));
+    }
+
+    @Test void sourceIdentityCanFindFormalOnlyPageButCannotAdoptRecycledOrWrongTenantRows() {
+        TypedKey source = key("page", "pageId", "source-page");
+        List<ProjectImportDefinition> incoming = List.of(ProjectImportDefinition.of("page", source.key(), "PUBLISHED", "receipt", "PROJECT", null,
+                JSONObject.of("pageId", "source-page", "sourceId", "lineage-page")));
+        jdbc.update("insert into F_PAGE_DEFINE(PAGE_ID,APPLICATION_ID,TOP_UNIT,MODULE_ID,SOURCE_ID) values('wrong-tenant','B','other','m','lineage-page'),('formal-page','B','tenant','m','lineage-page')");
+        var formal = loader.sourceIdentityTarget(app, source, incoming, false);
+        Assertions.assertEquals(key("page", "pageId", "formal-page"), formal.target());
+        jdbc.update("insert into F_PAGE_DRAFT(PAGE_ID,APPLICATION_ID,TOP_UNIT,MODULE_ID,SOURCE_ID,IS_DELETED) values('formal-page','B','tenant','m','lineage-page',true)");
+        Assertions.assertThrows(ObjectException.class, () -> loader.sourceIdentityTarget(app, source, incoming, false));
+        jdbc.update("delete from F_PAGE_DRAFT"); jdbc.update("delete from F_PAGE_DEFINE where PAGE_ID='formal-page'");
+        Assertions.assertNull(loader.sourceIdentityTarget(app, source, incoming, false).target());
+    }
+
+    @Test void sourceIdentityRejectsCollationAliasesAndKeepsSharedTablesBindingOnly() {
+        jdbc.execute("alter table F_MODULE_INFO alter column SOURCE_ID varchar_ignorecase(1024)");
+        jdbc.update("update F_MODULE_INFO set SOURCE_ID='LINEAGE' where MODULE_ID='m'");
+        TypedKey source = key("module", "moduleId", "incoming");
+        var module = ProjectImportDefinition.of("module", source.key(), "CURRENT", null, "PROJECT", null, JSONObject.of("moduleId", "incoming", "sourceId", "lineage"));
+        Assertions.assertThrows(ObjectException.class, () -> loader.sourceIdentityTarget(app, source, List.of(module), false));
+        TypedKey table = key("table", "tableId", "incoming-table");
+        var formal = ProjectImportDefinition.of("table", table.key(), "FORMAL_BASELINE", null, "PROJECT", null, JSONObject.of("tableId", "incoming-table"));
+        Assertions.assertNull(loader.sourceIdentityTarget(app, table, List.of(formal), false));
+        jdbc.update("insert into F_TABLE_STRUCT(TABLE_ID,SOURCE_ID) values('other-draft','table-lineage')");
+        var draft = ProjectImportDefinition.of("table", table.key(), "DRAFT", "0", "PROJECT", null, JSONObject.of("tableId", "incoming-table", "sourceId", "table-lineage"));
+        var proof = loader.sourceIdentityTarget(app, table, List.of(draft), false);
+        Assertions.assertNull(proof.target()); Assertions.assertFalse(proof.evidence().matchedExisting());
+    }
+
     @Test void sameScalarKeysStayTypedAndNativeFlowVersionsKeepTheirOwnRelations() {
         jdbc.update("insert into F_PAGE_DRAFT(PAGE_ID,APPLICATION_ID,TOP_UNIT,MODULE_ID,PAGE_DEFINITION) values('same','B','tenant','m','{\"draft\":true}')");
         java.sql.Timestamp publishTime = java.sql.Timestamp.valueOf("2026-10-02 17:49:23.735309");

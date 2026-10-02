@@ -15,7 +15,7 @@ S01 不执行数据库迁移，不切换现有 API，不设置 Git/Token，不�
 | RELEASE 导出 | 当前项目 RELEASED 记录的固定 commit | ALL/FULL 或 SELECTED/PARTIAL | 不用当前 IDE 树或 DB 补正文；裁剪重算索引/摘要，不改原全量 tag |
 | 包导入 | 当前目标上传的合法开发包/发布包 | ALL 或 SELECTED | 始终追加合并；不替换 ApplicationInfo、不删除未选内容、不自动操作 Git |
 
-同一个包分别导入 B/C 是一期必需能力。每个目标分别上传、分别规划，项目主键独立，资源按各自授权绑定；不提供批量多目标调度。相同来源再导入同一目标复用可信映射，同内容复用，差异默认冲突，确认仅更新本次所选的已导入对象。不得凭名称认身份、自动创建副本、自动删除升级缺项或覆盖共享资源。
+同一个包分别导入 B/C 是一期必需能力。每个目标分别上传、分别规划；TestDB/B/C同库时来源主键已占用，各目标项目又独立限定sourceId定位，因此项目主键独立，资源按各自授权绑定；不提供批量多目标调度。相同来源再导入同一目标复用可信映射，同内容复用，差异默认冲突，确认仅更新本次所选的已导入对象。不得凭名称认身份、自动创建副本、自动删除升级缺项或覆盖共享资源。
 
 ## 包与身份
 
@@ -40,6 +40,8 @@ S01 不执行数据库迁移，不切换现有 API，不设置 Git/Token，不�
 `objectKey={kind,portableKey}` 在一个包内唯一；持久映射再加真实目标租户/项目及 sourceProjectIdentity。kind 区分 page/api/module/role/table 等，禁止把同名字段的值放入无类型字典。portableKey 最长 128 个 Unicode 码点，这是索引容器上界而不是领域原键限制：不超过该上界且不占用保留 sha256: 前缀的标量稳定主键保留原值；复合键、合法长标量键和占用保留前缀的原键统一取 `sha256:` 加紧凑规范 JSON `{kind,sourceKey}` 的 SHA256 小写摘要，sourceKey 保留领域主键全部字段及原值，持久映射存 sourceKeyJson/targetKeyJson。Workspace 的合法节点 ID 最长 160，不能因索引上界缩短。实际 Flow 定义与 i18n 的复合键可能超过 128，不能直接拼接或截断。读取器重算复合键摘要，映射命中仍比对完整来源 tuple；摘要不能充当目标原生业务主键，目标复合字段保存在 targetKeyJson。不得将路径、显示名称或定义版本作为身份。业务局部代码、字典条目代码、msgKey 和普通正文不作任意子串替换。
 
 同对象的草稿/正式定义不建立两个可变身份。表只有在真实 draft↔metadata 对应关系可证明时配对；否则独立身份并报告未配对，不按物理表名称猜测。正式定义或 metadata 作为导入来源说明，不伪造目标正式索引/物理数据库事实。
+
+module/page/api/flow及TableStruct草稿的原生sourceId若为null，实时采集导出仅在BODY内存中补为自身标量主键；非空追溯值原样保留，不回写源库。固定Git提交及已冻结定义保留原字节，不为下载补值或重算原提交正文。sourceId不进入manifest sourceKey或HTTP命令的新封套，objectKey/portableKey及文件完整性仍按真实主键/原生BODY计算。导入项目对象先核typed映射，再在实际目标租户/项目内按同sourceId唯一匹配复用ID；无匹配时原ID全库未占用则保留，已占用则新分配，写入仍保留来源sourceId。该决定冻结并在锁内重核完整归属/tuple/摘要和CAS；同lineage多来源映射须有真实sourceId证据，内容差异仍明确确认更新。没有原生字段的对象不造sourceId，FULL Git/Restore原键及共享资源REUSE保护不变。
 
 按对象 kind/portableKey、文件路径、定义 state/version 和引用键排序；业务数组顺序保持。归档产生的原生对象正文和 project-manifest.json 统一使用 `JSON.toJSONString(..., JSONWriter.Feature.PrettyFormat, JSONWriter.Feature.WriteMapNullValue)`，UTF-8 多行文本便于逐行比较，保留普通 null 与原字符串内容。源码、Markdown 等保留在原生字段中，字段内 CRLF 不归一化。Git/ZIP 层对已经形成的 BODY byte[] 原样保存与读取，不再次解析或格式化。此次捕获时间/操作者只进入清单封套，来源已有审计列仍按原生属性保留。摘要封套继续采用紧凑规范 JSON（UTF-8、键排序），`canonicalBytes` 只用于摘要/键/指纹，不作为归档对象文件的格式；实际文件 SHA 与 bytes 取 PrettyFormat 后保存字节，换行或缩进变化属于内容变化。FULL 与 PARTIAL 的范围/selection 纳入摘要，不复用原全包摘要。
 

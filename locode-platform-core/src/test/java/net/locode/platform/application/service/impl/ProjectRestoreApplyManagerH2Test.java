@@ -134,6 +134,7 @@ class ProjectRestoreApplyManagerH2Test {
             Assertions.assertTrue(plan.changes().stream().allMatch(value -> value.decision() == Decision.REUSE));
             String before = env.workspace().toJSONString(); JSONObject result = env.apply(plan);
             Assertions.assertFalse(result.getBooleanValue("changed")); env.assertCounters(7, 2);
+            Assertions.assertNull(env.jdbc.queryForObject("select SOURCE_ID from F_MODULE_INFO where MODULE_ID='original-update'", String.class), "No-op restore must not persist the export-only SOURCE_ID projection");
             Assertions.assertEquals("7", ProjectRestoreAppliedArchiveSupport.read(env.operation()).manifest().getString("captureRevision"));
             Assertions.assertEquals(before, env.workspace().toJSONString()); Assertions.assertEquals("DB_APPLIED", env.phase());
             env.assertSentinels();
@@ -156,6 +157,46 @@ class ProjectRestoreApplyManagerH2Test {
             Assertions.assertFalse(env.apply(plan).getBooleanValue("changed"));
             env.assertCounters(7, 2); Assertions.assertEquals(before, env.workspace().toJSONString());
             Assertions.assertEquals("DB_APPLIED", env.phase()); env.assertSentinels();
+        }
+    }
+
+    @Test
+    void frozenNullSourceIdentityRemainsOriginalAndEquivalentToCurrentProtectionProjection() throws Exception {
+        Environment env = new Environment(); List<SnapshotDefinition> nativeRows = env.currentDefinitions();
+        ApplicationInfo historical = env.application(); historical.setProjectRevision(1L);
+        JSONObject document = nativeRows.stream().filter(row -> "document".equals(row.kind()) && "workspace".equals(row.body().getString("docType"))).findFirst().orElseThrow().body();
+        LoadedProject loaded = new LoadedProject(historical, JSON.parseObject(document.getString("docContent")).getJSONObject("fileTree"), nativeRows, new JSONArray());
+        // Materialize the same frozen-definition path used for stored archives, before export-only supplementation.
+        ProjectArchivePackage original = ReflectionTestUtils.invokeMethod(new ProjectSnapshotManagerImpl(), "assemble", loaded,
+                new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), "snapshot-author", true, null);
+        Assertions.assertNotNull(original); ProjectArchiveIO.validate(original);
+        byte[] originalBytes = ProjectArchiveIO.writeZip(original);
+        Assertions.assertNull(ProjectArchiveIO.decodeDefinitions(original).stream().filter(row -> UPDATED.key().equals(row.sourceKey())).findFirst().orElseThrow().body().get("sourceId"));
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            FrozenPlan plan = env.register(env.restore.prepare("B", original, env.capture(7, nativeRows), env.user));
+            Assertions.assertTrue(plan.changes().stream().allMatch(value -> value.decision() == Decision.REUSE));
+            Assertions.assertFalse(env.apply(plan).getBooleanValue("changed")); env.assertCounters(7, 2);
+            Assertions.assertArrayEquals(originalBytes, ProjectArchiveIO.writeZip(original), "Restore must retain the stored archive bytes");
+            Assertions.assertNull(env.jdbc.queryForObject("select SOURCE_ID from F_MODULE_INFO where MODULE_ID='original-update'", String.class)); env.assertSentinels();
+        }
+    }
+
+    @Test
+    void explicitSourceIdentityStillParticipatesInProtectionAndLockedTargetDriftProofs() {
+        Environment env = new Environment();
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            List<SnapshotDefinition> current = env.currentDefinitions(); ProjectArchivePackage protection = env.capture(7, current);
+            env.jdbc.update("update F_MODULE_INFO set SOURCE_ID='different-lineage' where MODULE_ID='original-update'");
+            ObjectException protectionDrift = Assertions.assertThrows(ObjectException.class, () -> env.restore.prepare("B", protection, protection, env.user));
+            Assertions.assertEquals("PROTECTION_CONTENT_CHANGED", blockedCode(protectionDrift));
+            env.jdbc.update("update F_MODULE_INFO set SOURCE_ID=null where MODULE_ID='original-update'");
+            FrozenPlan plan = env.prepareReplacement();
+            // Even semantically equivalent null -> own ID changes must invalidate the exact frozen native proof.
+            env.jdbc.update("update F_MODULE_INFO set SOURCE_ID='original-update' where MODULE_ID='original-update'");
+            ObjectException lockedDrift = Assertions.assertThrows(ObjectException.class, () -> env.apply(plan));
+            Assertions.assertEquals("TARGET_CONTENT_CHANGED", blockedCode(lockedDrift));
+            Assertions.assertEquals("Current module", env.moduleName("original-update")); Assertions.assertEquals(0, env.count("F_MODULE_INFO", "MODULE_ID='original-create'"));
+            env.assertCounters(7, 2); Assertions.assertEquals("ARTIFACT_READY", env.phase()); env.assertSentinels();
         }
     }
 

@@ -206,13 +206,15 @@ DB_APPLIED之后从该不可变树生成原operation的restore.zip，记录内�
 
 唯一索引 `uk_import_source(TARGET_TOP_UNIT, TARGET_APPLICATION_ID, SOURCE_PROJECT_IDENTITY, OBJECT_KIND, PORTABLE_KEY)`；反向查询索引 `idx_import_target(TARGET_TOP_UNIT, TARGET_APPLICATION_ID, OBJECT_KIND, TARGET_ID)`。反向索引不设统一 UNIQUE：明确绑定多个源模块到同一已有模块可能合法，是否允许由 typed adapter 验证。页面/API 等独立对象不能借 BOUND 规则偷偷合并成一个键。
 
-每次命中还比较完整 SOURCE_KEY_JSON 元组、TARGET_KEY_JSON 元组、TARGET_PROJECT_IDENTITY、目标领域归属及回收状态；哈希命中不等于键相同。不匹配时报告孤立/冲突，不按名称找替代对象。两个 JSON 字段按真实 key 白名单写入，校验 UTF-8 字节不超过 TEXT 容量，不截断。仅在完整导入事务成功后插入/更新映射；dry-run 分配 ID 不能先留下“已导入”记录。并发首次导入由项目行锁与唯一索引共同保护。
+每次命中还比较完整 SOURCE_KEY_JSON 元组、TARGET_KEY_JSON 元组、TARGET_PROJECT_IDENTITY、目标领域归属及回收状态；哈希命中不等于键相同。不匹配时报告孤立/冲突，不按名称找替代对象。两个 JSON 字段按真实 key 白名单写入，校验 UTF-8 字节不超过 TEXT 容量，不截断。仅在完整导入事务成功后插入/更新映射；dry-run 确定 ID 不能先留下“已导入”记录。并发首次导入由项目行锁与唯一索引共同保护。
+
+原生 SOURCE_ID 是补充定位证据，适用于 module/page/api/flow；其目标查询严格限实际目标租户、项目和对象类型。先核可信 typed 映射，未命中时唯一同sourceId对象复用 ID；没有匹配且原 ID 在该领域全库未占用时保留原 ID，有占用则生成独立 ID。预检将 sourceId、matchedExisting、originalIdOccupied 冻结到对象决定；执行在原项目/领域锁内重新证明同sourceId唯一目标、原ID占用和实际目标sourceId，归属/正文/CAS漂移仍拒绝。导入写适用对象保留来源sourceId，不随目标主键重编。跨 sourceProjectIdentity 指向同一独立对象仅允许真实同lineage证明一致，首次建立此别名映射为 BOUND，原 CREATED 映射不切换模式；仍各存完整来源tuple和来源摘要，不允许任意多源BOUND合并。TestDB/B/C在同一库时，源键已被源对象占用、同sourceId查询又不能跨目标项目，因此B/C键仍独立。
 
 目标身份转换后，若新来源内容与目标规范摘要一致，计划可复用。目标摘要偏离 LAST_IMPORTED_TARGET_DIGEST 或新来源与目标不同，则默认冲突；仅用户明确更新本次所选已导入对象后写入。未选对象和源包未出现对象保留。重复同一个幂等操作返回原回执，不重新更新摘要、代数或映射。
 
 共享服务、字典、规则、权限表达式和外部文件采用 ImportPlan/FROZEN_INPUT_JSON 中的明确绑定列表，执行前重新校验目标租户、类型、授权、能力与摘要；不把它们混进项目对象无类型主键表。执行只更新本项目引用，不默认创建或覆盖共享资源。一期不新建通用资源映射表。
 
-新映射只由新格式合法包的成功导入事务产生。原 sourceId/archiveSources、旧来源包及旧应用版本不迁入新映射，不提供旧格式读取或 identity fallback；删除旧算法时备份并保留真实业务正文和既有用户数据。相关原字段的审计保留不构成另一套运行来源查询。
+新映射只由当前原生格式合法包的成功导入事务产生。适用原生sourceId参与上述定位并保存，不作为旧格式、旧codec或旧映射的读取兜底。workspace archiveSources、旧来源包及旧应用版本不迁入新映射，不重放来源控制记录；删除旧算法时备份并保留真实业务正文和既有用户数据。TableStruct导出补值和允许CREATE的来源追溯不改变全局表授权与CREATED/BOUND保护，正式/共享资源仍只按明确绑定REUSE。
 
 ## 7. HTTP Git 配置与运行字段归属
 

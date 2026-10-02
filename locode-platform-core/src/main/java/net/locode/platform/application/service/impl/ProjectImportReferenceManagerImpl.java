@@ -40,7 +40,7 @@ import java.util.Set;
 public class ProjectImportReferenceManagerImpl implements ProjectImportReferenceManager {
     @Autowired private ApplicationInfoDao applicationInfoDao;
     private static final Set<String> RESOURCE_KINDS = Set.of("service", "catalog", "rule", "formula");
-    private static final List<String> NONPORTABLE = List.of("sourceId", "archiveSources", "creator", "createTime", "lastUpdator",
+    private static final List<String> NONPORTABLE = List.of("archiveSources", "creator", "createTime", "lastUpdator",
             "lastUpdateTime", "publishedBy", "publishTime", "publishedTime", "flowPublishTime", "dependencyHash", "publishedDigest",
             "lastRunTime", "nextRunTime", "generation", "projectIdentity", "projectRevision", "gitConfigRevision", "gitConfig",
             "imGroupId", "logoFileId", "appSetUp", "publishState", "publishStatus", "flowState", "allotTime", "allotUser");
@@ -195,6 +195,8 @@ public class ProjectImportReferenceManagerImpl implements ProjectImportReference
                 if ("ontology".equals(source.kind())) ontology(body, "definitionJson", own.target(), application);
                 if ("document".equals(source.kind()) && "ontology".equals(body.getString("docType"))) ontology(body, "docContent", null, application);
                 for (String field : NONPORTABLE) body.remove(field);
+                String sourceId = ProjectImportSourceIdentity.sourceId(source, List.of(definition));
+                if (sourceId != null) body.put("sourceId", sourceId);
                 String nativeType = nativeType(source.kind(), definition.state(), body);
                 // Decode every result into its native PO before exposing it; formal definitions are provenance only.
                 JSON.parseObject(body.toJSONString(), Class.forName(nativeType));

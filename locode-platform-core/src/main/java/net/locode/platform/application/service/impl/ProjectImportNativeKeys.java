@@ -18,6 +18,11 @@ final class ProjectImportNativeKeys {
 
     record Loaded(Map<TypedKey, List<JSONObject>> rows, Set<TypedKey> fits) { }
 
+    static boolean fits(BaseDaoImpl<?, ?> dao, String field, String value) {
+        try { return column(dao, dao.getPoClass().getDeclaredField(field).getAnnotation(Column.class).name()).fits(value); }
+        catch (ReflectiveOperationException error) { throw invalid(); }
+    }
+
     static Loaded load(BaseDaoImpl<?, ?> dao, Collection<TypedKey> requested, List<String> fields) {
         return load(dao, requested, fields, false);
     }

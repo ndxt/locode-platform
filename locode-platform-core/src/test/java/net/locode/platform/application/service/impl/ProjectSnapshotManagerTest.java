@@ -100,9 +100,14 @@ class ProjectSnapshotManagerTest {
         Assertions.assertEquals("D1", decoded(definitions, "page", "pageId", "page-desktop", "DRAFT", "0").body().getJSONObject("pageDefinition").getJSONObject("body").getString("text"));
         Assertions.assertEquals("B0", decoded(definitions, "page", "pageId", "page-desktop", "PUBLISHED", "B0").body().getJSONObject("pageDefinition").getJSONObject("body").getString("text"));
         Assertions.assertEquals("table-formal", decoded(definitions, "table", "tableId", "table-formal", "FORMAL_BASELINE", null).body().getJSONArray("columns").getJSONObject(0).getString("tableId"));
+        Assertions.assertFalse(decoded(definitions, "table", "tableId", "table-formal", "FORMAL_BASELINE", null).body().containsKey("sourceId"));
+        Assertions.assertEquals("table-draft", decoded(definitions, "table", "tableId", "table-draft", "DRAFT", "0").body().getString("sourceId"));
+        Assertions.assertEquals("business", decoded(definitions, "module", "moduleId", "business", "CURRENT", null).body().getString("sourceId"));
+        Assertions.assertEquals("api-cycle-a", decoded(definitions, "api", "optApiId", "api-cycle-a", "DRAFT", "0").body().getString("sourceId"));
         Assertions.assertEquals("self", definitions.stream().filter(value -> "role".equals(value.objectKey().getString("kind")) && value.sourceKey().containsKey("optApiId")).findFirst().orElseThrow().body().getString("optScopeCodes"));
         Assertions.assertEquals("annual", decoded(definitions, "catalog", "catalogCode", "catalog", "CURRENT", null).body().getJSONArray("dataDictionaries").getJSONObject(0).getString("dataCode"));
         JSONObject nativeFlow = decoded(definitions, "flow", "flowCode", "approval", "PUBLISHED", "2").body();
+        Assertions.assertEquals("approval", nativeFlow.getString("sourceId"));
         Assertions.assertEquals("start", nativeFlow.getJSONArray("nodeList").getJSONObject(0).getString("nodeId"));
         Assertions.assertEquals("approval", nativeFlow.getJSONArray("nodeList").getJSONObject(0).getString("flowCode"));
         Assertions.assertEquals(2, nativeFlow.getJSONArray("nodeList").getJSONObject(0).getIntValue("flowVersion"));
@@ -282,18 +287,20 @@ class ProjectSnapshotManagerTest {
     }
 
     @Test
-    void everyNativeArchiveBodyUsesPrettyFormatWhileEmbeddedStringsAndNullFieldsRemainOriginal() {
+    void everyNativeArchiveBodyUsesPrettyFormatAndFillsOnlyNullSourceIdentityInMemory() {
         LoadedProject loaded = mixed();
         SnapshotDefinition page = loaded.definitions().stream().filter(value -> "page-desktop".equals(value.sourceKey().getString("pageId")) && "DRAFT".equals(value.state())).findFirst().orElseThrow();
         String originalDefinition = "{\r\n \"body\": {\"componentName\": \"div\", \"text\": \"原文\"}\r\n}";
-        page.body().put("pageDefinition", originalDefinition); page.body().put("sourceId", null);
+        page.body().put("pageDefinition", originalDefinition); page.body().put("sourceId", null); page.body().put("description", null);
         ProjectArchivePackage archive = manager.assemble(loaded, all(ProjectSnapshotRequest.SnapshotType.DRAFT), "developer");
         String formatted = text(archive, "workspace/业务/类别/类别.page.json");
-        Assertions.assertEquals(JSON.toJSONString(page.body(), JSONWriter.Feature.WriteMapNullValue, JSONWriter.Feature.PrettyFormat), formatted);
+        JSONObject exported = JSON.parseObject(JSON.toJSONString(page.body(), JSONWriter.Feature.WriteMapNullValue)); exported.put("sourceId", "page-desktop");
+        Assertions.assertEquals(JSON.toJSONString(exported, JSONWriter.Feature.WriteMapNullValue, JSONWriter.Feature.PrettyFormat), formatted);
         Assertions.assertTrue(formatted.startsWith("{\n")); Assertions.assertTrue(formatted.contains("\n"));
         JSONObject parsed = JSON.parseObject(formatted);
         Assertions.assertEquals(originalDefinition, parsed.get("pageDefinition"));
-        Assertions.assertTrue(parsed.containsKey("sourceId")); Assertions.assertNull(parsed.get("sourceId"));
+        Assertions.assertEquals("page-desktop", parsed.get("sourceId")); Assertions.assertNull(page.body().get("sourceId"));
+        Assertions.assertTrue(parsed.containsKey("description")); Assertions.assertNull(parsed.get("description"));
         for (byte[] bytes : archive.files().values()) Assertions.assertTrue(new String(bytes, StandardCharsets.UTF_8).contains("\n"));
     }
 

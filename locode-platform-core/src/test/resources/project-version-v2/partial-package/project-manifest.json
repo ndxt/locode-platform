@@ -496,15 +496,15 @@
     },
     {
       "path": ".locode/config/modules.json",
-      "bytes": 101,
+      "bytes": 129,
       "mediaType": "JSON",
-      "sha256": "23edbbacb801f46c44f786b267c901dda974b908c716498aa9c4cf9578f12b01"
+      "sha256": "1889343a692401457415647fd1c46c24beee383b3422ae68c598707151152304"
     },
     {
       "path": ".locode/design/published/page/page-main.json",
-      "bytes": 108,
+      "bytes": 135,
       "mediaType": "JSON",
-      "sha256": "6944b199a06a058f7d851ce9eecd3e28ca0df2b25023ce70bace82abf96c619a"
+      "sha256": "303b01645d3018fb6e11b7346459c0c693e0221655df2e51f7889a51c1327a1c"
     },
     {
       "path": ".locode/design/tables/draft/table-category.json",
@@ -556,21 +556,21 @@
     },
     {
       "path": "workspace/公共/循环.api.json",
-      "bytes": 151,
+      "bytes": 178,
       "mediaType": "JSON",
-      "sha256": "eaf3e6c194d4e75014db72021ee6a502815623ea94cbf06f247424b72e8578b2"
+      "sha256": "802a7f8ee6fc69f51892e45ff5ac24770db82536920d2dd9ba7f5702ebd6efbe"
     },
     {
       "path": "workspace/公共/查询.api.json",
-      "bytes": 229,
+      "bytes": 256,
       "mediaType": "JSON",
-      "sha256": "97da370631c6ad26f8f7a3102464e167528ecc1da30255861a4969c11119a437"
+      "sha256": "ce920e76ba8b8042be5f3170723b7ffab4cb95ef73f861d4335fd06232d9f630"
     },
     {
       "path": "workspace/请假类别/类别.page.json",
-      "bytes": 411,
+      "bytes": 438,
       "mediaType": "JSON",
-      "sha256": "7cbbf95d1a6b9680c45636342454fc29946b5502aa92a49568ca93e75e7df79d"
+      "sha256": "4225a1b1746009a21ba222bc5d5bf5dc8d3871f90570a11a392069d1a93af0b1"
     }
   ],
   "coverage": {
@@ -696,5 +696,5 @@
       }
     ]
   },
-  "contentDigest": "307ad4a524b32926cde61666e008674de5b4d249517fb1df87df7bdaaa6d399c"
+  "contentDigest": "d3b235f7a579f2fcf45a6726257ced1ab27d9eb1afde55accceefb918adecec6"
 }

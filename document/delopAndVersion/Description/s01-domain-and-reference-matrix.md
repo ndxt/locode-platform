@@ -14,8 +14,8 @@
 
 | 身份层 | 合同 | 已确认依据 |
 | --- | --- | --- |
-| 来源对象身份 | 持久 `sourceProjectIdentity + kind + portableKey`；不同来源恰好具有相同旧主键仍是不同对象 | S01审计的旧实现仅使用family/sourceId，已随v1入口移除；E03的新采集器形成typed身份，持久来源作用域按映射合同执行 |
-| 项目数据库键 | 同项目 Git 恢复保留合法原 ID；跨项目首次导入独立分配，重复导入复用可信来源映射 | E03只读捕获来源完整主键；目标分配与可信持久映射属于S06/S07，不以来源文件或路径猜配对 |
+| 来源对象身份 | 持久 `sourceProjectIdentity + kind + portableKey`；不同来源恰好具有相同原主键仍保留各自 typed 身份，真实同 SOURCE_ID 可另证明共同 lineage | S01审计的旧family/sourceId算法已随v1入口移除；本次原生sourceId定位与typed映射共同核对，不恢复旧格式查询 |
+| 项目数据库键 | 同项目 Git 恢复保留合法原 ID；跨项目适用对象先按目标租户/项目内 sourceId 唯一匹配复用，否则原 ID 全库空闲时保留、占用时新分配 | 原生module/page/api/flow保留来源sourceId；可信映射、目标归属、完整tuple与摘要CAS仍必需，不以来源文件或路径猜配对 |
 | 文件节点键 | workspace `id` 与领域 `remoteId` 分别建立映射；路径/名称不作身份 | E02、E03 |
 | 通用模块 | 源通用模块固定映射到 `ModuleInfo.commonModuleId(targetApplicationId)`；不随机分配、不删除 | E06 明确返回 `applicationId + "_common"` |
 | 本体存储键 | 按目标 topUnit/applicationId/moduleId/semantic slug 调用 `OntologyIdentity.storageId` 重算 | E20；JSON 中 `ontologyId` 是 scope 局部 semantic slug，不能与正式表中的存储哈希混用 |
@@ -27,6 +27,8 @@
 所有开发采集采用一致的项目 revision，并记录实际依赖的资源摘要；下表来源规则对 Git FULL 和 CURRENT 开发交换相同，后者可裁剪为 PARTIAL。RELEASE 必须取固定的正式定义，普通文档和没有独立发布态的配置标为 CURRENT。跨项目导入一律开发态追加；Git 恢复是同项目 FULL 开发态替换，两者不能共用删除语义。
 
 当前唯一归档格式是数据库原生 JSON：每个 definition 只有一个 BODY，序列化真实 `@Column` 字段，保留页面定义、源码/modules、docContent 的原属性及字符串内容，不经过页面、Gateway 或 Flow 文件 codec，不建立 artifact-index 或源码拆分副本。归档JSON正文采用 `JSON.toJSONString(obj, JSONWriter.Feature.PrettyFormat)` 便于逐行diff；显式null保留，内嵌String不再解析或重新排版。身份及manifest摘要的canonical JSON独立保持紧凑排序。流程 nodeList/transList、表 columns、字典条目和本体依赖按真实子定义附入。目录使用 IDE 原相对名，已有 `.json` 保持，其余追加 `.json`（如 `.page.tsx.json`、`.md.json`）；路径不推断正文类型。采集保留真实审计/发布字段作来源历史证据，目标写入另清除并按目标领域生成。`OptApiDraft/OptApiInfo.lastRunTime/nextRunTime` 是已证实运行回执，明确排除并记录 INFO；FlowInfo 没有这两列，不能按名称推断其他对象也要删字段。应用与服务秘密仍按已确认白名单排除。
+
+SOURCE_ID 的导出补值只适用于已有该原生字段的模块、页面、接口、流程和 TableStruct 草稿：null 在导出 BODY 内存中补为自身标量主键，非空值保留，不修改源数据库，不改 sourceKey/objectKey/portableKey。导入项目对象在真实目标租户/项目内核 sourceId 唯一匹配和原 ID 全库占用，冻结这些事实并在执行锁内复核；允许新建的 TableStruct 保存来源 sourceId，但该字段不授予全局草稿或正式资源写权限。其他对象不虚构 SOURCE_ID，复合键、角色/scope、文档和节点继续按现有 typed 领域规则处理。内容差异仍须显式确认更新；FULL Git/Restore 保留原键，共享服务/正式表/关系/字典/规则/表达式继续显式授权 REUSE。
 
 | 领域 / 建议 kind | 实体与关键键、字段 | DRAFT / CURRENT 来源 | RELEASE 来源 | 导入与恢复允许写入 |
 | --- | --- | --- | --- | --- |

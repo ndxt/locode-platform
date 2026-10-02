@@ -19,7 +19,7 @@ import java.util.Date;
 public class OptDataScope {
 
     @Id
-    @Column(name = "OPT_SCOPE_CODE", nullable = false, length = 16)
+    @Column(name = "OPT_SCOPE_CODE", nullable = false, length = 32)
     @Schema(title = "数据权限")
     @ValueGenerator(strategy = GeneratorType.UUID22, occasion = GeneratorTime.NEW)
     private String optScopeCode;
@@ -28,7 +28,7 @@ public class OptDataScope {
     @Schema(title = "数据权限名称")
     private String scopeName;
 
-    @Column(name = "MODULE_ID", nullable = false, length = 16)
+    @Column(name = "MODULE_ID", nullable = false, length = 32)
     @Schema(title = "业务模块")
     private String moduleId;
 

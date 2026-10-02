@@ -71,6 +71,7 @@ public class ProjectImportMappingManagerImpl implements ProjectImportMappingMana
             if (write == null || write.sourceKey() == null || write.targetKey() == null
                     || !write.sourceKey().kind().equals(write.targetKey().kind())) throw invalid("key_invalid");
             digest(write.sourceDigest()); digest(write.targetDigest()); mode(write.mappingMode());
+            if (write.sourceId() != null && write.sourceId().isBlank()) throw invalid("key_invalid");
             return write.sourceKey();
         }).toList());
         List<ImportMappingObjectKey> targetKeys = writes.stream().map(MappingWrite::targetKey).distinct().toList();
@@ -83,9 +84,13 @@ public class ProjectImportMappingManagerImpl implements ProjectImportMappingMana
             List<ApplicationImportMapping> known = reverse.getOrDefault(entry.getKey(), List.of());
             boolean addsAnotherSource = entry.getValue().stream().anyMatch(write -> !existing.containsKey(write.sourceKey()));
             if (entry.getValue().size() > 1 || (addsAnotherSource && !known.isEmpty())) {
-                if (!proofs.get(entry.getKey()).multipleSourceBindingsAllowed()
+                boolean lineageAlias = entry.getValue().size() == 1 && ApplicationImportMapping.MODE_BOUND.equals(entry.getValue().get(0).mappingMode())
+                        && lineageProof(entry.getKey(), proofs.get(entry.getKey()))
+                        && entry.getValue().get(0).sourceId() != null
+                        && entry.getValue().get(0).sourceId().equals(proofs.get(entry.getKey()).actualSourceId());
+                if (!lineageAlias && (!proofs.get(entry.getKey()).multipleSourceBindingsAllowed()
                         || entry.getValue().stream().anyMatch(write -> !ApplicationImportMapping.MODE_BOUND.equals(write.mappingMode()))
-                        || known.stream().anyMatch(row -> !ApplicationImportMapping.MODE_BOUND.equals(row.getMappingMode())))
+                        || known.stream().anyMatch(row -> !ApplicationImportMapping.MODE_BOUND.equals(row.getMappingMode()))))
                     throw invalid("target_collision");
             }
         }
@@ -95,6 +100,8 @@ public class ProjectImportMappingManagerImpl implements ProjectImportMappingMana
         for (MappingWrite write : writes) {
             ApplicationImportMapping prior = existing.get(write.sourceKey());
             if (!write.targetDigest().equals(proofs.get(write.targetKey()).contentDigest())) throw invalid("target_changed");
+            if (write.sourceId() != null && !"table".equals(write.sourceKey().kind())
+                    && !write.sourceId().equals(proofs.get(write.targetKey()).actualSourceId())) throw invalid("target_changed");
             if (prior == null) {
                 if (write.expectedMapping() != null) throw invalid("changed");
                 inserts.add(newMapping(application, sourceProjectIdentity, operationId, write, now));
@@ -141,11 +148,17 @@ public class ProjectImportMappingManagerImpl implements ProjectImportMappingMana
             result.computeIfAbsent(target, ignored -> new ArrayList<>()).add(row);
         }
         for (Map.Entry<ImportMappingObjectKey, List<ApplicationImportMapping>> entry : result.entrySet()) {
-            if (entry.getValue().size() > 1 && (!proofs.get(entry.getKey()).multipleSourceBindingsAllowed()
+            if (entry.getValue().size() > 1 && !lineageProof(entry.getKey(), proofs.get(entry.getKey())) && (!proofs.get(entry.getKey()).multipleSourceBindingsAllowed()
                     || entry.getValue().stream().anyMatch(row -> !ApplicationImportMapping.MODE_BOUND.equals(row.getMappingMode()))))
                 throw invalid("target_collision");
         }
         return result;
+    }
+
+    /** One proven native lineage may have exact aliases in different source-project namespaces. */
+    private static boolean lineageProof(ImportMappingObjectKey key, TargetProof proof) {
+        return Set.of("module", "page", "api", "flow").contains(key.kind())
+                && proof.actualSourceId() != null && !proof.actualSourceId().isBlank();
     }
 
     private Map<ImportMappingObjectKey, TargetProof> proofs(ApplicationInfo application, List<ImportMappingObjectKey> targets,

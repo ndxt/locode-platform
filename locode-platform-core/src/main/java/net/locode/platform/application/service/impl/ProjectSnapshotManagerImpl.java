@@ -115,7 +115,10 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
                                            boolean retainFrozenDefinitions, JSONObject applicationDescription) {
         JSONArray diagnostics = JSON.parseArray(loaded.diagnostics().toJSONString());
         Map<String, List<SnapshotDefinition>> candidates = new TreeMap<>();
-        for (SnapshotDefinition definition : loaded.definitions()) candidates.computeIfAbsent(definition.token(), ignored -> new ArrayList<>()).add(definition);
+        for (SnapshotDefinition nativeDefinition : loaded.definitions()) {
+            SnapshotDefinition definition = retainFrozenDefinitions ? nativeDefinition : ProjectImportSourceIdentity.exportDefinition(nativeDefinition);
+            candidates.computeIfAbsent(definition.token(), ignored -> new ArrayList<>()).add(definition);
+        }
         Map<String, List<SnapshotDefinition>> objects = new TreeMap<>();
         JSONArray excluded = new JSONArray();
         for (Map.Entry<String, List<SnapshotDefinition>> entry : candidates.entrySet()) {

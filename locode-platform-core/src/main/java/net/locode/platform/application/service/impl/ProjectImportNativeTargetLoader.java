@@ -13,6 +13,7 @@ import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.application.service.ProjectImportMappingTargetLoader;
+import net.locode.platform.application.service.ProjectImportApplyManager.SourceIdentity;
 import net.locode.platform.application.utils.ProjectArchiveSupport;
 import net.locode.platform.dde.dao.*;
 import net.locode.platform.dde.po.OptApiInfo;
@@ -87,13 +88,56 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
             NativeTarget target = loaded.get(new TypedKey(key.kind(), key.keyJson()));
             if (target != null && target.existing() && target.authorized() && target.keyCapacityVerified() && target.contentDigest() != null)
                 result.put(key, new TargetProof(application.getTopUnit(), application.getApplicationId(), application.getProjectIdentity(), key,
-                        target.contentDigest(), target.deleted(), target.multipleSourceBindingsAllowed()));
+                        target.contentDigest(), target.deleted(), target.multipleSourceBindingsAllowed(),
+                        ProjectImportSourceIdentity.actualSourceId(key.kind(), target.definitions())));
         }
         return Map.copyOf(result);
     }
 
     public Map<TypedKey, NativeTarget> loadNativeTargets(ApplicationInfo application, List<TypedKey> keys) {
         return loadNativeTargets(application, keys, false);
+    }
+
+    public record SourceIdentityTarget(SourceIdentity evidence, TypedKey target) { }
+
+    /** Native SOURCE_ID lookup is scoped to the authorized target; global PK collisions remain global. */
+    SourceIdentityTarget sourceIdentityTarget(ApplicationInfo application, TypedKey source,
+                                               List<ProjectImportDefinition> definitions, boolean currentRead) {
+        String sourceId = ProjectImportSourceIdentity.sourceId(source, definitions);
+        if (sourceId == null) return null;
+        NativeTarget original = loadNativeTargets(application, List.of(source), currentRead).get(source);
+        if (original == null) throw invalid();
+        Set<TypedKey> matches = new LinkedHashSet<>();
+        String field = FIELDS.get(source.kind()).get(0);
+        for (BaseDaoImpl<?, ?> dao : daos(source.kind())) {
+            // Formal metadata has no SOURCE_ID and is never a lineage write target.
+            if (dao == tables) continue;
+            if (!ProjectImportNativeKeys.fits(dao, "sourceId", sourceId)) throw invalid();
+            if ("table".equals(source.kind())) continue; // Global/shared table staging is resolved only by proved bindings.
+            String table = dao.getPoClass().getAnnotation(jakarta.persistence.Table.class).name();
+            String sql = "select * from " + table + " where APPLICATION_ID=? and SOURCE_ID=?";
+            List<Object> parameters = new ArrayList<>(List.of(application.getApplicationId(), sourceId));
+            if (!"module".equals(source.kind())) { sql += " and TOP_UNIT=?"; parameters.add(application.getTopUnit()); }
+            String primary = columnName(dao, field);
+            for (Object row : ProjectImportNativeKeys.safe(dao.listObjectsBySql(sql + (currentRead ? " order by " + primary + " for update" : ""), parameters.toArray()))) {
+                JSONObject body = ProjectImportNativeKeys.entity(row);
+                if (!sourceId.equals(body.getString("sourceId"))) throw invalid(); // A collation alias is not equal provenance.
+                matches.add(TypedKey.of(source.kind(), JSONObject.of(field, body.getString(field))));
+            }
+        }
+        if (matches.size() > 1) throw invalid();
+        TypedKey target = matches.isEmpty() ? null : matches.iterator().next();
+        if (target != null) {
+            NativeTarget actual = loadNativeTargets(application, List.of(target), currentRead).get(target);
+            if (actual == null || !actual.authorized() || !actual.keyCapacityVerified() || !actual.existing() || actual.deleted()
+                    || !sourceId.equals(ProjectImportSourceIdentity.actualSourceId(source.kind(), actual.definitions()))) throw invalid();
+        }
+        return new SourceIdentityTarget(new SourceIdentity(sourceId, target != null, original.existing()), target);
+    }
+
+    private static String columnName(BaseDaoImpl<?, ?> dao, String field) {
+        try { return dao.getPoClass().getDeclaredField(field).getAnnotation(jakarta.persistence.Column.class).name(); }
+        catch (ReflectiveOperationException error) { throw invalid(); }
     }
 
     Map<TypedKey, NativeTarget> loadNativeTargets(ApplicationInfo application, List<TypedKey> keys, boolean currentRead) {
@@ -314,7 +358,7 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
     public static String portableDigest(String kind, List<ProjectImportDefinition> definitions) {
         if (kind == null || definitions == null || definitions.isEmpty() || definitions.stream().anyMatch(value -> !kind.equals(value.sourceKey().kind()))) throw invalid();
         List<JSONObject> normalized = new ArrayList<>(); for (ProjectImportDefinition definition : definitions) {
-            JSONObject body = definition.body(); for (String field : List.of("sourceId", "creator", "createTime", "lastUpdator", "lastUpdateTime", "publishTime", "publishedBy", "flowPublishTime", "lastRunTime", "nextRunTime", "publishStatus", "optStatus", "flowState")) body.remove(field);
+            JSONObject body = definition.body(); for (String field : List.of("creator", "createTime", "lastUpdator", "lastUpdateTime", "publishTime", "publishedBy", "flowPublishTime", "lastRunTime", "nextRunTime", "publishStatus", "optStatus", "flowState")) body.remove(field);
             if (Set.of("directory", "file-node").contains(kind)) for (String field : List.of("createdAt", "updatedAt", "createdBy", "updatedBy", "nodeRevision", "contentRevision", "outbox", "dirty", "syncStatus", "receipt", "archiveSources")) body.remove(field);
             for (String field : List.of("pageDefinition", "appPageDefinition", "dataStructure", "docContent", "definitionJson")) if (body.get(field) instanceof String text && JSON.isValid(text)) body.put(field, JSON.parse(text));
             for (String field : List.of("columns", "nodeList", "transList")) if (body.get(field) instanceof List<?> rows) { List<JSONObject> sorted = new ArrayList<>(); for (Object row : rows) {

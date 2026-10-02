@@ -1262,6 +1262,19 @@ CREATE TABLE `f_tenant_info` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 
+-- Tenant ownership transfers use the native F_TENANT_TRANSFER_LOG entity.
+CREATE TABLE `f_tenant_transfer_log` (
+    `TRANSFER_ID` varchar(255) NOT NULL,
+    `TOP_UNIT` varchar(255) DEFAULT NULL,
+    `ASSIGNOR_USER_CODE` varchar(255) DEFAULT NULL,
+    `ASSIGNOR_USER_NAME` varchar(255) DEFAULT NULL,
+    `ASSIGNEE_USER_CODE` varchar(255) DEFAULT NULL,
+    `ASSIGNEE_USER_NAME` varchar(255) DEFAULT NULL,
+    `BUSINESS_REASON` varchar(255) DEFAULT NULL,
+    `TRANSFER_TIME` datetime DEFAULT NULL,
+    PRIMARY KEY (`TRANSFER_ID`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
 -- locodetest.f_tenant_member_apply definition
 
 CREATE TABLE `f_tenant_member_apply` (

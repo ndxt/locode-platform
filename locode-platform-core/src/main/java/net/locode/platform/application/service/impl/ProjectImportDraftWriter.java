@@ -86,14 +86,14 @@ public class ProjectImportDraftWriter {
                 PageDraft draft = body.toJavaObject(PageDraft.class), existing = pages.getPageDraft(draft.getPageId());
                 requireDraftState(existing, decision);
                 draft.setApplicationId(application.getApplicationId()); draft.setTopUnit(application.getTopUnit());
-                draft.setDeleted(false); draft.setSourceId(null); draft.setPublishTime(null);
+                draft.setDeleted(false); draft.setPublishTime(null);
                 if (existing == null) pages.createPageDraft(draft); else pages.updatePageDraft(draft);
             }
             case "api" -> {
                 OptApiDraft draft = body.toJavaObject(OptApiDraft.class), existing = apis.getOptApiDraft(draft.getOptApiId());
                 requireDraftState(existing, decision);
                 draft.setApplicationId(application.getApplicationId()); draft.setTopUnit(application.getTopUnit());
-                draft.setDeleted(false); draft.setSourceId(null); draft.setPublishTime(null); draft.setLastRunTime(null); draft.setNextRunTime(null);
+                draft.setDeleted(false); draft.setPublishTime(null); draft.setLastRunTime(null); draft.setNextRunTime(null);
                 draft.setOptStatus("N");
                 if (existing == null) { draft.setCreator(user.getUserCode()); draft.setCreateTime(now); apis.createOptApiDraft(draft); }
                 else { draft.setCreator(existing.getCreator()); draft.setCreateTime(existing.getCreateTime()); apis.updateOptApiDraft(draft); }
@@ -105,7 +105,7 @@ public class ProjectImportDraftWriter {
                 draft.setApplicationId(application.getApplicationId()); draft.setTopUnit(application.getTopUnit());
                 draft.setModuleId(moduleResolver.requireFlowModule(application.getApplicationId(), draft.getModuleId(), existing == null ? null : existing.getModuleId()));
                 draft.setFlowVersion(0); draft.setFlowState(FlowInfo.FLOW_STATE_DRAFT); draft.setFlowPublishTime(null);
-                draft.setSourceId(null); draft.setDeleted(false); draft.setFirstNodeId(null); draft.setNodeList(null); draft.setTransList(null);
+                draft.setDeleted(false); draft.setFirstNodeId(null); draft.setNodeList(null); draft.setTransList(null);
                 // 草稿图保留本地拓扑；正式NodeInfo/FlowTransition主键由正常发布构建器另行生成。
                 if (existing == null) flows.saveNewObject(draft); else flows.updateObject(draft);
             }
@@ -133,7 +133,7 @@ public class ProjectImportDraftWriter {
                 }
                 TableStruct named = tables.getTableByName(draft.getServiceId(), draft.getTableName());
                 if (named != null && !named.getTableId().equals(draft.getTableId()) || existing == null && formalTables.getMetaTableByName(draft.getServiceId(), draft.getTableName()) != null) throw invalid();
-                draft.setLastUpdator(user.getUserCode()); draft.setLastUpdateTime(now); draft.setSourceId(null);
+                draft.setLastUpdator(user.getUserCode()); draft.setLastUpdateTime(now);
                 draft.setPublishStatus(existing == null || "N".equals(existing.getPublishStatus()) ? "N" : "W"); draft.normalizeIdentifiersToUppercase(); draft.normalizeFieldTypes();
                 // 仅平台表结构草稿，绝不调用会访问业务库或DDL的TableStructManager。
                 if (existing == null) tables.saveNewObject(draft); else tables.updateObject(draft);
@@ -159,6 +159,22 @@ public class ProjectImportDraftWriter {
     /** 缺少草稿的正式目标可首次生成草稿；现有草稿只能由明确UPDATE覆盖。 */
     private static void requireDraftState(Object existing, Decision decision) {
         if (decision == Decision.CREATE && existing != null) throw invalid();
+    }
+
+    /** Same native draft projection as write(), for first SOURCE_ID matches without a prior mapping. */
+    static String expectedDraftDigest(ConvertedDefinition definition) {
+        String kind = definition.sourceKey().kind(); JSONObject body = definition.body(); Object nativeDraft;
+        switch (kind) {
+            case "module" -> nativeDraft = body.toJavaObject(ModuleInfo.class);
+            case "page" -> { PageDraft value = body.toJavaObject(PageDraft.class); value.setDeleted(false); value.setPublishTime(null); nativeDraft = value; }
+            case "api" -> { OptApiDraft value = body.toJavaObject(OptApiDraft.class); value.setDeleted(false); value.setOptStatus("N"); value.setPublishTime(null); value.setLastRunTime(null); value.setNextRunTime(null); nativeDraft = value; }
+            case "flow" -> { FlowInfo value = body.toJavaObject(FlowInfo.class); value.setFlowVersion(0); value.setFlowState(FlowInfo.FLOW_STATE_DRAFT); value.setFlowPublishTime(null); value.setDeleted(false); value.setFirstNodeId(null); nativeDraft = value; }
+            default -> throw invalid();
+        }
+        JSONObject projected = ProjectImportNativeKeys.entity(nativeDraft);
+        if ("flow".equals(kind)) { projected.put("nodeList", new com.alibaba.fastjson2.JSONArray()); projected.put("transList", new com.alibaba.fastjson2.JSONArray()); }
+        return ProjectImportNativeTargetLoader.portableDigest(kind, List.of(new net.locode.platform.application.dto.ProjectImportDefinition(
+                definition.targetKey(), "module".equals(kind) ? "CURRENT" : "DRAFT", "module".equals(kind) ? null : "0", "PROJECT", definition.targetKey().kind(), projected.toJSONString())));
     }
 
     private static <T, K> void save(BaseDaoImpl<T, K> dao, Class<T> type, JSONObject body, K key, Decision decision, UserInfo user, Date now) {

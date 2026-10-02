@@ -2,6 +2,7 @@
   {
     "moduleId": "business",
     "applicationId": "SourceA",
-    "moduleName": "Business"
+    "moduleName": "Business",
+    "sourceId": "business"
   }
 ]

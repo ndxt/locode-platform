@@ -100,6 +100,7 @@
   "mappingVectors": {
     "sourceA": "ABCDEFGHIJKLMNOPQRSTUV",
     "sourceD": "ZYXWVUTSRQPONMLKJIHGFE",
+    "sourceKeysOccupiedInSharedDatabase": true,
     "targets": {
       "TargetB": {
         "page-main": "target-B-page",
@@ -109,6 +110,149 @@
         "page-main": "target-C-page",
         "api-query": "target-C-api"
       }
+    }
+  },
+  "sourceIdVectors": {
+    "nativeIdFields": {
+      "module": "moduleId",
+      "page": "pageId",
+      "api": "optApiId",
+      "flow": "flowCode"
+    },
+    "export": [
+      {
+        "kind": "module",
+        "nativeId": "business",
+        "sourceId": null,
+        "expectedSourceId": "business"
+      },
+      {
+        "kind": "page",
+        "nativeId": "page-main",
+        "sourceId": null,
+        "expectedSourceId": "page-main"
+      },
+      {
+        "kind": "api",
+        "nativeId": "api-query",
+        "sourceId": null,
+        "expectedSourceId": "api-query"
+      },
+      {
+        "kind": "flow",
+        "nativeId": "flow-main",
+        "sourceId": null,
+        "expectedSourceId": "flow-main"
+      },
+      {
+        "kind": "page",
+        "nativeId": "imported-page",
+        "sourceId": "origin-page",
+        "expectedSourceId": "origin-page"
+      }
+    ],
+    "import": {
+      "matchedInTarget": {
+        "kind": "page",
+        "sourceKey": {
+          "pageId": "page-main"
+        },
+        "sourceId": "origin-page",
+        "targetScope": {
+          "topUnit": "TenantB",
+          "applicationId": "TargetB"
+        },
+        "matchedScope": {
+          "topUnit": "TenantB",
+          "applicationId": "TargetB"
+        },
+        "actualTargetSourceId": "origin-page",
+        "existingTargetId": "target-B-page",
+        "originalIdOccupied": true,
+        "expectedTargetId": "target-B-page",
+        "expectedImportedSourceId": "origin-page"
+      },
+      "originalIdFree": {
+        "kind": "page",
+        "sourceKey": {
+          "pageId": "page-main"
+        },
+        "sourceId": "origin-page",
+        "matchedExisting": false,
+        "originalIdOccupied": false,
+        "expectedTargetId": "page-main",
+        "expectedImportedSourceId": "origin-page"
+      },
+      "originalIdOccupied": {
+        "kind": "page",
+        "sourceKey": {
+          "pageId": "page-main"
+        },
+        "sourceId": "origin-page",
+        "matchedExisting": false,
+        "originalIdOccupied": true,
+        "expectedTargetId": "target-C-page",
+        "expectedImportedSourceId": "origin-page"
+      },
+      "outsideTargetProject": {
+        "sourceId": "origin-page",
+        "targetScope": {
+          "topUnit": "TenantB",
+          "applicationId": "TargetC"
+        },
+        "candidateScope": {
+          "topUnit": "TenantB",
+          "applicationId": "TargetB"
+        },
+        "matchedExisting": false,
+        "originalIdOccupied": true,
+        "expectedTargetId": "target-C-page",
+        "expectedImportedSourceId": "origin-page"
+      },
+      "outsideTargetTenant": {
+        "sourceId": "origin-page",
+        "targetScope": {
+          "topUnit": "TenantC",
+          "applicationId": "TargetC"
+        },
+        "candidateScope": {
+          "topUnit": "TenantB",
+          "applicationId": "TargetC"
+        },
+        "matchedExisting": false,
+        "originalIdOccupied": true,
+        "expectedTargetId": "tenant-C-page",
+        "expectedImportedSourceId": "origin-page"
+      }
+    },
+    "lineageAlias": {
+      "sourceLookupTuples": [
+        [
+          "ABCDEFGHIJKLMNOPQRSTUV",
+          "page",
+          {
+            "pageId": "page-main"
+          }
+        ],
+        [
+          "ZYXWVUTSRQPONMLKJIHGFE",
+          "page",
+          {
+            "pageId": "imported-page"
+          }
+        ]
+      ],
+      "sourceIds": [
+        "origin-page",
+        "origin-page"
+      ],
+      "actualTargetSourceId": "origin-page",
+      "expectedTargetIds": [
+        "target-B-page",
+        "target-B-page"
+      ],
+      "requiresVerifiedTargetLineage": true,
+      "updateRequiresExplicitConfirmation": true
     }
   },
   "excludedEntityKinds": [

@@ -108,6 +108,21 @@ class ProjectImportApplyManagerH2Test {
     }
 
     @Test
+    void originalNativeIdOccupancyDriftIsRejectedInsideTheProjectWriteLockBeforeAnyMutation() {
+        Environment env = new Environment(); FrozenPlan base = env.plan(OPERATION, Decision.CREATE, 7L, 2L);
+        List<ObjectAction> actions = base.actions().stream().map(value -> MODULE.equals(value.sourceKey())
+                ? new ObjectAction(value.sourceKey(), value.decision(), value.mappingMode(), value.expectedMapping(), value.confirmedUpdate(), new SourceIdentity("source-module", false, false)) : value).toList();
+        FrozenPlan plan = new FrozenPlan(base.operationId(), base.expectedProjectIdentity(), base.expectedProjectRevision(), base.expectedGeneration(), base.archive(), base.selectedObjectKeys(), base.bindings(), actions, base.ontologyShadows(), null, null);
+        env.operationFacts = JSONObject.of("applyPlan", plan.toFacts());
+        env.jdbc.update("insert into F_MODULE_INFO(MODULE_ID,APPLICATION_ID,MODULE_NAME,MODULE_TYPE) values('source-module','C','Concurrent foreign object','O')");
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            Assertions.assertThrows(ObjectException.class, () -> env.transaction.execute(status -> env.apply.apply("B", plan, env.user)));
+            Assertions.assertEquals(0, env.targetModuleCount()); Assertions.assertEquals(0, env.mappingCount()); env.assertCounters(7, 2);
+            Assertions.assertEquals("ARTIFACT_READY", env.phase(OPERATION)); env.assertSentinels();
+        }
+    }
+
+    @Test
     void aChangedMappedTargetRequiresExplicitSelectedUpdateAndOnlyThatObjectIsOverwritten() {
         Environment env = new Environment(); FrozenPlan initial = env.plan(OPERATION, Decision.CREATE, 7L, 2L);
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
@@ -118,7 +133,7 @@ class ProjectImportApplyManagerH2Test {
             Assertions.assertThrows(ObjectException.class, () -> env.transaction.execute(status -> env.apply.apply("B", unconfirmed, env.user)));
             Assertions.assertEquals("Human target edit", env.jdbc.queryForObject("select MODULE_NAME from F_MODULE_INFO where MODULE_ID='target-module'", String.class));
             FrozenPlan base = env.plan("C".repeat(22), Decision.REUSE, 9L, 3L);
-            List<ObjectAction> actions = base.actions().stream().map(value -> MODULE.equals(value.sourceKey()) ? new ObjectAction(value.sourceKey(), Decision.UPDATE, value.mappingMode(), value.expectedMapping(), true) : value).toList();
+            List<ObjectAction> actions = base.actions().stream().map(value -> MODULE.equals(value.sourceKey()) ? new ObjectAction(value.sourceKey(), Decision.UPDATE, value.mappingMode(), value.expectedMapping(), true, null) : value).toList();
             FrozenPlan confirmed = new FrozenPlan(base.operationId(), base.expectedProjectIdentity(), base.expectedProjectRevision(), base.expectedGeneration(), base.archive(), base.selectedObjectKeys(), base.bindings(), actions, base.ontologyShadows(), null, null);
             env.operationFacts = JSONObject.of("applyPlan", confirmed.toFacts()); String beforeWorkspace = env.workspaceBody().toJSONString();
             env.transaction.execute(status -> env.apply.apply("B", confirmed, env.user));
@@ -131,7 +146,7 @@ class ProjectImportApplyManagerH2Test {
     void journalCountsRemainBoundedWhenTheFrozenDecisionSetContainsTenThousandObjects() {
         List<ObjectAction> actions = new ArrayList<>();
         for (int i = 0; i < 10000; i++) actions.add(new ObjectAction(TypedKey.of("page", JSONObject.of("pageId", "page-" + i)), Decision.values()[i % 4],
-                i % 4 == 3 ? null : "CREATED", i % 4 == 1 ? new ExpectedMapping("M".repeat(22), "0".repeat(64), "1".repeat(64), "O".repeat(22)) : null, i % 4 == 1));
+                i % 4 == 3 ? null : "CREATED", i % 4 == 1 ? new ExpectedMapping("M".repeat(22), "0".repeat(64), "1".repeat(64), "O".repeat(22)) : null, i % 4 == 1, null));
         JSONObject counts = ProjectImportApplyManagerImpl.actionCounts(actions);
         for (Decision decision : Decision.values()) Assertions.assertEquals(2500, counts.getIntValue(decision.name()));
         JSONObject receipt = JSONObject.of("operationId", OPERATION, "objects", actions.size(), "counts", counts, "appliedRevision", "8", "appliedGeneration", "3");
@@ -142,6 +157,7 @@ class ProjectImportApplyManagerH2Test {
     @Test
     void oneNativeArchiveIsPlannedAndAppliedToBAndCWithIndependentPrimaryKeys() {
         Environment env = new Environment();
+        env.jdbc.update("insert into F_MODULE_INFO(MODULE_ID,APPLICATION_ID,MODULE_NAME,MODULE_TYPE) values('source-module','A','Original source','O')");
         env.jdbc.update("insert into F_APPLICATION_INFO(APPLICATION_ID,TOP_UNIT,APP_STATUS,PROJECT_IDENTITY,PROJECT_REVISION,GENERATION) values('C','tenant','T',?,7,2)", "C".repeat(22));
         env.jdbc.update("insert into F_MODULE_INFO(MODULE_ID,APPLICATION_ID,MODULE_NAME,MODULE_TYPE) values('c-sentinel','C','Keep C','O')");
         var planner = new ProjectImportPlanManagerImpl();
@@ -244,13 +260,13 @@ class ProjectImportApplyManagerH2Test {
         }
         FrozenPlan plan(String operationId, Decision decision, long revision, long generation) {
             List<Binding> bindings = new ArrayList<>(); List<ObjectAction> actions = new ArrayList<>();
-            TypedKey app = TypedKey.of("application", JSONObject.of("applicationId", "A")); actions.add(new ObjectAction(app, Decision.KEEP_TARGET, null, null, false));
+            TypedKey app = TypedKey.of("application", JSONObject.of("applicationId", "A")); actions.add(new ObjectAction(app, Decision.KEEP_TARGET, null, null, false, null));
             for (TypedKey source : List.of(MODULE, DIRECTORY)) {
                 TypedKey target = TypedKey.of(source.kind(), JSONObject.of(source.kind().equals("module") ? "moduleId" : "id", source.kind().equals("module") ? "target-module" : "target-directory"));
-                if (decision == Decision.CREATE) { bindings.add(new Binding(source, target, "NEW", "W", null, Map.of())); actions.add(new ObjectAction(source, decision, "CREATED", null, false)); }
+                if (decision == Decision.CREATE) { bindings.add(new Binding(source, target, "NEW", "W", null, Map.of())); actions.add(new ObjectAction(source, decision, "CREATED", null, false, null)); }
                 else {
                     var known = mapping.resolveMappings("B", TARGET, SOURCE, List.of(source.projectMappingKey()), targets).get(0);
-                    bindings.add(new Binding(source, target, "EXISTING", "W", known.currentTargetDigest(), Map.of())); actions.add(new ObjectAction(source, decision, "CREATED", ExpectedMapping.of(known.mapping()), false));
+                    bindings.add(new Binding(source, target, "EXISTING", "W", known.currentTargetDigest(), Map.of())); actions.add(new ObjectAction(source, decision, "CREATED", ExpectedMapping.of(known.mapping()), false, null));
                 }
             }
             FrozenPlan plan = new FrozenPlan(operationId, TARGET, revision, generation, archive, List.of(app, MODULE, DIRECTORY), new ProjectImportBindingIndex(bindings), actions, List.of(), null, null);

@@ -13,5 +13,5 @@ public interface ProjectImportMappingTargetLoader {
 
     /** 多源绑定许可由具体领域 adapter 确认；它不授予任何覆盖目标内容的权限。 */
     record TargetProof(String topUnit, String applicationId, String projectIdentity, ImportMappingObjectKey key,
-                       String contentDigest, boolean deleted, boolean multipleSourceBindingsAllowed) { }
+                       String contentDigest, boolean deleted, boolean multipleSourceBindingsAllowed, String actualSourceId) { }
 }

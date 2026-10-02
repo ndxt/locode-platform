@@ -1,10 +1,51 @@
 # 项目版本与发布实施进度
 
-用户最新指示（2026-10-02）：因频繁上下文压缩，现在暂停研发，提交并推送本任务代码与文档，整理新会话首条提示词。已停止新业务写入；只收尾在途请求的只读核实与交接。不自动创建新会话。两份既有 task-histories.md 均保持原样并排除提交。
+用户最新指示（2026-10-02）：从已推送暂停检查点 `08e030bf7` 恢复研发，按完整交接从 T01 申请表接续；类别表禁止重建或重放发布。继续提交、推送相关代码与文档，两份既有 task-histories.md 保持原样并排除提交。
 
 更新日期：2026-10-02。本记录用于逐会话交接，不记录 Token、密文或其他秘密。
 
-## 当前状态
+## 恢复研发记录（2026-10-02）
+
+本轮先保持原公司库 T01 的工件身份、服务绑定及 generation `"0"` 接续并完成申请表。随后公司 MySQL 再次导致完整后端启动失败，用户明确允许转到 H2 或本机 MySQL 从头建立测试环境；当前选择本机 `locotest/testapp`，使用独立私有目录及新项目身份，不迁改原 T01 的 stage、回执、绑定或 generation。原类别不重建、不重放。暂停检查点之后的事实以本节及[交接记录](session-handoff-20261002.md)恢复段为准；下方保留历史验证边界。
+
+| 范围 | 本轮事实与证据边界 |
+| --- | --- |
+| 申请表 | 原私有正文是 **11 列**，类别 3 列，两表合计 14；此前“申请 14 列”为统计误写。草稿 `yXZCmHJnTv-qf1jpZ9xjfg`、正式 `53QjsEyGyS3plZvC70zyKQ`、物理 `dv_oa_leave_request` 已真实核齐；UUID32、decimal(8,2)、datetime 与 11 列定义吻合。发布响应超时后仅只读核实成功，没有重发；原业务库 6 表/3 视图不变 |
+| scope 容量实现 | 实库 `F_OPT_DATA_SCOPE.OPT_SCOPE_CODE`、`MODULE_ID` 均 varchar(32)；PO 两处 length(16) 已改为 32，保留 UUID22，不截断。Java17 定向 26/26、0 失败/0 跳过；不是全仓测试 |
+| scope/M 实际准备 | 3 scope、3 M 正常 POST 全部独立回读确认，无未知/重发；scope 键见交接恢复段。申请人 request M、审批人 category/request M，scope 值均 JSON null；原其他权限不变，projectRevision `"11"→"17"`，generation 始终 `"0"`。7 条 A 权限尚未发送，须等真实 API 落库 |
+| 私有 stage 地址 | 已修 `127.0.0.1:1192 + /locode2/api` 为 `127.0.0.1:8080 + /apis`，同步 usage/guard；离线/模拟 32/32。十个原工件 ID 和原正文保持不变，四个表 ID 已按实际回读补齐 |
+| 真实 stage 预览 | 首次 workspace baseRevision `"1"` 已冻结，46 次只读请求、0 后台写入；10 upserts/4 directories、模块归属、正式表引用及原请求摘要已核齐。原 stage `locode-stage-mur27oqz-55194505d481d8` 的一次 commit 客户端 fetch failed，保留原 operation/请求与未知状态，不能记为十工件已提交 |
+| 原公司部署 | 原认证只读恢复窗口再次启动仍发生 MySQL EOF，完整 Spring 启动失败；原未知 stage 保留。用户明确授权的本机独立环境已部署，详见下表，不再等待 VPN 决策 |
+| 后续准备 | OA 业务 runner 离线 13/13、版本验收 runner 离线 20/20；均不是真实 OA 运行或版本验收。B0/D1、第5/6类基线、源正向 Restore、B/C 追加和产品远端 commit/tag 尚未完成 |
+
+### 独立本机环境的实际进展
+
+本表为当前实施状态；上表的原公司 ID、未知 stage 与下方暂停历史不迁入此环境。受 ACL 保护的材料位于 `C:/Users/codef/.locode/version-work/2026-10-02-local-mysql/`，使用独立 app home。
+
+| 范围 | 实现、部署与实际证据 |
+| --- | --- |
+| 初始化 | MySQL 8.0.46、lower_case_table_names=1；原空 `locotest/testapp` 仅一次执行原建表/初始数据及四份版本迁移，82 表+1原视图，十项只读核对全 true。补 canonical 建表缺失的 `f_tenant_transfer_log`，未复制公司身份/用户密码散列；首次只读核对漏计视图已修，不重放初始化 |
+| 新身份 | 租户 `Tydmpovh`；TestDB/B/C identity 为 `SYKIIOc8S0KWxPoQ4AEXtw` / `lrly6iD3R4SjTYadmkep8w` / `MSytx2QWRh6qQ1R9ZEEFBw`，generation 均 0。七账号通过正常创建、管理员重设及仅新测试账号的受控有效期初始化，七次真实登录/currentUser 通过 |
+| 独占业务服务/表 | `XUXxHkbcRa6ZzkZ0bmtX4w` 仅 TestDB 默认 W 绑定，B/C 未绑定。类别 draft `rhLX5w_sRom_FSV8SOkyNg` / formal `rPH06bCfTzZQCY51VDLYNw`，申请 draft `Uzd4jTskRX2BMbpgJm7BOQ` / formal `jAY1eHD222z-2EgTC59KWg`；实际发布两表并只读核齐 3+11 列，未重放已成功类别发布 |
+| 正常配置 | 两业务模块、角色/成员、流程角色/阶段、3 scope/3 M 已实际回读。十工件提交后补 7 A、正式关系和三份原生文档，TestDB projectRevision 当前 29、generation 0；B/C 当前 revision/generation 0/0。关系/doc 写入不执行物理 DDL |
+| 十工件提交 | 本机首次只读 preview 因后续同账号登录使认证失效，未调用 commit、0 写，原 stage 保存。只读证明十键均未落库、workspace 1/gen0 后，沿用相同十键/绑定/正文重新预览。stage `locode-stage-mur4fmu5-b858b24ea7924` 一次 commit completed、replayed=false，10 committed、published=false，workspace 1→2、gen0。此过程不处理或替代公司未知 stage |
+| SOURCE_ID 实现/测试 | 原生 BODY 导出 null 追溯 ID、scoped 唯一复用/键冲突分配、mapping/CAS/锁内证据已实现；Restore 业务比较也投影 null→自身 PK，旧冻结包字节及实际漂移校验不变。直接 Java 83/83、下游 Git/Release/Exchange/Restore 等 63/63，均 0 跳过；最初下游失败已修后复测，不宣称全仓通过。向量 40 正例/46 拒绝通过 |
+| 当前部署 | core reactor install/API package 与 pnpm frozen install 成功；构建均 skipTests，不算测试。Java17 API PID13660 完整 Started，8080 登录及 5173 service/workspace/project 认证代理通过；停服务前重新核实际 PID/命令 |
+| 发布预检 | 实际 40 GET、0发布 POST；6 API/flow 通过，3 页面合计 8 个引用误报。SDK 保存后 publish 路径仅同步验证单 page，遗漏已有 context-aware 引用读取；正在修最窄产品路径及成功/缺失/越权回归。十工件尚未正式发布，OA/第5～6类/B0/D1/Restore/B/C/产品远端验收均待继续 |
+
+本机 Git configRevision1、读取 READ_VERIFIED，开发分支 `dv-version-local-t01-20261002`、发布分支 `dv-release-local-t01-20261002`、tag 前缀 `dv-local-t01-`。当前尚无产品远端 commit/tag；代码 origin 提交推送另行核实。
+
+### 测试环境的明确区分
+
+| 环境 | 配置/项目 | 使用边界 |
+| --- | --- | --- |
+| 全 H2 | `application-local-h2.yaml`；`http://localhost:5173/?id=TestDB` | 用户说明的测试用例准备目标环境；不能将公司库 T01 的已冻结 ID、回执、绑定和数据直接当成此库事实 |
+| 公司 MySQL | `application.yaml`；既有 `TestOnt01`，见 `document/model-design/process/test-ontplogy-case.md` | 常规复用既有接口/页面/流程，依赖 Centit VPN。本 T01 是此前明确批准并已创建的公司库隔离 TestDB/B/C，按原交接接续，不覆盖 TestOnt01/02 |
+| 本机 MySQL | 3306；开发库 `locotest`、业务库 `testapp`；utf8mb4 / utf8mb4_0900_ai_ci | 用户已授权公司连接再中断时从头重建。已初始化并正常建立新 TestDB/B/C、两业务表和十工件；当前真实事实见上表，不作为原公司库未知回执解决的证据 |
+
+用户补充 SOURCE_ID 合同已实现并定向测试、部署：导出只在原生 BODY 内存中将 null 填成自身 ID（流程为 flowCode），不回写源库、不改 Git objectKey；导入先核 typed mapping，再在目标项目/租户内按唯一 sourceId 复用，未命中则保留未占用入包 ID、有真实键冲突才生成新 ID，落库保留入包 sourceId。差异覆盖仍需明确确认，共享资源仍 REUSE，反向映射及锁内证据不能绕过。实际 B/C/MySQL 竞态验收仍待完成。
+
+## 暂停检查点状态（保留历史）
 
 用户已明确批准在开发平台 locodetest 创建隔离 TestDB/B/C，并使用专用 test 库存放 OA 业务表；不再等待测试位置决策。代码检查点 `12746d1af`、`6c36664e4`、`76fdd8cba` 已推送，本次暂停提交以 Git log 为准。三类版本 DDL 已实际应用于 locodetest，当前 Java17 API 使用 local-mysql/H2 session 在本地 8080 部署，7 账号登录通过；结构化 generation header 的 XSS 转义缺陷已修复，20 项 Java 测试通过并重新部署。MCP 页面模块归属修复的相关 80 项测试及 type-check 通过。TestDB 模块、角色、用户角色、流程上下文、资源和 Git 配置已真实创建，类别表发布已由只读回读核实成功；申请表和十个 OA 工件尚未真实提交。完整 MySQL B/C、真实恢复及第5/6类运行基线、产品远端 commit/tag 与浏览器验收尚未完成，不能称一期交付。**以本页及[交接记录](session-handoff-20261002.md)为当前事实入口**；[新会话首条提示词](next-session-prompt.md)用于恢复研发。历史切片结果按当时记录保留，各轮有重叠，不代表当前全仓通过。
 

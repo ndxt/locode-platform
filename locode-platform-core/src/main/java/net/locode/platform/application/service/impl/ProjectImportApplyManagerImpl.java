@@ -99,7 +99,8 @@ public class ProjectImportApplyManagerImpl implements ProjectImportApplyManager 
             ImportMappingObjectKey target = definition.targetKey().projectMappingKey(); ProjectImportMappingTargetLoader.TargetProof proof = proofs.get(target);
             if (proof == null || proof.deleted()) throw invalid("target_changed");
             mappingWrites.add(new MappingWrite(definition.sourceKey().projectMappingKey(), target, action.mappingMode(),
-                    ProjectImportNativeTargetLoader.sourceDefinitionDigest(sourceRows.get(definition.sourceKey())), proof.contentDigest(), action.expectedMapping(), action.confirmedUpdate()));
+                    ProjectImportNativeTargetLoader.sourceDefinitionDigest(sourceRows.get(definition.sourceKey())), proof.contentDigest(), action.expectedMapping(), action.confirmedUpdate(),
+                    ProjectImportSourceIdentity.sourceId(definition.sourceKey(), sourceRows.get(definition.sourceKey()))));
         }
         String sourceIdentity = plan.archive().manifest().getString("sourceProjectIdentity");
         mappings.recordMappings(applicationId, plan.expectedProjectIdentity(), sourceIdentity, plan.operationId(), mappingWrites, targets);
@@ -122,12 +123,28 @@ public class ProjectImportApplyManagerImpl implements ProjectImportApplyManager 
             if (binding == null || !binding.target().equals(definition.targetKey())) throw invalid("plan_invalid");
             if (action.decision() == Decision.KEEP_TARGET) { if (changed(action)) throw invalid("plan_invalid"); continue; }
             if (action.mappingMode() == null || changed(action) && !"W".equals(binding.requiredAccess())) throw invalid("plan_invalid");
+            if (action.sourceIdentity() != null) {
+                ProjectImportDefinition original = ProjectImportDefinition.of(definition.sourceKey().kind(), definition.sourceKey().key(), definition.sourceState(),
+                        definition.sourceVersion(), "PROJECT", null, definition.body());
+                var lineage = targets.sourceIdentityTarget(application, definition.sourceKey(), List.of(original), true);
+                if (lineage == null || !lineage.evidence().equals(action.sourceIdentity())
+                        || lineage.target() != null && !lineage.target().equals(definition.targetKey())) throw invalid("target_changed");
+                if (!"table".equals(definition.sourceKey().kind()) && action.expectedMapping() != null) {
+                    var actual = targets.loadNativeTargets(application, List.of(definition.targetKey()), true).get(definition.targetKey());
+                    String actualSourceId = actual == null ? null : ProjectImportSourceIdentity.actualSourceId(definition.sourceKey().kind(), actual.definitions());
+                    if (actualSourceId != null && !actualSourceId.equals(action.sourceIdentity().sourceId())) throw invalid("mapping_changed");
+                }
+            }
             if (Set.of("table", "relation").contains(definition.sourceKey().kind()) && "BOUND".equals(action.mappingMode()) && action.decision() != Decision.REUSE) throw invalid("domain_invalid");
             if ("BIND_ONLY".equals(definition.disposition()) && action.decision() != Decision.REUSE
                     || "relation".equals(definition.sourceKey().kind()) && action.decision() != Decision.REUSE) throw invalid("domain_invalid");
             if ("NEW".equals(binding.mode()) && action.decision() != Decision.CREATE || !"NEW".equals(binding.mode()) && "CREATED".equals(action.mappingMode()) && action.expectedMapping() == null) throw invalid("plan_invalid");
             ResolvedMapping prior = existing.get(definition.sourceKey().projectMappingKey());
-            if (prior == null || prior.mapping() == null) { if (action.expectedMapping() != null || action.decision() == Decision.UPDATE) throw invalid("mapping_changed"); }
+            if (prior == null || prior.mapping() == null) {
+                if (action.expectedMapping() != null || action.decision() == Decision.UPDATE
+                        && (action.sourceIdentity() == null || !action.sourceIdentity().matchedExisting() || !action.confirmedUpdate()
+                            || !"BOUND".equals(action.mappingMode()) || !"EXISTING".equals(binding.mode()))) throw invalid("mapping_changed");
+            }
             else {
                 if (!Objects.equals(ProjectImportMappingManager.ExpectedMapping.of(prior.mapping()), action.expectedMapping())
                         || !Objects.equals(prior.mapping().getMappingMode(), action.mappingMode())

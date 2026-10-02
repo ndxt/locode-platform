@@ -38,12 +38,13 @@ class ProjectImportDraftWriterTest {
         writer.write(application(), converted("page", "pageId", "target-page", "PUBLISHED", page), Decision.CREATE, null, user());
         ArgumentCaptor<PageDraft> pageDraft = ArgumentCaptor.forClass(PageDraft.class); Mockito.verify(pages).createPageDraft(pageDraft.capture());
         Assertions.assertEquals("B", pageDraft.getValue().getApplicationId()); Assertions.assertEquals("tenant", pageDraft.getValue().getTopUnit()); Assertions.assertEquals(original, pageDraft.getValue().getPageDefinition());
-        Assertions.assertNull(pageDraft.getValue().getPublishTime()); Assertions.assertNull(pageDraft.getValue().getSourceId());
+        Assertions.assertNull(pageDraft.getValue().getPublishTime()); Assertions.assertEquals("source-page", pageDraft.getValue().getSourceId());
         JSONObject api = JSONObject.of("optApiId", "target-api", "applicationId", "source", "topUnit", "source-tenant", "taskType", "T", "taskCron", "0 0 0 * * ?", "publishTime", new Date(1), "lastRunTime", new Date(2), "nextRunTime", new Date(3), "sourceId", "source-api");
         writer.write(application(), converted("api", "optApiId", "target-api", "PUBLISHED", api), Decision.CREATE, null, user());
         ArgumentCaptor<OptApiDraft> apiDraft = ArgumentCaptor.forClass(OptApiDraft.class); Mockito.verify(apis).createOptApiDraft(apiDraft.capture());
         Assertions.assertEquals("B", apiDraft.getValue().getApplicationId()); Assertions.assertEquals("T", apiDraft.getValue().getTaskType()); Assertions.assertEquals("0 0 0 * * ?", apiDraft.getValue().getTaskCron());
         Assertions.assertNull(apiDraft.getValue().getLastRunTime()); Assertions.assertNull(apiDraft.getValue().getNextRunTime()); Assertions.assertNull(apiDraft.getValue().getPublishTime()); Assertions.assertEquals("developer", apiDraft.getValue().getCreator());
+        Assertions.assertEquals("source-api", apiDraft.getValue().getSourceId());
         Mockito.verify(pages, Mockito.never()).publishPageDraft(Mockito.anyString(), Mockito.anyString()); Mockito.verify(apis, Mockito.never()).publishOptApiDraft(Mockito.anyString(), Mockito.anyString());
     }
 
@@ -53,12 +54,13 @@ class ProjectImportDraftWriterTest {
         ReflectionTestUtils.setField(writer, "flows", flows); ReflectionTestUtils.setField(writer, "moduleResolver", modules);
         Mockito.when(modules.requireFlowModule("B", "target-module", null)).thenReturn("target-module");
         JSONObject graph = JSONObject.of("nodeList", JSONArray.of(JSONObject.of("nodeId", "local-node", "nodeType", "A")), "transList", new JSONArray());
-        JSONObject flow = JSONObject.of("flowCode", "target-flow", "flowVersion", 7, "flowClass", "A", "flowState", "E", "flowPublishTime", new Date(1), "moduleId", "target-module", "firstNodeId", "old-native-node", "nodeList", JSONArray.of(JSONObject.of("nodeId", "old-native-node", "flowCode", "target-flow", "flowVersion", 7)), "transList", JSONArray.of(JSONObject.of("transId", "old-native-transition")), "flowJsonDesc", graph);
+        JSONObject flow = JSONObject.of("flowCode", "target-flow", "flowVersion", 7, "flowClass", "A", "flowState", "E", "flowPublishTime", new Date(1), "moduleId", "target-module", "sourceId", "source-flow", "firstNodeId", "old-native-node", "nodeList", JSONArray.of(JSONObject.of("nodeId", "old-native-node", "flowCode", "target-flow", "flowVersion", 7)), "transList", JSONArray.of(JSONObject.of("transId", "old-native-transition")), "flowJsonDesc", graph);
         writer.write(application(), converted("flow", "flowCode", "target-flow", "PUBLISHED", flow), Decision.CREATE, null, user());
         ArgumentCaptor<FlowInfo> draft = ArgumentCaptor.forClass(FlowInfo.class); Mockito.verify(flows).saveNewObject(draft.capture());
         Assertions.assertEquals(0, draft.getValue().getFlowVersion()); Assertions.assertEquals("A", draft.getValue().getFlowClass()); Assertions.assertEquals(FlowInfo.FLOW_STATE_DRAFT, draft.getValue().getFlowState());
         Assertions.assertNull(draft.getValue().getFlowPublishTime()); Assertions.assertNull(draft.getValue().getFirstNodeId()); Assertions.assertTrue(draft.getValue().getNodeList().isEmpty()); Assertions.assertTrue(draft.getValue().getTransList().isEmpty());
         Assertions.assertEquals(graph, draft.getValue().getFlowJsonDesc()); Assertions.assertEquals(7, flow.getIntValue("flowVersion"));
+        Assertions.assertEquals("source-flow", draft.getValue().getSourceId());
     }
 
     @Test

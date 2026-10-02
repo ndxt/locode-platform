@@ -26,5 +26,6 @@ public interface ProjectImportMappingManager {
 
     /** expectedMapping=null 只允许首次映射；更新必须保持原目标键及模式。 */
     record MappingWrite(ImportMappingObjectKey sourceKey, ImportMappingObjectKey targetKey, String mappingMode,
-                        String sourceDigest, String targetDigest, ExpectedMapping expectedMapping, boolean confirmedUpdate) { }
+                        String sourceDigest, String targetDigest, ExpectedMapping expectedMapping, boolean confirmedUpdate,
+                        String sourceId) { }
 }

@@ -20,11 +20,18 @@ public interface ProjectImportApplyManager {
 
     enum Decision { CREATE, UPDATE, REUSE, KEEP_TARGET }
 
+    /** Frozen native lineage lookup and global primary-key occupancy; neither replaces the typed source key. */
+    record SourceIdentity(String sourceId, boolean matchedExisting, boolean originalIdOccupied) {
+        public SourceIdentity { if (sourceId == null || sourceId.isBlank()) throw invalid(); }
+    }
+
     record ObjectAction(TypedKey sourceKey, Decision decision, String mappingMode,
-                        ExpectedMapping expectedMapping, boolean confirmedUpdate) {
+                        ExpectedMapping expectedMapping, boolean confirmedUpdate, SourceIdentity sourceIdentity) {
         public ObjectAction {
             if (sourceKey == null || decision == null || mappingMode != null && !Set.of("CREATED", "BOUND").contains(mappingMode)
-                    || decision == Decision.UPDATE && (expectedMapping == null || !confirmedUpdate)) throw invalid();
+                    || sourceIdentity != null && !Set.of("module", "page", "api", "flow", "table").contains(sourceKey.kind())
+                    || decision == Decision.UPDATE && (!confirmedUpdate || expectedMapping == null
+                        && (sourceIdentity == null || !sourceIdentity.matchedExisting() || !"BOUND".equals(mappingMode)))) throw invalid();
         }
     }
 
@@ -75,7 +82,9 @@ public interface ProjectImportApplyManager {
                     "sourceKey", key(value.sourceKey()), "decision", value.decision().name(), "mappingMode", value.mappingMode(),
                     "expectedMapping", value.expectedMapping() == null ? null : JSONObject.of("mappingId", value.expectedMapping().mappingId(),
                             "lastSourceDigest", value.expectedMapping().lastSourceDigest(), "lastImportedTargetDigest", value.expectedMapping().lastImportedTargetDigest(),
-                            "lastOperationId", value.expectedMapping().lastOperationId()), "confirmedUpdate", value.confirmedUpdate())));
+                            "lastOperationId", value.expectedMapping().lastOperationId()), "confirmedUpdate", value.confirmedUpdate(),
+                    "sourceIdentity", value.sourceIdentity() == null ? null : JSONObject.of("sourceId", value.sourceIdentity().sourceId(),
+                            "matchedExisting", value.sourceIdentity().matchedExisting(), "originalIdOccupied", value.sourceIdentity().originalIdOccupied()))));
             ontologyShadows.stream().sorted(Comparator.comparing(value -> token(value.ontologySource()))).forEach(value -> shadows.add(JSONObject.of(
                     "ontologySource", key(value.ontologySource()), "documentSource", key(value.documentSource()))));
             return JSONObject.of("expectedProjectIdentity", expectedProjectIdentity, "expectedProjectRevision", expectedProjectRevision.toString(),
@@ -101,7 +110,14 @@ public interface ProjectImportApplyManager {
                     JSONObject row = (JSONObject) value, prior = row.getJSONObject("expectedMapping");
                     ExpectedMapping expected = prior == null ? null : new ExpectedMapping(prior.getString("mappingId"), prior.getString("lastSourceDigest"), prior.getString("lastImportedTargetDigest"), prior.getString("lastOperationId"));
                     if (!(row.get("confirmedUpdate") instanceof Boolean confirmation)) throw invalid();
-                    actions.add(new ObjectAction(readKey(row.getJSONObject("sourceKey")), Decision.valueOf(row.getString("decision")), row.getString("mappingMode"), expected, confirmation));
+                    JSONObject provenance = row.getJSONObject("sourceIdentity");
+                    SourceIdentity sourceIdentity = null;
+                    if (provenance != null) {
+                        if (!provenance.keySet().equals(Set.of("sourceId", "matchedExisting", "originalIdOccupied"))
+                                || !(provenance.get("matchedExisting") instanceof Boolean matched) || !(provenance.get("originalIdOccupied") instanceof Boolean occupied)) throw invalid();
+                        sourceIdentity = new SourceIdentity(provenance.getString("sourceId"), matched, occupied);
+                    }
+                    actions.add(new ObjectAction(readKey(row.getJSONObject("sourceKey")), Decision.valueOf(row.getString("decision")), row.getString("mappingMode"), expected, confirmation, sourceIdentity));
                 }
                 List<OntologyShadow> shadows = new ArrayList<>(); for (Object value : facts.getJSONArray("ontologyShadows")) {
                     JSONObject row = (JSONObject) value; shadows.add(new OntologyShadow(readKey(row.getJSONObject("ontologySource")), readKey(row.getJSONObject("documentSource"))));

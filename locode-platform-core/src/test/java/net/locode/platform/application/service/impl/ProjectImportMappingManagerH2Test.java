@@ -59,7 +59,7 @@ class ProjectImportMappingManagerH2Test {
                 + "(TARGET_TOP_UNIT,TARGET_APPLICATION_ID,SOURCE_PROJECT_IDENTITY,OBJECT_KIND,PORTABLE_KEY)");
         jdbc.execute("CREATE INDEX idx_import_target ON F_APPLICATION_IMPORT_MAPPING (TARGET_TOP_UNIT,TARGET_APPLICATION_ID,OBJECT_KIND,TARGET_ID)");
         jdbc.execute("CREATE TABLE test_project_object (top_unit VARCHAR(32), application_id VARCHAR(32), project_identity CHAR(22),"
-                + " object_kind VARCHAR(32), target_id VARCHAR(128), key_json CLOB, content_digest CHAR(64), deleted BOOLEAN, share_allowed BOOLEAN)");
+                + " object_kind VARCHAR(32), target_id VARCHAR(128), key_json CLOB, content_digest CHAR(64), deleted BOOLEAN, share_allowed BOOLEAN, source_id VARCHAR(128))");
         jdbc.execute("CREATE UNIQUE INDEX test_target_index ON test_project_object(application_id,object_kind,target_id)");
         for (String app : List.of("B", "C")) jdbc.update("INSERT INTO F_APPLICATION_INFO "
                 + "(APPLICATION_ID,TOP_UNIT,APP_STATUS,PROJECT_IDENTITY,PROJECT_REVISION,GENERATION,APP_SET_UP) VALUES (?,?,?,?,?,?,?)",
@@ -126,16 +126,16 @@ class ProjectImportMappingManagerH2Test {
         ApplicationImportMapping original = resolve(source).mapping();
         jdbc.update("UPDATE test_project_object SET content_digest=? WHERE target_id=?", D1, target.indexKey());
         Assertions.assertTrue(resolve(source).targetChanged());
-        MappingWrite unconfirmed = new MappingWrite(source, target, "CREATED", D1, D1, ExpectedMapping.of(original), false);
+        MappingWrite unconfirmed = new MappingWrite(source, target, "CREATED", D1, D1, ExpectedMapping.of(original), false, null);
         Assertions.assertThrows(ObjectException.class, () -> record("B", List.of(unconfirmed)));
         Assertions.assertEquals(D0, resolve(source).mapping().getLastImportedTargetDigest());
-        MappingWrite confirmed = new MappingWrite(source, target, "CREATED", D1, D1, ExpectedMapping.of(original), true);
+        MappingWrite confirmed = new MappingWrite(source, target, "CREATED", D1, D1, ExpectedMapping.of(original), true, null);
         transaction.executeWithoutResult(status -> manager.recordMappings("B", B, SOURCE, NEXT_OPERATION, List.of(confirmed), targets));
         Assertions.assertFalse(resolve(source).targetChanged());
         Assertions.assertThrows(ObjectException.class, () -> record("B", List.of(confirmed)));
         Assertions.assertEquals(NEXT_OPERATION, resolve(source).mapping().getLastOperationId());
         // A plan digest that differs from the post-write actual domain proof cannot be recorded.
-        MappingWrite wrongFinal = new MappingWrite(source, target, "CREATED", D1, D0, ExpectedMapping.of(resolve(source).mapping()), true);
+        MappingWrite wrongFinal = new MappingWrite(source, target, "CREATED", D1, D0, ExpectedMapping.of(resolve(source).mapping()), true, null);
         Assertions.assertThrows(ObjectException.class, () -> record("B", List.of(wrongFinal)));
     }
 
@@ -160,14 +160,14 @@ class ProjectImportMappingManagerH2Test {
         ImportMappingObjectKey target = key("module", "moduleId", "B_common");
         ImportMappingObjectKey source = key("module", "moduleId", "A_common");
         putTarget("B", target, D0, true);
-        MappingWrite bound = new MappingWrite(source, target, "BOUND", D0, D0, null, false);
+        MappingWrite bound = new MappingWrite(source, target, "BOUND", D0, D0, null, false, null);
         record("B", List.of(bound));
         transaction.executeWithoutResult(status -> manager.recordMappings("B", B, C, NEXT_OPERATION, List.of(bound), targets));
         Assertions.assertEquals(2, countMappings());
         Assertions.assertEquals(1, manager.resolveMappings("B", B, SOURCE, List.of(source), targets).size());
         ImportMappingObjectKey page = key("page", "pageId", "existing-page");
         putTarget("B", page, D0, true);
-        Assertions.assertThrows(ObjectException.class, () -> record("B", List.of(new MappingWrite(key("page", "pageId", "source-page"), page, "BOUND", D0, D0, null, false))));
+        Assertions.assertThrows(ObjectException.class, () -> record("B", List.of(new MappingWrite(key("page", "pageId", "source-page"), page, "BOUND", D0, D0, null, false, null))));
         Assertions.assertEquals(2, countMappings());
     }
 
@@ -176,11 +176,30 @@ class ProjectImportMappingManagerH2Test {
         ImportMappingObjectKey source = key("page", "pageId", "first");
         ImportMappingObjectKey target = key("page", "pageId", "target");
         putTarget("B", target, D0, false); record("B", List.of(write(source, target)));
-        MappingWrite other = new MappingWrite(key("page", "pageId", "second"), target, "BOUND", D0, D0, null, false);
+        MappingWrite other = new MappingWrite(key("page", "pageId", "second"), target, "BOUND", D0, D0, null, false, null);
         Assertions.assertThrows(ObjectException.class, () -> record("B", List.of(other)));
-        MappingWrite switchMode = new MappingWrite(source, target, "BOUND", D0, D0, ExpectedMapping.of(resolve(source).mapping()), true);
+        MappingWrite switchMode = new MappingWrite(source, target, "BOUND", D0, D0, ExpectedMapping.of(resolve(source).mapping()), true, null);
         Assertions.assertThrows(ObjectException.class, () -> record("B", List.of(switchMode)));
         Assertions.assertEquals(1, countMappings());
+    }
+
+    @Test
+    void differentSourceProjectNamespacesCanAliasOnlyTheExactActualNativeLineage() {
+        ImportMappingObjectKey first = key("page", "pageId", "first"), next = key("page", "pageId", "next");
+        ImportMappingObjectKey target = key("page", "pageId", "target");
+        putTarget("B", target, D0, false);
+        jdbc.update("update test_project_object set source_id='lineage' where target_id=?", target.indexKey());
+        record("B", List.of(new MappingWrite(first, target, "CREATED", D0, D0, null, false, "lineage")));
+        Assertions.assertThrows(ObjectException.class, () -> transaction.executeWithoutResult(status -> manager.recordMappings("B", B, C, NEXT_OPERATION,
+                List.of(new MappingWrite(next, target, "BOUND", D0, D0, null, false, "LINEAGE")), targets)));
+        Assertions.assertEquals(1, countMappings());
+        transaction.executeWithoutResult(status -> manager.recordMappings("B", B, C, NEXT_OPERATION,
+                List.of(new MappingWrite(next, target, "BOUND", D0, D0, null, false, "lineage")), targets));
+        Assertions.assertEquals(2, countMappings());
+        Assertions.assertEquals(target.keyJson(), resolve(first).mapping().getTargetKeyJson());
+        Assertions.assertEquals(target.keyJson(), manager.resolveMappings("B", B, C, List.of(next), targets).get(0).mapping().getTargetKeyJson());
+        jdbc.update("update test_project_object set source_id=null where target_id=?", target.indexKey());
+        Assertions.assertThrows(ObjectException.class, () -> resolve(first), "Known aliases still require actual target lineage evidence");
     }
 
     @ParameterizedTest
@@ -194,7 +213,7 @@ class ProjectImportMappingManagerH2Test {
             writes.add(write(source, target));
             nativeRows.add(targetRow("B", target, D0, false));
         }
-        jdbc.batchUpdate("INSERT INTO test_project_object VALUES (?,?,?,?,?,?,?,?,?)", nativeRows);
+        jdbc.batchUpdate("INSERT INTO test_project_object VALUES (?,?,?,?,?,?,?,?,?,?)", nativeRows);
         mappings.selectCount = 0; targets.selectCount = 0;
         record("B", writes);
         Assertions.assertEquals(2, mappings.selectCount, "One source lookup and one reverse lookup for the complete batch");
@@ -237,7 +256,7 @@ class ProjectImportMappingManagerH2Test {
         return ImportMappingObjectKey.of(kind, JSONObject.of(field, value));
     }
     private static MappingWrite write(ImportMappingObjectKey source, ImportMappingObjectKey target) {
-        return new MappingWrite(source, target, "CREATED", D0, D0, null, false);
+        return new MappingWrite(source, target, "CREATED", D0, D0, null, false, null);
     }
     private static String identity(String app) { return "B".equals(app) ? B : C; }
     private void record(String app, List<MappingWrite> writes) {
@@ -247,10 +266,10 @@ class ProjectImportMappingManagerH2Test {
         return manager.resolveMappings("B", B, SOURCE, List.of(source), targets).get(0);
     }
     private Object[] targetRow(String app, ImportMappingObjectKey key, String digest, boolean shared) {
-        return new Object[]{"tenant", app, identity(app), key.kind(), key.indexKey(), key.keyJson(), digest, false, shared};
+        return new Object[]{"tenant", app, identity(app), key.kind(), key.indexKey(), key.keyJson(), digest, false, shared, null};
     }
     private void putTarget(String app, ImportMappingObjectKey key, String digest, boolean shared) {
-        jdbc.update("INSERT INTO test_project_object VALUES (?,?,?,?,?,?,?,?,?)", targetRow(app, key, digest, shared));
+        jdbc.update("INSERT INTO test_project_object VALUES (?,?,?,?,?,?,?,?,?,?)", targetRow(app, key, digest, shared));
     }
     private int countMappings() { return jdbc.queryForObject("SELECT COUNT(*) FROM F_APPLICATION_IMPORT_MAPPING", Integer.class); }
 
@@ -277,7 +296,7 @@ class ProjectImportMappingManagerH2Test {
                     row -> {
                         ImportMappingObjectKey key = new ImportMappingObjectKey(row.getString("object_kind"), row.getString("key_json"));
                         result.put(key, new TargetProof(row.getString("top_unit"), row.getString("application_id"), row.getString("project_identity"),
-                                key, row.getString("content_digest"), row.getBoolean("deleted"), row.getBoolean("share_allowed")));
+                                key, row.getString("content_digest"), row.getBoolean("deleted"), row.getBoolean("share_allowed"), row.getString("source_id")));
                     }, parameters.toArray());
             return result;
         }

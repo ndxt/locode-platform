@@ -11,6 +11,8 @@ import net.locode.platform.application.dto.ProjectSnapshotRequest;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.service.ProjectExchangeManager;
 import net.locode.platform.application.service.ProjectImportApplyManager.FrozenPlan;
+import net.locode.platform.application.service.ProjectImportApplyManager.SourceIdentity;
+import net.locode.platform.application.service.ProjectImportApplyManager.Decision;
 import net.locode.platform.application.service.ProjectImportBindingVerifier;
 import net.locode.platform.application.service.ProjectImportBindingVerifier.BindingProof;
 import net.locode.platform.application.service.ProjectImportMappingManager;
@@ -113,6 +115,55 @@ class ProjectImportPlanManagerTest {
             JSONObject confirmation = command(); confirmation.put("confirmedUpdateKeys", JSONArray.of(JSONObject.of("kind", "document", "portableKey", "plan")));
             Assertions.assertThrows(ObjectException.class, () -> manager.plan("B", confirmation, user));
         }
+    }
+
+    @Test
+    void aFreeNativeSourceIdIsPreservedAndAnOccupiedOriginalIdAllocatesAnIndependentKey() {
+        TypedKey source = TypedKey.of("module", JSONObject.of("moduleId", "business"));
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            Mockito.when(targets.sourceIdentityTarget(Mockito.same(app), Mockito.eq(source), Mockito.anyList(), Mockito.eq(false)))
+                    .thenReturn(new ProjectImportNativeTargetLoader.SourceIdentityTarget(new SourceIdentity("business", false, false), null));
+            JSONObject free = manager.plan("B", moduleCommand(), user);
+            Assertions.assertTrue(free.getBooleanValue("canExecute"), free.toJSONString());
+            FrozenPlan preserved = manager.getFrozenPlan("B", free.getString("planId"), free.getString("fingerprint"), user);
+            Assertions.assertEquals(source, preserved.bindings().get(source).target());
+            Assertions.assertEquals(new SourceIdentity("business", false, false), preserved.actions().stream().filter(value -> source.equals(value.sourceKey())).findFirst().orElseThrow().sourceIdentity());
+            Mockito.when(targets.sourceIdentityTarget(Mockito.same(app), Mockito.eq(source), Mockito.anyList(), Mockito.eq(false)))
+                    .thenReturn(new ProjectImportNativeTargetLoader.SourceIdentityTarget(new SourceIdentity("business", false, true), null));
+            JSONObject occupied = manager.plan("B", moduleCommand(), user);
+            Assertions.assertTrue(occupied.getBooleanValue("canExecute"), occupied.toJSONString());
+            FrozenPlan independent = manager.getFrozenPlan("B", occupied.getString("planId"), occupied.getString("fingerprint"), user);
+            Assertions.assertNotEquals(source, independent.bindings().get(source).target());
+            Assertions.assertEquals(22, independent.bindings().get(source).target().key().getString("moduleId").length());
+        }
+    }
+
+    @Test
+    void firstSameSourceIdentityMatchRequiresExplicitUpdateConfirmationAndFreezesItsEvidence() {
+        TypedKey source = TypedKey.of("module", JSONObject.of("moduleId", "business"));
+        TypedKey target = TypedKey.of("module", JSONObject.of("moduleId", "local-business"));
+        SourceIdentity evidence = new SourceIdentity("business", true, true);
+        Mockito.when(targets.sourceIdentityTarget(Mockito.same(app), Mockito.eq(source), Mockito.anyList(), Mockito.eq(false)))
+                .thenReturn(new ProjectImportNativeTargetLoader.SourceIdentityTarget(evidence, target));
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            JSONObject unconfirmed = manager.plan("B", moduleCommand(), user);
+            Assertions.assertFalse(unconfirmed.getBooleanValue("canExecute"));
+            Assertions.assertTrue(unconfirmed.getJSONArray("diagnostics").stream().anyMatch(value -> "update_confirmation_required".equals(((JSONObject) value).getString("code"))));
+            JSONObject command = moduleCommand(); command.put("confirmedUpdateKeys", JSONArray.of(JSONObject.of("kind", "module", "portableKey", "business")));
+            JSONObject view = manager.plan("B", command, user);
+            Assertions.assertTrue(view.getBooleanValue("canExecute"), view.toJSONString());
+            FrozenPlan frozen = manager.getFrozenPlan("B", view.getString("planId"), view.getString("fingerprint"), user);
+            var action = frozen.actions().stream().filter(value -> source.equals(value.sourceKey())).findFirst().orElseThrow();
+            Assertions.assertEquals(Decision.UPDATE, action.decision()); Assertions.assertEquals("BOUND", action.mappingMode()); Assertions.assertNull(action.expectedMapping());
+            Assertions.assertEquals(target, frozen.bindings().get(source).target()); Assertions.assertEquals(evidence, action.sourceIdentity());
+            Assertions.assertEquals(frozen.digest(), FrozenPlan.fromFacts(frozen.toFacts(), frozen.archive()).digest());
+            JSONObject drift = frozen.toFacts(); drift.getJSONArray("actions").stream().map(value -> (JSONObject) value).filter(value -> value.getJSONObject("sourceIdentity") != null).findFirst().orElseThrow().getJSONObject("sourceIdentity").put("originalIdOccupied", false);
+            Assertions.assertThrows(ObjectException.class, () -> FrozenPlan.fromFacts(drift, frozen.archive()));
+        }
+    }
+
+    private static JSONObject moduleCommand() {
+        JSONObject command = command(); command.put("selection", JSONObject.of("mode", "SELECTED", "nodeIds", new JSONArray(), "objectKeys", JSONArray.of(JSONObject.of("kind", "module", "portableKey", "business")))); return command;
     }
 
     private static JSONObject command() {

@@ -243,6 +243,10 @@ public class ProjectRestoreApplyManagerImpl implements ProjectRestoreApplyManage
     }
     static String businessDigest(ProjectImportDefinition value) {
         JSONObject body = value.body(); for (String field : List.of("creator", "createTime", "lastUpdator", "lastUpdateTime", "allotUser", "allotTime")) body.remove(field);
+        // A capture represents null native provenance as its own key without writing the source DB.
+        // Use that same projection for business comparison; raw target proofs still detect lock-time drift.
+        String sourceId = ProjectImportSourceIdentity.sourceId(value.sourceKey(), List.of(value));
+        if (sourceId != null) body.put("sourceId", sourceId);
         if (VIRTUAL.contains(value.sourceKey().kind())) NODE_CONTROLS.forEach(body::remove);
         if (workspace(value)) body.put("docContent", workspaceBusiness(body.getString("docContent")));
         return ProjectArchiveSupport.sha256(ProjectArchiveSupport.canonicalBytes(JSONObject.of("state", value.state(), "body", body)));

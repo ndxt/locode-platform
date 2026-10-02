@@ -13,5 +13,6 @@
         "main.tsx": "// api-query is ordinary source text, not an implicit reference.\nexport const fixtureText = 'api-query';\n"
       }
     }
-  }
+  },
+  "sourceId": "page-react"
 }

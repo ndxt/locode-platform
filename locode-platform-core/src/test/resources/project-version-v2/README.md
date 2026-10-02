@@ -13,12 +13,21 @@ and must not be uploaded into TestDB or presented as native database collector o
   requestSchema/endpoint are test harness metadata, never HTTP fields. null means no request body.
   There is no commandType or generic EXECUTE envelope. FULL RESTORE uses a fixed source SHA
   and a complete seven-field server-frozen execution request; it accepts no partial selection.
-- expectations.json: scope, unchanged ordinary text, typed identity and mapping vectors.
+- expectations.json: scope, unchanged ordinary text, typed identity, native SOURCE_ID and
+  mapping vectors. B/C independence assumes a shared database where source keys are occupied.
 
 Every definition has one BODY containing an original native JSON object or an aggregate-array
 pointer. React source/modules and Markdown docContent remain in their native attributes.
 Workspace paths keep the IDE relative name; a non-JSON name gets a .json suffix.
 There is no artifact index, codec conversion, split source, alias or old-package fallback.
+
+Module/page/API/flow BODY fixtures carry their native sourceId. A null sourceId exports as the
+object's own scalar ID; an existing lineage value is retained. This does not change manifest
+sourceKey/objectKey/portableKey. The synthetic import vectors cover target-scoped lineage reuse,
+globally free original ID retention, occupied original ID allocation, and excluded project/tenant
+candidates. Verified shared lineage can retain distinct typed source tuples pointing at one
+target; it still requires target evidence and explicit confirmation before a content update.
+These vectors do not grant shared-resource writes or replace importer/transaction tests.
 
 The repository's `.gitattributes` disables text conversion for both package directories:
 their declared file hashes cover exact bytes, so a Windows checkout must not rewrite line endings.

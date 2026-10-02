@@ -48,7 +48,7 @@ class ProjectImportReferenceManagerTest {
         Assertions.assertEquals("old-api", view.getJSONObject("body").getString("apiId"));
         Assertions.assertEquals("old-page old-file", view.getJSONObject("body").getString("label"));
         Assertions.assertEquals("const oldId = 'old-page';", view.getJSONObject("methods").getString("code"));
-        Assertions.assertFalse(body.containsKey("creator")); Assertions.assertFalse(body.containsKey("sourceId")); Assertions.assertFalse(body.containsKey("generation"));
+        Assertions.assertFalse(body.containsKey("creator")); Assertions.assertEquals("old-source", body.getString("sourceId")); Assertions.assertFalse(body.containsKey("generation"));
         Assertions.assertInstanceOf(net.locode.platform.page.po.PageDraft.class, result.definitions().get(0).nativeObject());
         body.put("pageId", "tampered"); Assertions.assertEquals("new-page", result.definitions().get(0).body().getString("pageId"));
     }

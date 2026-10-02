@@ -3,5 +3,6 @@
   "flowVersion": 1,
   "flowState": "B",
   "firstNode": "n1",
-  "note": "formal"
+  "note": "formal",
+  "sourceId": "flow-main"
 }
