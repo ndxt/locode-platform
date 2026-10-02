@@ -1,5 +1,7 @@
 package net.locode.platform.resource.controller;
 
+import com.alibaba.fastjson2.JSONObject;
+
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
@@ -11,6 +13,7 @@ import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ApplicationResources;
 import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.application.service.ApplicationResourcesManager;
+import net.locode.platform.application.service.ProjectWriteTargetResolver;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.SecurityMetadata;
@@ -55,6 +58,16 @@ public class DataServiceController extends BaseController {
 
     @Autowired
     private BuiltInH2DatabaseLocator builtInH2DatabaseLocator;
+
+    @Autowired
+    private net.locode.platform.resource.service.ProjectResourceWriteManager projectResourceWrites;
+
+    @Operation(summary = "读取共享数据库资源的项目写入代数", description = "编辑开始时冻结；写入不得获取新代数重标旧请求")
+    @GetMapping("/{serviceId}/write-state")
+    @WrapUpResponseBody
+    public JSONObject readWriteState(@PathVariable String serviceId, HttpServletRequest request) {
+        return projectResourceWrites.readState(serviceId, SessionDataUtils.assertGetSessionUser(request));
+    }
 
     @Operation(summary = "查询资源列表", description = "分页查询资源列表")
     @GetMapping
@@ -215,6 +228,7 @@ public class DataServiceController extends BaseController {
     public ResponseData createH2Database(
             @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
             HttpServletRequest request) {
+        String expectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
         if (applicationInfo == null) {
@@ -222,7 +236,17 @@ public class DataServiceController extends BaseController {
                 I18nSupport.getMessage("error.604.application_not_found"));
         }
         String h2DbId = applicationId+":H2";
+        if (!"T".equals(applicationInfo.getAppStatus())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.application_deleted_or_unavailable"));
+        }
         SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(), applicationId, currentUser.getUserCode());
+        SecurityMetadata.assertResourceAdmin(applicationInfo.getTopUnit(), currentUser.getUserCode());
+        if (applicationInfo.getGeneration() == null || !expectedGeneration.equals(Long.toString(applicationInfo.getGeneration()))) {
+            String message = I18nSupport.getMessage("error.project_write.generation_changed");
+            throw new ObjectException(JSONObject.of("status", "rejected", "code", "PROJECT_GENERATION_CHANGED", "message", message, "retryable", false),
+                    ObjectException.DATA_VALIDATE_ERROR, message);
+        }
         if (dataServiceManager.getDataService(h2DbId) != null) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_INTERNAL_SERVER_ERROR,
                     I18nSupport.getMessage("error.611.h2_database_already_created"));
@@ -252,7 +276,9 @@ public class DataServiceController extends BaseController {
             applicationResources.setResourceId(h2DbId);
             applicationResources.setResourceType("1");
             applicationResources.setAssociationType("W");
-            applicationResourcesManager.configureApplicationResources(applicationResources, currentUser);
+            // Physical H2 creation is an external side effect. Only platform binding/design work takes the App lock;
+            // it rechecks this original generation and can reject a concurrent version change without undoing the file.
+            applicationResourcesManager.configureApplicationResources(applicationResources, expectedGeneration, currentUser);
             return ResponseData.makeResponseData(dataService.getServiceId());
         } catch (SQLException e) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_INTERNAL_SERVER_ERROR, e.getMessage());

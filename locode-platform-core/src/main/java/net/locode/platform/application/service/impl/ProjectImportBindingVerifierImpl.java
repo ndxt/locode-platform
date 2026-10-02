@@ -8,7 +8,6 @@ import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.application.dao.ApplicationResourcesDao;
-import net.locode.platform.application.dao.ModuleInfoDao;
 import net.locode.platform.application.dto.ProjectImportBindingIndex.Binding;
 import net.locode.platform.application.dto.ProjectImportBindingIndex.TypedKey;
 import net.locode.platform.application.dto.ProjectImportDefinition;
@@ -16,6 +15,7 @@ import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ApplicationResources;
 import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.application.service.ProjectImportBindingVerifier;
+import net.locode.platform.application.service.ProjectWriteGateManager;
 import net.locode.platform.application.utils.ProjectArchiveSupport;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
@@ -50,35 +50,86 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** 实际平台库的最小目标证明。未覆盖的领域不返回proof，预检必须阻断，不能用包中声明代替。 */
+/** 实际平台库的批量目标证明；领域原生读取、共享资源与外部附件分别核权限，未知证明保持阻断。 */
 @Component("projectImportBindingVerifier")
 @Transactional(readOnly = true)
 public class ProjectImportBindingVerifierImpl implements ProjectImportBindingVerifier {
     @Autowired private ApplicationInfoDao applications;
-    @Autowired private ModuleInfoDao modules;
+    @Autowired private ProjectWriteGateManager writeGate;
     @Autowired private ApplicationResourcesDao resources;
     @Autowired private DataServiceDao services;
     @Autowired private DataCatalogDao catalogs;
     @Autowired private DataDictionaryDao dictionaries;
     @Autowired private DataCheckRuleDao rules;
     @Autowired private RoleFormulaDao formulas;
-    private static final Map<String, String> FIELDS = Map.of("module", "moduleId", "service", "serviceId", "catalog", "catalogCode", "rule", "ruleId", "formula", "formulaCode");
+    @Autowired private ProjectImportNativeTargetLoader nativeTargets;
+    @Autowired private ProjectImportExternalFileVerifier externalFiles;
+    @Autowired private ProjectImportNativeReceiptVerifier nativeReceipts;
+    private static final Map<String, String> FIELDS = Map.of("service", "serviceId", "catalog", "catalogCode", "rule", "ruleId", "formula", "formulaCode");
 
     @Override
     public Map<TypedKey, BindingProof> proveBindings(ApplicationInfo expected, UserInfo user,
                                                    List<ProjectImportDefinition> definitions, List<Binding> bindings) {
-        ApplicationInfo actual = applications.getObjectById(expected == null ? null : expected.getApplicationId());
+        return proveBindings(expected, user, definitions, bindings, false);
+    }
+
+    private Map<TypedKey, BindingProof> proveBindings(ApplicationInfo expected, UserInfo user, List<ProjectImportDefinition> definitions, List<Binding> bindings, boolean currentRead) {
+        ApplicationInfo actual = currentRead ? applications.getApplicationForUpdate(expected == null ? null : expected.getApplicationId()) : applications.getObjectById(expected == null ? null : expected.getApplicationId());
         if (actual == null || expected == null || user == null || user.getUserCode() == null
                 || !ConstValueRepo.DATA_VALID_STATUS_TRUE.equals(actual.getAppStatus())
                 || !java.util.Objects.equals(actual.getProjectIdentity(), expected.getProjectIdentity())
                 || !java.util.Objects.equals(actual.getTopUnit(), expected.getTopUnit())
                 || actual.getProjectIdentity() == null || !actual.getProjectIdentity().matches("[A-Za-z0-9_-]{22}")) throw invalid();
         SecurityMetadata.assertAdminOrDeveloper(actual.getTopUnit(), actual.getApplicationId(), user.getUserCode());
-        return proveAuthorized(actual, definitions, bindings);
+        return proveAuthorized(actual, definitions, bindings, user, currentRead);
+    }
+
+    @Override
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public ProjectImportBindingVerifier lockForImport(ApplicationInfo application, List<ProjectImportDefinition> definitions, List<Binding> bindings) {
+        if (application == null || definitions == null || bindings == null || definitions.size() > 10000 || bindings.size() > 10000) throw invalid();
+        writeGate.requireScope(application.getApplicationId(), ProjectWriteGateManager.WriteMode.VERSION);
+        ApplicationInfo actual = applications.getApplicationForUpdate(application.getApplicationId());
+        if (actual == null || !"T".equals(actual.getAppStatus()) || !java.util.Objects.equals(actual.getTopUnit(), application.getTopUnit()) || !java.util.Objects.equals(actual.getProjectIdentity(), application.getProjectIdentity())) throw invalid();
+        Set<Binding> frozen = Set.copyOf(bindings);
+        Set<ProjectImportDefinition> frozenDefinitions = Set.copyOf(definitions);
+        Object transactionResource = org.springframework.transaction.support.TransactionSynchronizationManager.getResource(applications.getDataSource());
+        if (transactionResource == null || frozen.size() != bindings.size() || frozenDefinitions.size() != definitions.size()) throw invalid();
+        List<TypedKey> targets = bindings.stream().map(Binding::target).distinct().sorted(Comparator.comparing(TypedKey::kind).thenComparing(TypedKey::keyJson)).toList();
+        Set<String> serviceIds = new java.util.TreeSet<>(); targets.stream().filter(key -> "service".equals(key.kind())).forEach(key -> serviceIds.add(key.key().getString("serviceId")));
+        boolean usesTables = targets.stream().anyMatch(key -> Set.of("table", "relation").contains(key.kind()));
+        if (usesTables || !serviceIds.isEmpty()) {
+            List<Object> parameters = new ArrayList<>(List.of(actual.getApplicationId(), actual.getTopUnit()));
+            String sql = "select * from F_APPLICATION_RESOURCES where APPLICATION_ID=? and TOP_UNIT=? and RESOURCE_TYPE='1'";
+            if (!usesTables) { sql += " and RESOURCE_ID in (" + placeholders(serviceIds.size()) + ")"; parameters.addAll(serviceIds); }
+            for (ApplicationResources row : safe(resources.listObjectsBySql(sql + " order by RESOURCE_ID for update", parameters.toArray()))) serviceIds.add(row.getResourceId());
+        }
+        // Every importer locks the same related platform tables/PK ranges in this order.
+        if (!serviceIds.isEmpty()) services.listObjectsBySql("select SERVICE_ID,TOP_UNIT,SERVICE_NAME,SERVICE_TYPE,SERVICE_DESC from F_DATA_SERVICE where SERVICE_ID in (" + placeholders(serviceIds.size()) + ") order by SERVICE_ID for update", serviceIds.toArray());
+        for (String kind : List.of("catalog", "rule", "formula")) {
+            Set<String> ids = new java.util.TreeSet<>(); targets.stream().filter(key -> kind.equals(key.kind())).forEach(key -> ids.add(key.key().getString(FIELDS.get(kind))));
+            if (ids.isEmpty()) continue; BaseDaoImpl<?, ?> dao = dao(kind); String column = column(kind);
+            dao.listObjectsBySql("select * from " + table(dao) + " where " + column + " in (" + placeholders(ids.size()) + ") order by " + column + " for update", ids.toArray());
+            if ("catalog".equals(kind)) dictionaryRows(ids, true);
+        }
+        if (targets.stream().anyMatch(key -> "external-file".equals(key.kind()))) externalFiles.lockTargets(targets.stream().filter(key -> "external-file".equals(key.kind())).toList());
+        nativeTargets.lockGlobalTargets(targets);
+        return (app, user, source, selected) -> {
+            writeGate.requireScope(actual.getApplicationId(), ProjectWriteGateManager.WriteMode.VERSION);
+            if (org.springframework.transaction.support.TransactionSynchronizationManager.getResource(applications.getDataSource()) != transactionResource
+                    || app == null || !java.util.Objects.equals(actual.getApplicationId(), app.getApplicationId()) || !java.util.Objects.equals(actual.getProjectIdentity(), app.getProjectIdentity())
+                    || selected == null || selected.size() != frozen.size() || !frozen.equals(Set.copyOf(selected))
+                    || source == null || source.size() != frozenDefinitions.size() || !frozenDefinitions.equals(Set.copyOf(source))) throw invalid();
+            return proveBindings(app, user, source, selected, true);
+        };
     }
 
     /** The caller already proved the actual application; this seam enables actual-H2 indexed-query tests. */
     Map<TypedKey, BindingProof> proveAuthorized(ApplicationInfo application, List<ProjectImportDefinition> definitions, List<Binding> bindings) {
+        return proveAuthorized(application, definitions, bindings, null, false);
+    }
+
+    private Map<TypedKey, BindingProof> proveAuthorized(ApplicationInfo application, List<ProjectImportDefinition> definitions, List<Binding> bindings, UserInfo user, boolean currentRead) {
         if (definitions == null || bindings == null || definitions.size() > 10000 || bindings.size() > 10000) throw invalid();
         Map<TypedKey, List<ProjectImportDefinition>> sourceDefinitions = new HashMap<>();
         for (ProjectImportDefinition definition : definitions) sourceDefinitions.computeIfAbsent(definition.sourceKey(), ignored -> new ArrayList<>()).add(definition);
@@ -92,10 +143,26 @@ public class ProjectImportBindingVerifierImpl implements ProjectImportBindingVer
             for (Binding binding : kinds.get("service")) ids.add(binding.target().key().getString("serviceId"));
             String sql = "select * from F_APPLICATION_RESOURCES where APPLICATION_ID = ? and TOP_UNIT = ? and RESOURCE_TYPE = '1' and RESOURCE_ID in (" + placeholders(ids.size()) + ")";
             List<Object> parameters = new ArrayList<>(); parameters.add(application.getApplicationId()); parameters.add(application.getTopUnit()); parameters.addAll(ids);
-            for (ApplicationResources resource : safe(resources.listObjectsBySql(sql, parameters.toArray())))
+            for (ApplicationResources resource : safe(resources.listObjectsBySql(sql + (currentRead ? " order by RESOURCE_ID for update" : ""), parameters.toArray())))
                 if (Set.of("R", "W").contains(String.valueOf(resource.getAssociationType()))) authorizedServices.merge(resource.getResourceId(), resource.getAssociationType(), (first, second) -> "R".equals(first) || "R".equals(second) ? "R" : "W");
         }
         Map<TypedKey, BindingProof> result = new LinkedHashMap<>();
+        List<Binding> fileBindings = bindings.stream().filter(binding -> "external-file".equals(binding.target().kind())).toList();
+        if (!fileBindings.isEmpty()) result.putAll(externalFiles.prove(application, user, fileBindings, currentRead));
+        List<Binding> projectBindings = bindings.stream().filter(binding -> !FIELDS.containsKey(binding.target().kind()) && !"external-file".equals(binding.target().kind())).toList();
+        Map<TypedKey, ProjectImportNativeTargetLoader.NativeTarget> loaded = nativeTargets.loadNativeTargets(application, projectBindings.stream().map(Binding::target).distinct().toList(), currentRead);
+        Map<TypedKey, Map<String, String>> erReceipts = nativeReceipts.prove(application, definitions, bindings, loaded, currentRead);
+        for (Binding binding : projectBindings) {
+            ProjectImportNativeTargetLoader.NativeTarget target = loaded.get(binding.target());
+            if (target == null) continue;
+            if (!"NEW".equals(binding.mode()) && target.existing() && target.definitions().isEmpty()) continue; // Actual collation matched another exact native key.
+            List<ProjectImportDefinition> source = sourceDefinitions.getOrDefault(binding.source(), List.of());
+            boolean compatible = !source.isEmpty() && projectCompatible(application, binding, source, target);
+            Map<String, String> versions = new LinkedHashMap<>(); binding.exactVersions().forEach((from, to) -> { if (target.nativeReceipts().contains(to)) versions.put(from, to); });
+            versions.putAll(erReceipts.getOrDefault(binding.source(), Map.of()));
+            result.put(binding.source(), new BindingProof(target.key(), application.getTopUnit(), application.getApplicationId(), application.getProjectIdentity(),
+                    target.authorized(), target.keyCapacityVerified(), compatible, target.existing(), target.deleted(), target.contentDigest(), target.allowedAccess(), versions));
+        }
         for (Map.Entry<String, List<Binding>> group : kinds.entrySet()) {
             String kind = group.getKey(), field = FIELDS.get(kind); BaseDaoImpl<?, ?> dao = dao(kind);
             String column = column(kind); KeyColumn metadata = keyColumn(dao, column);
@@ -105,33 +172,69 @@ public class ProjectImportBindingVerifierImpl implements ProjectImportBindingVer
                 if (metadata.fits(id)) ids.add(id);
             }
             // Match requested identity through the real DB collation. A differently cased/accented native PK is a collision, not absence.
-            Map<String, List<String>> matches = nativeMatches(dao, column, ids, metadata);
+            Map<String, List<String>> matches = nativeMatches(dao, column, ids, metadata, currentRead);
             Set<String> nativeIds = new LinkedHashSet<>(); for (List<String> values : matches.values()) nativeIds.addAll(values);
-            Map<String, Object> nativeRows = rows(kind, dao, column, nativeIds);
-            Map<String, List<DataDictionary>> catalogRows = "catalog".equals(kind) ? dictionaryRows(nativeIds) : Map.of();
+            Map<String, Object> nativeRows = rows(kind, dao, column, nativeIds, currentRead);
+            Map<String, List<DataDictionary>> catalogRows = "catalog".equals(kind) ? dictionaryRows(nativeIds, currentRead) : Map.of();
             for (Binding binding : group.getValue()) {
                 String requested = binding.target().key().getString(field); List<String> matched = matches.getOrDefault(requested, List.of());
                 boolean fits = metadata.fits(requested);
                 List<ProjectImportDefinition> sources = sourceDefinitions.getOrDefault(binding.source(), List.of());
                 JSONObject source = sources.size() == 1 ? sources.get(0).body() : null;
-                if ("NEW".equals(binding.mode())) {
-                    boolean compatible = "module".equals(kind) && source != null && Set.of("O", "A").contains(String.valueOf(source.get("moduleType")));
-                    result.put(binding.source(), new BindingProof(binding.target(), application.getTopUnit(), application.getApplicationId(), application.getProjectIdentity(),
-                            true, fits, compatible, !matched.isEmpty(), false, null, "W", Map.of()));
-                    continue;
-                }
                 if (matched.size() != 1 || !requested.equals(matched.get(0))) continue;
                 Object row = nativeRows.get(matched.get(0)); if (row == null) continue;
                 JSONObject body = portable(kind, row, catalogRows.getOrDefault(requested, List.of()));
                 boolean authorized = authorized(application, kind, row, authorizedServices);
                 boolean compatible = source != null && compatible(kind, source, body, application);
                 if ("service".equals(kind) && requiredServiceTypes.getOrDefault(binding.source(), Set.of()).stream().anyMatch(type -> !type.equals(body.getString("serviceType")))) compatible = false;
-                String access = "module".equals(kind) ? "W" : "service".equals(kind) ? authorizedServices.getOrDefault(requested, "R") : "R";
+                String access = "service".equals(kind) ? authorizedServices.getOrDefault(requested, "R") : "R";
                 result.put(binding.source(), new BindingProof(TypedKey.of(kind, JSONObject.of(field, body.get(field))), application.getTopUnit(), application.getApplicationId(), application.getProjectIdentity(),
                         authorized, fits, compatible, true, false, ProjectArchiveSupport.sha256(ProjectArchiveSupport.canonicalBytes(body)), access, Map.of()));
             }
         }
         return Map.copyOf(result);
+    }
+
+    private static boolean projectCompatible(ApplicationInfo application, Binding binding, List<ProjectImportDefinition> sources, ProjectImportNativeTargetLoader.NativeTarget target) {
+        JSONObject source = ProjectImportNativeTargetLoader.currentDefinitions(sources).get(0).body();
+        if ("module".equals(binding.source().kind())) {
+            String type = source.getString("moduleType");
+            if ("NEW".equals(binding.mode())) return Set.of("O", "A").contains(String.valueOf(type));
+            return target.definitions().size() == 1 && compatible("module", source, target.definitions().get(0).body(), application);
+        }
+        if ("role".equals(binding.source().kind()) && binding.source().key().size() == 1) {
+            String type = source.getString("roleType"); if ("NEW".equals(binding.mode())) return "S".equals(type);
+            return target.definitions().size() == 1 && java.util.Objects.equals(type, target.definitions().get(0).body().getString("roleType"));
+        }
+        if ("role".equals(binding.source().kind()) && binding.source().key().size() == 2 && !"NEW".equals(binding.mode()))
+            return target.definitions().size() == 1 && java.util.Objects.equals(source.get("powerType"), target.definitions().get(0).body().get("powerType"));
+        if ("document".equals(binding.source().kind())) return !Set.of("workspace", "testStats").contains(String.valueOf(source.get("docType")))
+                && ("NEW".equals(binding.mode()) || target.definitions().stream().allMatch(value -> java.util.Objects.equals(source.get("docType"), value.body().get("docType"))));
+        if (Set.of("flow-role", "flow-organize", "flow-stage", "flow-variable", "i18n").contains(binding.source().kind())) {
+            for (String field : Set.of("roleCode", "stageCode", "varName", "msgKey")) if (binding.source().key().containsKey(field) && !java.util.Objects.equals(binding.source().key().get(field), binding.target().key().get(field))) return false;
+        }
+        if ("relation".equals(binding.source().kind()) && "NEW".equals(binding.mode())) return false;
+        if ("table".equals(binding.source().kind())) {
+            if ("NEW".equals(binding.mode())) return sources.stream().anyMatch(value -> "DRAFT".equals(value.state()));
+            List<ProjectImportDefinition> formal = target.definitions().stream().filter(value -> "FORMAL_BASELINE".equals(value.state())).toList();
+            if (sources.stream().anyMatch(value -> "FORMAL_BASELINE".equals(value.state())) && formal.isEmpty()) return false;
+            for (ProjectImportDefinition baseline : sources) if ("FORMAL_BASELINE".equals(baseline.state())) {
+                if (formal.size() != 1 || !java.util.Objects.equals(baseline.body().get("tableName"), formal.get(0).body().get("tableName"))
+                        || !java.util.Objects.equals(baseline.body().get("tableType"), formal.get(0).body().get("tableType"))
+                        || !java.util.Arrays.equals(ProjectArchiveSupport.canonicalBytes(columnContracts(baseline.body())), ProjectArchiveSupport.canonicalBytes(columnContracts(formal.get(0).body())))) return false;
+            }
+        }
+        return true;
+    }
+
+    private static List<JSONObject> columnContracts(JSONObject table) {
+        if (!(table.get("columns") instanceof List<?> columns)) throw invalid();
+        List<JSONObject> result = new ArrayList<>(); for (Object value : columns) {
+            if (!(value instanceof JSONObject column)) throw invalid(); JSONObject contract = new JSONObject();
+            for (String field : List.of("columnName", "columnType", "fieldType", "columnLength", "scale", "primaryKey", "mandatory")) contract.put(field, column.get(field));
+            result.add(contract);
+        }
+        result.sort(Comparator.comparing(value -> value.getString("columnName"))); return result;
     }
 
     private static Map<TypedKey, Set<String>> requiredServiceTypes(List<ProjectImportDefinition> definitions) {
@@ -147,17 +250,20 @@ public class ProjectImportBindingVerifierImpl implements ProjectImportBindingVer
     }
 
     private BaseDaoImpl<?, ?> dao(String kind) {
-        return switch (kind) { case "module" -> modules; case "service" -> services; case "catalog" -> catalogs; case "rule" -> rules; case "formula" -> formulas; default -> throw invalid(); };
+        return switch (kind) { case "service" -> services; case "catalog" -> catalogs; case "rule" -> rules; case "formula" -> formulas; default -> throw invalid(); };
     }
     private static String column(String kind) {
-        return switch (kind) { case "module" -> "MODULE_ID"; case "service" -> "SERVICE_ID"; case "catalog" -> "CATALOG_CODE"; case "rule" -> "RULE_ID"; case "formula" -> "FORMULA_CODE"; default -> throw invalid(); };
+        return switch (kind) { case "service" -> "SERVICE_ID"; case "catalog" -> "CATALOG_CODE"; case "rule" -> "RULE_ID"; case "formula" -> "FORMULA_CODE"; default -> throw invalid(); };
     }
     private static String table(BaseDaoImpl<?, ?> dao) { return dao.getPoClass().getAnnotation(jakarta.persistence.Table.class).name(); }
     private static String placeholders(int size) { return String.join(",", Collections.nCopies(size, "?")); }
 
-    private static Map<String, List<String>> nativeMatches(BaseDaoImpl<?, ?> dao, String column, Set<String> ids, KeyColumn metadata) {
+    private static Map<String, List<String>> nativeMatches(BaseDaoImpl<?, ?> dao, String column, Set<String> ids, KeyColumn metadata, boolean currentRead) {
         if (ids.isEmpty()) return Map.of();
-        String wanted = String.join(" union all ", Collections.nCopies(ids.size(), "select ? as REQUEST_KEY"));
+        String requestType = metadata.collation() == null ? "varchar(" + metadata.capacity() + ")" : "char(" + metadata.capacity() + ")";
+        String wanted = metadata.collation() == null
+                ? "select REQUEST_KEY from (values " + String.join(",", Collections.nCopies(ids.size(), "(cast(? as " + requestType + "))")) + ") requested_values(REQUEST_KEY)"
+                : String.join(" union all ", Collections.nCopies(ids.size(), "select cast(? as " + requestType + ") as REQUEST_KEY"));
         String plannedKey = "planned_collision.REQUEST_KEY";
         if (metadata.collation() != null) plannedKey = "convert(" + plannedKey + " using " + metadata.charset() + ") collate " + metadata.collation();
         else if (metadata.ignoreCase()) plannedKey = "cast(" + plannedKey + " as varchar_ignorecase(" + metadata.capacity() + "))";
@@ -166,27 +272,29 @@ public class ProjectImportBindingVerifierImpl implements ProjectImportBindingVer
         if (metadata.collation() != null) {
             requested = "convert(" + requested + " using " + metadata.charset() + ") collate " + metadata.collation();
         }
-        String sql = "select wanted.REQUEST_KEY, target." + column + " from (" + wanted + ") wanted join " + table(dao) + " target on " + nativeColumn + " = " + requested;
+        String sql = "select wanted.REQUEST_KEY, target." + column + " from (" + wanted + ") wanted join " + table(dao) + " target on " + nativeColumn + " = " + requested
+                + (currentRead ? " order by target." + column + " for update" : "");
         Map<String, List<String>> result = new HashMap<>();
         for (Object[] row : safe(DatabaseOptUtils.listObjectsBySql(dao, sql, ids.toArray())))
             result.computeIfAbsent(String.valueOf(row[0]), ignored -> new ArrayList<>()).add(String.valueOf(row[1]));
         return result;
     }
 
-    private Map<String, Object> rows(String kind, BaseDaoImpl<?, ?> dao, String column, Set<String> ids) {
+    private Map<String, Object> rows(String kind, BaseDaoImpl<?, ?> dao, String column, Set<String> ids, boolean currentRead) {
         if (ids.isEmpty()) return Map.of();
         // Resource connection URL, username, password and extProps are unnecessary and are never loaded into the proof.
         String selection = "service".equals(kind) ? "SERVICE_ID,TOP_UNIT,SERVICE_NAME,SERVICE_TYPE,SERVICE_DESC" : "*";
-        List<?> rows = dao.listObjectsBySql("select " + selection + " from " + table(dao) + " where " + column + " in (" + placeholders(ids.size()) + ")", ids.toArray());
+        List<?> rows = dao.listObjectsBySql("select " + selection + " from " + table(dao) + " where " + column + " in (" + placeholders(ids.size()) + ")"
+                + (currentRead ? " order by " + column + " for update" : ""), ids.stream().sorted().toArray());
         Map<String, Object> result = new HashMap<>();
         for (Object row : safe(rows)) result.put(portable(kind, row, List.of()).getString(FIELDS.get(kind)), row);
         return result;
     }
 
-    private Map<String, List<DataDictionary>> dictionaryRows(Set<String> ids) {
+    private Map<String, List<DataDictionary>> dictionaryRows(Set<String> ids, boolean currentRead) {
         if (ids.isEmpty()) return Map.of();
         Map<String, List<DataDictionary>> result = new HashMap<>();
-        for (DataDictionary row : safe(dictionaries.listObjectsBySql("select * from F_DATA_DICTIONARY where CATALOG_CODE in (" + placeholders(ids.size()) + ")", ids.toArray())))
+        for (DataDictionary row : safe(dictionaries.listObjectsBySql("select * from F_DATA_DICTIONARY where CATALOG_CODE in (" + placeholders(ids.size()) + ")" + (currentRead ? " order by CATALOG_CODE,DATA_CODE for update" : ""), ids.stream().sorted().toArray())))
             result.computeIfAbsent(row.getCatalogCode(), ignored -> new ArrayList<>()).add(row);
         return result;
     }
@@ -208,7 +316,6 @@ public class ProjectImportBindingVerifierImpl implements ProjectImportBindingVer
 
     private static boolean authorized(ApplicationInfo application, String kind, Object row, Map<String, String> authorizedServices) {
         return switch (kind) {
-            case "module" -> application.getApplicationId().equals(((ModuleInfo) row).getApplicationId());
             case "service" -> application.getTopUnit().equals(((DataService) row).getTopUnit()) && authorizedServices.containsKey(((DataService) row).getServiceId());
             case "catalog" -> application.getTopUnit().equals(((DataCatalog) row).getTopUnit()) || "system".equals(((DataCatalog) row).getTopUnit())
                     && Set.of("F", "S").contains(String.valueOf(((DataCatalog) row).getCatalogStyle()));

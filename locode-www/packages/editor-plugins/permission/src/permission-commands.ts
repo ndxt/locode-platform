@@ -92,7 +92,16 @@ async function invokeAuthorizationAction(
     viewId: AUTHORIZATION_VIEW_ID,
     action,
     authorizationScope: AUTHORIZATION_SCOPE,
-    params: { record },
+    params: {
+      record: ['addRoleUser', 'removeRoleUser'].includes(action)
+        ? record
+        : {
+            ...record,
+            ...(action === 'delete' ? { roleType: DEFAULT_ROLE_TYPE } : {}),
+            expectedGeneration:
+              record.expectedGeneration ?? context.backend?.captureProjectGeneration?.(),
+          },
+    },
   });
   if (!isRecord(result) || result.ok !== true) {
     throw new Error(isRecord(result) ? readResultMessage(result) : '宿主命令执行失败。');
@@ -205,6 +214,7 @@ function collectCurrentRoleMenuIds(roleId: string): Set<string> {
 }
 
 async function syncRoleMenuPermissions(context: PluginContext, payload: unknown) {
+  const expectedGeneration = context.backend?.captureProjectGeneration?.();
   const { roleId, menuIds } = requireMenuPermissionPayload(payload);
   const role = findCommandRole(roleId);
   const currentMenuIds = collectCurrentRoleMenuIds(role.id);
@@ -217,6 +227,7 @@ async function syncRoleMenuPermissions(context: PluginContext, payload: unknown)
       roleCode: role.code,
       optApiId: menuId,
       powerType: 'M',
+      expectedGeneration,
     });
   }
 
@@ -226,6 +237,7 @@ async function syncRoleMenuPermissions(context: PluginContext, payload: unknown)
       optApiId: menuId,
       powerType: 'M',
       optScopeCodes: null,
+      expectedGeneration,
     });
   }
 }
@@ -254,6 +266,7 @@ function indexDataScopesByApiId(
 }
 
 async function syncRoleApiDataPermissions(context: PluginContext, payload: unknown) {
+  const expectedGeneration = context.backend?.captureProjectGeneration?.();
   const { roleId, apiIds, dataScopes, menuIds } = requireApiDataPermissionPayload(payload);
   const role = findCommandRole(roleId);
   let state = getPermissionRoleCommandState();
@@ -288,6 +301,7 @@ async function syncRoleApiDataPermissions(context: PluginContext, payload: unkno
     menus.flatMap((menu) => [menu.id, ...collectModules(menu.children ?? [])]);
   return await invokeAuthorizationAction(context, 'syncRoleApiPowers', {
     roleCode: role.code,
+    expectedGeneration,
     applicationId: requireBackendApplicationId(context),
     managedApiIds: state.apiResources.map((resource) => resource.id),
     managedModuleIds: menuIds === undefined ? [] : collectModules(state.menus),

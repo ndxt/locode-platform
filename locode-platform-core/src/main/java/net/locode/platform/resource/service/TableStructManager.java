@@ -27,7 +27,7 @@ public interface TableStructManager {
 
     com.alibaba.fastjson2.JSONObject previewPublish(String tableId);
 
-    ResponseData publishReviewed(String tableId, String fingerprint, UserInfo recorder);
+    ResponseData publishReviewed(String tableId, String fingerprint, Map<String, String> expectedGenerations, UserInfo recorder);
 
     TableStruct getTableStruct(String tableId);
 
@@ -35,6 +35,6 @@ public interface TableStructManager {
 
     ResponseData publishTable(TableStruct struct, UserInfo recorder);
 
-    ResponseData publishDatabaseTables(String databaseId, com.alibaba.fastjson2.JSONArray targets, UserInfo recorder);
+    ResponseData publishDatabaseTables(String databaseId, com.alibaba.fastjson2.JSONArray targets, Map<String, String> expectedGenerations, UserInfo recorder);
 
 }

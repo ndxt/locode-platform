@@ -77,6 +77,7 @@ function fixture() {
   let reads = 0;
   let failure = false;
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     fetchImpl: async () => {

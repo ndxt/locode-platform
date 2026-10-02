@@ -51,6 +51,7 @@ export const LOCODE_ADMIN_APPLICATION_COMMAND_IDS = {
   changeManager: 'locode.admin.application.changeManager',
   createLocalDatabase: 'locode.admin.application.createLocalDatabase',
   listServices: 'locode.admin.application.listServices',
+  resourceState: 'locode.admin.application.resourceState',
   listDictionaries: 'locode.admin.application.listDictionaries',
   listRules: 'locode.admin.application.listRules',
   listFormulas: 'locode.admin.application.listFormulas',
@@ -77,6 +78,7 @@ function supportsApplicationAction(context: AdminHostAdapterContext): boolean {
       'changeManager',
       'createLocalDatabase',
       'listServices',
+      'resourceState',
       'listDictionaries',
       'listUserOptions',
       'listResourceOptions',
@@ -250,6 +252,7 @@ export function createLocodeApplicationAdminHostAdapter({
         }
 
         case 'listServices':
+        case 'resourceState':
         case 'listDictionaries': {
           const applicationId = getApplicationId(request.params);
           if (!applicationId) return { ok: false, reason: '缺少应用 ID' };
@@ -315,6 +318,7 @@ export function createLocodeApplicationAdminHostAdapter({
           const result = await executeCommand(LOCODE_ADMIN_APPLICATION_COMMAND_IDS.removeDispense, {
             applicationId,
             resourceId,
+            expectedGeneration: record.expectedGeneration,
           });
           return { ok: true, reason: '解除成功', data: result };
         }

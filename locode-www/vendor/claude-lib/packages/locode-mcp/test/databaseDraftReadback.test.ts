@@ -1,3 +1,4 @@
+import { resourceWriteStateResponse } from './resourceWriteState.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { LocodeArtifactService } from '../src/artifactService.js';
@@ -15,12 +16,15 @@ function fixture(readback: unknown, stringMetadata = false) {
   let reads = 0;
   const writes: unknown[] = [];
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app',
     baseUrl: 'https://example.test',
     fetchImpl: async (url, init) => {
+      const resourceState = resourceWriteStateResponse(url, 'app');
+      if (resourceState) return resourceState;
       const path = new URL(String(url)).pathname;
       let data: unknown = [];
-      if (path.endsWith('/app/info/app')) data = { applicationId: 'app' };
+      if (path.endsWith('/app/info/app')) data = { generation: '7', applicationId: 'app' };
       else if (path.endsWith('/app/info/resources/services/app')) data = [{ serviceId: 'db' }];
       else if (path.endsWith('/res/table/draft-1')) {
         data =
@@ -55,6 +59,7 @@ for (const [label, readback] of Object.entries({
 })) {
   test(`draft save rejects ${label} readback without replaying the write`, async () => {
     const { service, writes } = fixture(readback);
+    await service.listDatabaseResources();
     await assert.rejects(
       service.saveDatabaseDraftTableColumns({
         expectedFingerprint: 'baseline-1',
@@ -84,6 +89,7 @@ test('draft save preserves encoded metadata and accepts reordered object keys fr
     },
   };
   const { service, writes } = fixture(actual, true);
+  await service.listDatabaseResources();
   const result = await service.saveDatabaseDraftTableColumns({
     expectedFingerprint: 'baseline-1',
     resourceId: 'db',
@@ -103,9 +109,12 @@ test('a fresh save-time read cannot replace the Agent editing baseline fingerpri
   };
   const writes: Record<string, unknown>[] = [];
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app',
     baseUrl: 'https://example.test',
     fetchImpl: async (url, init) => {
+      const resourceState = resourceWriteStateResponse(url, 'app');
+      if (resourceState) return resourceState;
       const path = new URL(String(url)).pathname;
       if (path.endsWith('/res/table') && init?.method === 'PUT') {
         const body = JSON.parse(String(init.body));
@@ -117,7 +126,7 @@ test('a fresh save-time read cannot replace the Agent editing baseline fingerpri
         });
       }
       const data = path.endsWith('/app/info/app')
-        ? { applicationId: 'app' }
+        ? { generation: '7', applicationId: 'app' }
         : path.endsWith('/app/info/resources/services/app')
           ? [{ serviceId: 'db' }]
           : path.endsWith('/res/table/draft-1')
@@ -126,6 +135,7 @@ test('a fresh save-time read cannot replace the Agent editing baseline fingerpri
       return Response.json({ code: 0, data });
     },
   });
+  await service.listDatabaseResources();
   await assert.rejects(
     service.saveDatabaseDraftTableColumns({
       resourceId: 'db',
@@ -142,6 +152,7 @@ test('a fresh save-time read cannot replace the Agent editing baseline fingerpri
 
 test('draft save without an editing fingerprint does not submit a write', async () => {
   const { service, writes } = fixture(draft);
+  await service.listDatabaseResources();
   await assert.rejects(
     service.saveDatabaseDraftTableColumns({
       resourceId: 'db',
@@ -157,6 +168,7 @@ test('draft save without an editing fingerprint does not submit a write', async 
 
 test('draft replacement rejects list before writing even when bypassing the tool schema', async () => {
   const { service, writes } = fixture(draft);
+  await service.listDatabaseResources();
   await assert.rejects(
     service.saveDatabaseDraftTableColumns({
       resourceId: 'db',
@@ -175,12 +187,15 @@ for (const operation of ['create', 'save'] as const) {
     let stored: Record<string, unknown> = structuredClone(draft);
     const writes: Record<string, unknown>[] = [];
     const service = new LocodeArtifactService({
+      projectGeneration: '7',
       applicationId: 'app',
       baseUrl: 'https://example.test',
       fetchImpl: async (url, init) => {
+        const resourceState = resourceWriteStateResponse(url, 'app');
+        if (resourceState) return resourceState;
         const path = new URL(String(url)).pathname;
         let data: unknown = [];
-        if (path.endsWith('/app/info/app')) data = { applicationId: 'app' };
+        if (path.endsWith('/app/info/app')) data = { generation: '7', applicationId: 'app' };
         else if (path.endsWith('/app/info/resources/services/app')) data = [{ serviceId: 'db' }];
         else if (path.endsWith('/res/table/draft-1')) data = stored;
         else if (path.endsWith('/res/table') && ['POST', 'PUT'].includes(init?.method ?? '')) {
@@ -201,6 +216,7 @@ for (const operation of ['create', 'save'] as const) {
         return Response.json({ code: 0, data });
       },
     });
+    await service.listDatabaseResources();
     const input = {
       resourceId: 'db',
       tableId: 'draft-1',

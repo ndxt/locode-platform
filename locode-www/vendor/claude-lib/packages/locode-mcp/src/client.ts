@@ -1,4 +1,5 @@
 import { isRecord } from './utils.js';
+import { validateProjectGeneration, validateProjectGenerations } from './projectGeneration.js';
 import {
   createLocodeDebugLogger,
   summarizeForLog,
@@ -25,6 +26,10 @@ export interface LocodeAuthCredential {
 }
 
 export interface LocodeRequestOptions {
+  /** Original reviewed project epoch; supplying it never performs a baseline read. */
+  expectedGeneration?: string;
+  /** Frozen epochs of every project affected by a shared resource write. */
+  expectedGenerations?: Record<string, string>;
   /** Reserved resource scope, kept separate from business query/body. */
   resourceScope?: { applicationId: string; kind: 'node' | 'resource' | 'legacy' };
   method?: string;
@@ -86,6 +91,15 @@ export class LocodeBackendClient {
     appendQuery(url, options.query);
 
     const headers = new Headers({ Accept: 'application/json' });
+    if (options.expectedGeneration !== undefined) {
+      headers.set('X-Project-Generation', validateProjectGeneration(options.expectedGeneration));
+    }
+    if (options.expectedGenerations !== undefined) {
+      headers.set(
+        'X-Project-Generations',
+        JSON.stringify(validateProjectGenerations(options.expectedGenerations)),
+      );
+    }
     if (this.auth?.kind === 'session') {
       headers.set('x-auth-token', this.auth.token);
     } else if (this.auth?.kind === 'bearer') {

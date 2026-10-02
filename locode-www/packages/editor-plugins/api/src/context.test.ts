@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  projectWriteHeaders,
+  projectSharedWriteHeaders,
   getPluginCommandAccess,
   getPluginBackendAccess,
   getPluginDocumentAccess,
@@ -11,6 +13,22 @@ import {
 } from './context';
 
 describe('plugin context helpers', () => {
+  it('uses the original shared string generations and rejects numeric or missing values', () => {
+    const baseline = { app: '9007199254740993', other: '7' };
+    const headers = projectSharedWriteHeaders(baseline);
+    baseline.other = '8';
+    expect(headers).toEqual({ 'X-Project-Generations': '{"app":"9007199254740993","other":"7"}' });
+    for (const map of [undefined, [], { app: 7 }, { app: '07' }, { '': '7' }])
+      expect(() => projectSharedWriteHeaders(map)).toThrow();
+    expect(projectSharedWriteHeaders({})).toEqual({ 'X-Project-Generations': '{}' });
+  });
+  it('preserves exact BIGINT write generations and rejects missing or noncanonical counters', () => {
+    expect(projectWriteHeaders('9007199254740993')).toEqual({
+      'X-Project-Generation': '9007199254740993',
+    });
+    for (const value of [undefined, 7, '', '01', '-1', '+1', '1.0', '9223372036854775808'])
+      expect(() => projectWriteHeaders(value)).toThrow();
+  });
   it('prefers service-based schema and selection accessors', () => {
     const selectedNode = { id: 'node-1', component: 'Button' } as const;
     const context: PluginContext = {

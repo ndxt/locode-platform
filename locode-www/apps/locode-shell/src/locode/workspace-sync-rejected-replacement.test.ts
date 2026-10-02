@@ -25,12 +25,14 @@ async function fixture() {
   const projectId = `rejected-replacement-${Math.random()}`;
   const persistence = new IndexedDBFileSystemAdapter({ scopeKey: projectId });
   const record = (revision: number): WorkspaceOutboxRecord => ({
+    expectedGeneration: '0',
     id: `operation-${revision}`,
     projectId,
     transactionId: `transaction-${revision}`,
     aggregateIds: ['flow-1'],
     state: 'pending',
     payload: {
+      expectedGeneration: '0',
       operationId: `operation-${revision}`,
       transactionId: `transaction-${revision}`,
       clientId: 'client-1',
@@ -75,6 +77,8 @@ async function fixture() {
         },
       });
     return {
+      generation: '0',
+      projectRevision: '0',
       status: 'committed',
       applicationId: projectId,
       operationId: command.operationId,
@@ -88,6 +92,7 @@ async function fixture() {
   outboxes.push(outbox);
   await setRevision(1);
   await outbox.enqueue(record(1));
+  outbox.configureGeneration('0');
   outbox.configure('1', Date.now(), false, false);
   await outbox.flush();
   expect(commit).toHaveBeenCalledTimes(1);

@@ -17,6 +17,7 @@ import { Check, Copy, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import dayjs from 'dayjs';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ResizableSplitPane } from '@shenbi/editor-ui';
+import { getPluginBackendAccess } from '@shenbi/editor-plugin-api';
 import { invokeAdminHostAction } from '../admin-host';
 import {
   copyAdminText,
@@ -40,7 +41,7 @@ import type {
 
 const NEW_ROLE_KEY = '__new_role__';
 const NEW_ROLE_USER_KEY = '__new_role_user__';
-const TENANT_ROLE_APPLICATION_ID = 'GD';
+const TENANT_ROLE_APPLICATION_ID = '';
 
 const INITIAL_FILTERS: AdminAuthorizationFilters = {
   roleName: '',
@@ -99,7 +100,8 @@ function normalizeRole(
   if (!isRecord(value)) return undefined;
   const roleCode = pickString(value, 'roleCode').trim();
   if (!roleCode) return undefined;
-  const applicationId = pickString(value, 'applicationId').trim();
+  const applicationId =
+    pickString(value, 'roleType') === 'S' ? pickString(value, 'applicationId').trim() : '';
   return {
     id: roleCode,
     key: roleCode,
@@ -140,7 +142,10 @@ function readTreeKey(value: unknown, fallback: string): string {
   return key || fallback;
 }
 
-function normalizePermissionTree(value: unknown): AdminAuthorizationPowerNode[] {
+function normalizePermissionTree(
+  value: unknown,
+  generations: Record<string, string | undefined>,
+): AdminAuthorizationPowerNode[] {
   const rows = extractRows(value);
   const collectPermissionChildren = (node: Record<string, unknown>): Record<string, unknown>[] => {
     const nextChildren: Record<string, unknown>[] = [];
@@ -155,9 +160,11 @@ function normalizePermissionTree(value: unknown): AdminAuthorizationPowerNode[] 
   const walk = (
     nodes: Record<string, unknown>[],
     parentKey: string,
+    parentApplicationId?: string,
   ): AdminAuthorizationPowerNode[] =>
     nodes.map((node, index) => {
       const children = collectPermissionChildren(node);
+      const applicationId = pickString(node, 'applicationId') || parentApplicationId;
       const key = readTreeKey(
         node.optApiId ?? node.moduleId ?? node.applicationId ?? node.key,
         `${parentKey}-${index}`,
@@ -173,8 +180,9 @@ function normalizePermissionTree(value: unknown): AdminAuthorizationPowerNode[] 
         checkable: Boolean(node.optApiId),
         optApiId: pickString(node, 'optApiId') || undefined,
         moduleId: pickString(node, 'moduleId') || undefined,
-        applicationId: pickString(node, 'applicationId') || undefined,
-        children: children.length ? walk(children, key) : undefined,
+        applicationId,
+        expectedGeneration: applicationId ? generations[applicationId] : undefined,
+        children: children.length ? walk(children, key, applicationId) : undefined,
       };
     });
   return walk(rows, 'permission');
@@ -216,6 +224,8 @@ function getRoleOperationDisabledReason(
 
 function buildRoleDraft(row?: AdminAuthorizationRoleRow | null): AdminAuthorizationRoleDraftValues {
   return {
+    expectedGenerations: row?.raw.expectedGenerations,
+    expectedGeneration: row?.raw.expectedGeneration,
     roleCode: row?.roleCode ?? '',
     roleName: row?.roleName ?? '',
     applicationId: row?.applicationId ?? '',
@@ -261,6 +271,8 @@ function buildRolePayload(
     applicationId,
     roleDesc: values.roleDesc.trim(),
     roleType: row?.roleType || (applicationId === TENANT_ROLE_APPLICATION_ID ? 'D' : 'S'),
+    expectedGeneration: values.expectedGeneration,
+    expectedGenerations: values.expectedGenerations,
   };
 }
 
@@ -319,6 +331,7 @@ export function AdminAuthorizationView({
     [appOptions],
   );
   const appMapRef = useRef(appMap);
+  const roleCreateGenerations = useRef<Record<string, string | undefined>>({});
   const userOptionMap = useMemo(
     () => new Map(userOptions.map((item) => [item.value, item])),
     [userOptions],
@@ -386,16 +399,31 @@ export function AdminAuthorizationView({
           if (!result.ok) {
             throw new Error(result.reason ?? '应用列表读取失败。');
           }
-          return extractRows(result.data)
-            .map((row) => {
-              const value = pickString(row, 'applicationId').trim();
-              if (!value) return undefined;
-              return {
-                value,
-                label: pickString(row, 'appName').trim() || value,
-              };
-            })
-            .filter((item): item is AdminAuthorizationAppOption => Boolean(item));
+          return (
+            await Promise.all(
+              extractRows(result.data).map(
+                async (row): Promise<AdminAuthorizationAppOption | undefined> => {
+                  const value = pickString(row, 'applicationId').trim();
+                  if (!value) return undefined;
+                  const state = unwrapPayload(
+                    await getPluginBackendAccess(pluginContext)
+                      .request<unknown>(
+                        `/sys/power/application/${encodeURIComponent(value)}/writeState`,
+                      )
+                      ?.catch(() => undefined),
+                  );
+                  return {
+                    value,
+                    label: pickString(row, 'appName').trim() || value,
+                    generation:
+                      isRecord(state) && typeof state.generation === 'string'
+                        ? state.generation
+                        : undefined,
+                  };
+                },
+              ),
+            )
+          ).filter((item): item is AdminAuthorizationAppOption => Boolean(item));
         },
       );
       setAppOptions([
@@ -457,7 +485,26 @@ export function AdminAuthorizationView({
           if (!result.ok) {
             throw new Error(result.reason ?? '角色列表读取失败。');
           }
-          return extractRows(result.data).map((row) => ({ ...row }));
+          return await Promise.all(
+            extractRows(result.data).map(async (row) => {
+              if (!['D', 'S'].includes(pickString(row, 'roleType'))) return { ...row };
+              const state = unwrapPayload(
+                await getPluginBackendAccess(pluginContext)
+                  .request<unknown>(
+                    `/sys/power/role/${encodeURIComponent(pickString(row, 'roleCode'))}/writeState`,
+                  )
+                  ?.catch(() => undefined),
+              );
+              const generations =
+                isRecord(state) && isRecord(state.generations) ? state.generations : undefined;
+              const applicationId = pickString(row, 'applicationId');
+              return {
+                ...row,
+                expectedGenerations: generations,
+                expectedGeneration: generations?.[applicationId],
+              };
+            }),
+          );
         });
         const nextRoles = nextRoleRows
           .map((row) => normalizeRole(row, appMapRef.current))
@@ -508,7 +555,7 @@ export function AdminAuthorizationView({
     setPermissionLoading(true);
     try {
       const nextTree = await authorizationPermissionTreeCache.getOrLoad(
-        `${cacheScope}::permission-tree::${topUnit ?? ''}`,
+        `${cacheScope}::permission-tree::${topUnit ?? ''}::${JSON.stringify(appOptions.map((option) => [option.value, option.generation]))}`,
         async () => {
           const result = await invokeAdminHostAction(
             pluginContext,
@@ -518,7 +565,10 @@ export function AdminAuthorizationView({
           if (!result.ok) {
             throw new Error(result.reason ?? '业务权限树读取失败。');
           }
-          return normalizePermissionTree(result.data);
+          return normalizePermissionTree(
+            result.data,
+            Object.fromEntries(appOptions.map((option) => [option.value, option.generation])),
+          );
         },
       );
       setPermissionTree(nextTree);
@@ -528,7 +578,7 @@ export function AdminAuthorizationView({
     } finally {
       setPermissionLoading(false);
     }
-  }, [cacheScope, message, pageModule, pluginContext, topUnit]);
+  }, [appOptions, cacheScope, message, pageModule, pluginContext, topUnit]);
 
   const loadCheckedPermissions = useCallback(
     async (roleCode: string) => {
@@ -623,6 +673,9 @@ export function AdminAuthorizationView({
         [row.key]: {
           ...(current[row.key] ?? buildRoleDraft(row.key === NEW_ROLE_KEY ? null : row)),
           ...patch,
+          ...(row.key === NEW_ROLE_KEY && patch.applicationId !== undefined
+            ? { expectedGeneration: roleCreateGenerations.current[patch.applicationId] }
+            : {}),
         },
       }));
     },
@@ -631,9 +684,12 @@ export function AdminAuthorizationView({
 
   const startCreateRole = useCallback(() => {
     if (editingRoleKey) return;
+    roleCreateGenerations.current = Object.fromEntries(
+      appOptions.map((option) => [option.value, option.generation]),
+    );
     setRoleDrafts({ [NEW_ROLE_KEY]: buildRoleDraft() });
     setEditingRoleKey(NEW_ROLE_KEY);
-  }, [editingRoleKey]);
+  }, [appOptions, editingRoleKey]);
 
   const startEditRole = useCallback(
     (row: AdminAuthorizationRoleRow) => {
@@ -653,7 +709,7 @@ export function AdminAuthorizationView({
     async (row: AdminAuthorizationRoleRow) => {
       const values = roleDrafts[row.key];
       if (!values) return;
-      if (!values.roleName.trim() || !values.applicationId.trim()) {
+      if (!values.roleName.trim()) {
         void message.warning('请填写角色名称、所属应用。');
         return;
       }
@@ -680,7 +736,12 @@ export function AdminAuthorizationView({
   const deleteRole = useCallback(
     async (row: AdminAuthorizationRoleRow) => {
       const result = await invokeAdminHostAction(pluginContext, pageModule, 'delete', {
-        record: { roleCode: row.roleCode },
+        record: {
+          roleCode: row.roleCode,
+          roleType: row.roleType,
+          expectedGeneration: row.raw.expectedGeneration,
+          expectedGenerations: row.raw.expectedGenerations,
+        },
       });
       if (!result.ok) {
         void message.error(result.reason ?? '角色删除失败。');
@@ -768,6 +829,8 @@ export function AdminAuthorizationView({
         record: {
           roleCode: selectedRole.roleCode,
           optApiId: node.optApiId,
+          powerType: 'A',
+          expectedGeneration: node.expectedGeneration,
         },
       });
       if (!result.ok) {

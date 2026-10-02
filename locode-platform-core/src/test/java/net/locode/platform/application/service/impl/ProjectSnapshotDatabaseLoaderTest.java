@@ -11,6 +11,10 @@ import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ApplicationResources;
 import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.application.dto.ProjectSnapshotRequest;
+import net.locode.platform.dde.dao.OptApiInfoDao;
+import net.locode.platform.dde.po.OptApiInfo;
+import net.locode.platform.page.dao.PageDraftDao;
+import net.locode.platform.page.po.PageDraft;
 import net.locode.platform.resource.dao.*;
 import net.locode.platform.resource.po.*;
 import net.locode.platform.workflow.dao.FlowInfoDao;
@@ -112,6 +116,41 @@ class ProjectSnapshotDatabaseLoaderTest {
     }
 
     @Test
+    void nativeStringsAuditAndPublicationEvidenceRemainWhileSchedulingRuntimeReceiptsAreExcluded() {
+        ApplicationInfo app = application();
+        String originalWorkspace = "{\r\n \"fileTree\": {\"version\":1,\"nodes\":[],\"tombstones\":[]},\"workspaceSync\":{\"revision\":7}\r\n}";
+        ApplicationDocument workspace = new ApplicationDocument(); workspace.setDocId("workspace"); workspace.setApplicationId("app");
+        workspace.setDocType(ApplicationDocument.DOC_TYPE_WORKSPACE); workspace.setDocContent(originalWorkspace); workspace.setCreator("source-author");
+        Mockito.when(mock("documents", ApplicationDocumentDao.class).listDocumentsWithContent("app", null)).thenReturn(List.of(workspace));
+        PageDraft page = new PageDraft(); page.setPageId("page"); page.setApplicationId("app");
+        String originalPage = "{\r\n \"body\":{\"componentName\":\"div\",\"text\":\"原生字符串\"}\r\n}";
+        page.setPageDefinition(originalPage); page.setPublishTime(new Date(1700000000123L));
+        Mockito.when(mock("pageDrafts", PageDraftDao.class).listObjectsBySql(Mockito.anyString(), Mockito.any(Object[].class))).thenReturn(List.of(page));
+        OptApiInfo api = new OptApiInfo(); api.setOptApiId("api"); api.setApplicationId("app"); api.setCreator("source-author");
+        api.setTaskCron("0 0 * * * ?"); api.setPublishTime(new Date(1700000000123L));
+        api.setDataOptDescJson(JSONObject.of("nodes", JSONArray.of(JSONObject.of("id", "start", "type", "start", "callParams", new JSONObject())), "edges", new JSONArray()));
+        api.setLastRunTime(new Date(1700000000223L)); api.setNextRunTime(new Date(1700000000323L));
+        Mockito.when(mock("apis", OptApiInfoDao.class).listObjectsBySql(Mockito.anyString(), Mockito.any(Object[].class))).thenReturn(List.of(api));
+        FlowInfo flow = workflow(1, "B"); flow.setFlowPublishTime(new Date(1700000000123L));
+        FlowInfoDao flowDao = mock("flows", FlowInfoDao.class);
+        Mockito.when(flowDao.listObjectsBySql(Mockito.anyString(), Mockito.any(Object[].class))).thenReturn(List.of(flow));
+        Mockito.when(flowDao.getFlowDefineWithReferencesById("flow", 1)).thenReturn(flow);
+        LoadedProject loaded = loader.load(app, ProjectSnapshotRequest.SnapshotType.DRAFT);
+        Assertions.assertEquals(originalWorkspace, loaded.definitions().stream().filter(value -> "workspace".equals(value.sourceKey().getString("docId"))).findFirst().orElseThrow().body().getString("docContent"));
+        SnapshotDefinition nativePage = loaded.definitions().stream().filter(value -> "page".equals(value.kind())).findFirst().orElseThrow();
+        Assertions.assertEquals(originalPage, nativePage.body().get("pageDefinition")); Assertions.assertNotNull(nativePage.body().get("publishTime"));
+        SnapshotDefinition nativeApi = loaded.definitions().stream().filter(value -> "api".equals(value.kind())).findFirst().orElseThrow();
+        Assertions.assertEquals("source-author", nativeApi.body().getString("creator")); Assertions.assertNotNull(nativeApi.body().get("publishTime")); Assertions.assertEquals(api.getTaskCron(), nativeApi.body().getString("taskCron"));
+        SnapshotDefinition nativeFlow = loaded.definitions().stream().filter(value -> "flow".equals(value.kind())).findFirst().orElseThrow();
+        Assertions.assertNotNull(nativeFlow.body().get("flowPublishTime"));
+        for (SnapshotDefinition definition : List.of(nativeApi, nativeFlow)) {
+            Assertions.assertFalse(definition.body().containsKey("lastRunTime")); Assertions.assertFalse(definition.body().containsKey("nextRunTime"));
+        }
+        Assertions.assertEquals(2, loaded.diagnostics().stream().filter(value -> "snapshot.scheduling_runtime_receipt_excluded".equals(((JSONObject) value).getString("code")) && "INFO".equals(((JSONObject) value).getString("severity"))).count());
+        assertNoWritesOrRuntimeDaos();
+    }
+
+    @Test
     void directWorkflowRoleLoadsOnlyExplicitAuthorizedTenantRoleWithoutPermissionOrMemberExpansion() {
         ApplicationInfo app = application(); FlowInfo draft = workflow(0, "A");
         draft.getNodeList().get(0).setRoleType("RO"); draft.getNodeList().get(0).setRoleCode("tenant-reviewer");
@@ -131,6 +170,21 @@ class ProjectSnapshotDatabaseLoaderTest {
         LoadedProject denied = loader.load(app, ProjectSnapshotRequest.SnapshotType.DRAFT);
         Assertions.assertFalse(denied.definitions().stream().anyMatch(value -> "role".equals(value.kind())));
         Assertions.assertTrue(denied.diagnostics().stream().anyMatch(value -> "snapshot.external_role_invalid".equals(((JSONObject) value).getString("code"))));
+        assertNoWritesOrRuntimeDaos();
+    }
+
+    @Test
+    void derivedTestStatisticsCacheIsExplicitlyExcludedWhileTestDesignDocumentAndLogoReferenceRemain() {
+        ApplicationInfo app = application(); app.setLogoFileId("logo-reference");
+        ApplicationDocument statistics = new ApplicationDocument(); statistics.setDocId("statistics"); statistics.setApplicationId("app"); statistics.setDocType(ApplicationDocument.DOC_TYPE_TEST_STATS);
+        statistics.setDocContent("{\"statsByTargetId\":{\"page-a\":{\"passed\":4}}}");
+        ApplicationDocument design = new ApplicationDocument(); design.setDocId("test-design"); design.setApplicationId("app"); design.setDocType(ApplicationDocument.DOC_TYPE_REQUIREMENT); design.setDocName("测试设计"); design.setDocContent("passed 和 failed 是本测试设计的断言文字。");
+        Mockito.when(mock("documents", ApplicationDocumentDao.class).listDocumentsWithContent("app", null)).thenReturn(List.of(statistics, design));
+        LoadedProject loaded = loader.load(app, ProjectSnapshotRequest.SnapshotType.DRAFT);
+        Assertions.assertFalse(loaded.definitions().stream().anyMatch(value -> "statistics".equals(value.sourceKey().getString("docId"))));
+        Assertions.assertEquals(design.getDocContent(), loaded.definitions().stream().filter(value -> "test-design".equals(value.sourceKey().getString("docId"))).findFirst().orElseThrow().body().getString("docContent"));
+        Assertions.assertTrue(loaded.diagnostics().stream().anyMatch(value -> "snapshot.test_stats_cache_excluded".equals(((JSONObject) value).getString("code")) && "INFO".equals(((JSONObject) value).getString("severity"))));
+        Assertions.assertEquals("logo-reference", loaded.definitions().stream().filter(value -> "application".equals(value.kind())).findFirst().orElseThrow().body().getString("logoFileId"));
         assertNoWritesOrRuntimeDaos();
     }
 

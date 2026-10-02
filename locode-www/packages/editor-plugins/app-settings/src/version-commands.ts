@@ -1,0 +1,68 @@
+export const PROJECT_VERSION_COMMANDS = {
+  status: 'locode.projectVersion.status',
+  history: 'locode.projectVersion.history',
+  commit: 'locode.projectVersion.commit',
+  file: 'locode.projectVersion.file',
+  snapshotPlan: 'locode.projectVersion.snapshotPlan',
+  snapshot: 'locode.projectVersion.snapshot',
+  releases: 'locode.projectVersion.releases',
+  releasePlan: 'locode.projectVersion.releasePlan',
+  release: 'locode.projectVersion.release',
+  source: 'locode.projectVersion.source',
+  exportPlan: 'locode.projectVersion.exportPlan',
+  download: 'locode.projectVersion.download',
+  upload: 'locode.projectVersion.upload',
+  targetOptions: 'locode.projectVersion.targetOptions',
+  importPlan: 'locode.projectVersion.importPlan',
+  import: 'locode.projectVersion.import',
+  pending: 'locode.projectVersion.pending',
+  recover: 'locode.projectVersion.recover',
+  retry: 'locode.projectVersion.retry',
+  dismiss: 'locode.projectVersion.dismiss',
+} as const;
+
+export type VersionRecord = Record<string, unknown>;
+export type VersionSelection = {
+  mode: 'ALL' | 'SELECTED';
+  nodeIds: string[];
+  objectKeys: { kind: string; portableKey: string }[];
+};
+
+export function versionRecord(value: unknown): VersionRecord {
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    throw new Error('版本服务返回的数据格式错误');
+  return value as VersionRecord;
+}
+
+export function versionRows(value: unknown): VersionRecord[] {
+  if (!Array.isArray(value)) throw new Error('版本服务返回的列表格式错误');
+  return value.map(versionRecord);
+}
+
+export function versionString(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}
+
+/** Resolve native diagnostic keys back to the uploaded package's portable confirmation keys. */
+export function versionImportUpdateKeys(
+  source: VersionRecord,
+  plan: VersionRecord,
+): VersionRecord[] {
+  const required = versionRows(plan.diagnostics ?? []).filter(
+    (row) => row.code === 'update_confirmation_required',
+  );
+  return versionRows(source.objects ?? [])
+    .filter((object) =>
+      required.some((row) => {
+        const diagnostic = versionRecord(row.sourceKey);
+        const native = versionRecord(diagnostic.sourceKey);
+        const sourceKey = versionRecord(object.sourceKey);
+        return (
+          diagnostic.kind === versionRecord(object.objectKey).kind &&
+          Object.keys(native).length === Object.keys(sourceKey).length &&
+          Object.entries(native).every(([field, value]) => sourceKey[field] === value)
+        );
+      }),
+    )
+    .map((object) => versionRecord(object.objectKey));
+}

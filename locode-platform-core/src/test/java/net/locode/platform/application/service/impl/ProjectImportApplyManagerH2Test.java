@@ -1,0 +1,286 @@
+package net.locode.platform.application.service.impl;
+
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.common.ObjectException;
+import jakarta.persistence.Column;
+import jakarta.persistence.Id;
+import net.locode.platform.application.dao.*;
+import net.locode.platform.application.dto.ProjectArchivePackage;
+import net.locode.platform.application.dto.ProjectImportBindingIndex;
+import net.locode.platform.application.dto.ProjectImportBindingIndex.Binding;
+import net.locode.platform.application.dto.ProjectImportBindingIndex.TypedKey;
+import net.locode.platform.application.dto.ProjectImportDefinition;
+import net.locode.platform.application.dto.ProjectSnapshotRequest;
+import net.locode.platform.application.po.*;
+import net.locode.platform.application.service.*;
+import net.locode.platform.application.service.ProjectImportApplyManager.*;
+import net.locode.platform.application.service.ProjectImportBindingVerifier.BindingProof;
+import net.locode.platform.application.service.ProjectImportMappingManager.ExpectedMapping;
+import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.system.po.UserInfo;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.lang.reflect.Field;
+import java.util.*;
+
+/** Actual platform DAO writes, normal workspace commits and one real transaction; no business DB or external Git is used. */
+class ProjectImportApplyManagerH2Test {
+    private static final String TARGET = "B".repeat(22), SOURCE = "A".repeat(22), OPERATION = "O".repeat(22);
+    private static final TypedKey MODULE = TypedKey.of("module", JSONObject.of("moduleId", "source-module"));
+    private static final TypedKey DIRECTORY = TypedKey.of("directory", JSONObject.of("id", "source-directory"));
+
+    @Test
+    void appendCommitsNativeDraftNodesMappingsCountersAndJournalAndKeepsUnselectedSentinels() {
+        Environment env = new Environment(); FrozenPlan plan = env.plan(OPERATION, Decision.CREATE, 7L, 2L);
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            JSONObject result = env.transaction.execute(status -> env.apply.apply("B", plan, env.user));
+            Assertions.assertTrue(result.getBooleanValue("changed")); Assertions.assertEquals("8", result.getString("appliedRevision")); Assertions.assertEquals("3", result.getString("appliedGeneration"));
+            Assertions.assertEquals(3, result.getIntValue("objects")); Assertions.assertEquals(2, result.getJSONObject("counts").getIntValue("CREATE")); Assertions.assertEquals(1, result.getJSONObject("counts").getIntValue("KEEP_TARGET"));
+            Assertions.assertEquals("Imported business", env.jdbc.queryForObject("select MODULE_NAME from F_MODULE_INFO where MODULE_ID='target-module'", String.class));
+            Assertions.assertEquals(2, env.mappingCount()); Assertions.assertEquals("DB_APPLIED", env.phase(OPERATION));
+            JSONObject content = env.workspaceBody();
+            Assertions.assertEquals("keep-outer", content.getString("sentinelExtension"));
+            Assertions.assertEquals(2, content.getJSONObject("fileTree").getJSONArray("nodes").size());
+            Assertions.assertEquals(env.originalTombstones, content.getJSONObject("fileTree").getJSONArray("tombstones"));
+            JSONObject node = content.getJSONObject("fileTree").getJSONArray("nodes").stream().map(value -> (JSONObject) value).filter(value -> "target-directory".equals(value.getString("id"))).findFirst().orElseThrow();
+            Assertions.assertEquals("Imported directory", node.getString("name")); Assertions.assertEquals("1", node.getString("nodeRevision"));
+            Assertions.assertFalse(node.containsKey("archiveSources")); Assertions.assertFalse(node.containsKey("dirty")); Assertions.assertNotEquals(123L, node.getLongValue("createdAt"));
+            env.assertSentinels();
+        }
+    }
+
+    @Test
+    void aFailureAfterDomainMappingCounterAndJournalMutationRollsEverythingBack() {
+        Environment env = new Environment(); FrozenPlan plan = env.plan(OPERATION, Decision.CREATE, 7L, 2L); String before = env.workspaceBody().toJSONString();
+        env.failAfterJournal = true;
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            Assertions.assertThrows(IllegalStateException.class, () -> env.transaction.execute(status -> env.apply.apply("B", plan, env.user)));
+            Assertions.assertEquals(0, env.targetModuleCount()); Assertions.assertEquals(0, env.mappingCount()); Assertions.assertEquals("ARTIFACT_READY", env.phase(OPERATION));
+            env.assertCounters(7, 2); Assertions.assertEquals(before, env.workspaceBody().toJSONString()); env.assertSentinels();
+            env.failAfterJournal = false;
+            env.transaction.execute(status -> env.apply.apply("B", plan, env.user)); env.assertCounters(8, 3);
+        }
+    }
+
+    @Test
+    void unchangedSecondImportReusesTheTrustedMappingWithoutIncrementingCountersOrWorkspaceRevision() {
+        Environment env = new Environment(); FrozenPlan initial = env.plan(OPERATION, Decision.CREATE, 7L, 2L);
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            env.transaction.execute(status -> env.apply.apply("B", initial, env.user)); String workspace = env.workspaceBody().toJSONString();
+            FrozenPlan repeat = env.plan("R".repeat(22), Decision.REUSE, 8L, 3L);
+            JSONObject result = env.transaction.execute(status -> env.apply.apply("B", repeat, env.user));
+            Assertions.assertFalse(result.getBooleanValue("changed")); env.assertCounters(8, 3); Assertions.assertEquals(2, env.mappingCount());
+            Assertions.assertEquals(workspace, env.workspaceBody().toJSONString()); Assertions.assertEquals("DB_APPLIED", env.phase(repeat.operationId())); env.assertSentinels();
+        }
+    }
+
+    @Test
+    void staleRevisionOrModifiedFrozenFactsCannotWriteAnyDomainObject() {
+        Environment env = new Environment(); FrozenPlan plan = env.plan(OPERATION, Decision.CREATE, 7L, 2L);
+        env.jdbc.update("update F_APPLICATION_INFO set PROJECT_REVISION=8 where APPLICATION_ID='B'");
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            Assertions.assertThrows(ObjectException.class, () -> env.transaction.execute(status -> env.apply.apply("B", plan, env.user)));
+            Assertions.assertEquals(0, env.targetModuleCount()); Assertions.assertEquals(0, env.mappingCount()); Assertions.assertEquals("ARTIFACT_READY", env.phase(OPERATION));
+            env.jdbc.update("update F_APPLICATION_INFO set PROJECT_REVISION=7 where APPLICATION_ID='B'");
+            env.operationFacts.getJSONObject("applyPlan").put("expectedGeneration", "9");
+            Assertions.assertThrows(ObjectException.class, () -> env.transaction.execute(status -> env.apply.apply("B", plan, env.user)));
+            Assertions.assertEquals(0, env.targetModuleCount()); env.assertCounters(7, 2); env.assertSentinels();
+        }
+    }
+
+    @Test
+    void dbAppliedIsNotAnInstructionToApplyTheArchiveAgain() {
+        Environment env = new Environment(); FrozenPlan plan = env.plan(OPERATION, Decision.CREATE, 7L, 2L);
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            env.transaction.execute(status -> env.apply.apply("B", plan, env.user));
+            Assertions.assertThrows(ObjectException.class, () -> env.transaction.execute(status -> env.apply.apply("B", plan, env.user)));
+            env.assertCounters(8, 3); Assertions.assertEquals(1, env.targetModuleCount()); Assertions.assertEquals(2, env.mappingCount()); env.assertSentinels();
+        }
+    }
+
+    @Test
+    void aChangedMappedTargetRequiresExplicitSelectedUpdateAndOnlyThatObjectIsOverwritten() {
+        Environment env = new Environment(); FrozenPlan initial = env.plan(OPERATION, Decision.CREATE, 7L, 2L);
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            env.transaction.execute(status -> env.apply.apply("B", initial, env.user));
+            env.jdbc.update("update F_MODULE_INFO set MODULE_NAME='Human target edit' where MODULE_ID='target-module'");
+            env.jdbc.update("update F_APPLICATION_INFO set PROJECT_REVISION=9 where APPLICATION_ID='B'");
+            FrozenPlan unconfirmed = env.plan("R".repeat(22), Decision.REUSE, 9L, 3L);
+            Assertions.assertThrows(ObjectException.class, () -> env.transaction.execute(status -> env.apply.apply("B", unconfirmed, env.user)));
+            Assertions.assertEquals("Human target edit", env.jdbc.queryForObject("select MODULE_NAME from F_MODULE_INFO where MODULE_ID='target-module'", String.class));
+            FrozenPlan base = env.plan("C".repeat(22), Decision.REUSE, 9L, 3L);
+            List<ObjectAction> actions = base.actions().stream().map(value -> MODULE.equals(value.sourceKey()) ? new ObjectAction(value.sourceKey(), Decision.UPDATE, value.mappingMode(), value.expectedMapping(), true) : value).toList();
+            FrozenPlan confirmed = new FrozenPlan(base.operationId(), base.expectedProjectIdentity(), base.expectedProjectRevision(), base.expectedGeneration(), base.archive(), base.selectedObjectKeys(), base.bindings(), actions, base.ontologyShadows(), null, null);
+            env.operationFacts = JSONObject.of("applyPlan", confirmed.toFacts()); String beforeWorkspace = env.workspaceBody().toJSONString();
+            env.transaction.execute(status -> env.apply.apply("B", confirmed, env.user));
+            Assertions.assertEquals("Imported business", env.jdbc.queryForObject("select MODULE_NAME from F_MODULE_INFO where MODULE_ID='target-module'", String.class));
+            env.assertCounters(10, 4); Assertions.assertEquals(beforeWorkspace, env.workspaceBody().toJSONString()); env.assertSentinels();
+        }
+    }
+
+    @Test
+    void journalCountsRemainBoundedWhenTheFrozenDecisionSetContainsTenThousandObjects() {
+        List<ObjectAction> actions = new ArrayList<>();
+        for (int i = 0; i < 10000; i++) actions.add(new ObjectAction(TypedKey.of("page", JSONObject.of("pageId", "page-" + i)), Decision.values()[i % 4],
+                i % 4 == 3 ? null : "CREATED", i % 4 == 1 ? new ExpectedMapping("M".repeat(22), "0".repeat(64), "1".repeat(64), "O".repeat(22)) : null, i % 4 == 1));
+        JSONObject counts = ProjectImportApplyManagerImpl.actionCounts(actions);
+        for (Decision decision : Decision.values()) Assertions.assertEquals(2500, counts.getIntValue(decision.name()));
+        JSONObject receipt = JSONObject.of("operationId", OPERATION, "objects", actions.size(), "counts", counts, "appliedRevision", "8", "appliedGeneration", "3");
+        Assertions.assertTrue(receipt.toJSONString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length < 1024);
+        Assertions.assertFalse(receipt.containsKey("objectKeys"));
+    }
+
+    @Test
+    void oneNativeArchiveIsPlannedAndAppliedToBAndCWithIndependentPrimaryKeys() {
+        Environment env = new Environment();
+        env.jdbc.update("insert into F_APPLICATION_INFO(APPLICATION_ID,TOP_UNIT,APP_STATUS,PROJECT_IDENTITY,PROJECT_REVISION,GENERATION) values('C','tenant','T',?,7,2)", "C".repeat(22));
+        env.jdbc.update("insert into F_MODULE_INFO(MODULE_ID,APPLICATION_ID,MODULE_NAME,MODULE_TYPE) values('c-sentinel','C','Keep C','O')");
+        var planner = new ProjectImportPlanManagerImpl();
+        var exchange = Mockito.mock(ProjectExchangeManager.class);
+        Mockito.when(exchange.uploadedArchive(Mockito.anyString(), Mockito.eq("same-original-package"), Mockito.eq(env.user))).thenReturn(env.archive);
+        var references = new ProjectImportReferenceManagerImpl(); ReflectionTestUtils.setField(references, "applicationInfoDao", env.applications);
+        ProjectImportBindingVerifier proof = (app, user, definitions, bindings) -> {
+            Map<TypedKey, BindingProof> result = new HashMap<>();
+            var actual = env.targets.loadNativeTargets(app, bindings.stream().map(Binding::target).toList());
+            for (Binding binding : bindings) {
+                var target = actual.get(binding.target());
+                result.put(binding.source(), new BindingProof(binding.target(), app.getTopUnit(), app.getApplicationId(), app.getProjectIdentity(),
+                        target.authorized(), target.keyCapacityVerified(), true, target.existing(), target.deleted(), target.contentDigest(), target.allowedAccess(), Map.of()));
+            }
+            return result;
+        };
+        ReflectionTestUtils.setField(planner, "applications", env.applications); ReflectionTestUtils.setField(planner, "exchange", exchange);
+        ReflectionTestUtils.setField(planner, "snapshots", new ProjectSnapshotManagerImpl()); ReflectionTestUtils.setField(planner, "mappings", env.mapping);
+        ReflectionTestUtils.setField(planner, "targets", env.targets); ReflectionTestUtils.setField(planner, "verifier", proof); ReflectionTestUtils.setField(planner, "references", references);
+        JSONObject command = JSONObject.of("uploadId", "same-original-package", "selection", JSONObject.of("mode", "ALL", "nodeIds", new JSONArray(), "objectKeys", new JSONArray()),
+                "targetDirectoryId", null, "moduleBindings", new JSONArray(), "resourceBindings", new JSONArray(), "confirmedUpdateKeys", new JSONArray(), "expectedRevision", "7", "expectedGeneration", "2");
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            JSONObject b = planner.plan("B", command, env.user), c = planner.plan("C", command, env.user);
+            Assertions.assertTrue(b.getBooleanValue("canExecute"), b.toJSONString()); Assertions.assertTrue(c.getBooleanValue("canExecute"), c.toJSONString());
+            FrozenPlan bPlan = planner.getFrozenPlan("B", b.getString("planId"), b.getString("fingerprint"), env.user).withOperationId(OPERATION);
+            FrozenPlan cPlan = planner.getFrozenPlan("C", c.getString("planId"), c.getString("fingerprint"), env.user).withOperationId("C".repeat(22));
+            String bModule = bPlan.bindings().bindings().get(MODULE).target().key().getString("moduleId");
+            String cModule = cPlan.bindings().bindings().get(MODULE).target().key().getString("moduleId");
+            String bDirectory = bPlan.bindings().bindings().get(DIRECTORY).target().key().getString("id");
+            String cDirectory = cPlan.bindings().bindings().get(DIRECTORY).target().key().getString("id");
+            Assertions.assertNotEquals(bModule, cModule); Assertions.assertNotEquals(bDirectory, cDirectory);
+            env.registerPlan(bPlan, "B"); env.transaction.execute(status -> env.apply.apply("B", bPlan, env.user));
+            env.registerPlan(cPlan, "C"); env.transaction.execute(status -> env.apply.apply("C", cPlan, env.user));
+            Assertions.assertEquals("B", env.jdbc.queryForObject("select APPLICATION_ID from F_MODULE_INFO where MODULE_ID=?", String.class, bModule));
+            Assertions.assertEquals("C", env.jdbc.queryForObject("select APPLICATION_ID from F_MODULE_INFO where MODULE_ID=?", String.class, cModule));
+            Assertions.assertEquals(4, env.mappingCount()); env.assertCounters(8, 3); env.assertSentinels();
+            Assertions.assertEquals("Keep C", env.jdbc.queryForObject("select MODULE_NAME from F_MODULE_INFO where MODULE_ID='c-sentinel'", String.class));
+            Assertions.assertEquals(8L, env.applications.getObjectById("C").getProjectRevision()); Assertions.assertEquals(3L, env.applications.getObjectById("C").getGeneration());
+            Assertions.assertEquals(bPlan.archive().manifest().getString("contentDigest"), cPlan.archive().manifest().getString("contentDigest"));
+        }
+    }
+
+    private static class Environment {
+        final JdbcTemplate jdbc;
+        final ApplicationInfoDao applications;
+        final ProjectImportNativeTargetLoader targets = new ProjectImportNativeTargetLoader();
+        final ProjectImportMappingManagerImpl mapping = new ProjectImportMappingManagerImpl();
+        final ApplicationVersionOperationManager journal = Mockito.mock(ApplicationVersionOperationManager.class);
+        final ProjectImportApplyManagerImpl apply = new ProjectImportApplyManagerImpl();
+        final TransactionTemplate transaction;
+        final UserInfo user = new UserInfo();
+        final ProjectArchivePackage archive;
+        JSONObject operationFacts;
+        JSONArray originalTombstones;
+        boolean failAfterJournal;
+        Environment() {
+            var data = new DriverManagerDataSource("jdbc:h2:mem:typed_apply_" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1", "sa", "");
+            jdbc = new JdbcTemplate(data); schema(jdbc, ApplicationInfo.class); schema(jdbc, ApplicationDocument.class); schema(jdbc, ModuleInfo.class); schema(jdbc, ApplicationImportMapping.class);
+            jdbc.execute("create unique index import_source_key on F_APPLICATION_IMPORT_MAPPING(TARGET_TOP_UNIT,TARGET_APPLICATION_ID,SOURCE_PROJECT_IDENTITY,OBJECT_KIND,PORTABLE_KEY)");
+            jdbc.execute("create table TEST_OPERATION(OPERATION_ID varchar(22) primary key, PHASE varchar(32))");
+            jdbc.execute("create table TEST_RUNTIME_AND_BUSINESS(K varchar(32) primary key,V varchar(2000))");
+            jdbc.update("insert into TEST_RUNTIME_AND_BUSINESS values('runtime-business-sentinel','preserved')");
+            jdbc.update("insert into F_APPLICATION_INFO(APPLICATION_ID,TOP_UNIT,APP_STATUS,PROJECT_IDENTITY,PROJECT_REVISION,GENERATION,APP_SET_UP,GIT_CONFIG) values('B','tenant','T',?,7,2,?,?)", TARGET,
+                    "{\"loginPage\":\"target\",\"im\":{\"groupId\":\"target-group\"}}", "{\"tokenCiphertext\":\"target-private\"}");
+            jdbc.update("insert into F_MODULE_INFO(MODULE_ID,APPLICATION_ID,MODULE_NAME,MODULE_TYPE) values('unselected-module','B','Keep target','O')");
+            applications = new ApplicationInfoDao(); applications.setDataSource(data);
+            ModuleInfoDao modules = new ModuleInfoDao(); modules.setDataSource(data); ApplicationDocumentDao documentDao = new ApplicationDocumentDao(); documentDao.setDataSource(data);
+            ApplicationImportMappingDao mappingDao = new ApplicationImportMappingDao(); mappingDao.setDataSource(data);
+            ReflectionTestUtils.setField(targets, "applications", applications); ReflectionTestUtils.setField(targets, "modules", modules); ReflectionTestUtils.setField(targets, "documents", documentDao);
+            ReflectionTestUtils.setField(mapping, "applicationInfoDao", applications); ReflectionTestUtils.setField(mapping, "mappingDao", mappingDao);
+            ProjectWriteGateManagerImpl gate = new ProjectWriteGateManagerImpl(); ReflectionTestUtils.setField(gate, "applicationInfoDao", applications);
+            ApplicationDocumentManagerImpl documentManager = new ApplicationDocumentManagerImpl(); ReflectionTestUtils.setField(documentManager, "applicationDocumentDao", documentDao);
+            WorkspaceSyncManagerImpl workspace = new WorkspaceSyncManagerImpl(); ReflectionTestUtils.setField(workspace, "applicationDocumentManager", documentManager); ReflectionTestUtils.setField(workspace, "applicationInfoDao", applications); ReflectionTestUtils.setField(workspace, "projectWriteGateManager", gate);
+            ProjectImportDraftWriter drafts = new ProjectImportDraftWriter(); ReflectionTestUtils.setField(drafts, "modules", modules); ReflectionTestUtils.setField(drafts, "gate", gate);
+            ProjectImportReferenceManagerImpl references = new ProjectImportReferenceManagerImpl(); ReflectionTestUtils.setField(references, "applicationInfoDao", applications);
+            ReflectionTestUtils.setField(apply, "applications", applications); ReflectionTestUtils.setField(apply, "gate", gate); ReflectionTestUtils.setField(apply, "operations", journal);
+            ReflectionTestUtils.setField(apply, "references", references); ReflectionTestUtils.setField(apply, "targets", targets); ReflectionTestUtils.setField(apply, "mappings", mapping);
+            ReflectionTestUtils.setField(apply, "drafts", drafts); ReflectionTestUtils.setField(apply, "documents", documentManager); ReflectionTestUtils.setField(apply, "workspace", workspace);
+            ProjectImportBindingVerifier verifier = new ProjectImportBindingVerifier() {
+                @Override public ProjectImportBindingVerifier lockForImport(ApplicationInfo app, List<ProjectImportDefinition> definitions, List<Binding> bindings) {
+                    gate.requireScope(app.getApplicationId(), ProjectWriteGateManager.WriteMode.VERSION);
+                    Assertions.assertTrue(bindings.stream().allMatch(value -> Set.of("module", "directory").contains(value.target().kind())));
+                    return this;
+                }
+                @Override public Map<TypedKey, BindingProof> proveBindings(ApplicationInfo app, UserInfo author, List<ProjectImportDefinition> definitions, List<Binding> bindings) {
+                    gate.requireScope(app.getApplicationId(), ProjectWriteGateManager.WriteMode.VERSION);
+                    Map<TypedKey, ProjectImportNativeTargetLoader.NativeTarget> loaded = targets.loadNativeTargets(app, bindings.stream().map(Binding::target).toList()); Map<TypedKey, BindingProof> result = new HashMap<>();
+                    for (Binding binding : bindings) { var actual = loaded.get(binding.target()); result.put(binding.source(), new BindingProof(binding.target(), app.getTopUnit(), app.getApplicationId(), app.getProjectIdentity(), actual.authorized(), actual.keyCapacityVerified(), true, actual.existing(), actual.deleted(), actual.contentDigest(), actual.allowedAccess(), Map.of())); }
+                    return result;
+                }
+            };
+            ReflectionTestUtils.setField(apply, "verifier", verifier); user.setUserCode("developer"); transaction = new TransactionTemplate(new DataSourceTransactionManager(data));
+            transaction.executeWithoutResult(status -> documentManager.saveSingletonDocument("B", "workspace", "{\"sentinelExtension\":\"keep-outer\",\"workspaceSync\":{\"mode\":\"v2\",\"revision\":\"0\"},\"fileTree\":{\"nodes\":[{\"id\":\"unselected-directory\",\"type\":\"directory\",\"name\":\"Keep target\",\"createdAt\":1000,\"updatedAt\":1000,\"nodeRevision\":\"0\"}],\"tombstones\":[{\"id\":\"deleted-target\",\"remoteId\":\"deleted-file\",\"type\":\"file\",\"fileType\":\"md\",\"docType\":\"plan\",\"name\":\"Deleted target\",\"createdAt\":1000,\"updatedAt\":1000,\"deletedAt\":\"2026-10-01T00:00:00Z\",\"deletedBy\":\"target-author\"}]}}", "target-author"));
+            originalTombstones = workspaceBody().getJSONObject("fileTree").getJSONArray("tombstones");
+            ApplicationInfo source = new ApplicationInfo(); source.setApplicationId("A"); source.setTopUnit("tenant"); source.setProjectIdentity(SOURCE); source.setProjectRevision(1L);
+            List<SnapshotDefinition> definitions = new ArrayList<>(); definitions.add(new SnapshotDefinition("application", JSONObject.of("applicationId", "A"), "CURRENT", null, null, "PROJECT", JSONObject.of("applicationId", "A", "appName", "Source")));
+            definitions.add(new SnapshotDefinition("module", MODULE.key(), "CURRENT", null, null, "PROJECT", JSONObject.of("moduleId", "source-module", "applicationId", "A", "moduleType", "O", "moduleName", "Imported business")));
+            JSONObject sourceTree = JSONObject.of("nodes", JSONArray.of(JSONObject.of("id", "source-directory", "type", "directory", "name", "Imported directory", "createdAt", 123L, "updatedAt", 123L, "dirty", true, "archiveSources", JSONObject.of("source-only", true))));
+            archive = new ProjectSnapshotManagerImpl().assemble(new LoadedProject(source, sourceTree, definitions, new JSONArray()), new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), "source-author");
+        }
+        FrozenPlan plan(String operationId, Decision decision, long revision, long generation) {
+            List<Binding> bindings = new ArrayList<>(); List<ObjectAction> actions = new ArrayList<>();
+            TypedKey app = TypedKey.of("application", JSONObject.of("applicationId", "A")); actions.add(new ObjectAction(app, Decision.KEEP_TARGET, null, null, false));
+            for (TypedKey source : List.of(MODULE, DIRECTORY)) {
+                TypedKey target = TypedKey.of(source.kind(), JSONObject.of(source.kind().equals("module") ? "moduleId" : "id", source.kind().equals("module") ? "target-module" : "target-directory"));
+                if (decision == Decision.CREATE) { bindings.add(new Binding(source, target, "NEW", "W", null, Map.of())); actions.add(new ObjectAction(source, decision, "CREATED", null, false)); }
+                else {
+                    var known = mapping.resolveMappings("B", TARGET, SOURCE, List.of(source.projectMappingKey()), targets).get(0);
+                    bindings.add(new Binding(source, target, "EXISTING", "W", known.currentTargetDigest(), Map.of())); actions.add(new ObjectAction(source, decision, "CREATED", ExpectedMapping.of(known.mapping()), false));
+                }
+            }
+            FrozenPlan plan = new FrozenPlan(operationId, TARGET, revision, generation, archive, List.of(app, MODULE, DIRECTORY), new ProjectImportBindingIndex(bindings), actions, List.of(), null, null);
+            return registerPlan(plan, "B");
+        }
+        FrozenPlan registerPlan(FrozenPlan plan, String applicationId) {
+            String operationId = plan.operationId();
+            operationFacts = JSONObject.of("applyPlan", plan.toFacts()); jdbc.update("insert into TEST_OPERATION values(?, 'ARTIFACT_READY')", operationId);
+            Mockito.when(journal.getInternal(applicationId, operationId, user)).thenAnswer(call -> { ApplicationVersionOperation operation = new ApplicationVersionOperation(); operation.setOperationId(operationId); operation.setProjectIdentity(plan.expectedProjectIdentity()); operation.setExpectedRevision(plan.expectedProjectRevision()); operation.setExpectedGeneration(plan.expectedGeneration()); operation.setContentDigest(archive.manifest().getString("contentDigest")); operation.setOperationType("IMPORT"); operation.setOperationState("RUNNING"); operation.setOperationPhase(phase(operationId)); operation.setFrozenInputJson(operationFacts); return operation; });
+            Mockito.when(journal.recordDbApplied(Mockito.eq(applicationId), Mockito.eq(operationId), Mockito.eq(ApplicationVersionOperation.Phase.ARTIFACT_READY), Mockito.any(), Mockito.any(), Mockito.eq(user))).thenAnswer(call -> {
+                jdbc.update("update TEST_OPERATION set PHASE='DB_APPLIED' where OPERATION_ID=?", operationId);
+                if (failAfterJournal) throw new IllegalStateException("Synthetic failure after all platform mutations"); return journal.getInternal(applicationId, operationId, user);
+            }); return plan;
+        }
+        JSONObject workspaceBody() { return JSON.parseObject(jdbc.queryForObject("select DOC_CONTENT from F_APPLICATION_DOCUMENT where DOC_TYPE='workspace'", String.class)); }
+        String phase(String operation) { return jdbc.queryForObject("select PHASE from TEST_OPERATION where OPERATION_ID=?", String.class, operation); }
+        int mappingCount() { return jdbc.queryForObject("select count(*) from F_APPLICATION_IMPORT_MAPPING", Integer.class); }
+        int targetModuleCount() { return jdbc.queryForObject("select count(*) from F_MODULE_INFO where MODULE_ID='target-module'", Integer.class); }
+        void assertCounters(long revision, long generation) { ApplicationInfo app = applications.getObjectById("B"); Assertions.assertEquals(revision, app.getProjectRevision()); Assertions.assertEquals(generation, app.getGeneration()); }
+        void assertSentinels() {
+            Assertions.assertEquals("Keep target", jdbc.queryForObject("select MODULE_NAME from F_MODULE_INFO where MODULE_ID='unselected-module'", String.class));
+            Assertions.assertEquals("{\"loginPage\":\"target\",\"im\":{\"groupId\":\"target-group\"}}", jdbc.queryForObject("select APP_SET_UP from F_APPLICATION_INFO where APPLICATION_ID='B'", String.class));
+            Assertions.assertEquals("{\"tokenCiphertext\":\"target-private\"}", jdbc.queryForObject("select GIT_CONFIG from F_APPLICATION_INFO where APPLICATION_ID='B'", String.class));
+            Assertions.assertEquals("preserved", jdbc.queryForObject("select V from TEST_RUNTIME_AND_BUSINESS", String.class));
+        }
+    }
+    private static void schema(JdbcTemplate jdbc, Class<?> type) {
+        List<String> columns = new ArrayList<>(); for (Field field : type.getDeclaredFields()) { Column column = field.getAnnotation(Column.class); if (column == null) continue;
+            String sqlType = field.getType() == JSONObject.class || column.name().endsWith("_KEY_JSON") || column.name().equals("DOC_CONTENT") ? "clob" : field.getType() == Date.class ? "timestamp" : field.getType() == Long.class ? "bigint" : field.getType() == Boolean.class ? "boolean" : "varchar(2000)";
+            columns.add(column.name() + " " + sqlType + (field.isAnnotationPresent(Id.class) ? " primary key" : ""));
+        } jdbc.execute("create table " + type.getAnnotation(jakarta.persistence.Table.class).name() + " (" + String.join(",", columns) + ")");
+    }
+}

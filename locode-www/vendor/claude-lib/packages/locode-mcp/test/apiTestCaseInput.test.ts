@@ -39,6 +39,7 @@ const invalid: Array<[unknown, RegExp]> = [
 test('API test input rejects malformed content before activity and backend IO', async () => {
   let readsOrWrites = 0;
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'fixture-app',
     fetchImpl: async () => {
       readsOrWrites++;

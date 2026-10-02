@@ -33,6 +33,7 @@ final class ProjectSnapshotReferences {
         }
         switch (definition.kind()) {
             case "application" -> {
+                collector.add("external-file", body.get("logoFileId"), "$.logoFileId", null);
                 JSONObject setup = body.getJSONObject("appSetUp");
                 if (setup != null) {
                     collector.add("page", setup.get("pageCode"), "$.appSetUp.pageCode", null);
@@ -162,8 +163,15 @@ final class ProjectSnapshotReferences {
             JSONObject node = nodes.getJSONObject(i);
             String kind = editor ? node.getString("kind") : backendKind(node.getString("type"));
             JSONObject config = object(node.get(editor ? "config" : "callParams"));
-            if (config == null) continue;
             String path = prefix + ".nodes[" + i + "]." + (editor ? "config" : "callParams");
+            if (kind == null) collector.error("gateway_node_unknown", path);
+            String required = switch (StringUtils.defaultString(kind)) {
+                case "call-module" -> "optApiId"; case "query", "update", "record-match" -> "tableId";
+                case "sql-query", "sql-run", "schema-inspect", "redis-read", "redis-write", "es-query", "es-write" -> "databaseId";
+                case "create-flow" -> "flowCode"; default -> null;
+            };
+            if (config == null) { if (required != null) collector.error("dynamic_reference", path); continue; }
+            if (required != null && (config.get(required) == null || config.get(required) instanceof String text && text.isBlank())) collector.error("dynamic_reference", path + "." + required);
             switch (StringUtils.defaultString(kind)) {
                 case "call-module", "job-submit", "job-run-query" -> collector.add("api", config.get("optApiId"), path + ".optApiId", null);
                 case "query", "update", "record-match" -> collector.add("table", config.get("tableId"), path + ".tableId", null);
@@ -190,7 +198,6 @@ final class ProjectSnapshotReferences {
                 }
                 default -> { }
             }
-            if (kind == null) collector.error("gateway_node_unknown", path);
         }
     }
 
@@ -231,12 +238,18 @@ final class ProjectSnapshotReferences {
                 && wrapped.get("value") instanceof JSONArray entries) {
             boolean found = false;
             for (int i = 0; i < entries.size(); i++) if (entries.get(i) instanceof JSONObject pair && "flowVersion".equals(pair.getString("key"))) {
-                if (found || pair.get("template") != null) collector.error("dynamic_reference", path + ".value[" + i + "]");
-                found = true; version = pair.get("value");
+                if (found) collector.error("dynamic_reference", path + ".value[" + i + "]");
+                found = true;
+                if (pair.get("template") != null) { if (legalDynamic(pair.get("template"))) collector.dynamic(path + ".value[" + i + "].template"); else collector.error("dynamic_reference", path + ".value[" + i + "].template"); }
+                version = pair.get("template") == null ? pair.get("value") : null;
             }
         } else if (options instanceof JSONObject map && !map.containsKey("__type__")) version = map.get("flowVersion");
         else { collector.error("dynamic_reference", path); return null; }
-        if (version instanceof JSONObject wrapped && "constant".equals(wrapped.getString("__type__"))) version = wrapped.get("value");
+        if (legalDynamic(version)) { collector.dynamic(path + ".flowVersion"); return null; }
+        if (version instanceof JSONObject wrapped && "constant".equals(wrapped.getString("__type__"))) {
+            if (!wrapped.containsKey("value") || wrapped.get("value") == null) { collector.error("dynamic_reference", path + ".flowVersion"); return null; }
+            version = wrapped.get("value");
+        }
         if (version == null || "".equals(version)) return null;
         if (!(version instanceof String || version instanceof Integer || version instanceof Long)
                 || !version.toString().matches("-?(0|[1-9][0-9]*)")) { collector.error("dynamic_reference", path + ".flowVersion"); return null; }
@@ -253,7 +266,7 @@ final class ProjectSnapshotReferences {
                 if ("moduleId".equals(pair.getString("key"))) {
                     if (moduleFound) collector.error("dynamic_reference", path + ".value[" + i + "].value");
                     moduleFound = true;
-                    if (pair.get("template") != null) collector.error("dynamic_reference", path + ".value[" + i + "].template");
+                    if (pair.get("template") != null) { if (legalDynamic(pair.get("template"))) collector.dynamic(path + ".value[" + i + "].template"); else collector.error("dynamic_reference", path + ".value[" + i + "].template"); }
                     else collector.add("module", pair.get("value"), path + ".value[" + i + "].value", null);
                 }
                 runtimeFlowOption(pair.getString("key"), pair.get("value"), path + ".value[" + i + "].value", collector);
@@ -331,6 +344,14 @@ final class ProjectSnapshotReferences {
             JSONObject implementation = functions.getJSONObject(i).getJSONObject("implementation");
             if (implementation != null) collector.add("api", implementation.get("optApiId"), prefix + ".functions[" + i + "].implementation.optApiId", null);
         }
+        JSONArray policies = content.getJSONArray("policies");
+        for (int i = 0; policies != null && i < policies.size(); i++) {
+            JSONObject policy = policies.getJSONObject(i); String path = prefix + ".policies[" + i + "]";
+            roles(policy.getJSONArray("roles"), path + ".roles", collector);
+            JSONArray propertyRules = policy.getJSONArray("propertyRules");
+            for (int j = 0; propertyRules != null && j < propertyRules.size(); j++)
+                roles(propertyRules.getJSONObject(j).getJSONArray("roles"), path + ".propertyRules[" + j + "].roles", collector);
+        }
         JSONObject provenance = content.getJSONObject("provenance");
         if (provenance != null) for (String category : List.of("objects", "properties", "links", "actions", "lifecycles")) {
             JSONObject entries = provenance.getJSONObject(category);
@@ -341,6 +362,10 @@ final class ProjectSnapshotReferences {
         }
     }
 
+    private static void roles(JSONArray roles, String path, RefCollector collector) {
+        for (int i = 0; roles != null && i < roles.size(); i++) collector.add("role", roles.get(i), path + "[" + i + "]", null);
+    }
+
     private static String fieldPath(String parent, String field) {
         return field.matches("[A-Za-z_][A-Za-z0-9_-]*") ? parent + "." + field : parent + "[" + JSON.toJSONString(field) + "]";
     }
@@ -349,8 +374,9 @@ final class ProjectSnapshotReferences {
         if (source == null) return;
         for (String kind : List.of("table", "relation", "api", "flow", "page")) {
             String field = PRIMARY_FIELDS.get(kind);
-            // 列的version是列摘要，不是table定义版本；保留正文证据，后续adapter按列核对。
-            String version = source.containsKey("column") && "table".equals(kind) ? null : source.getString("version");
+            // 表/列的原生receipt连同准确路径保留，目标adapter按source.kind/column分型证明。
+            // 只有flow会把version作为精确历史定义选择，不能把列摘要冒充table定义版本。
+            String version = source.getString("version");
             collector.add(kind, source.get(field), path + "." + field, version);
         }
         collector.add("rule", source.get("checkRuleId"), path + ".checkRuleId", null);
@@ -383,7 +409,11 @@ final class ProjectSnapshotReferences {
         }
         private void add(String kind, Object value, String path, String version) {
             if (value == null || value instanceof String text && text.isBlank()) return;
-            if (value instanceof JSONObject wrapped && "constant".equals(wrapped.getString("__type__"))) value = wrapped.get("value");
+            if (legalDynamic(value)) { dynamic(path); return; }
+            if (value instanceof JSONObject wrapped && "constant".equals(wrapped.getString("__type__"))) {
+                if (!wrapped.containsKey("value") || !(wrapped.get("value") instanceof String text) || text.isBlank()) { error("dynamic_reference", path); return; }
+                value = wrapped.get("value");
+            }
             if (!(value instanceof String id) || id.startsWith("=") || id.contains("${") || id.contains("{{")) { error("dynamic_reference", path); return; }
             String type = "external-file".equals(kind) ? "EXTERNAL_FILE" : Set.of("service", "catalog", "rule", "formula").contains(kind) ? "RESOURCE" : "PROJECT";
             SnapshotReference reference = new SnapshotReference(kind, JSONObject.of(PRIMARY_FIELDS.get(kind), id), path, type, true, version);
@@ -391,6 +421,7 @@ final class ProjectSnapshotReferences {
             if (!references.contains(reference)) references.add(reference);
         }
         private void error(String code, String path) { diagnostic(code, "ERROR", path); }
+        private void dynamic(String path) { diagnostic("dynamic_reference", "WARN", path); }
         private void unverified(String path) { diagnostic("reference_paths_unverified", "WARN", path); }
         private void diagnostic(String code, String severity, String path) {
             JSONObject value = JSONObject.of("code", "snapshot." + code, "severity", severity,
@@ -398,6 +429,26 @@ final class ProjectSnapshotReferences {
                     "objectKey", definition.objectKey(), "referencePath", path);
             if (!diagnostics.contains(value)) diagnostics.add(value);
         }
+    }
+    /** Recognized dynamic value shapes retain their raw body. Cross-project conversion promotes this warning to ERROR. */
+    private static boolean legalDynamic(Object value) {
+        if (value instanceof JSONObject wrapped) return Set.of("variable", "template", "function", "expression").contains(String.valueOf(wrapped.get("__type__")))
+                && wrapped.get("value") instanceof String text && !text.isBlank();
+        if (!(value instanceof String text)) return false;
+        if (text.startsWith("=")) return !text.substring(1).isBlank();
+        if (text.contains("${")) return placeholdersWellFormed(text, "${", "}");
+        if (text.contains("{{")) return placeholdersWellFormed(text, "{{", "}}");
+        return false;
+    }
+    private static boolean placeholdersWellFormed(String text, String opening, String closing) {
+        int from = 0, start;
+        while ((start = text.indexOf(opening, from)) >= 0) {
+            int end = text.indexOf(closing, start + opening.length()); if (end < 0) return false;
+            String expression = text.substring(start + opening.length(), end);
+            if (expression.isBlank() || expression.indexOf('{') >= 0 || expression.indexOf('}') >= 0) return false;
+            from = end + closing.length();
+        }
+        return true;
     }
     private static void tableDesign(JSONObject design, RefCollector collector) {
         if (design == null) return;

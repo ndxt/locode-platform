@@ -45,11 +45,13 @@ function createRecord(id: string, fileId: string, createdAt: number): WorkspaceO
     transactionId: `transaction-${id}`,
     aggregateIds: [fileId],
     state: 'pending',
+    expectedGeneration: '0',
     payload: {
       operationId: id,
       transactionId: `transaction-${id}`,
       clientId: 'client-1',
       baseRevision: '1',
+      expectedGeneration: '0',
       operations: [{ kind: 'metadata', nodeId: fileId }],
     } satisfies WorkspaceSyncCommitCommand,
     localRevisions: { [fileId]: 1 },
@@ -66,6 +68,8 @@ function committed(
 ): WorkspaceSyncCommitResponse {
   return {
     status: 'committed',
+    generation: command.expectedGeneration,
+    projectRevision: revision,
     applicationId: 'app-1',
     operationId: command.operationId,
     transactionId: command.transactionId,
@@ -74,16 +78,141 @@ function committed(
 }
 
 describe('WorkspaceSyncOutbox', () => {
+  it.each(['pending', 'sending', 'retry'] as const)(
+    'blocks an unproven %s queue without relabeling the original payload',
+    async (state) => {
+      const { persistence, records } = createPersistence();
+      const record = createRecord('old-queue', 'page-1', 1);
+      record.state = state;
+      record.attempts = state === 'pending' ? 0 : 1;
+      delete record.expectedGeneration;
+      delete (record.payload as Partial<WorkspaceSyncCommitCommand>).expectedGeneration;
+      const original = structuredClone(record);
+      records.set(record.id, record);
+      const commit = vi.fn();
+      const outbox = new WorkspaceSyncOutbox('project-1', persistence, {
+        commit,
+      } as unknown as LocodeWorkspaceSyncClient);
+      outbox.configureGeneration('7');
+      outbox.configure('5', Date.now(), false, false);
+      await outbox.flush();
+      await outbox.flush();
+      expect(commit).not.toHaveBeenCalled();
+      expect(records.get(record.id)).toMatchObject({
+        state,
+        attempts: original.attempts,
+        payload: original.payload,
+        blockedCode: 'PROJECT_GENERATION_REQUIRED',
+      });
+      expect(records.get(record.id)?.expectedGeneration).toBeUndefined();
+      expect((await outbox.getSummary()).blocked?.code).toBe('PROJECT_GENERATION_REQUIRED');
+      outbox.dispose();
+    },
+  );
+
+  it('blocks a known old generation after another tab establishes a new durable epoch', async () => {
+    const { persistence, records } = createPersistence();
+    const record = createRecord('generation-0', 'page-1', 1);
+    records.set(record.id, structuredClone(record));
+    vi.mocked(persistence.getWorkspaceMeta).mockImplementation(async (_projectId, key) =>
+      key === 'workspace-sync:generation' ? '1' : undefined,
+    );
+    const commit = vi.fn();
+    const outbox = new WorkspaceSyncOutbox('project-1', persistence, {
+      commit,
+    } as unknown as LocodeWorkspaceSyncClient);
+    outbox.configureGeneration('0');
+    outbox.configure('5', Date.now(), false, false);
+    await outbox.flush();
+    expect(commit).not.toHaveBeenCalled();
+    expect(records.get(record.id)).toEqual(record);
+    expect((await outbox.getSummary()).blocked?.code).toBe('PROJECT_GENERATION_CHANGED');
+    expect(() => outbox.getGeneration()).toThrow();
+    outbox.dispose();
+  });
+
+  it.each([
+    'PROJECT_GENERATION_REQUIRED',
+    'PROJECT_GENERATION_CHANGED',
+    'PROJECT_WRITE_REQUEST_INVALID',
+    'PROJECT_WRITE_SCOPE_CONFLICT',
+    'PROJECT_REVISION_CHANGED',
+  ])('never network-retries gate rejection %s', async (code) => {
+    const { persistence, records } = createPersistence();
+    const record = createRecord('gate-rejected', 'page-1', 1);
+    records.set(record.id, record);
+    const commit = vi.fn(async () => {
+      throw new LocodeApiError('project gate rejected', 611, {
+        code: 611,
+        data: { object: { code, status: 'rejected', retryable: false } },
+      });
+    });
+    const outbox = new WorkspaceSyncOutbox('project-1', persistence, {
+      commit,
+    } as unknown as LocodeWorkspaceSyncClient);
+    outbox.configureGeneration('0');
+    outbox.configure('5', Date.now(), false, false);
+    await outbox.flush();
+    await outbox.flush();
+    expect(commit).toHaveBeenCalledTimes(1);
+    expect(records.get(record.id)).toMatchObject({
+      state: 'failed',
+      blockedCode: code,
+      payload: { expectedGeneration: '0' },
+      nextAttemptAt: Number.MAX_SAFE_INTEGER,
+    });
+    outbox.dispose();
+  });
+
+  it('permits clean first initialization after an early save was refused without an epoch', () => {
+    const { persistence } = createPersistence();
+    const outbox = new WorkspaceSyncOutbox(
+      'project-1',
+      persistence,
+      {} as LocodeWorkspaceSyncClient,
+    );
+    expect(() => outbox.getGeneration()).toThrow();
+    outbox.configureGeneration('9007199254740993');
+    expect(outbox.getGeneration()).toBe('9007199254740993');
+    outbox.dispose();
+  });
+
+  it('allows read-only lookup of an unproven original receipt without relabeling or locally acknowledging it', async () => {
+    const { persistence, records } = createPersistence();
+    const record = createRecord('original-uncertain', 'page-1', 1);
+    record.state = 'sending';
+    record.attempts = 1;
+    const receiptResult = committed(record.payload as WorkspaceSyncCommitCommand, '5');
+    delete record.expectedGeneration;
+    delete (record.payload as Partial<WorkspaceSyncCommitCommand>).expectedGeneration;
+    const original = structuredClone(record);
+    records.set(record.id, record);
+    const getOperationReceipt = vi.fn(async () => ({ status: 'committed', result: receiptResult }));
+    const commit = vi.fn(), onCommitted = vi.fn();
+    const outbox = new WorkspaceSyncOutbox('project-1', persistence, { getOperationReceipt, commit } as unknown as LocodeWorkspaceSyncClient, { onCommitted });
+    outbox.configureGeneration('7');
+    await expect(outbox.settleUncertain(['page-1'])).rejects.toMatchObject({ code: 'PROJECT_GENERATION_REQUIRED' });
+    expect(getOperationReceipt).toHaveBeenCalledWith(record.id);
+    expect(commit).not.toHaveBeenCalled();
+    expect(onCommitted).not.toHaveBeenCalled();
+    expect(records.get(record.id)).toEqual(original);
+    outbox.dispose();
+  });
+
   it('uses the durable confirmed recovery baseline when an older tab sends its replacement', async () => {
     const { persistence, records } = createPersistence();
     const replacement = createRecord('confirmed-recovery', 'page-1', 1);
     records.set(replacement.id, replacement);
-    vi.mocked(persistence.getWorkspaceMeta).mockResolvedValue('1');
+    vi.mocked(persistence.getWorkspaceMeta).mockImplementation(async (_projectId, key) =>
+      key === 'workspace-sync:revision' ? '1' : undefined,
+    );
     const commit = vi.fn(async (command: WorkspaceSyncCommitCommand) => committed(command, '2'));
     const outbox = new WorkspaceSyncOutbox('project-1', persistence, {
       commit,
     } as unknown as LocodeWorkspaceSyncClient);
+    outbox.configureGeneration('0');
     outbox.configure('5', Date.now(), false, false);
+    outbox.configureGeneration('0');
     outbox.configure('1', Date.now(), false, false);
     expect(outbox.getRevision()).toBe('5');
     await outbox.flush();
@@ -101,11 +230,14 @@ describe('WorkspaceSyncOutbox', () => {
       original.attempts = 1;
       (original.payload as WorkspaceSyncCommitCommand).baseRevision = '5';
       records.set(original.id, original);
-      vi.mocked(persistence.getWorkspaceMeta).mockResolvedValue('1');
+      vi.mocked(persistence.getWorkspaceMeta).mockImplementation(async (_projectId, key) =>
+        key === 'workspace-sync:revision' ? '1' : undefined,
+      );
       const commit = vi.fn(async (command: WorkspaceSyncCommitCommand) => committed(command, '6'));
       const outbox = new WorkspaceSyncOutbox('project-1', persistence, {
         commit,
       } as unknown as LocodeWorkspaceSyncClient);
+      outbox.configureGeneration('0');
       outbox.configure('5', Date.now(), false, false);
       await outbox.flush();
       expect(commit.mock.calls[0]?.[0]).toEqual(original.payload);
@@ -130,6 +262,7 @@ describe('WorkspaceSyncOutbox', () => {
     const outbox = new WorkspaceSyncOutbox('project-1', persistence, {
       commit,
     } as unknown as LocodeWorkspaceSyncClient);
+    outbox.configureGeneration('0');
     outbox.configure('1', Date.now(), false, false);
     await outbox.flush();
     await outbox.flush();
@@ -185,6 +318,7 @@ describe('WorkspaceSyncOutbox', () => {
       const outbox = new WorkspaceSyncOutbox('project-1', persistence, client);
       expect((await outbox.getSummary()).pending).toBe(count);
       expect(persistence.getOutboxRecord).not.toHaveBeenCalled();
+      outbox.configureGeneration('0');
       outbox.configure('1');
       await outbox.flush();
       expect(client.commit).toHaveBeenCalledTimes(count);
@@ -218,6 +352,7 @@ describe('WorkspaceSyncOutbox', () => {
     const outbox = new WorkspaceSyncOutbox('project-1', persistence, client);
     await outbox.enqueue(createRecord('operation-1', 'file-1', 1));
     await outbox.enqueue(createRecord('operation-2', 'file-2', 2));
+    outbox.configureGeneration('0');
     outbox.configure('5');
 
     await outbox.flush();
@@ -246,6 +381,7 @@ describe('WorkspaceSyncOutbox', () => {
     const outbox = new WorkspaceSyncOutbox('project-1', persistence, client);
     await outbox.enqueue(createRecord('operation-1', 'file-1', 1));
     await outbox.enqueue(createRecord('operation-2', 'file-2', 2));
+    outbox.configureGeneration('0');
     outbox.configure('5');
 
     await outbox.flush();
@@ -282,6 +418,7 @@ describe('WorkspaceSyncOutbox', () => {
     const outbox = new WorkspaceSyncOutbox('project-1', persistence, client);
     await outbox.enqueue(createRecord('operation-1', 'file-1', 1));
     await outbox.enqueue(createRecord('operation-2', 'file-2', 2));
+    outbox.configureGeneration('0');
     outbox.configure('5');
 
     await outbox.flush();
@@ -312,6 +449,7 @@ describe('WorkspaceSyncOutbox', () => {
     } as unknown as LocodeWorkspaceSyncClient;
     const outbox = new WorkspaceSyncOutbox('project-1', persistence, client);
     await outbox.enqueue(createRecord('operation-1', 'file-1', 1));
+    outbox.configureGeneration('0');
     outbox.configure('5');
 
     await outbox.flush();
@@ -352,12 +490,15 @@ describe('WorkspaceSyncOutbox', () => {
       localRevision: 1,
       updatedAt: 1,
     });
-    vi.mocked(persistence.getWorkspaceMeta).mockResolvedValue('9');
+    vi.mocked(persistence.getWorkspaceMeta).mockImplementation(async (_projectId, key) =>
+      key === 'workspace-sync:revision' ? '9' : undefined,
+    );
     const client = {
       commit: vi.fn(async (command: WorkspaceSyncCommitCommand) => committed(command, '10')),
     } as unknown as LocodeWorkspaceSyncClient;
     const outbox = new WorkspaceSyncOutbox('project-1', persistence, client);
     await outbox.enqueue(createRecord('operation-1', 'file-1', 1));
+    outbox.configureGeneration('0');
     outbox.configure('5');
 
     await outbox.flush();
@@ -389,6 +530,7 @@ describe('WorkspaceSyncOutbox', () => {
     const outbox = new WorkspaceSyncOutbox('project-1', persistence, client);
     await outbox.enqueue(createRecord('operation-1', 'file-1', 1));
     await outbox.enqueue(createRecord('operation-2', 'file-2', 2));
+    outbox.configureGeneration('0');
     outbox.configure('5');
 
     await outbox.flush();

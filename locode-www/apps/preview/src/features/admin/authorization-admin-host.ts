@@ -182,7 +182,13 @@ export function createLocodeAuthorizationAdminHostAdapter({
             pageModule.layout.primaryKey,
           );
           if (!roleCode) return { ok: false, reason: '缺少主键 roleCode' };
-          await executeCommand(LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS.delete, { roleCode });
+          const record = getRequestRecord(request.params);
+          await executeCommand(LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS.delete, {
+            roleCode,
+            roleType: record.roleType,
+            expectedGeneration: record.expectedGeneration,
+            expectedGenerations: record.expectedGenerations,
+          });
           return { ok: true, reason: '删除成功' };
         }
 

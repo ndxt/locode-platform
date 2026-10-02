@@ -36,6 +36,7 @@ function fixture() {
     projectId: 'project',
     activeFileId: 'local',
     vfs: {
+      captureProjectGeneration: () => '9007199254740993',
       listTree: async () => [
         { id: 'local', remoteId: 'remote', name: '业务助手', type: 'file', fileType: 'page' },
       ],
@@ -110,7 +111,13 @@ describe('useResourcePublication', () => {
       await result.current.publish(result.current.targets);
     });
     expect(publish).toHaveBeenCalledTimes(1);
-    expect(publish).toHaveBeenCalledWith('remote', 'd1', expect.any(AbortSignal), 'page');
+    expect(publish).toHaveBeenCalledWith(
+      'remote',
+      'd1',
+      '9007199254740993',
+      expect.any(AbortSignal),
+      'page',
+    );
   });
 
   it('loads local targets on query failure and can still save and preview without publishing', async () => {

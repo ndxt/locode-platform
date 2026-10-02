@@ -14,6 +14,7 @@ function backendFixture(overrides: Record<string, unknown> = {}) {
     objects: [],
   };
   return new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app',
     baseUrl: 'https://example.test',
     fetchImpl: async (url) => {
@@ -22,6 +23,7 @@ function backendFixture(overrides: Record<string, unknown> = {}) {
       if (path.endsWith('/snapshot'))
         data = {
           mode: 'v2',
+          generation: '7',
           revision: '1',
           fileTree: { version: 1, applicationId: 'app', nodes: [] },
         };
@@ -88,6 +90,7 @@ function fixture(options: Parameters<typeof createLocodeArtifactRuntimeTools>[1]
   let revisions: Record<string, unknown> = { '': 2 };
   let mutation: (() => void) | undefined;
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app',
     baseUrl: 'https://example.test',
     apiPrefix: '/apis',

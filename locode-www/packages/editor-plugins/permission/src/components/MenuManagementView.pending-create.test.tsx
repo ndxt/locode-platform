@@ -68,6 +68,7 @@ function createMenuManagementContext(
 ): PluginContext {
   return {
     backend: {
+      captureProjectGeneration: () => '9007199254740993',
       applicationId: 'app-1',
       topUnit: 'tenant-1',
       userCode: 'tester',

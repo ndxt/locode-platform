@@ -8,6 +8,7 @@ import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.application.dao.ModuleInfoDao;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.utils.ApplicationConfigurationFields;
+import net.locode.platform.application.service.ProjectWriteGateManager;
 import net.locode.platform.file.service.FileLibraryManager;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.im.dao.ImGroupDao;
@@ -73,7 +74,7 @@ class ApplicationConfigurationSafetyTest {
         patch.setGitConfig(JSONObject.of("enabled", false)); patch.setGitConfigRevision(0L);
         patch.setAppSetUp(JSONObject.of("useCss", true, "im", JSONObject.of("mode", "new")));
         try (MockedStatic<SecurityMetadata> security = Mockito.mockStatic(SecurityMetadata.class)) {
-            manager.updateApplicationInfo(patch, user());
+            manager.updateApplicationInfo(patch, "3", user());
             security.verify(() -> SecurityMetadata.assertAdminOrDeveloper("real-tenant", "app", "user"));
         }
         ArgumentCaptor<List<String>> fields = ArgumentCaptor.forClass(List.class);
@@ -96,11 +97,11 @@ class ApplicationConfigurationSafetyTest {
         ApplicationManagerImpl manager = manager(dao);
         ApplicationInfo patch = new ApplicationInfo(); patch.setApplicationId("app"); patch.setAppName("Changed");
         try (MockedStatic<SecurityMetadata> ignored = Mockito.mockStatic(SecurityMetadata.class)) {
-            Assertions.assertThrows(ObjectException.class, () -> manager.updateApplicationInfo(patch, user()));
+            Assertions.assertThrows(ObjectException.class, () -> manager.updateApplicationInfo(patch, "3", user()));
             patch.setProjectRevision(4L);
-            Assertions.assertThrows(ObjectException.class, () -> manager.updateApplicationInfo(patch, user()));
+            Assertions.assertThrows(ObjectException.class, () -> manager.updateApplicationInfo(patch, "3", user()));
             patch.setProjectRevision(5L); stored.setAppStatus("F");
-            Assertions.assertThrows(ObjectException.class, () -> manager.updateApplicationInfo(patch, user()));
+            Assertions.assertThrows(ObjectException.class, () -> manager.updateApplicationInfo(patch, "3", user()));
         }
         Mockito.verify(dao, Mockito.never()).updateApplicationInfoFields(Mockito.any(), Mockito.anyList(), Mockito.anyLong());
     }
@@ -143,6 +144,11 @@ class ApplicationConfigurationSafetyTest {
     private static ApplicationManagerImpl manager(ApplicationInfoDao dao) {
         ApplicationManagerImpl manager = new ApplicationManagerImpl();
         ReflectionTestUtils.setField(manager, "applicationInfoDao", dao);
+        ProjectWriteGateManager gate = Mockito.mock(ProjectWriteGateManager.class);
+        Mockito.lenient().when(gate.execute(Mockito.anyString(), Mockito.anyString(), Mockito.any(), Mockito.any(), Mockito.any()))
+                .thenAnswer(call -> ((java.util.function.Supplier<?>) call.getArgument(4)).get());
+        Mockito.lenient().when(gate.projectState("app")).thenReturn(JSONObject.of("projectRevision", "6", "generation", "3"));
+        ReflectionTestUtils.setField(manager, "projectWriteGateManager", gate);
         return manager;
     }
 

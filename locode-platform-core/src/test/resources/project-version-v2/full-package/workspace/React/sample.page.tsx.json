@@ -1,0 +1,17 @@
+{
+  "pageId": "page-react",
+  "moduleId": "SourceA_common",
+  "pageType": "R",
+  "pageName": "sample",
+  "pageDefinition": {
+    "config": {
+      "type": "react-page",
+      "version": 2,
+      "entry": "sample.page.tsx",
+      "source": "import { fixtureText } from './sample.modules/main';\nexport default function Sample() { return <div>{fixtureText}</div>; }\n",
+      "modules": {
+        "main.tsx": "// api-query is ordinary source text, not an implicit reference.\nexport const fixtureText = 'api-query';\n"
+      }
+    }
+  }
+}

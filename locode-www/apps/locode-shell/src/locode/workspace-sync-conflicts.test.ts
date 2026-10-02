@@ -82,6 +82,8 @@ it.each([
         const revision = String(rev);
         if (mode === 'snapshot') {
           await internal.applyWorkspaceSyncSnapshot(projectId, {
+            generation: '0',
+            projectRevision: '0',
             applicationId: projectId,
             mode: 'v2',
             revision,

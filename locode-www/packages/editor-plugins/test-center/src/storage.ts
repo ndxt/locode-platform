@@ -1,6 +1,7 @@
 import {
   getPluginBackendAccess,
   getPluginStorageAccess,
+  projectWriteHeaders,
   type PluginContext,
 } from '@shenbi/editor-plugin-api';
 
@@ -480,6 +481,7 @@ async function writeBackendDraft(
   if (!backend.canRequest()) {
     return false;
   }
+  const headers = projectWriteHeaders(backend.captureProjectGeneration());
   const draft = await readBackendDraft(context, target);
   if (!draft) {
     return false;
@@ -490,6 +492,7 @@ async function writeBackendDraft(
   const idField = target.fileType === 'api' ? 'optApiId' : 'pageId';
   await backend.request(path, {
     method: 'PUT',
+    headers,
     body: {
       ...nextDraft,
       [idField]: target.id,

@@ -44,6 +44,8 @@ async function createFixture(projectId: string, cached = false, allowContentRead
   const request = vi.fn(async (path: string, options?: LocodeRequestOptions) => {
     if (path.endsWith('/snapshot')) {
       return {
+        generation: '0',
+        projectRevision: '0',
         applicationId: projectId,
         mode: 'v2',
         revision: String(revision),
@@ -63,7 +65,14 @@ async function createFixture(projectId: string, cached = false, allowContentRead
       };
     }
     if (path.endsWith('/changes')) {
-      return { mode: 'v2', revision: String(revision), changes: [], resetRequired: false };
+      return {
+        generation: '0',
+        projectRevision: '0',
+        mode: 'v2',
+        revision: String(revision),
+        changes: [],
+        resetRequired: false,
+      };
     }
     if (allowContentReads && path.endsWith('/contents:batch')) {
       const requested = options?.body as Array<{ remoteId: string }>;
@@ -114,6 +123,8 @@ async function createFixture(projectId: string, cached = false, allowContentRead
         return node;
       });
       return {
+        generation: '0',
+        projectRevision: '0',
         status: 'committed',
         applicationId: projectId,
         operationId: command.operationId,

@@ -110,6 +110,11 @@ public class ProjectImportReferenceManagerImpl implements ProjectImportReference
             if ("application".equals(source.kind())) {
                 diagnostic(diagnostics, "application_preserved", source, "$", "INFO"); continue;
             }
+            if ("resource-binding".equals(source.kind())) {
+                // Source association is archive context, never permission to add/enlarge target access.
+                // Resource requirements of the actual write set are proved against target resources below.
+                diagnostic(diagnostics, "resource_binding_preserved", source, "$", "INFO"); continue;
+            }
             if (Boolean.TRUE.equals(definition.body().get("deleted"))) {
                 diagnostic(diagnostics, "source_deleted", source, "$.deleted", "ERROR"); continue;
             }
@@ -146,6 +151,11 @@ public class ProjectImportReferenceManagerImpl implements ProjectImportReference
             Set<String> rewrittenLists = new HashSet<>();
             for (SnapshotReference reference : references) {
                 TypedKey key = TypedKey.of(reference.kind(), reference.sourceKey()); Binding target = index.get(key);
+                if (reference.version() != null && !"flow".equals(reference.kind()) && target != null
+                        && (proofs.get(key) == null || !java.util.Objects.equals(target.exactVersions().get(reference.version()), proofs.get(key).exactVersions().get(reference.version()))
+                        || !proofs.get(key).exactVersions().containsKey(reference.version()))) {
+                    diagnostic(diagnostics, "native_receipt_unverified", source, reference.path(), "ERROR"); failed = true; continue;
+                }
                 if (target == null || !verified.contains(key)) {
                     diagnostic(diagnostics, "dependency_unbound", source, reference.path(), "ERROR"); failed = true; continue;
                 }

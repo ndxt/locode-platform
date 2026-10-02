@@ -546,6 +546,7 @@ test('stageArtifacts rejects an empty batch before repository or backend access'
     await originalPut(record);
   };
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     stageRepository,
     fetchImpl: async () => {
@@ -578,6 +579,7 @@ test('commitStage rejects a legacy empty artifact stage, including completed sta
   await stageRepository.put(stage);
   let backendCalls = 0;
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     stageRepository,
     fetchImpl: async () => {
@@ -682,6 +684,21 @@ async function assertLocodeArtifactsRequired(work: () => Promise<unknown>): Prom
 }
 
 function jsonResponse(payload: unknown): Response {
+  const fixtureEnvelope = payload as { data?: Record<string, unknown> };
+  const fixtureData = fixtureEnvelope?.data ?? (payload as Record<string, unknown>);
+  if (fixtureData && typeof fixtureData === 'object' && !Array.isArray(fixtureData)) {
+    const data = fixtureData;
+    if (
+      data.mode === 'v2' ||
+      (data.applicationId &&
+        !data.moduleId &&
+        !data.pageId &&
+        !data.optApiId &&
+        !data.flowCode &&
+        !data.docId)
+    )
+      data.generation = '7';
+  }
   return new Response(JSON.stringify(payload), {
     status: 200,
     headers: { 'content-type': 'application/json' },

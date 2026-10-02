@@ -86,6 +86,19 @@ function browser() {
   return { data, held, win };
 }
 describe('workspace maintenance', () => {
+  it('freezes the whole project including new files and refuses writes started inside replacement', async () => {
+    browser();
+    const scope = crypto.randomUUID();
+    const write = vi.fn(async () => undefined);
+    await withWorkspaceMaintenance(scope, ['*'], async () => {
+      expect(() => assertWorkspaceWritable(scope, 'not-in-the-old-tree')).toThrow('核对目录');
+      await expect(withWorkspaceWrite(scope, write)).rejects.toThrow('核对目录');
+      expect(write).not.toHaveBeenCalled();
+      expect(() => assertWorkspaceWritable('unrelated', 'new-file')).not.toThrow();
+    });
+    await withWorkspaceWrite(scope, write);
+    expect(write).toHaveBeenCalledOnce();
+  });
   it('rechecks a registration interrupted before its lifetime lock became ready', async () => {
     const b = browser();
     const scope = crypto.randomUUID();

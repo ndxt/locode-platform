@@ -39,7 +39,11 @@ function createContext(
     content = nextContent;
   });
   const context = {
-    backend: { applicationId: 'app-1', request: backendRequest },
+    backend: {
+      captureProjectGeneration: () => '9007199254740993',
+      applicationId: 'app-1',
+      request: backendRequest,
+    },
     filesystem: {
       readFile: vi.fn(async () => content),
       writeFile,
@@ -385,6 +389,7 @@ describe('embedded test case storage', () => {
     expect(writeFile).not.toHaveBeenCalled();
     expect(backendRequest).toHaveBeenNthCalledWith(2, '/dde/info/draft', {
       method: 'PUT',
+      headers: { 'X-Project-Generation': '9007199254740993' },
       body: expect.objectContaining({
         optApiId: 'api-1',
         schemaProps: expect.objectContaining({

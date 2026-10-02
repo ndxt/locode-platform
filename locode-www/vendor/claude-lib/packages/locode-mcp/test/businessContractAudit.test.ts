@@ -310,6 +310,7 @@ test('nested descriptors and code pages retain unresolved diagnostics rather tha
 
 test('existing batch validator returns contract audit independently of structural validity and performs no IO', () => {
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app',
     baseUrl: 'https://locode.invalid',
     fetchImpl: async () => {

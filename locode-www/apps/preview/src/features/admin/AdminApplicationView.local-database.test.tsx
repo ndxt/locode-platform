@@ -60,6 +60,15 @@ function setupView(options: SetupViewOptions = {}) {
         };
       case 'listServices':
         return { ok: true, data: { rows: serviceRows, total: serviceRows.length } };
+      case 'resourceState':
+        return {
+          ok: true,
+          data: {
+            applicationId: (payload as { params: { applicationId: string } }).params.applicationId,
+            generation: '9007199254740993',
+            projectRevision: '2',
+          },
+        };
       case 'listDictionaries':
         return { ok: true, data: { rows: [], total: 0 } };
       case 'detail':

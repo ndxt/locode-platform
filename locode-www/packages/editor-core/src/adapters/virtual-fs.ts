@@ -131,6 +131,9 @@ export interface RemoteFileRecoveryPreview {
   applicationName?: string | undefined;
   tenantId?: string | undefined;
   revision: string;
+  /** Present for a server-backed project; freezes the generation inspected by this preview. */
+  generation?: string;
+  projectRevision?: string;
   parentId: string | null;
   directories: Array<{ id: string; name: string; path: string }>;
   items: RemoteFileRecoveryItem[];
@@ -139,6 +142,7 @@ export interface RemoteFileRecoveryPreview {
 export interface RemoteFileRecoveryRequest {
   scope?: 'consistency' | undefined;
   previewRevision: string;
+  expectedGeneration?: string;
   parentId: string | null;
   targets: RemoteFileRecoveryTarget[];
   /** Reuse for an uncertain result; recovery must not enter the offline outbox. */
@@ -182,6 +186,15 @@ export interface WorkspaceTrackedMutationOptions {
 }
 
 export interface VirtualFileSystemAdapter {
+  /** Synchronous capture of this editor's initialized project epoch; it never refreshes the server value. */
+  captureProjectGeneration?(projectId: string): string;
+  /** Freeze clean editor/cache/outbox state before a version operation; adopt only its committed receipt. */
+  withProjectReplacement?<T>(
+    projectId: string,
+    expectedGeneration: string,
+    action: () => Promise<T>,
+    onReplaced: () => Promise<void>,
+  ): Promise<T>;
   resolveFileIdentity?(projectId: string, reference: FileReference): Promise<FileIdentity>;
   readonly capabilities?: Readonly<VirtualFileSystemCapabilities>;
   initialize(projectId: string): Promise<void>;

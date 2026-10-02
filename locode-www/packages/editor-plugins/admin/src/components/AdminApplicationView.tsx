@@ -30,6 +30,7 @@ import {
   Search,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { projectWriteHeaders } from '@shenbi/editor-plugin-api';
 import { invokeAdminHostAction } from '../admin-host';
 import { getAdminPageModule } from '../admin-page-modules';
 import { canDeleteAdminApplication, canViewAdminApplicationDetail } from '../admin-permissions';
@@ -283,6 +284,10 @@ export function AdminApplicationView({
   const [listLoading, setListLoading] = useState(false);
   const [resourceLoading, setResourceLoading] = useState(false);
   const [resourceSaving, setResourceSaving] = useState(false);
+  const [resourceBaseline, setResourceBaseline] = useState<{
+    applicationId: string;
+    generation: string;
+  }>();
   const [localDatabaseCreating, setLocalDatabaseCreating] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [createSaving, setCreateSaving] = useState(false);
@@ -358,11 +363,20 @@ export function AdminApplicationView({
     async (app: AdminApplicationRow) => {
       setResourceLoading(true);
       try {
-        const [services, dictionaries, manager] = await Promise.all([
+        const [services, dictionaries, manager, state] = await Promise.all([
           invoke('listServices', { applicationId: app.applicationId }),
           invoke('listDictionaries', { applicationId: app.applicationId }),
           invoke('detail', { applicationId: app.applicationId, record: app.raw ?? app }),
+          invoke('resourceState', { applicationId: app.applicationId }),
         ]);
+        const version = unwrapPayload(state.data);
+        if (!state.ok || !isRecord(version) || version.applicationId !== app.applicationId)
+          throw new Error('项目资源版本上下文读取失败');
+        projectWriteHeaders(version.generation);
+        setResourceBaseline({
+          applicationId: app.applicationId,
+          generation: String(version.generation),
+        });
 
         if (!services.ok) notifyWarning(services.reason ?? '资源配置读取失败。');
         if (!dictionaries.ok) notifyWarning(dictionaries.reason ?? '字典配置读取失败。');
@@ -464,14 +478,37 @@ export function AdminApplicationView({
   }, [filters, loadApplications, pagination]);
 
   useEffect(() => {
+    setResourceBaseline(undefined);
     if (!canViewApplicationDetails || !selectedApp) {
       setServiceRows([]);
       setDictionaryRows([]);
       setManagerDraft(null);
+      if (selectedApp) {
+        let active = true;
+        void invoke('resourceState', { applicationId: selectedApp.applicationId })
+          .then((result) => {
+            const state = unwrapPayload(result.data);
+            if (!active) return;
+            if (!result.ok || !isRecord(state) || state.applicationId !== selectedApp.applicationId)
+              throw new Error('项目资源版本上下文读取失败');
+            projectWriteHeaders(state.generation);
+            setResourceBaseline({
+              applicationId: selectedApp.applicationId,
+              generation: String(state.generation),
+            });
+          })
+          .catch((error) => {
+            if (active)
+              notifyError(error instanceof Error ? error.message : '项目资源版本上下文读取失败');
+          });
+        return () => {
+          active = false;
+        };
+      }
       return;
     }
     void loadResources(selectedApp);
-  }, [canViewApplicationDetails, loadResources, selectedApp]);
+  }, [canViewApplicationDetails, invoke, loadResources, notifyError, selectedApp]);
 
   useEffect(() => {
     try {
@@ -583,8 +620,14 @@ export function AdminApplicationView({
       }
       if (createLocalDatabase) {
         const applicationId = resolveCreatedApplicationId(result.data, record.applicationId);
+        // This is a newly created project's first resource task, not an old edit being refreshed.
+        const state = applicationId ? await invoke('resourceState', { applicationId }) : undefined;
+        const version = unwrapPayload(state?.data);
         const localDatabaseResult = applicationId
-          ? await invoke('createLocalDatabase', { applicationId })
+          ? await invoke('createLocalDatabase', {
+              applicationId,
+              expectedGeneration: isRecord(version) ? version.generation : undefined,
+            })
           : { ok: false, reason: '缺少应用 ID' };
         if (!localDatabaseResult.ok) {
           resetCreateModal();
@@ -895,6 +938,10 @@ export function AdminApplicationView({
     try {
       const result = await invoke('createLocalDatabase', {
         applicationId: selectedApp.applicationId,
+        expectedGeneration:
+          resourceBaseline?.applicationId === selectedApp.applicationId
+            ? resourceBaseline.generation
+            : undefined,
       });
       if (!result.ok) {
         notifyError(result.reason ?? '应用本地数据库创建失败。');
@@ -907,7 +954,15 @@ export function AdminApplicationView({
     } finally {
       setLocalDatabaseCreating(false);
     }
-  }, [invoke, loadResources, notifyError, notifySuccess, notifyWarning, selectedApp]);
+  }, [
+    invoke,
+    loadResources,
+    notifyError,
+    notifySuccess,
+    notifyWarning,
+    selectedApp,
+    resourceBaseline,
+  ]);
 
   const submitPull = useCallback(async () => {
     if (!selectedApp) return;
@@ -927,6 +982,10 @@ export function AdminApplicationView({
           resourceId,
           resourceType: pullType === 'database' ? '1' : '2',
           associationType: 'W',
+          expectedGeneration:
+            resourceBaseline?.applicationId === selectedApp.applicationId
+              ? resourceBaseline.generation
+              : undefined,
         });
         if (!result.ok) {
           notifyError(result.reason ?? '引入失败。');
@@ -953,6 +1012,7 @@ export function AdminApplicationView({
     selectedApp,
     selectedPullDatabases,
     selectedPullDictionary,
+    resourceBaseline,
   ]);
 
   const removeDispense = useCallback(
@@ -968,6 +1028,10 @@ export function AdminApplicationView({
         const result = await invoke('removeDispense', {
           applicationId: selectedApp.applicationId,
           resourceId,
+          expectedGeneration:
+            resourceBaseline?.applicationId === selectedApp.applicationId
+              ? resourceBaseline.generation
+              : undefined,
           record: {
             ...(row.raw ?? row),
             applicationId: selectedApp.applicationId,
@@ -986,7 +1050,15 @@ export function AdminApplicationView({
         setResourceSaving(false);
       }
     },
-    [invoke, loadResources, notifyError, notifySuccess, notifyWarning, selectedApp],
+    [
+      invoke,
+      loadResources,
+      notifyError,
+      notifySuccess,
+      notifyWarning,
+      selectedApp,
+      resourceBaseline,
+    ],
   );
 
   const dictionaryTableColumns = useMemo<TableColumnsType<AdminApplicationResourceRow>>(
@@ -1349,7 +1421,10 @@ export function AdminApplicationView({
   return (
     <section className="admin-page admin-management-page">
       {canViewApplicationDetails ? (
-        <ResizableSplitPane storageKey={APPLICATION_DETAIL_PANE_WIDTH_STORAGE_KEY}>
+        <ResizableSplitPane
+          storageKey={APPLICATION_DETAIL_PANE_WIDTH_STORAGE_KEY}
+          defaultRightWidth={500}
+        >
           {listPanel}
           {detailPanel}
         </ResizableSplitPane>

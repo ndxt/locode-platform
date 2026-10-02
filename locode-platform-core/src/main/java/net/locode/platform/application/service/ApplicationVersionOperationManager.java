@@ -8,6 +8,8 @@ import net.locode.platform.system.po.UserInfo;
 public interface ApplicationVersionOperationManager {
     OperationBeginResult begin(String appId, ApplicationVersionOperation.Type type, String key, String fingerprint,
                                String expectedRevision, String expectedGeneration, JSONObject frozenInput, UserInfo user);
+    OperationBeginResult beginInTransaction(String appId, ApplicationVersionOperation.Type type, String key, String fingerprint,
+                               String expectedRevision, String expectedGeneration, JSONObject frozenInput, UserInfo user);
     JSONObject getOperation(String appId, String operationId, UserInfo user);
     JSONObject getByIdempotency(String appId, String key, UserInfo user);
     ApplicationVersionOperation getInternal(String appId, String operationId, UserInfo user);

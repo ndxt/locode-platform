@@ -1,10 +1,17 @@
 /** @vitest-environment jsdom */
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   buildApplicationDocumentsEntryUrl,
   buildApplicationRuntimeEntryUrl,
   buildApplicationSwaggerEntryUrl,
 } from './application-runtime-url';
+
+beforeEach(() => {
+  vi.stubEnv('DEV', false);
+  vi.stubEnv('VITE_APPLICATIONS_ORIGIN', undefined);
+  vi.stubEnv('VITE_APPLICATIONS_PUBLIC_BASE', undefined);
+  vi.stubEnv('VITE_DOCUMENTS_PUBLIC_BASE', undefined);
+});
 
 describe('buildApplicationRuntimeEntryUrl', () => {
   afterEach(() => {
@@ -28,6 +35,29 @@ describe('buildApplicationRuntimeEntryUrl', () => {
         currentOrigin: 'http://localhost:5173',
       }),
     ).toBe('http://localhost:5173/applications/#/app/app-1');
+  });
+
+  it('keeps the configured dev origin ahead of the current editor origin', () => {
+    vi.stubEnv('VITE_APPLICATIONS_ORIGIN', 'http://runtime.example:8890');
+
+    expect(
+      buildApplicationRuntimeEntryUrl('app-1', {
+        isLocalDev: true,
+        currentOrigin: 'http://localhost:5173',
+      }),
+    ).toBe('http://runtime.example:8890/applications/#/app/app-1');
+  });
+
+  it('allows an explicit dev origin to override the configured origin', () => {
+    vi.stubEnv('VITE_APPLICATIONS_ORIGIN', 'http://runtime.example:8890');
+
+    expect(
+      buildApplicationRuntimeEntryUrl('app-1', {
+        isLocalDev: true,
+        applicationsOrigin: 'http://localhost:8888',
+        currentOrigin: 'http://localhost:5173',
+      }),
+    ).toBe('http://localhost:8888/applications/#/app/app-1');
   });
 
   it('uses the production applications path by default outside dev', () => {

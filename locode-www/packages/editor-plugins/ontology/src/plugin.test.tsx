@@ -21,6 +21,7 @@ describe('ontology studio plugin', () => {
           return {
             applicationId: 'app',
             revision: 'r1',
+            generation: '7',
             fileTree: { nodes: [{ id: 'model', remoteId: 'doc-1', fileType: 'ontology' }] },
           };
         if (path.includes('/document/') || path === '/app/ontology/draft/app/module')
@@ -46,7 +47,12 @@ describe('ontology studio plugin', () => {
             environment: {
               pluginContext: {
                 commands: { execute },
-                backend: { applicationId: 'app', topUnit: 'unit', request },
+                backend: {
+                  applicationId: 'app',
+                  topUnit: 'unit',
+                  request,
+                  captureProjectGeneration: () => '7',
+                },
               },
             },
           } as unknown as CanvasRendererRenderContext)}

@@ -10,6 +10,8 @@ import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ApplicationResources;
 import net.locode.platform.application.service.WorkspaceSyncManager;
+import net.locode.platform.application.service.ProjectWriteGateManager;
+import java.util.function.Supplier;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.resource.dao.DataServiceDao;
 import net.locode.platform.resource.po.DataService;
@@ -46,11 +48,20 @@ class ApplicationResourcesManagerImplTest {
     @Mock
     private WorkspaceSyncManager workspaceSyncManager;
 
+    @Mock private ProjectWriteGateManager projectWriteGateManager;
+
     private ApplicationResourcesManagerImpl manager;
 
     @BeforeEach
     void setUp() {
+        lenient().when(dataServiceDao.listObjectsBySql(contains("for update"), any(Object[].class)))
+                .thenAnswer(call -> { DataService service = dataServiceDao.getDataServiceById((String) ((Object[]) call.getArgument(1))[0]); return service == null ? List.of() : List.of(service); });
         manager = new ApplicationResourcesManagerImpl();
+        ReflectionTestUtils.setField(manager, "projectWriteGateManager", projectWriteGateManager);
+        lenient().when(projectWriteGateManager.executeResourceConfiguration(anyString(), anyString(), any(), any()))
+                .thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(3)).get());
+        lenient().when(projectWriteGateManager.execute(anyString(), anyString(), any(), any(), any()))
+                .thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(4)).get());
         ReflectionTestUtils.setField(manager, "applicationInfoDao", applicationInfoDao);
         ReflectionTestUtils.setField(manager, "applicationResourcesDao", applicationResourcesDao);
         ReflectionTestUtils.setField(manager, "dataServiceDao", dataServiceDao);
@@ -66,7 +77,7 @@ class ApplicationResourcesManagerImplTest {
         when(applicationInfoDao.getObjectById("app-1")).thenReturn(application);
 
         try (MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class)) {
-            manager.configureApplicationResources(resources, currentUser);
+            manager.configureApplicationResources(resources, "0", currentUser);
 
             security.verify(() -> SecurityMetadata.assertResourceAdmin("tenant-real", "user-1"));
             assertEquals("tenant-real", resources.getTopUnit());
@@ -90,7 +101,7 @@ class ApplicationResourcesManagerImplTest {
                     .thenThrow(new SecurityException("forbidden"));
 
             assertThrows(SecurityException.class,
-                    () -> manager.configureApplicationResources(resources, currentUser));
+                    () -> manager.configureApplicationResources(resources, "0", currentUser));
 
             verify(applicationResourcesDao, never()).saveNewObject(resources);
         }
@@ -108,7 +119,7 @@ class ApplicationResourcesManagerImplTest {
                 .thenReturn(List.of());
 
         try (MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class)) {
-            manager.configureApplicationResources(resources, currentUser);
+            manager.configureApplicationResources(resources, "0", currentUser);
 
             // 首个绑定的数据库资源自动置为默认库
             assertEquals("T", resources.getAsDefault());
@@ -143,7 +154,7 @@ class ApplicationResourcesManagerImplTest {
                         "{\"resourceId\":\"DB-1\",\"tables\":[]}")));
 
         try (MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class)) {
-            manager.configureApplicationResources(resources, currentUser);
+            manager.configureApplicationResources(resources, "0", currentUser);
 
             verifyNoInteractions(workspaceSyncManager);
         }
@@ -162,7 +173,7 @@ class ApplicationResourcesManagerImplTest {
                         "{\"resourceId\":\"DB-OTHER\",\"tables\":[]}")));
 
         try (MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class)) {
-            manager.configureApplicationResources(resources, currentUser);
+            manager.configureApplicationResources(resources, "0", currentUser);
 
             verify(workspaceSyncManager).commitArtifact(eq("app-1"),
                     argThat(operation -> "订单库(DB-2)".equals(operation.getNode().getString("name"))), eq(currentUser));
@@ -180,7 +191,7 @@ class ApplicationResourcesManagerImplTest {
         when(dataServiceDao.getDataServiceById("ES-1")).thenReturn(esService);
 
         try (MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class)) {
-            manager.configureApplicationResources(resources, currentUser);
+            manager.configureApplicationResources(resources, "0", currentUser);
 
             verifyNoInteractions(workspaceSyncManager);
         }
@@ -201,7 +212,7 @@ class ApplicationResourcesManagerImplTest {
                 .thenReturn(List.of());
 
         try (MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class)) {
-            manager.configureApplicationResources(resources, currentUser);
+            manager.configureApplicationResources(resources, "0", currentUser);
 
             assertEquals("F", resources.getAsDefault());
         }
@@ -216,7 +227,7 @@ class ApplicationResourcesManagerImplTest {
                         document("doc-1", "订单库", "{\"managedBy\":\"resource-binding\",\"resourceId\":\"DB-1\",\"tables\":[]}"),
                         document("doc-2", "报表库", "{\"resourceId\":\"DB-1\",\"tables\":[]}")));
 
-        manager.deleteApplicationResource("app-1", "DB-1", user("user-1"));
+        manager.deleteApplicationResource("app-1", "DB-1", "0", user("user-1"));
 
         verify(applicationResourcesDao).deleteObjectById(anyMap());
         verify(workspaceSyncManager).commitArtifact(eq("app-1"),
@@ -229,7 +240,7 @@ class ApplicationResourcesManagerImplTest {
         ApplicationResources resources = resources("app-1", null);
         when(applicationResourcesDao.listObjectsByProperties(anyMap())).thenReturn(List.of(resources));
 
-        manager.deleteApplicationResource("app-1", "DICT-1", user("user-1"));
+        manager.deleteApplicationResource("app-1", "DICT-1", "0", user("user-1"));
 
         verify(applicationResourcesDao).deleteObjectById(anyMap());
         verifyNoInteractions(workspaceSyncManager);

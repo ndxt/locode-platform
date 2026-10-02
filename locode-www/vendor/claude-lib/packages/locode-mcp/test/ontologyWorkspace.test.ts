@@ -40,15 +40,18 @@ function fixture(unsupported = false) {
     },
   ];
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     fetchImpl: async (url) => {
       const path = new URL(String(url)).pathname;
       let data: unknown = [];
-      if (path.endsWith('/app/info/app1')) data = { applicationId: 'app1', topUnit: 'tenant' };
+      if (path.endsWith('/app/info/app1'))
+        data = { generation: '7', applicationId: 'app1', topUnit: 'tenant' };
       if (path.endsWith('/app/workspace/app1/snapshot'))
         data = {
           mode: 'v2',
+          generation: '7',
           revision: '5',
           fileTree: { version: 1, applicationId: 'app1', nodes },
         };

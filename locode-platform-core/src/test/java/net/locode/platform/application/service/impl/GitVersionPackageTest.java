@@ -101,4 +101,23 @@ class GitVersionPackageTest {
         Assertions.assertThrows(ObjectException.class, () -> manager.readCommit(app, "deadbee"));
         Assertions.assertFalse(java.nio.file.Files.exists(Path.of(manager.buildLocalRepoPath(app))));
     }
+
+    @Test
+    void annotatedTagHasImmutableOperationEvidenceAndCannotBeReassigned() throws Exception {
+        GitRepoManagerImpl manager = manager(); ApplicationInfo app = app();
+        String commit = manager.createSnapshotCommit(app, Map.of("project-manifest.json", bytes("{}")),
+                "release", null, "0000000000000000000001", "release").getString("commitId");
+        JSONObject tag = manager.withRepositoryLock(app, () -> manager.createAnnotatedTag(app, "v/1", commit, "0000000000000000000001", "first"));
+        Assertions.assertTrue(tag.getBooleanValue("created"));
+        JSONObject repeated = manager.createAnnotatedTag(app, "v/1", commit, "0000000000000000000001", "first");
+        Assertions.assertFalse(repeated.getBooleanValue("created"));
+        Assertions.assertEquals(tag.getString("tagObjectId"), repeated.getString("tagObjectId"));
+        Assertions.assertEquals("0000000000000000000001", manager.readTag(app, "v/1").getString("operationId"));
+        Assertions.assertThrows(ObjectException.class, () -> manager.createAnnotatedTag(app, "v/1", commit, "0000000000000000000002", "first"));
+        Assertions.assertThrows(ObjectException.class, () -> manager.createAnnotatedTag(app, "v/1", commit, "0000000000000000000001", "changed"));
+        Assertions.assertNull(manager.readTag(app, "missing"));
+        Assertions.assertThrows(ObjectException.class, () -> manager.createAnnotatedTag(app, "../invalid", commit, "0000000000000000000001", "first"));
+        Assertions.assertEquals(commit, manager.readTag(app, "v/1").getString("commitId"));
+        Assertions.assertEquals(commit, manager.getRepositoryStatus(app, "release").getString("head"));
+    }
 }

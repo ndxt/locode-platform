@@ -5,6 +5,29 @@ import { LocodeApiClient } from './client';
 
 export type WorkspaceSyncMode = 'v2';
 
+export interface WorkspaceProjectVersion {
+  /** ApplicationInfo counters; distinct from workspace revision/baseRevision. */
+  generation: string;
+  projectRevision: string;
+}
+
+export function isProjectCounter(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length <= 19 &&
+    /^(0|[1-9][0-9]*)$/.test(value) &&
+    BigInt(value) <= 9223372036854775807n
+  );
+}
+
+export function requireProjectVersion(value: WorkspaceProjectVersion): void {
+  if (!isProjectCounter(value.generation) || !isProjectCounter(value.projectRevision)) {
+    throw Object.assign(new Error('工作区缺少有效的项目代数，请刷新并核对后台状态后重试'), {
+      code: 'PROJECT_GENERATION_REQUIRED',
+    });
+  }
+}
+
 export interface WorkspaceSyncManifestNode extends Record<string, unknown> {
   id: string;
   type: 'file' | 'directory';
@@ -25,7 +48,7 @@ export interface WorkspaceSyncManifest extends Record<string, unknown> {
   tombstones: Array<Record<string, unknown>>;
 }
 
-export interface WorkspaceSyncSnapshotResponse {
+export interface WorkspaceSyncSnapshotResponse extends WorkspaceProjectVersion {
   applicationId: string;
   mode: WorkspaceSyncMode;
   revision: string;
@@ -81,10 +104,11 @@ export interface WorkspaceSyncCommitCommand {
   transactionId: string;
   clientId: string;
   baseRevision: string;
+  expectedGeneration: string;
   operations: WorkspaceSyncOperation[];
 }
 
-export interface WorkspaceSyncCommitResponse {
+export interface WorkspaceSyncCommitResponse extends WorkspaceProjectVersion {
   status: 'committed' | 'conflict';
   applicationId: string;
   operationId: string;
@@ -140,7 +164,7 @@ export interface WorkspaceReconciliationItem {
   fingerprint: string;
 }
 
-export interface WorkspaceReconciliationPreview {
+export interface WorkspaceReconciliationPreview extends WorkspaceProjectVersion {
   scope?: 'consistency' | undefined;
   applicationId: string;
   applicationName?: string | undefined;
@@ -156,11 +180,12 @@ export interface WorkspaceReconciliationCommand {
   operationId: string;
   clientId: string;
   baseRevision: string;
+  expectedGeneration: string;
   parentId: string | null;
   items: Array<{ identity: string; fingerprint: string }>;
 }
 
-export interface WorkspaceReconciliationResult {
+export interface WorkspaceReconciliationResult extends WorkspaceProjectVersion {
   applicationId: string;
   operationId: string;
   revision: string;
@@ -249,6 +274,7 @@ export class LocodeWorkspaceSyncClient {
     );
     if (preview.applicationId !== this.applicationId)
       throw new Error('后台返回了其他应用的检查结果，已停止操作');
+    requireProjectVersion(preview);
     if (scope && preview.scope !== scope)
       throw new Error('后台尚不支持双向一致性检查，请先升级后台');
     // FastJSON omits null properties. Keep the domain contract explicit so a
@@ -264,6 +290,10 @@ export class LocodeWorkspaceSyncClient {
     command: WorkspaceReconciliationCommand,
     signal?: AbortSignal,
   ): Promise<WorkspaceReconciliationResult> {
+    if (!isProjectCounter(command.expectedGeneration))
+      throw Object.assign(new Error('目录修复请求缺少项目代数，已停止发送'), {
+        code: 'PROJECT_GENERATION_REQUIRED',
+      });
     return this.client.request(
       `/app/workspace/${encodeURIComponent(this.applicationId)}/reconciliation`,
       {
@@ -276,8 +306,8 @@ export class LocodeWorkspaceSyncClient {
     );
   }
 
-  getSnapshot(signal?: AbortSignal): Promise<WorkspaceSyncSnapshotResponse> {
-    return this.client.request(
+  async getSnapshot(signal?: AbortSignal): Promise<WorkspaceSyncSnapshotResponse> {
+    const snapshot = await this.client.request<WorkspaceSyncSnapshotResponse>(
       `/app/workspace/${encodeURIComponent(this.applicationId)}/snapshot`,
       {
         signal,
@@ -285,9 +315,11 @@ export class LocodeWorkspaceSyncClient {
         cache: 'no-store',
       },
     );
+    requireProjectVersion(snapshot);
+    return snapshot;
   }
 
-  getChanges(
+  async getChanges(
     sinceRevision: string,
     signal?: AbortSignal,
   ): Promise<{
@@ -297,13 +329,26 @@ export class LocodeWorkspaceSyncClient {
     minRetainedRevision: string;
     resetRequired: boolean;
     changes: WorkspaceSyncChange[];
+    generation: string;
+    projectRevision: string;
   }> {
-    return this.client.request(`/app/workspace/${encodeURIComponent(this.applicationId)}/changes`, {
+    const changes = await this.client.request<
+      {
+        applicationId: string;
+        mode?: WorkspaceSyncMode;
+        revision: string;
+        minRetainedRevision: string;
+        resetRequired: boolean;
+        changes: WorkspaceSyncChange[];
+      } & WorkspaceProjectVersion
+    >(`/app/workspace/${encodeURIComponent(this.applicationId)}/changes`, {
       query: { sinceRevision },
       signal,
       timeoutMs: 20_000,
       cache: 'no-store',
     });
+    requireProjectVersion(changes);
+    return changes;
   }
 
   getContents(
@@ -325,6 +370,10 @@ export class LocodeWorkspaceSyncClient {
     command: WorkspaceSyncCommitCommand,
     signal?: AbortSignal,
   ): Promise<WorkspaceSyncCommitResponse> {
+    if (!isProjectCounter(command.expectedGeneration))
+      throw Object.assign(new Error('保存请求缺少项目代数，已保留本地内容并停止发送'), {
+        code: 'PROJECT_GENERATION_REQUIRED',
+      });
     return this.client.request(`/app/workspace/${encodeURIComponent(this.applicationId)}/commit`, {
       method: 'POST',
       body: command,

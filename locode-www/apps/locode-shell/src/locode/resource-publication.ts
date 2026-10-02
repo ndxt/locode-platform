@@ -6,7 +6,8 @@ import type {
   WorkspaceSyncSummary,
 } from '@shenbi/editor-core';
 import { requireRuntimeFileId, resolveFileIdentity } from '@shenbi/editor-core';
-import { LocodeApiClient } from './client';
+import { projectWriteHeaders } from '@shenbi/editor-plugin-api';
+import { LocodeApiClient, getLocodeErrorDetails } from './client';
 import { resourceReferenceHeaders } from './resource-reference';
 
 export type ResourcePublicationState = 'unpublished' | 'published' | 'modified' | 'unknown';
@@ -135,6 +136,7 @@ export class ResourcePublicationApi {
   async publish(
     resourceId: string,
     expectedDraftDigest: string,
+    expectedGeneration: string,
     signal?: AbortSignal,
     fileType: ResourcePublicationStatus['fileType'] = 'page',
   ): Promise<void> {
@@ -143,7 +145,10 @@ export class ResourcePublicationApi {
       `/${api ? 'dde' : 'page'}/info/publish/${encodeURIComponent(resourceId)}`,
       {
         method: 'POST',
-        headers: resourceReferenceHeaders({ applicationId: this.applicationId, kind: 'resource' }),
+        headers: {
+          ...resourceReferenceHeaders({ applicationId: this.applicationId, kind: 'resource' }),
+          ...projectWriteHeaders(expectedGeneration),
+        },
         body: { expectedDraftDigest },
         signal,
         timeoutMs: 60_000,
@@ -489,6 +494,9 @@ export async function publishResourceBatch(
   targets: readonly ResourcePublicationTarget[],
   onResult: (result: ResourcePublicationResult) => void,
 ): Promise<ResourcePublicationResult[]> {
+  if (!targets.length || host.signal?.aborted) return [];
+  const expectedGeneration = host.vfs.captureProjectGeneration?.(host.projectId);
+  projectWriteHeaders(expectedGeneration); // Freeze before saving, flushing, or awaiting any publication task.
   const results: ResourcePublicationResult[] = [];
   const dirtyAtStart = new Set(host.getDirtyFileIds());
   const trackedIds = new Set([
@@ -541,11 +549,13 @@ export async function publishResourceBatch(
         await host.api.publish(
           status.resourceId,
           status.draftDigest!,
+          expectedGeneration!,
           host.signal,
           target.fileType,
         );
       } catch (error) {
         assertActive(host);
+        if (String(getLocodeErrorDetails(error)?.code ?? '').startsWith('PROJECT_')) throw error;
         // A lost response may follow a committed publication. Reconcile before offering a retry.
         const observed = await host.api.list(host.signal, target.fileType).catch(() => []);
         if (

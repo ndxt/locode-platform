@@ -197,6 +197,8 @@ export interface WorkspaceOutboxRecord {
   transactionId: string;
   aggregateIds: string[];
   state: WorkspaceOutboxState;
+  /** Frozen when created; absent on untrusted stored records which must never be relabelled. */
+  expectedGeneration?: string;
   payload: unknown;
   localRevisions: Record<string, number>;
   attempts: number;
@@ -314,6 +316,10 @@ export interface WorkspaceRemoteMetadataApplyOptions {
   mode?: 'replace' | 'merge' | undefined;
   /** First V2 bootstrap must not trust V1 content that has no verified sync state. */
   invalidateUntrackedContent?: boolean | undefined;
+  /** Persist the actual project epoch with this metadata transaction. */
+  projectVersion?: { generation: string; projectRevision: string } | undefined;
+  /** Clean cold-start replacement; compare the old durable epoch and clear cached bodies. */
+  replaceGeneration?: { expectedGeneration?: string | undefined } | undefined;
 }
 
 export interface WorkspaceSearchQuery {

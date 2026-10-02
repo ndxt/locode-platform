@@ -7,5 +7,6 @@
       "semanticId": "leave"
     }
   ],
-  "sourceDraftId": "doc-ontology"
+  "sourceDraftId": "doc-ontology",
+  "ontologyId": "ontology-project"
 }

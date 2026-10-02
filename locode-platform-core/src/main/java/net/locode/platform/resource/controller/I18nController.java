@@ -7,6 +7,9 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import net.locode.platform.application.service.ProjectWriteGateManager;
+import net.locode.platform.application.service.ProjectWriteTargetResolver;
+import org.springframework.transaction.annotation.Transactional;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.framework.certification.CertificateFilter;
@@ -31,6 +34,9 @@ import java.util.Map;
 @Controller
 @RequestMapping("/res/i8n")
 public class I18nController extends BaseController {
+    @Autowired private ProjectWriteGateManager projectWriteGateManager;
+    @Autowired private ProjectWriteTargetResolver projectWriteTargetResolver;
+
 
     @Autowired
     private I18nMessageManager i18nMessageManager;
@@ -50,55 +56,82 @@ public class I18nController extends BaseController {
     @Operation(summary = "新增国际化信息", description = "创建新的国际化信息")
     @PostMapping
     @WrapUpResponseBody
+    @Transactional
     public I18nMessage createI18nMessage(
             @Parameter(description = "国际化信息", required = true) @RequestBody I18nMessage i18nMessage,
             HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        assertAppDeveloper(i18nMessage.getApplicationId(), currentUser);
-        i18nMessage.setLastUpdator(currentUser.getUserCode());
-        i18nMessage.setLastUpdateTime(DatetimeOpt.currentUtilDate());
-        i18nMessageManager.saveNewI18nMessage(i18nMessage);
-        return i18nMessage;
+        String writeExpectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
+        UserInfo writeUser = SessionDataUtils.assertGetSessionUser(request);
+        String writeApplicationId = i18nMessage.getApplicationId();
+        return projectWriteGateManager.execute(writeApplicationId, writeExpectedGeneration, writeUser, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
+            // applicationId is part of the native composite PK; authorization runs against the locked actual App.
+            UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+            assertAppDeveloper(i18nMessage.getApplicationId(), currentUser);
+            i18nMessage.setLastUpdator(currentUser.getUserCode());
+            i18nMessage.setLastUpdateTime(DatetimeOpt.currentUtilDate());
+            i18nMessageManager.saveNewI18nMessage(i18nMessage);
+            projectWriteGateManager.markChanged(writeApplicationId);
+            return i18nMessage;
+
+        });
     }
 
     @Operation(summary = "修改国际化信息", description = "更新已有的国际化信息")
     @PutMapping
     @WrapUpResponseBody
+    @Transactional
     public ResponseData updateI18nMessage(
             @Parameter(description = "国际化信息", required = true) @RequestBody I18nMessage i18nMessage,
             HttpServletRequest request) {
-        I18nMessage dbMessage = i18nMessageManager.getI18nMessage(
-                i18nMessage.getApplicationId(), i18nMessage.getMsgKey());
-        if (dbMessage == null) {
-            return ResponseData.makeErrorMessage(604,
-                    getI18nMessage("error.604.object_not_found", request,
-                            "I18nMessage", i18nMessage.getMsgKey()));
-        }
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        assertAppDeveloper(i18nMessage.getApplicationId(), currentUser);
-        i18nMessage.setLastUpdator(currentUser.getUserCode());
-        i18nMessage.setLastUpdateTime(DatetimeOpt.currentUtilDate());
-        i18nMessageManager.updateI18nMessage(i18nMessage);
-        return ResponseData.makeSuccessResponse();
+        String writeExpectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
+        UserInfo writeUser = SessionDataUtils.assertGetSessionUser(request);
+        String writeApplicationId = i18nMessage.getApplicationId();
+        return projectWriteGateManager.execute(writeApplicationId, writeExpectedGeneration, writeUser, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
+            // applicationId is part of the native composite PK; authorization runs against the locked actual App.
+            I18nMessage dbMessage = i18nMessageManager.getI18nMessage(
+                    i18nMessage.getApplicationId(), i18nMessage.getMsgKey());
+            if (dbMessage == null) {
+                return ResponseData.makeErrorMessage(604,
+                        getI18nMessage("error.604.object_not_found", request,
+                                "I18nMessage", i18nMessage.getMsgKey()));
+            }
+            UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+            assertAppDeveloper(i18nMessage.getApplicationId(), currentUser);
+            i18nMessage.setLastUpdator(currentUser.getUserCode());
+            i18nMessage.setLastUpdateTime(DatetimeOpt.currentUtilDate());
+            i18nMessageManager.updateI18nMessage(i18nMessage);
+            projectWriteGateManager.markChanged(writeApplicationId);
+            return ResponseData.makeSuccessResponse();
+
+        });
     }
 
     @Operation(summary = "删除国际化信息", description = "删除指定的国际化信息")
     @DeleteMapping("/{applicationId}/{msgKey}")
     @WrapUpResponseBody
+    @Transactional
     public ResponseData deleteI18nMessage(
             @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
             @Parameter(description = "标签ID", required = true) @PathVariable String msgKey,
             HttpServletRequest request) {
-        I18nMessage dbMessage = i18nMessageManager.getI18nMessage(applicationId, msgKey);
-        if (dbMessage == null) {
-            return ResponseData.makeErrorMessage(604,
-                    getI18nMessage("error.604.object_not_found", request,
-                            "I18nMessage", msgKey));
-        }
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        assertAppDeveloper(applicationId, currentUser);
-        i18nMessageManager.deleteI18nMessage(applicationId, msgKey);
-        return ResponseData.makeSuccessResponse();
+        String writeExpectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
+        UserInfo writeUser = SessionDataUtils.assertGetSessionUser(request);
+        String writeApplicationId = applicationId;
+        return projectWriteGateManager.execute(writeApplicationId, writeExpectedGeneration, writeUser, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
+            // applicationId is part of the native composite PK; authorization runs against the locked actual App.
+            I18nMessage dbMessage = i18nMessageManager.getI18nMessage(applicationId, msgKey);
+            if (dbMessage == null) {
+                return ResponseData.makeErrorMessage(604,
+                        getI18nMessage("error.604.object_not_found", request,
+                                "I18nMessage", msgKey));
+            }
+            UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+            assertAppDeveloper(applicationId, currentUser);
+            i18nMessageManager.deleteI18nMessage(applicationId, msgKey);
+            projectWriteGateManager.markChanged(writeApplicationId);
+            return ResponseData.makeSuccessResponse();
+
+        });
     }
 
     @Operation(summary = "获取国际化信息", description = "根据应用ID和标签ID获取国际化信息")

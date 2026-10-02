@@ -1,5 +1,7 @@
 package net.locode.platform.application.service;
 
+import com.alibaba.fastjson2.JSONObject;
+
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.application.po.ApplicationResources;
 import net.locode.platform.system.po.UserInfo;
@@ -14,11 +16,14 @@ public interface ApplicationResourcesManager {
     /**
      * 8. 配置项目资源（不包括国际化资源）。
      * 绑定数据库资源（resourceType=1 且 DataService 为数据库类型）时，
-     * 同一事务内自动创建应用级 tableDesign 文档（MODULE_ID=APPLICATION_ID，
+     * 同一事务内自动创建应用级 tableDesign 文档（MODULE_ID 为空，
      * DOC_NAME=数据库名，docContent.resourceId 为资源与文档的权威关联）；
      * 应用首个绑定的数据库资源自动置为默认库（asDefault='T'）。
      */
-    void configureApplicationResources(ApplicationResources applicationResources, UserInfo currentUser);
+    void configureApplicationResources(ApplicationResources applicationResources, String expectedGeneration, UserInfo currentUser);
+
+    /** 在原资源管理员权限范围内读取配置写入所需的项目代数。 */
+    JSONObject getResourceConfigurationState(String applicationId, UserInfo currentUser);
 
     /**
      * 9. 获取应用资源列表
@@ -34,7 +39,7 @@ public interface ApplicationResourcesManager {
      * @param applicationId 应用ID
      * @param resourceId 资源ID
      */
-    void deleteApplicationResource(String applicationId, String resourceId, UserInfo currentUser);
+    void deleteApplicationResource(String applicationId, String resourceId, String expectedGeneration, UserInfo currentUser);
 
     /**
      * 11. 统计应用中的模块和接口信息

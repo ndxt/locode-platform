@@ -11,6 +11,8 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.application.service.ApplicationResourcesManager;
+import net.locode.platform.application.service.ProjectWriteTargetResolver;
+import net.locode.platform.resource.service.ProjectResourceWriteManager;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
@@ -32,6 +34,8 @@ import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Set;
+import java.util.ArrayList;
 import java.util.Map;
 
 @Tag(name = "表结构设计接口", description = "数据库表结构设计接口")
@@ -41,6 +45,9 @@ public class TableDesignController extends BaseController {
 
     @Autowired
     private TranslateColumn translateColumn;
+
+    @Autowired
+    private ProjectResourceWriteManager projectResourceWrites;
 
     @Autowired
     private TableStructManager tableStructManager;
@@ -67,7 +74,11 @@ public class TableDesignController extends BaseController {
     @WrapUpResponseBody
     public JSONArray revert(@RequestBody JSONObject form, HttpServletRequest request) {
         UserInfo user = SessionDataUtils.assertGetSessionUser(request);
-        return tableBatchManager.revert(form.getJSONArray("targets"), user.getUserCode());
+        var target = projectResourceWrites.resolve(revertServices(form.getJSONArray("targets")), List.of(), List.of(), List.of());
+        return projectResourceWrites.execute(target, ProjectWriteTargetResolver.expectedGenerations(request), user, () -> {
+            return tableBatchManager.revert(form.getJSONArray("targets"), user.getUserCode());
+
+        });
     }
 
     @Operation(summary = "根据中文名称翻译表名或者字段名", description = "查询所有字典目录列表。")
@@ -114,22 +125,26 @@ public class TableDesignController extends BaseController {
     public ResponseData deleteTableStruct(
             @Parameter(description = "表结构ID", required = true) @PathVariable String tableId,
             HttpServletRequest request) {
-        TableStruct tableStruct = tableStructManager.getTableStruct(tableId);
-        if (tableStruct == null) {
-            return ResponseData.makeErrorMessage(604,
-                    getI18nMessage("error.604.object_not_found", request, "TableStruct", tableId));
-        }
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        applicationResourcesManager.assertDataServicePower(tableStruct.getServiceId(), currentUser.getUserCode());
-        tableStructManager.deleteTableStruct(tableId);
-        DataService dataService = metaDataCache.getDataService(tableStruct.getServiceId());
-        OperationLogCenter.log(OperationLog.create()
-            .module("tableDesign").method("delete")
-            .user(currentUser.getUserCode())
-            .topUnit(dataService != null ? dataService.getTopUnit() : null)
-            .loginIp(WebOptUtils.getRequestAddr(request))
-            .content("删除数据表：" + tableStruct.getTableName() + "(" + tableId + ")"));
-        return ResponseData.makeSuccessResponse();
+        var target = projectResourceWrites.resolve(Set.of(), List.of(tableId), List.of(), List.of());
+        return projectResourceWrites.execute(target, ProjectWriteTargetResolver.expectedGenerations(request), currentUser, () -> {
+            TableStruct tableStruct = tableStructManager.getTableStruct(tableId);
+            if (tableStruct == null) {
+                return ResponseData.makeErrorMessage(604,
+                        getI18nMessage("error.604.object_not_found", request, "TableStruct", tableId));
+            }
+            applicationResourcesManager.assertDataServicePower(tableStruct.getServiceId(), currentUser.getUserCode());
+            tableStructManager.deleteTableStruct(tableId);
+            DataService dataService = metaDataCache.getDataService(tableStruct.getServiceId());
+            OperationLogCenter.log(OperationLog.create()
+                .module("tableDesign").method("delete")
+                .user(currentUser.getUserCode())
+                .topUnit(dataService != null ? dataService.getTopUnit() : null)
+                .loginIp(WebOptUtils.getRequestAddr(request))
+                .content("删除数据表：" + tableStruct.getTableName() + "(" + tableId + ")"));
+            return ResponseData.makeSuccessResponse();
+
+        });
     }
 
     @Operation(summary = "新建表结构数据")
@@ -139,18 +154,22 @@ public class TableDesignController extends BaseController {
             @Parameter(description = "表结构信息", required = true) @RequestBody TableStruct tableStruct,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        applicationResourcesManager.assertDataServicePower(tableStruct.getServiceId(), currentUser.getUserCode());
-        tableStruct.setLastUpdator(currentUser.getUserCode());
-        tableStruct.setLastUpdateTime(DatetimeOpt.currentUtilDate());
-        tableStructManager.saveTableStruct(tableStruct);
-        DataService dataService = metaDataCache.getDataService(tableStruct.getServiceId());
-        OperationLogCenter.log(OperationLog.create()
-            .module("tableDesign").method("create")
-            .user(currentUser.getUserCode())
-            .topUnit(dataService != null ? dataService.getTopUnit() : null)
-            .loginIp(WebOptUtils.getRequestAddr(request))
-            .content("创建数据表：" + tableStruct.getTableName()));
-        return tableStruct;
+        var target = projectResourceWrites.resolve(Set.of(tableStruct.getServiceId()), List.of(), List.of(), List.of());
+        return projectResourceWrites.execute(target, ProjectWriteTargetResolver.expectedGenerations(request), currentUser, () -> {
+            applicationResourcesManager.assertDataServicePower(tableStruct.getServiceId(), currentUser.getUserCode());
+            tableStruct.setLastUpdator(currentUser.getUserCode());
+            tableStruct.setLastUpdateTime(DatetimeOpt.currentUtilDate());
+            tableStructManager.saveTableStruct(tableStruct);
+            DataService dataService = metaDataCache.getDataService(tableStruct.getServiceId());
+            OperationLogCenter.log(OperationLog.create()
+                .module("tableDesign").method("create")
+                .user(currentUser.getUserCode())
+                .topUnit(dataService != null ? dataService.getTopUnit() : null)
+                .loginIp(WebOptUtils.getRequestAddr(request))
+                .content("创建数据表：" + tableStruct.getTableName()));
+            return tableStruct;
+
+        });
     }
 
     @Operation(summary = "根据视图SQL更新字段")
@@ -180,34 +199,48 @@ public class TableDesignController extends BaseController {
             HttpServletRequest request) {
         TableStruct tableStruct = form.toJavaObject(TableStruct.class);
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        TableStruct existing = tableStructManager.getTableStruct(tableStruct.getTableId());
-        if (existing != null) applicationResourcesManager.assertDataServicePower(existing.getServiceId(), currentUser.getUserCode());
-        applicationResourcesManager.assertDataServicePower(tableStruct.getServiceId(), currentUser.getUserCode());
-        tableStruct.setLastUpdator(currentUser.getUserCode());
-        tableStruct.setLastUpdateTime(DatetimeOpt.currentUtilDate());
-        tableStructManager.updateTableStruct(tableStruct, form.getString("expectedFingerprint"));
-        DataService dataService = metaDataCache.getDataService(tableStruct.getServiceId());
-        OperationLogCenter.log(OperationLog.create()
-            .module("tableDesign").method("update")
-            .user(currentUser.getUserCode())
-            .topUnit(dataService != null ? dataService.getTopUnit() : null)
-            .loginIp(WebOptUtils.getRequestAddr(request))
-            .content("修改数据表：" + tableStruct.getTableName()));
-        return ResponseData.makeSuccessResponse();
+        var target = projectResourceWrites.resolve(Set.of(tableStruct.getServiceId()), List.of(tableStruct.getTableId()), List.of(), List.of());
+        return projectResourceWrites.execute(target, ProjectWriteTargetResolver.expectedGenerations(request), currentUser, () -> {
+            TableStruct existing = tableStructManager.getTableStruct(tableStruct.getTableId());
+            if (existing != null) applicationResourcesManager.assertDataServicePower(existing.getServiceId(), currentUser.getUserCode());
+            applicationResourcesManager.assertDataServicePower(tableStruct.getServiceId(), currentUser.getUserCode());
+            tableStruct.setLastUpdator(currentUser.getUserCode());
+            tableStruct.setLastUpdateTime(DatetimeOpt.currentUtilDate());
+            tableStructManager.updateTableStruct(tableStruct, form.getString("expectedFingerprint"));
+            DataService dataService = metaDataCache.getDataService(tableStruct.getServiceId());
+            OperationLogCenter.log(OperationLog.create()
+                .module("tableDesign").method("update")
+                .user(currentUser.getUserCode())
+                .topUnit(dataService != null ? dataService.getTopUnit() : null)
+                .loginIp(WebOptUtils.getRequestAddr(request))
+                .content("修改数据表：" + tableStruct.getTableName()));
+            return ResponseData.makeSuccessResponse();
+
+        });
     }
 
     @Operation(summary = "批量添加草稿字段", description = "tableIds 为草稿 ID；同名字段跳过，不覆盖，不发布")
     @PostMapping("/batchCreateColumns")
     @WrapUpResponseBody
     public JSONArray batchCreateColumns(@RequestBody JSONObject form, HttpServletRequest request) {
-        return tableBatchManager.changeDraftColumns(form, SessionDataUtils.assertGetSessionUser(request).getUserCode(), false);
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        var target = projectResourceWrites.resolve(Set.of(), tableIds(form), List.of(), List.of());
+        return projectResourceWrites.execute(target, ProjectWriteTargetResolver.expectedGenerations(request), currentUser, () -> {
+            return tableBatchManager.changeDraftColumns(form, currentUser.getUserCode(), false);
+
+        });
     }
 
     @Operation(summary = "批量删除草稿字段", description = "tableIds + columnName；不存在的字段跳过，不修改正式元数据或数据库")
     @PutMapping("/batchDeleteColumn")
     @WrapUpResponseBody
     public JSONArray batchDeleteColumns(@RequestBody JSONObject form, HttpServletRequest request) {
-        return tableBatchManager.changeDraftColumns(form, SessionDataUtils.assertGetSessionUser(request).getUserCode(), true);
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        var target = projectResourceWrites.resolve(Set.of(), tableIds(form), List.of(), List.of());
+        return projectResourceWrites.execute(target, ProjectWriteTargetResolver.expectedGenerations(request), currentUser, () -> {
+            return tableBatchManager.changeDraftColumns(form, currentUser.getUserCode(), true);
+
+        });
     }
 
     @Operation(summary = "根据创建表SQL导入字段")
@@ -282,7 +315,7 @@ public class TableDesignController extends BaseController {
             .topUnit(dataService != null ? dataService.getTopUnit() : null)
             .loginIp(WebOptUtils.getRequestAddr(request))
             .content("发布表结构：" + tableStruct.getTableName() + "(" + tableId + ")"));
-        return tableStructManager.publishReviewed(tableId, preview.getString("fingerprint"), currentUser);
+        return tableStructManager.publishReviewed(tableId, preview.getString("fingerprint"), ProjectWriteTargetResolver.expectedGenerations(request), currentUser);
     }
 
     @Operation(summary = "发布数据库表结构", description = "发布数据库下所有待发布表结构")
@@ -300,6 +333,32 @@ public class TableDesignController extends BaseController {
             .topUnit(dataService != null ? dataService.getTopUnit() : null)
             .loginIp(WebOptUtils.getRequestAddr(request))
             .content("发布数据库表结构：" + databaseId));
-        return tableStructManager.publishDatabaseTables(databaseId, body.getJSONArray("targets"), currentUser);
+        return tableStructManager.publishDatabaseTables(databaseId, body.getJSONArray("targets"), ProjectWriteTargetResolver.expectedGenerations(request), currentUser);
     }
+    private static List<String> tableIds(JSONObject form) {
+        JSONArray values = form.getJSONArray("tableIds");
+        if (values == null || values.isEmpty()) throw new com.centit.support.common.ObjectException(
+                com.centit.support.common.ObjectException.DATA_VALIDATE_ERROR,
+                net.locode.platform.framework.common.I18nSupport.getMessage("error.metadata.targets_required"));
+        List<String> result = new ArrayList<>();
+        for (Object value : values) {
+            if (!(value instanceof String id) || id.isBlank()) throw new com.centit.support.common.ObjectException(
+                    com.centit.support.common.ObjectException.DATA_VALIDATE_ERROR,
+                    net.locode.platform.framework.common.I18nSupport.getMessage("error.metadata.targets_required"));
+            result.add(id);
+        }
+        return result;
+    }
+
+    private static Set<String> revertServices(JSONArray targets) {
+        Set<String> result = new java.util.TreeSet<>();
+        if (targets != null) for (Object value : targets) {
+            if (!(value instanceof JSONObject object) || object.getString("resourceId") == null) throw new com.centit.support.common.ObjectException(
+                    com.centit.support.common.ObjectException.DATA_VALIDATE_ERROR,
+                    net.locode.platform.framework.common.I18nSupport.getMessage("error.metadata.targets_required"));
+            result.add(object.getString("resourceId"));
+        }
+        return result;
+    }
+
 }

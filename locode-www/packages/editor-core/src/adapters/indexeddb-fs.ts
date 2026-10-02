@@ -1739,6 +1739,7 @@ export class IndexedDBFileSystemAdapter
         WORKSPACE_META_STORE,
         CONFLICT_STORE,
         CONFLICT_METADATA_STORE,
+        OUTBOX_METADATA_STORE,
       ],
       'readwrite',
     );
@@ -1748,17 +1749,52 @@ export class IndexedDBFileSystemAdapter
     const stateStore = transaction.objectStore(SYNC_STATE_STORE);
     const searchStore = transaction.objectStore(SEARCH_INDEX_STORE);
     const metaStore = transaction.objectStore(WORKSPACE_META_STORE);
-    const [currentNodes, currentStates, contentKeys, revisionRecord] = await Promise.all([
+    const [
+      currentNodes,
+      currentStates,
+      contentKeys,
+      revisionRecord,
+      generationRecord,
+      queued,
+      conflicts,
+    ] = await Promise.all([
       getAll<FSNodeMetadata>(nodeStore),
       getAll<WorkspaceFileSyncState>(stateStore),
       getAllKeys(contentStore),
       getByKey<WorkspaceMetaRecord>(metaStore, 'workspace-sync:revision'),
+      getByKey<WorkspaceMetaRecord>(metaStore, 'workspace-sync:generation'),
+      getAll<WorkspaceOutboxMetadata>(transaction.objectStore(OUTBOX_METADATA_STORE)),
+      getAll<WorkspaceConflictMetadata>(transaction.objectStore(CONFLICT_METADATA_STORE)),
     ]);
+    const currentGeneration = generationRecord?.value;
+    const generationReplacement = options.replaceGeneration !== undefined;
+    const pendingLocal =
+      currentStates.some((state) => !['clean', 'metadata-only'].includes(state.status)) ||
+      queued.length > 0 ||
+      conflicts.length > 0;
+    if (
+      (generationReplacement &&
+        (mode !== 'replace' ||
+          !options.projectVersion ||
+          currentGeneration !== options.replaceGeneration?.expectedGeneration ||
+          pendingLocal)) ||
+      (!generationReplacement &&
+        options.projectVersion &&
+        currentGeneration !== undefined &&
+        currentGeneration !== options.projectVersion.generation)
+    ) {
+      await completion;
+      throw Object.assign(
+        new Error('Project generation changed or local work prevents cache replacement'),
+        { code: 'PROJECT_GENERATION_CHANGED' },
+      );
+    }
     const currentRevision = typeof revisionRecord?.value === 'string' ? revisionRecord.value : '0';
     const incomingRevision = options.revision ?? currentRevision;
     const expectedMatches =
       options.expectedRevision === undefined || options.expectedRevision === currentRevision;
-    const isStale = compareRevision(incomingRevision, currentRevision) < 0;
+    const isStale =
+      !generationReplacement && compareRevision(incomingRevision, currentRevision) < 0;
     if (!expectedMatches || isStale) {
       await completion;
       return {
@@ -1918,7 +1954,10 @@ export class IndexedDBFileSystemAdapter
           (!currentState.remoteContentRevision && Boolean(entry.state.remoteContentRevision))),
       );
       const hasCachedContent =
-        cachedContentIds.has(entry.node.id) && !contentRevisionChanged && !invalidateUntracked;
+        cachedContentIds.has(entry.node.id) &&
+        !contentRevisionChanged &&
+        !invalidateUntracked &&
+        !generationReplacement;
       const nextState: WorkspaceFileSyncState = {
         ...entry.state,
         localRevision: currentState?.localRevision ?? entry.state.localRevision,
@@ -1934,7 +1973,7 @@ export class IndexedDBFileSystemAdapter
       nextStates.set(entry.node.id, nextState);
       occupiedPaths.set(pathKey, entry.node.id);
       appliedRemoteIds.add(entry.node.id);
-      if (contentRevisionChanged || invalidateUntracked) {
+      if (contentRevisionChanged || invalidateUntracked || generationReplacement) {
         invalidatedContentFileIds.push(entry.node.id);
       }
     }
@@ -2027,6 +2066,18 @@ export class IndexedDBFileSystemAdapter
       value: incomingRevision,
       updatedAt: Date.now(),
     } satisfies WorkspaceMetaRecord);
+    if (options.projectVersion) {
+      metaStore.put({
+        key: 'workspace-sync:generation',
+        value: options.projectVersion.generation,
+        updatedAt: Date.now(),
+      } satisfies WorkspaceMetaRecord);
+      metaStore.put({
+        key: 'workspace-sync:project-revision',
+        value: options.projectVersion.projectRevision,
+        updatedAt: Date.now(),
+      } satisfies WorkspaceMetaRecord);
+    }
     await completion;
     return {
       snapshot: await this.getWorkspaceSnapshot(projectId),

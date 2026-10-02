@@ -28,6 +28,7 @@ class WorkspaceSyncManagerImplTest {
     @BeforeEach
     void setUp() {
         manager = new WorkspaceSyncManagerImpl();
+        WorkspaceGateTestFixture.attach(manager);
         documents = Mockito.mock(ApplicationDocumentManager.class);
         workspace = new ApplicationDocument();
         workspace.setDocContent("{\"workspaceSync\":{\"mode\":\"v2\",\"revision\":\"0\"}}");
@@ -57,6 +58,7 @@ class WorkspaceSyncManagerImplTest {
         command.setTransactionId("transaction-1");
         command.setClientId("client-1");
         command.setBaseRevision("0");
+        command.setExpectedGeneration("0");
         command.setOperations(List.of(operation));
         return command;
     }

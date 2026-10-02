@@ -13,25 +13,58 @@ test('browser entry local dependency graph does not import Node builtins', async
     if (visited.has(url.href)) return;
     visited.add(url.href);
     const source = ts.createSourceFile(
-      fileURLToPath(url), await readFile(url, 'utf8'), ts.ScriptTarget.Latest, true,
+      fileURLToPath(url),
+      await readFile(url, 'utf8'),
+      ts.ScriptTarget.Latest,
+      true,
     );
     const imports: string[] = [];
     function collect(node: ts.Node): void {
-      if (ts.isImportDeclaration(node) && !node.importClause?.isTypeOnly && ts.isStringLiteral(node.moduleSpecifier)) {
+      if (
+        ts.isImportDeclaration(node) &&
+        !node.importClause?.isTypeOnly &&
+        ts.isStringLiteral(node.moduleSpecifier)
+      ) {
         const bindings = node.importClause?.namedBindings;
-        if (!node.importClause?.name && bindings && ts.isNamedImports(bindings) && bindings.elements.length > 0 && bindings.elements.every((item) => item.isTypeOnly)) return;
+        if (
+          !node.importClause?.name &&
+          bindings &&
+          ts.isNamedImports(bindings) &&
+          bindings.elements.length > 0 &&
+          bindings.elements.every((item) => item.isTypeOnly)
+        )
+          return;
         imports.push(node.moduleSpecifier.text);
-      } else if (ts.isExportDeclaration(node) && !node.isTypeOnly && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
-        if (node.exportClause && ts.isNamedExports(node.exportClause) && node.exportClause.elements.length > 0 && node.exportClause.elements.every((item) => item.isTypeOnly)) return;
+      } else if (
+        ts.isExportDeclaration(node) &&
+        !node.isTypeOnly &&
+        node.moduleSpecifier &&
+        ts.isStringLiteral(node.moduleSpecifier)
+      ) {
+        if (
+          node.exportClause &&
+          ts.isNamedExports(node.exportClause) &&
+          node.exportClause.elements.length > 0 &&
+          node.exportClause.elements.every((item) => item.isTypeOnly)
+        )
+          return;
         imports.push(node.moduleSpecifier.text);
-      } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword && node.arguments[0] && ts.isStringLiteral(node.arguments[0])) {
+      } else if (
+        ts.isCallExpression(node) &&
+        node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+        node.arguments[0] &&
+        ts.isStringLiteral(node.arguments[0])
+      ) {
         imports.push(node.arguments[0].text);
       }
       ts.forEachChild(node, collect);
     }
     collect(source);
     for (const specifier of imports) {
-      assert.ok(!specifier.startsWith('node:') && !builtins.has(specifier), `${chain.join(' -> ')} -> ${specifier}`);
+      assert.ok(
+        !specifier.startsWith('node:') && !builtins.has(specifier),
+        `${chain.join(' -> ')} -> ${specifier}`,
+      );
       if (specifier.startsWith('.')) {
         const dependency = new URL(specifier.replace(/\.js$/, '.ts'), url);
         await visit(dependency, [...chain, specifier]);

@@ -54,6 +54,8 @@ async function fixture(count = 1, fileType: 'page' | 'db' = 'page') {
   const request = vi.fn(async (path: string, options?: LocodeRequestOptions) => {
     if (path.endsWith('/snapshot'))
       return {
+        generation: '0',
+        projectRevision: '0',
         applicationId: projectId,
         mode: 'v2',
         revision: String(revision),
@@ -72,7 +74,14 @@ async function fixture(count = 1, fileType: 'page' | 'db' = 'page') {
         },
       };
     if (path.includes('/changes'))
-      return { mode: 'v2', revision: String(revision), changes: [], resetRequired: false };
+      return {
+        generation: '0',
+        projectRevision: '0',
+        mode: 'v2',
+        revision: String(revision),
+        changes: [],
+        resetRequired: false,
+      };
     if (path.endsWith('/contents:batch')) {
       const requested = options?.body as Array<{ remoteId: string }>;
       return {
@@ -128,6 +137,8 @@ async function fixture(count = 1, fileType: 'page' | 'db' = 'page') {
         return node;
       });
       const result = {
+        generation: '0',
+        projectRevision: '0',
         status: 'committed',
         applicationId: projectId,
         operationId: command.operationId,

@@ -190,6 +190,7 @@ test('a verified application remains usable when a later directory refresh fails
       if (parsed.pathname.endsWith('/app/workspace/app-a/snapshot')) {
         return jsonResponse({
           mode: 'v2',
+          generation: '7',
           revision: '0',
           fileTree: {
             version: 1,
@@ -353,6 +354,7 @@ function createTwoApplicationRuntime(
       if (workspaceMatch)
         return jsonResponse({
           mode: 'v2',
+          generation: '7',
           revision: '0',
           fileTree: { version: 1, applicationId: workspaceMatch[1], nodes: [], tombstones: [] },
         });
@@ -386,6 +388,21 @@ function createTwoApplicationRuntime(
 }
 
 function jsonResponse(data: unknown): Response {
+  const fixtureEnvelope = data as { data?: Record<string, unknown> };
+  const fixtureData = fixtureEnvelope?.data ?? (data as Record<string, unknown>);
+  if (fixtureData && typeof fixtureData === 'object' && !Array.isArray(fixtureData)) {
+    const data = fixtureData;
+    if (
+      data.mode === 'v2' ||
+      (data.applicationId &&
+        !data.moduleId &&
+        !data.pageId &&
+        !data.optApiId &&
+        !data.flowCode &&
+        !data.docId)
+    )
+      data.generation = '7';
+  }
   return new Response(JSON.stringify({ code: 0, data }), {
     status: 200,
     headers: { 'Content-Type': 'application/json' },

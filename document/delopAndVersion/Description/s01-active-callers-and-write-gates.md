@@ -72,6 +72,8 @@
 
 ## 4. Outbox 与 generation 改造合同
 
+以下路径/字段缺口为 S01 实施前基线，不代表当前 S08-A 已落盘源码。
+
 ### 4.1 现有能力必须保留
 
 - `workspace-sync-protocol.ts:79` 的命令有 operationId、transactionId、clientId、baseRevision；`:27` snapshot 返回 workspace revision；`:220` 查询原提交回执。当前协议未定义项目 generation。
@@ -90,7 +92,11 @@
 6. 恢复/导入成功后重建 workspace、VFS、DraftLink 和会话基线，失效旧任务；不能只调用 `workspace.refreshRemote` 或刷新文件树解除冻结。其他旧标签页由后端拒绝旧 generation。
 7. 客户端发起项目操作前持久保存幂等键；超时/断网保持冻结并按原键/operationId 查询。读取和备份导出仍允许；确认成功后重载，确认未落库或已完整回滚才解除冻结。不得把 unknown 当未提交并换 ID 重试。
 
-上述是待实现合同。当前 workspace/Outbox 测试能验证已有机制，不能充当新项目 generation 已落地的证据。
+S08-A 前端已落盘并定向验证：Workspace snapshot/changes/commit/reconcile 读取 `generation/projectRevision` 原生字符串；创建 commit/reconcile 时冻结 `expectedGeneration`，Outbox payload 与元数据同存原值。缺少原证据、代数改变和机器写门禁拒绝不会走网络自动重试；不确定发送与回执仍保留原身份/载荷。旧 preparing 队列在核实 generation 前不会删掉或激活，也不再自动删除旧 generated DB 缓存请求。
+
+已打开编辑器见新代数保持阻断。仅无待同步和冲突内容的冷启动可替换缓存代数；核心 `applyRemoteMetadataSnapshot` 的 `projectVersion/replaceGeneration` 在同一真实 IndexedDB 事务检查旧锚点、队列、冲突、文件状态，替换目录与较低 Workspace revision、失效 tracked 正文并保存新锚点。事务内出现本地工作或代数竞争时完整拒绝。
+
+证据是新增 `workspace-project-generation.test.ts`、`workspace-sync-outbox.test.ts` 和 `indexeddb-generation.test.ts`，以及现有目录修复/排序/保存竞争/未知回执测试；3 包 typecheck、files 修复窗口与插件边界验证已通过。具体测试数/命令见当前会话进度记录。本段记录 S08-A 当时结果；普通领域、共享资源、MCP 和真实 replacement 的后续接线见第 8 节，完整 S08 与真实 TestDB 验收仍未完成。
 
 ## 5. 旧 Git / Version / Exchange 的替换与复用
 
@@ -153,4 +159,16 @@
 
 实施对应直写接线时按当前源码核对路由，例如 `admin-command-bindings.ts:1045` 的 `/res/table/updateFromSql` 对应 `TableDesignController.java:214`；不能根据旧 README 猜路由或新增兼容 alias。此处不修改实现，实际可用性由对应测试确认。
 
-本文件交付表示已完成本次定向调用盘点与接入清单，并按用户确认明确了旧版本/Git 接口的直接替换决定。未验证远端代理或真实 UI；未新增任何 generation 实现。实施人需更新改动处的实际路径、测试结果与仍未覆盖的活动入口。其他领域/Workspace/MCP 调用继续以源码和实际运行证据为准，不能将旧版本/Git 接口未使用的事实扩大到这些入口。
+本文件的 S01 交付表示完成定向调用盘点与接入清单，明确旧版本/Git 接口直接替换决定；它本身不是 generation 实现或实际运行验收。后续实现证据见第 8 节与当前进度。其他领域/Workspace/MCP 调用继续以源码和实际运行证据为准，不能将旧版本/Git 接口未使用的事实扩大到这些入口。
+
+## 8. 2026-10-02 当前实际接线
+
+单项目设计写使用初次读取或编辑任务创建时的 `X-Project-Generation`。已接 Workspace、页面/API/流程/文档、设置、模块/流程上下文、scope、i18n、资源绑定与本体六个实际写路由。Controller 先以 NOT_SUPPORTED 定位真实原键，再在 App 行锁与平台事务内重核归属；不以 body.applicationId 代替证明。
+
+共享 Role/RolePower 和 table/meta 写请求使用唯一 `X-Project-Generations`，值为 JSON 对象 `{applicationId: canonicalDecimalString}`，缺失、number、溢出或真实影响项目集合改变均拒绝。角色基线读取为 `/sys/power/role/{roleCode}/writeState`、`/sys/power/application/{applicationId}/writeState`；资源基线读取为 `/res/service/{serviceId}/write-state`。基线在读取时冻结，写入和重试不查询新代数。租户角色锁真实租户 App 集合，实际计数依据原生权限和 typed Flow、本体角色引用；UserRole 仍为运行配置。
+
+表/列/关系保存、回退、发布及元数据同步按真实旧、新服务及 relation 端点定位，App 排序锁后再锁资源服务、表和关系。资源关联建立/移除也锁同一服务行；仅实际变化服务所关联的 App 计数。`updateViewSql`、`updateFromSql` 只解析内存 PO，不执行 DAO 写；表发布预览已移除状态自愈写入。正常物理发布仍有数据库外部副作用，恢复/导入不调用它。
+
+前端 shell/native database client 与 MCP 都冻结原 App map；replacement 后新宿主更换 client，旧异步任务仍保留旧 client/map。真实 `withProjectReplacement` 已接干净编辑器、outbox/conflict 保护及 IndexedDB CAS；未知结果保留原操作身份并冻结。工作台已接更新确认后的重新预检，使用原 revision/generation。MCP 最终 627 项中 626 通过、1 既有跳过；前端与 Java 定向验证及未部署边界见[当前进度](../process/project-version-and-release-progress.md)。
+
+FULL RESTORE 原键内部事务及版本事务内准确采集已验证，持久双包编排、结果产物冻结、向前 Git 与公开路由尚未接线；不能据此宣称恢复或一期实际验收完成。

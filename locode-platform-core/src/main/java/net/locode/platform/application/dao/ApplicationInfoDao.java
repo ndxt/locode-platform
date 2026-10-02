@@ -33,6 +33,19 @@ public class ApplicationInfoDao extends BaseDaoImpl<ApplicationInfo, String> {
         return rows == null || rows.isEmpty() ? null : rows.get(0);
     }
 
+    /** 统一写门禁在同平台事务内唯一更新研发计数；普通内容写只增revision，版本写另增generation。 */
+    public int advanceContentCounters(String applicationId, String expectedProjectIdentity, Long expectedRevision,
+                                      Long expectedGeneration, boolean advanceGeneration, String userCode) {
+        if (expectedProjectIdentity == null || expectedRevision == null || expectedRevision < 0 || expectedRevision == Long.MAX_VALUE
+                || expectedGeneration == null || expectedGeneration < 0 || advanceGeneration && expectedGeneration == Long.MAX_VALUE) return 0;
+        return DatabaseOptUtils.doExecuteSql(this,
+                "update F_APPLICATION_INFO set PROJECT_REVISION = PROJECT_REVISION + 1, "
+                        + (advanceGeneration ? "GENERATION = GENERATION + 1, " : "")
+                        + "LAST_UPDATOR = ?, LAST_UPDATE_TIME = ? where APPLICATION_ID = ? and PROJECT_IDENTITY = ? "
+                        + "and PROJECT_REVISION = ? and GENERATION = ? and APP_STATUS = 'T'",
+                new Object[]{userCode, DatetimeOpt.currentUtilDate(), applicationId, expectedProjectIdentity, expectedRevision, expectedGeneration});
+    }
+
     /** 仅供专用Git配置Manager调用；不更新项目身份、运行配置或项目revision。 */
     public int updateGitConfiguration(String applicationId, Long expectedRevision,
                                       JSONObject gitConfig, String userCode) {
@@ -60,12 +73,11 @@ public class ApplicationInfoDao extends BaseDaoImpl<ApplicationInfo, String> {
             }
         }
         if (assignments.isEmpty()) return 0;
-        assignments.add("PROJECT_REVISION = PROJECT_REVISION + 1");
         assignments.add("LAST_UPDATOR = ?"); parameters.add(application.getLastUpdator());
         assignments.add("LAST_UPDATE_TIME = ?"); parameters.add(application.getLastUpdateTime());
         parameters.add(application.getApplicationId()); parameters.add(expectedProjectRevision);
         return DatabaseOptUtils.doExecuteSql(this, "update F_APPLICATION_INFO set " + String.join(", ", assignments)
-                        + " where APPLICATION_ID = ? and PROJECT_REVISION = ?", parameters.toArray());
+                        + " where APPLICATION_ID = ? and PROJECT_REVISION = ? and APP_STATUS = 'T'", parameters.toArray());
     }
 
     /** 一次性显式迁移专用CAS，禁止用于普通项目保存。 */

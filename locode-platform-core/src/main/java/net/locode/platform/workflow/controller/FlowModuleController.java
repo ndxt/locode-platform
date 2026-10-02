@@ -5,6 +5,10 @@ import com.centit.support.database.utils.PageDesc;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.application.service.ProjectWriteGateManager;
+import net.locode.platform.application.service.ProjectWriteTargetResolver;
+import org.springframework.transaction.annotation.Transactional;
 import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.application.service.ModuleManager;
 import net.locode.platform.framework.common.I18nSupport;
@@ -12,6 +16,7 @@ import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
+import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.workflow.po.FlowOrganizeDefine;
 import net.locode.platform.workflow.po.FlowRoleDefine;
 import net.locode.platform.workflow.po.FlowStageDefine;
@@ -28,6 +33,9 @@ import java.util.List;
 @Controller
 @RequestMapping("/flow/module")
 public class FlowModuleController extends BaseController {
+    @Autowired private ProjectWriteGateManager projectWriteGateManager;
+    @Autowired private ProjectWriteTargetResolver projectWriteTargetResolver;
+
 
     @Autowired
     private FlowModuleManager flowModuleManager;
@@ -61,34 +69,61 @@ public class FlowModuleController extends BaseController {
     @Operation(summary = "新增流程角色定义")
     @PostMapping("/role")
     @WrapUpResponseBody
+    @Transactional
     public FlowRoleDefine saveFlowRoleDefine(@RequestBody FlowRoleDefine roleDefine, HttpServletRequest request) {
-        FlowOptAuthUtil.assertAndLogModule(moduleManager, applicationManager, roleDefine.getModuleId(), request, true,
-            "workflow", "create", "创建流程角色定义：" + roleDefine.getRoleCode());
-        flowModuleManager.saveFlowRoleDefine(roleDefine);
-        return roleDefine;
+        String writeExpectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
+        UserInfo writeUser = SessionDataUtils.assertGetSessionUser(request);
+        String writeApplicationId = projectWriteTargetResolver.resourceApplication("module", roleDefine.getModuleId(), request);
+        return projectWriteGateManager.execute(writeApplicationId, writeExpectedGeneration, writeUser, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
+            projectWriteTargetResolver.assertResourceScope(writeApplicationId, "module", roleDefine.getModuleId(), request);
+            FlowOptAuthUtil.assertAndLogModule(moduleManager, applicationManager, roleDefine.getModuleId(), request, true,
+                "workflow", "create", "创建流程角色定义：" + roleDefine.getRoleCode());
+            flowModuleManager.saveFlowRoleDefine(roleDefine);
+            projectWriteGateManager.markChanged(writeApplicationId);
+            return roleDefine;
+
+        });
     }
 
     @Operation(summary = "更新流程角色定义")
     @PutMapping("/role")
     @WrapUpResponseBody
+    @Transactional
     public ResponseData updateFlowRoleDefine(@RequestBody FlowRoleDefine roleDefine, HttpServletRequest request) {
-        FlowOptAuthUtil.assertAndLogModule(moduleManager, applicationManager, roleDefine.getModuleId(), request, true,
-            "workflow", "update", "修改流程角色定义：" + roleDefine.getRoleCode());
-        flowModuleManager.updateFlowRoleDefine(roleDefine);
-        return ResponseData.makeSuccessResponse();
+        String writeExpectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
+        UserInfo writeUser = SessionDataUtils.assertGetSessionUser(request);
+        String writeApplicationId = projectWriteTargetResolver.resourceApplication("module", roleDefine.getModuleId(), request);
+        return projectWriteGateManager.execute(writeApplicationId, writeExpectedGeneration, writeUser, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
+            projectWriteTargetResolver.assertResourceScope(writeApplicationId, "module", roleDefine.getModuleId(), request);
+            FlowOptAuthUtil.assertAndLogModule(moduleManager, applicationManager, roleDefine.getModuleId(), request, true,
+                "workflow", "update", "修改流程角色定义：" + roleDefine.getRoleCode());
+            flowModuleManager.updateFlowRoleDefine(roleDefine);
+            projectWriteGateManager.markChanged(writeApplicationId);
+            return ResponseData.makeSuccessResponse();
+
+        });
     }
 
     @Operation(summary = "删除流程角色定义")
     @DeleteMapping("/role/{moduleId}/{roleCode}")
     @WrapUpResponseBody
+    @Transactional
     public ResponseData deleteFlowRoleDefine(
             @PathVariable String moduleId,
             @PathVariable String roleCode,
             HttpServletRequest request) {
-        FlowOptAuthUtil.assertAndLogModule(moduleManager, applicationManager, moduleId, request, true,
-            "workflow", "delete", "删除流程角色定义：" + roleCode);
-        flowModuleManager.deleteFlowRoleDefine(moduleId, roleCode);
-        return ResponseData.makeSuccessResponse();
+        String writeExpectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
+        UserInfo writeUser = SessionDataUtils.assertGetSessionUser(request);
+        String writeApplicationId = projectWriteTargetResolver.resourceApplication("module", moduleId, request);
+        return projectWriteGateManager.execute(writeApplicationId, writeExpectedGeneration, writeUser, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
+            projectWriteTargetResolver.assertResourceScope(writeApplicationId, "module", moduleId, request);
+            FlowOptAuthUtil.assertAndLogModule(moduleManager, applicationManager, moduleId, request, true,
+                "workflow", "delete", "删除流程角色定义：" + roleCode);
+            flowModuleManager.deleteFlowRoleDefine(moduleId, roleCode);
+            projectWriteGateManager.markChanged(writeApplicationId);
+            return ResponseData.makeSuccessResponse();
+
+        });
     }
 
     @Operation(summary = "获取模块变量定义列表")
@@ -114,34 +149,61 @@ public class FlowModuleController extends BaseController {
     @Operation(summary = "新增流程变量定义")
     @PostMapping("/variable")
     @WrapUpResponseBody
+    @Transactional
     public FlowVariableDefine saveFlowVariableDefine(@RequestBody FlowVariableDefine variableDefine, HttpServletRequest request) {
-        FlowOptAuthUtil.assertAndLogModule(moduleManager, applicationManager, variableDefine.getModuleId(), request, true,
-            "workflow", "create", "创建流程变量定义：" + variableDefine.getVarName());
-        flowModuleManager.saveFlowVariableDefine(variableDefine);
-        return variableDefine;
+        String writeExpectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
+        UserInfo writeUser = SessionDataUtils.assertGetSessionUser(request);
+        String writeApplicationId = projectWriteTargetResolver.resourceApplication("module", variableDefine.getModuleId(), request);
+        return projectWriteGateManager.execute(writeApplicationId, writeExpectedGeneration, writeUser, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
+            projectWriteTargetResolver.assertResourceScope(writeApplicationId, "module", variableDefine.getModuleId(), request);
+            FlowOptAuthUtil.assertAndLogModule(moduleManager, applicationManager, variableDefine.getModuleId(), request, true,
+                "workflow", "create", "创建流程变量定义：" + variableDefine.getVarName());
+            flowModuleManager.saveFlowVariableDefine(variableDefine);
+            projectWriteGateManager.markChanged(writeApplicationId);
+            return variableDefine;
+
+        });
     }
 
     @Operation(summary = "更新流程变量定义")
     @PutMapping("/variable")
     @WrapUpResponseBody
+    @Transactional
     public ResponseData updateFlowVariableDefine(@RequestBody FlowVariableDefine variableDefine, HttpServletRequest request) {
-        FlowOptAuthUtil.assertAndLogModule(moduleManager, applicationManager, variableDefine.getModuleId(), request, true,
-            "workflow", "update", "修改流程变量定义：" + variableDefine.getVarName());
-        flowModuleManager.updateFlowVariableDefine(variableDefine);
-        return ResponseData.makeSuccessResponse();
+        String writeExpectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
+        UserInfo writeUser = SessionDataUtils.assertGetSessionUser(request);
+        String writeApplicationId = projectWriteTargetResolver.resourceApplication("module", variableDefine.getModuleId(), request);
+        return projectWriteGateManager.execute(writeApplicationId, writeExpectedGeneration, writeUser, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
+            projectWriteTargetResolver.assertResourceScope(writeApplicationId, "module", variableDefine.getModuleId(), request);
+            FlowOptAuthUtil.assertAndLogModule(moduleManager, applicationManager, variableDefine.getModuleId(), request, true,
+                "workflow", "update", "修改流程变量定义：" + variableDefine.getVarName());
+            flowModuleManager.updateFlowVariableDefine(variableDefine);
+            projectWriteGateManager.markChanged(writeApplicationId);
+            return ResponseData.makeSuccessResponse();
+
+        });
     }
 
     @Operation(summary = "删除流程变量定义")
     @DeleteMapping("/variable/{moduleId}/{varName}")
     @WrapUpResponseBody
+    @Transactional
     public ResponseData deleteFlowVariableDefine(
             @PathVariable String moduleId,
             @PathVariable String varName,
             HttpServletRequest request) {
-        FlowOptAuthUtil.assertAndLogModule(moduleManager, applicationManager, moduleId, request, true,
-            "workflow", "delete", "删除流程变量定义：" + varName);
-        flowModuleManager.deleteFlowVariableDefine(moduleId, varName);
-        return ResponseData.makeSuccessResponse();
+        String writeExpectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
+        UserInfo writeUser = SessionDataUtils.assertGetSessionUser(request);
+        String writeApplicationId = projectWriteTargetResolver.resourceApplication("module", moduleId, request);
+        return projectWriteGateManager.execute(writeApplicationId, writeExpectedGeneration, writeUser, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
+            projectWriteTargetResolver.assertResourceScope(writeApplicationId, "module", moduleId, request);
+            FlowOptAuthUtil.assertAndLogModule(moduleManager, applicationManager, moduleId, request, true,
+                "workflow", "delete", "删除流程变量定义：" + varName);
+            flowModuleManager.deleteFlowVariableDefine(moduleId, varName);
+            projectWriteGateManager.markChanged(writeApplicationId);
+            return ResponseData.makeSuccessResponse();
+
+        });
     }
 
     @Operation(summary = "获取模块阶段定义列表")
@@ -167,34 +229,61 @@ public class FlowModuleController extends BaseController {
     @Operation(summary = "新增流程阶段定义")
     @PostMapping("/stage")
     @WrapUpResponseBody
+    @Transactional
     public FlowStageDefine saveFlowStageDefine(@RequestBody FlowStageDefine stageDefine, HttpServletRequest request) {
-        FlowOptAuthUtil.assertAndLogModule(moduleManager, applicationManager, stageDefine.getModuleId(), request, true,
-            "workflow", "create", "创建流程阶段定义：" + stageDefine.getStageCode());
-        flowModuleManager.saveFlowStageDefine(stageDefine);
-        return stageDefine;
+        String writeExpectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
+        UserInfo writeUser = SessionDataUtils.assertGetSessionUser(request);
+        String writeApplicationId = projectWriteTargetResolver.resourceApplication("module", stageDefine.getModuleId(), request);
+        return projectWriteGateManager.execute(writeApplicationId, writeExpectedGeneration, writeUser, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
+            projectWriteTargetResolver.assertResourceScope(writeApplicationId, "module", stageDefine.getModuleId(), request);
+            FlowOptAuthUtil.assertAndLogModule(moduleManager, applicationManager, stageDefine.getModuleId(), request, true,
+                "workflow", "create", "创建流程阶段定义：" + stageDefine.getStageCode());
+            flowModuleManager.saveFlowStageDefine(stageDefine);
+            projectWriteGateManager.markChanged(writeApplicationId);
+            return stageDefine;
+
+        });
     }
 
     @Operation(summary = "更新流程阶段定义")
     @PutMapping("/stage")
     @WrapUpResponseBody
+    @Transactional
     public ResponseData updateFlowStageDefine(@RequestBody FlowStageDefine stageDefine, HttpServletRequest request) {
-        FlowOptAuthUtil.assertAndLogModule(moduleManager, applicationManager, stageDefine.getModuleId(), request, true,
-            "workflow", "update", "修改流程阶段定义：" + stageDefine.getStageCode());
-        flowModuleManager.updateFlowStageDefine(stageDefine);
-        return ResponseData.makeSuccessResponse();
+        String writeExpectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
+        UserInfo writeUser = SessionDataUtils.assertGetSessionUser(request);
+        String writeApplicationId = projectWriteTargetResolver.resourceApplication("module", stageDefine.getModuleId(), request);
+        return projectWriteGateManager.execute(writeApplicationId, writeExpectedGeneration, writeUser, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
+            projectWriteTargetResolver.assertResourceScope(writeApplicationId, "module", stageDefine.getModuleId(), request);
+            FlowOptAuthUtil.assertAndLogModule(moduleManager, applicationManager, stageDefine.getModuleId(), request, true,
+                "workflow", "update", "修改流程阶段定义：" + stageDefine.getStageCode());
+            flowModuleManager.updateFlowStageDefine(stageDefine);
+            projectWriteGateManager.markChanged(writeApplicationId);
+            return ResponseData.makeSuccessResponse();
+
+        });
     }
 
     @Operation(summary = "删除流程阶段定义")
     @DeleteMapping("/stage/{moduleId}/{stageCode}")
     @WrapUpResponseBody
+    @Transactional
     public ResponseData deleteFlowStageDefine(
             @PathVariable String moduleId,
             @PathVariable String stageCode,
             HttpServletRequest request) {
-        FlowOptAuthUtil.assertAndLogModule(moduleManager, applicationManager, moduleId, request, true,
-            "workflow", "delete", "删除流程阶段定义：" + stageCode);
-        flowModuleManager.deleteFlowStageDefineById(moduleId, stageCode);
-        return ResponseData.makeSuccessResponse();
+        String writeExpectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
+        UserInfo writeUser = SessionDataUtils.assertGetSessionUser(request);
+        String writeApplicationId = projectWriteTargetResolver.resourceApplication("module", moduleId, request);
+        return projectWriteGateManager.execute(writeApplicationId, writeExpectedGeneration, writeUser, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
+            projectWriteTargetResolver.assertResourceScope(writeApplicationId, "module", moduleId, request);
+            FlowOptAuthUtil.assertAndLogModule(moduleManager, applicationManager, moduleId, request, true,
+                "workflow", "delete", "删除流程阶段定义：" + stageCode);
+            flowModuleManager.deleteFlowStageDefineById(moduleId, stageCode);
+            projectWriteGateManager.markChanged(writeApplicationId);
+            return ResponseData.makeSuccessResponse();
+
+        });
     }
 
     @Operation(summary = "获取模块机构定义列表")
@@ -220,34 +309,61 @@ public class FlowModuleController extends BaseController {
     @Operation(summary = "新增流程机构定义")
     @PostMapping("/organize")
     @WrapUpResponseBody
+    @Transactional
     public FlowOrganizeDefine saveFlowOrganizeDefine(@RequestBody FlowOrganizeDefine organizeDefine, HttpServletRequest request) {
-        FlowOptAuthUtil.assertAndLogModule(moduleManager, applicationManager, organizeDefine.getModuleId(), request, true,
-            "workflow", "create", "创建流程机构定义：" + organizeDefine.getRoleCode());
-        flowModuleManager.saveFlowOrganizeDefine(organizeDefine);
-        return organizeDefine;
+        String writeExpectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
+        UserInfo writeUser = SessionDataUtils.assertGetSessionUser(request);
+        String writeApplicationId = projectWriteTargetResolver.resourceApplication("module", organizeDefine.getModuleId(), request);
+        return projectWriteGateManager.execute(writeApplicationId, writeExpectedGeneration, writeUser, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
+            projectWriteTargetResolver.assertResourceScope(writeApplicationId, "module", organizeDefine.getModuleId(), request);
+            FlowOptAuthUtil.assertAndLogModule(moduleManager, applicationManager, organizeDefine.getModuleId(), request, true,
+                "workflow", "create", "创建流程机构定义：" + organizeDefine.getRoleCode());
+            flowModuleManager.saveFlowOrganizeDefine(organizeDefine);
+            projectWriteGateManager.markChanged(writeApplicationId);
+            return organizeDefine;
+
+        });
     }
 
     @Operation(summary = "更新流程机构定义")
     @PutMapping("/organize")
     @WrapUpResponseBody
+    @Transactional
     public ResponseData updateFlowOrganizeDefine(@RequestBody FlowOrganizeDefine organizeDefine, HttpServletRequest request) {
-        FlowOptAuthUtil.assertAndLogModule(moduleManager, applicationManager, organizeDefine.getModuleId(), request, true,
-            "workflow", "update", "修改流程机构定义：" + organizeDefine.getRoleCode());
-        flowModuleManager.updateFlowOrganizeDefine(organizeDefine);
-        return ResponseData.makeSuccessResponse();
+        String writeExpectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
+        UserInfo writeUser = SessionDataUtils.assertGetSessionUser(request);
+        String writeApplicationId = projectWriteTargetResolver.resourceApplication("module", organizeDefine.getModuleId(), request);
+        return projectWriteGateManager.execute(writeApplicationId, writeExpectedGeneration, writeUser, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
+            projectWriteTargetResolver.assertResourceScope(writeApplicationId, "module", organizeDefine.getModuleId(), request);
+            FlowOptAuthUtil.assertAndLogModule(moduleManager, applicationManager, organizeDefine.getModuleId(), request, true,
+                "workflow", "update", "修改流程机构定义：" + organizeDefine.getRoleCode());
+            flowModuleManager.updateFlowOrganizeDefine(organizeDefine);
+            projectWriteGateManager.markChanged(writeApplicationId);
+            return ResponseData.makeSuccessResponse();
+
+        });
     }
 
     @Operation(summary = "删除流程机构定义")
     @DeleteMapping("/organize/{moduleId}/{roleCode}")
     @WrapUpResponseBody
+    @Transactional
     public ResponseData deleteFlowOrganizeDefine(
             @PathVariable String moduleId,
             @PathVariable String roleCode,
             HttpServletRequest request) {
-        FlowOptAuthUtil.assertAndLogModule(moduleManager, applicationManager, moduleId, request, true,
-            "workflow", "delete", "删除流程机构定义：" + roleCode);
-        flowModuleManager.deleteFlowOrganizeDefineById(moduleId, roleCode);
-        return ResponseData.makeSuccessResponse();
+        String writeExpectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
+        UserInfo writeUser = SessionDataUtils.assertGetSessionUser(request);
+        String writeApplicationId = projectWriteTargetResolver.resourceApplication("module", moduleId, request);
+        return projectWriteGateManager.execute(writeApplicationId, writeExpectedGeneration, writeUser, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
+            projectWriteTargetResolver.assertResourceScope(writeApplicationId, "module", moduleId, request);
+            FlowOptAuthUtil.assertAndLogModule(moduleManager, applicationManager, moduleId, request, true,
+                "workflow", "delete", "删除流程机构定义：" + roleCode);
+            flowModuleManager.deleteFlowOrganizeDefineById(moduleId, roleCode);
+            projectWriteGateManager.markChanged(writeApplicationId);
+            return ResponseData.makeSuccessResponse();
+
+        });
     }
 
     private <T> List<T> page(List<T> records, PageDesc pageDesc) {

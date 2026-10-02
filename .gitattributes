@@ -1,0 +1,3 @@
+# Archive fixtures declare hashes of their exact stored bytes.
+locode-platform-core/src/test/resources/project-version-v2/full-package/** -text
+locode-platform-core/src/test/resources/project-version-v2/partial-package/** -text

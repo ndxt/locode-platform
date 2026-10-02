@@ -100,6 +100,77 @@ describe('useWorkspaceHost', () => {
     vi.useRealTimers();
   });
 
+  it('refuses inactive dirty sessions before the replacement action and closes clean file tabs after adoption', async () => {
+    Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: {} });
+    useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState());
+    const tabs = new TabManager();
+    tabs.openTab('page', {
+      fileName: '申请',
+      filePath: '/申请.page',
+      fileType: 'page',
+      isDirty: false,
+    });
+    tabs.openWorkbenchTab('version', {
+      viewId: 'project.version',
+      title: '项目版本',
+      isDirty: false,
+    });
+    const sessions = new DocumentSessionManager();
+    sessions.ensureSession({
+      fileId: 'inactive',
+      fileType: 'md',
+      content: 'local work',
+      dirty: true,
+    });
+    const action = vi.fn(async () => ({ state: 'SUCCEEDED', dbApplied: true, generation: '1' }));
+    const execute = vi.fn(async (id: string, payload?: unknown) => {
+      if (id === 'tab.close') {
+        const { fileId } = payload as { fileId: string };
+        tabs.closeTab(fileId);
+        sessions.removeSession(fileId);
+      }
+    });
+    const replace = vi.fn(
+      async (
+        _project: string,
+        generation: string,
+        work: typeof action,
+        close: () => Promise<void>,
+      ) => {
+        expect(generation).toBe('0');
+        const receipt = await work();
+        await close();
+        return receipt;
+      },
+    );
+    const vfs = { ...createVfs(), withProjectReplacement: replace };
+    const { result } = renderWorkspaceHost({
+      appMode: 'shell',
+      activeProjectId: 'project',
+      activeScenarioSnapshot: createSnapshot('scenario'),
+      consumePendingMigration: () => null,
+      fileEditor: { commands: { execute }, sessions },
+      shellSnapshot: createSnapshot('shell'),
+      tabManager: tabs,
+      vfs,
+      createEmptySchema: () => createSchema('empty'),
+      messages: createMessages(),
+      notifications: { warning: vi.fn(), error: vi.fn(), success: vi.fn() },
+    });
+    await waitFor(() => expect(result.current.vfsInitialized).toBe(true));
+    await expect(result.current.withProjectReplacement('0', action)).rejects.toThrow('未保存');
+    expect(action).not.toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
+    sessions.removeSession('inactive');
+    await act(async () => {
+      await result.current.withProjectReplacement('0', action);
+    });
+    expect(tabs.getTabs().map((tab) => tab.fileId)).toEqual(['workbench:version']);
+    expect(execute).toHaveBeenCalledWith('editor.restoreSnapshot', {
+      snapshot: { schema: createSchema('empty'), isDirty: false },
+    });
+  });
+
   it('lets confirmed recovery own related VFS notifications until sessions are reloaded', async () => {
     Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: {} });
     useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState());

@@ -15,6 +15,7 @@ const revisions = { '': 2, details: 1 };
 const snapshot = {
   applicationId: 'app',
   revision: '12',
+  generation: '9007199254740993',
   fileTree: { nodes: [{ id: 'local-file', remoteId: 'server-doc', fileType: 'ontology' }] },
 };
 const stagedReceipt = {
@@ -44,7 +45,12 @@ function backendWith(overrides: Record<string, unknown> = {}) {
     if (value instanceof Error) throw value;
     return typeof value === 'function' ? value() : value;
   });
-  return { applicationId: 'app', topUnit: 'tenant', request };
+  return {
+    applicationId: 'app',
+    topUnit: 'tenant',
+    request,
+    captureProjectGeneration: () => '9007199254740993',
+  };
 }
 function setup(
   backend = backendWith(),
@@ -90,6 +96,35 @@ describe('model review checkpoint', () => {
       { content: saved, readOnly },
     );
   }
+  it('keeps the checked generation for approval when the host baseline changes afterward', async () => {
+    const app = approvalSetup();
+    check();
+    await screen.findByText(/此修订没有诊断/);
+    app.backend.captureProjectGeneration = () => '9007199254740994';
+    await fillReview();
+    fireEvent.click(submitButton());
+    await screen.findByText(/评审已确认：/);
+    expect(app.backend.request).toHaveBeenLastCalledWith('/app/ontology/draft/approve/app/sales', {
+      method: 'POST',
+      headers: { 'X-Project-Generation': '9007199254740993' },
+      body: { reviewId: 'saved-review', contentHash: 'saved-hash', comment: '已核对' },
+    });
+  });
+  it('rejects a newer workspace generation without replacing the original editor baseline', async () => {
+    const app = setup(
+      backendWith({
+        '/app/workspace/app/snapshot': { ...snapshot, generation: '9007199254740994' },
+      }),
+    );
+    check();
+    expect((await screen.findByRole('alert')).textContent).toContain('项目版本已变化');
+    expect(app.backend.captureProjectGeneration()).toBe('9007199254740993');
+    expect(
+      app.backend.request.mock.calls.some(
+        ([path]) => path.includes('/stage/') || path.includes('/approve/'),
+      ),
+    ).toBe(false);
+  });
   it('checks nothing automatically after a save; the technical check is a click', async () => {
     const app = setup();
     // Clean, connected, ready — and still no request until the user clicks.
@@ -128,6 +163,7 @@ describe('model review checkpoint', () => {
     ).toHaveLength(0);
     expect(app.backend.request).toHaveBeenLastCalledWith('/app/ontology/draft/approve/app/sales', {
       method: 'POST',
+      headers: { 'X-Project-Generation': '9007199254740993' },
       body: { reviewId: 'saved-review', contentHash: 'saved-hash', comment: '已核对需求和模型' },
     });
     expect(app.backend.request.mock.calls.some(([path]) => path.includes('/publish'))).toBe(false);
@@ -155,6 +191,7 @@ describe('model review checkpoint', () => {
       '/app/ontology/draft/stage/app/sales',
       {
         method: 'POST',
+        headers: { 'X-Project-Generation': '9007199254740993' },
         body: { expectedRevisions: revisions },
       },
     );
@@ -163,6 +200,7 @@ describe('model review checkpoint', () => {
       '/app/ontology/draft/approve/app/sales',
       {
         method: 'POST',
+        headers: { 'X-Project-Generation': '9007199254740993' },
         body: { reviewId: 'saved-review', contentHash: 'saved-hash', comment: '首次提交' },
       },
     );
@@ -816,6 +854,7 @@ describe('model publication', () => {
     expect(await screen.findByText(/已发布 ont-orders v3/)).toBeTruthy();
     expect(app.backend.request).toHaveBeenLastCalledWith('/app/ontology/publish/app/sales', {
       method: 'POST',
+      headers: { 'X-Project-Generation': '9007199254740993' },
       body: { confirmWarnings: true },
     });
     // Both the review submit and the publication sync the backend body.
@@ -853,6 +892,7 @@ describe('model publication', () => {
     expect(await screen.findByText(/已发布 ont-orders v4/)).toBeTruthy();
     expect(app.backend.request).toHaveBeenLastCalledWith('/app/ontology/publish/app/sales', {
       method: 'POST',
+      headers: { 'X-Project-Generation': '9007199254740993' },
       body: { confirmWarnings: true },
     });
   });

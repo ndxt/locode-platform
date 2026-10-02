@@ -1,6 +1,7 @@
 import type { LocodeBackendClient } from './client.js';
 import type { LocodeArtifactValidationResult } from './types.js';
 import { isRecord } from './utils.js';
+import { validateProjectGeneration } from './projectGeneration.js';
 
 export interface LocodeArtifactPublicationInput {
   /** Native saved resource ID, not a workspace alias or path. */
@@ -42,7 +43,9 @@ export async function publishSavedArtifact(
   applicationId: string,
   input: LocodeArtifactPublicationInput,
   validateSaved: () => Promise<LocodeArtifactValidationResult>,
+  expectedGeneration: string,
 ): Promise<LocodeArtifactPublicationResult> {
+  validateProjectGeneration(expectedGeneration);
   if (
     typeof input.fileId !== 'string' ||
     !input.fileId.trim() ||
@@ -164,6 +167,7 @@ export async function publishSavedArtifact(
         : `/${kind}/info/publish/${encodeURIComponent(input.fileId)}`,
       {
         method: 'POST',
+        expectedGeneration,
         resourceScope: { applicationId, kind: 'resource' },
         body: { expectedDraftDigest: input.expectedDraftDigest },
       },

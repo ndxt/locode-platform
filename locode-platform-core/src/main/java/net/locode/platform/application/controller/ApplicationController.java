@@ -13,6 +13,7 @@ import net.locode.platform.application.po.ApplicationResources;
 import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.application.service.ApplicationConfigurationMigrationManager;
 import net.locode.platform.application.service.ApplicationResourcesManager;
+import net.locode.platform.application.service.ProjectWriteTargetResolver;
 import net.locode.platform.application.utils.ApplicationConfigurationFields;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.SecurityMetadata;
@@ -92,7 +93,7 @@ public class ApplicationController  extends BaseController {
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         ApplicationInfo patch = applicationPatch(input);
-        applicationManager.updateApplicationInfo(patch, currentUser);
+        applicationManager.updateApplicationInfo(patch, ProjectWriteTargetResolver.expectedGeneration(request), currentUser);
         ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(patch.getApplicationId());
         OperationLogCenter.log(OperationLog.create().module("application").method("update")
                 .user(currentUser.getUserCode()).topUnit(applicationInfo.getTopUnit())
@@ -216,7 +217,7 @@ public class ApplicationController  extends BaseController {
         applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
         if (input == null || !(input.get("appSetUp") instanceof JSONObject)) throw invalidConfiguration();
         applicationManager.updateApplicationFrontendConfig(applicationId, input.getJSONObject("appSetUp"),
-                ApplicationConfigurationFields.parseRevision(input, "expectedProjectRevision"), currentUser);
+                ApplicationConfigurationFields.parseRevision(input, "expectedProjectRevision"), ProjectWriteTargetResolver.expectedGeneration(request), currentUser);
         OperationLogCenter.log(OperationLog.create()
             .module("application").method("update")
             .user(currentUser.getUserCode())
@@ -304,8 +305,16 @@ public class ApplicationController  extends BaseController {
     public void configureApplicationResources(
             @Parameter(description = "资源配置信息") @RequestBody ApplicationResources applicationResources,
             HttpServletRequest request) {
+        String expectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        applicationResourcesManager.configureApplicationResources(applicationResources, currentUser);
+        applicationResourcesManager.configureApplicationResources(applicationResources, expectedGeneration, currentUser);
+    }
+
+    @Operation(summary = "读取资源配置项目状态", description = "按资源管理员权限读取配置写入所需的项目代数")
+    @GetMapping("/resources/{applicationId}/state")
+    @WrapUpResponseBody
+    public JSONObject getResourceConfigurationState(@PathVariable String applicationId, HttpServletRequest request) {
+        return applicationResourcesManager.getResourceConfigurationState(applicationId, SessionDataUtils.assertGetSessionUser(request));
     }
 
     @Operation(summary = "配置项目资源", description = "为应用分配项目资源")
@@ -315,9 +324,10 @@ public class ApplicationController  extends BaseController {
             @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
             @Parameter(description = "资源ID", required = true) @PathVariable String resourceId,
             HttpServletRequest request) {
+        String expectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
-        applicationResourcesManager.deleteApplicationResource(applicationId, resourceId, currentUser);
+        applicationResourcesManager.deleteApplicationResource(applicationId, resourceId, expectedGeneration, currentUser);
     }
 
     /**

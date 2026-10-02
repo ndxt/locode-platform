@@ -15,6 +15,12 @@ Use the common logical field types listed in `references/db-document-schema.md`.
 
 ## Live workflow
 
+Resource listing, context reads and read-only structure previews freeze the original generations of
+all projects associated with each shared database. Keep that baseline through create/save/publish,
+metadata sync, revert, column behavior and relation writes. A confirmed write without its resource
+baseline is rejected before IO. Never fetch a new map only to resend old edits. A project replacement
+or conflicting resource baselines requires retaining intent and reviewing in a new session.
+
 1. Resolve resources with `db_list_resources`. Without a bound/referenceable resource, block dependent DB work; continue independent tasks. Read `references/metadata-patterns.md` and `db_read_context`, specifying resourceId when ambiguous and the known tableId/tableName/tableKey.
 2. With a selector, `db_read_context` returns only the target and related references. Without one, follow catalog `tablePage.nextOffset` using offset/limit (default 50, max 100) for the complete scope; pages are live, so restart if the catalog changes. Raw ER graphs, screenshots and file-search absence are not authoritative metadata.
 3. Use `columns` with `columnsSource` for Page/Gateway/API fields. In the public tool, metadata columns appear once as `columns`; when a distinct draft exists, edit its complete `draftColumns`. For a draft-only table, `columnsSource=draft` and `columns` is the editable draft. If hasDraft is true but its indicated view is missing, refresh rather than overwrite. Use `verificationLayer` for independent complete draft/metadata/physical evidence.

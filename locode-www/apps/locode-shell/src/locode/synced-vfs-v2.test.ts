@@ -307,6 +307,8 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       const request = vi.fn(async (path: string) => {
         if (path.endsWith('/snapshot'))
           return {
+            generation: '0',
+            projectRevision: '0',
             applicationId: projectId,
             mode: 'v2',
             revision: '1',
@@ -324,7 +326,14 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
             },
           };
         if (path.includes('/changes'))
-          return { mode: 'v2', revision: '1', changes: [], resetRequired: false };
+          return {
+            generation: '0',
+            projectRevision: '0',
+            mode: 'v2',
+            revision: '1',
+            changes: [],
+            resetRequired: false,
+          };
         throw new Error(`Unexpected body request: ${path}`);
       });
       const baseVfs = new IndexedDBFileSystemAdapter({ scopeKey: projectId });
@@ -390,6 +399,8 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
         const revision = updated ? '2' : '1';
         if (path.endsWith('/snapshot'))
           return {
+            generation: '0',
+            projectRevision: '0',
             applicationId: projectId,
             mode: 'v2',
             revision,
@@ -430,7 +441,14 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
                 ]
               : [];
           delivered = updated;
-          return { mode: 'v2', revision, changes, resetRequired: false };
+          return {
+            generation: '0',
+            projectRevision: '0',
+            mode: 'v2',
+            revision,
+            changes,
+            resetRequired: false,
+          };
         }
         throw new Error(`Unexpected body request: ${path}`);
       });
@@ -483,6 +501,8 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       request: vi.fn(async (path: string) => {
         if (path.endsWith('/snapshot'))
           return {
+            generation: '0',
+            projectRevision: '0',
             applicationId: projectId,
             mode: 'v2',
             revision: '1',
@@ -495,7 +515,14 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
               minRetainedRevision: '1',
             },
           };
-        if (path.includes('/changes')) return { revision: '1', resetRequired: false, changes: [] };
+        if (path.includes('/changes'))
+          return {
+            generation: '0',
+            projectRevision: '0',
+            revision: '1',
+            resetRequired: false,
+            changes: [],
+          };
         throw new Error(`Unexpected body request: ${path}`);
       }),
     } as unknown as LocodeApiClient;
@@ -565,6 +592,8 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
         request: vi.fn(async (path: string) => {
           if (path.endsWith('/snapshot'))
             return {
+              generation: '0',
+              projectRevision: '0',
               applicationId: projectId,
               mode: 'v2',
               revision: '0',
@@ -580,7 +609,13 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
           if (path.includes('/changes')) {
             changeCalls += 1;
             if (holdOldPull && changeCalls === 1) return await oldResponse;
-            return { revision: '2', resetRequired: false, changes: [] };
+            return {
+              generation: '0',
+              projectRevision: '0',
+              revision: '2',
+              resetRequired: false,
+              changes: [],
+            };
           }
           if (path.endsWith('/contents')) return { items: [] };
           return [];
@@ -605,7 +640,14 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
         const oldResult = old.catch(() => ({ revision: 'failed' }));
         const joinedResult = joined.catch(() => ({ revision: 'failed' }));
         if (failOld) rejectOldPull(new Error('old pull failed'));
-        else finishOldPull({ revision: '1', resetRequired: false, changes: [] });
+        else
+          finishOldPull({
+            generation: '0',
+            projectRevision: '0',
+            revision: '1',
+            resetRequired: false,
+            changes: [],
+          });
         expect((await oldResult).revision).toBe(failOld ? 'failed' : '1');
         expect((await joinedResult).revision).toBe(failOld ? 'failed' : '1');
         expect((await fresh).revision).toBe('2');
@@ -631,28 +673,13 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       { tables: ['legacy'] },
       { id: legacyId },
     );
-    await baseVfs.putOutboxRecord(projectId, {
-      id: 'legacy-cache-write',
-      projectId,
-      transactionId: 'legacy-cache-write',
-      aggregateIds: [legacyId],
-      state: 'pending',
-      localRevisions: { [legacyId]: 1 },
-      attempts: 2,
-      nextAttemptAt: 0,
-      createdAt: 1,
-      updatedAt: 1,
-      payload: {
-        operations: [
-          { kind: 'upsert', nodeId: legacyId, fileType: 'db', node: { name: legacyId } },
-        ],
-      },
-    });
     const commits: unknown[] = [];
     const client = {
       request: vi.fn(async (path: string, options?: LocodeRequestOptions) => {
         if (path.endsWith('/snapshot'))
           return {
+            generation: '0',
+            projectRevision: '0',
             applicationId: projectId,
             mode: 'v2',
             revision: '0',
@@ -665,7 +692,14 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
               minRetainedRevision: '0',
             },
           };
-        if (path.includes('/changes')) return { revision: '0', resetRequired: false, changes: [] };
+        if (path.includes('/changes'))
+          return {
+            generation: '0',
+            projectRevision: '0',
+            revision: '0',
+            resetRequired: false,
+            changes: [],
+          };
         if (path.endsWith('/contents')) return { items: [] };
         if (path.endsWith('/commit')) commits.push(options?.body);
         return [];
@@ -922,6 +956,8 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
     let nodes: Record<string, unknown>[] = [];
     let tombstones: Record<string, unknown>[] = deleted;
     const snapshot = () => ({
+      generation: '0',
+      projectRevision: '0',
       applicationId,
       mode: 'v2',
       revision,
@@ -933,14 +969,27 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
     const client = {
       request: vi.fn(async (path: string, options?: LocodeRequestOptions) => {
         if (path.endsWith('/snapshot')) return snapshot();
-        if (path.includes('/changes')) return { revision, resetRequired: true, changes: [] };
+        if (path.includes('/changes'))
+          return {
+            generation: '0',
+            projectRevision: '0',
+            revision,
+            resetRequired: true,
+            changes: [],
+          };
         if (path.endsWith('/commit')) {
           const command = options?.body as WorkspaceSyncCommitCommand;
           commits.push(command);
           nodes = command.operations.map((op) => ({ ...op.node, nodeRevision: '1' }));
           tombstones = [];
           revision = '1';
-          return { status: 'committed', revision, fileTree: snapshot().fileTree };
+          return {
+            generation: '0',
+            projectRevision: '0',
+            status: 'committed',
+            revision,
+            fileTree: snapshot().fileTree,
+          };
         }
         if (path.endsWith('/contents')) return { items: [] };
         throw new Error('Unexpected request: ' + path);
@@ -995,6 +1044,8 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       request: vi.fn(async (path: string) => {
         if (path.endsWith('/snapshot'))
           return {
+            generation: '0',
+            projectRevision: '0',
             applicationId,
             mode: 'v2',
             revision: '0',
@@ -1023,7 +1074,14 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
               minRetainedRevision: '0',
             },
           };
-        if (path.includes('/changes')) return { revision: '0', resetRequired: false, changes: [] };
+        if (path.includes('/changes'))
+          return {
+            generation: '0',
+            projectRevision: '0',
+            revision: '0',
+            resetRequired: false,
+            changes: [],
+          };
         if (path.endsWith('/contents')) return { items: [] };
         return [];
       }),
@@ -1074,6 +1132,8 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
             throw new LocodeApiError('后台工作区暂时不可用', 503);
           }
           return {
+            generation: '0',
+            projectRevision: '0',
             applicationId: 'app-bootstrap-error',
             mode: 'v2',
             revision: '1',
@@ -1136,6 +1196,8 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
           }
           if (path === '/app/workspace/app-v2/snapshot') {
             return {
+              generation: '0',
+              projectRevision: '0',
               applicationId: 'app-v2',
               mode: 'v2',
               revision: '12',
@@ -1261,6 +1323,8 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
           }
           if (path === '/app/workspace/app-v2/changes') {
             return {
+              generation: '0',
+              projectRevision: '0',
               applicationId: 'app-v2',
               mode: 'v2',
               revision: '12',
@@ -1374,6 +1438,8 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
           }
           if (path === `/app/workspace/${applicationId}/snapshot`) {
             return {
+              generation: '0',
+              projectRevision: '0',
               applicationId,
               mode: 'v2',
               revision: '1',
@@ -1397,6 +1463,8 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
             committed = structuredClone(options?.body) as WorkspaceSyncCommitCommand;
             const node = committed.operations[0]?.node;
             return {
+              generation: '0',
+              projectRevision: '0',
               status: 'committed',
               applicationId,
               operationId: committed.operationId,
@@ -1580,6 +1648,8 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
         }
         if (path === `/app/workspace/${applicationId}/snapshot`) {
           return {
+            generation: '0',
+            projectRevision: '0',
             applicationId,
             mode: 'v2',
             revision: '1',
@@ -1726,6 +1796,8 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
         }
         if (path === `/app/workspace/${applicationId}/snapshot`) {
           return {
+            generation: '0',
+            projectRevision: '0',
             applicationId,
             mode: 'v2',
             revision: String(revision),
@@ -1767,6 +1839,8 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
           const command = structuredClone(options?.body) as WorkspaceSyncCommitCommand;
           revision += 1;
           return {
+            generation: '0',
+            projectRevision: '0',
             status: 'committed',
             applicationId,
             operationId: command.operationId,
@@ -1903,6 +1977,8 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
         }
         if (path === `/app/workspace/${applicationId}/snapshot`) {
           return {
+            generation: '0',
+            projectRevision: '0',
             applicationId,
             mode: 'v2',
             revision: '1',
@@ -1927,6 +2003,8 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
           commits.push(command);
           revision += 1;
           return {
+            generation: '0',
+            projectRevision: '0',
             status: 'committed',
             applicationId,
             operationId: command.operationId,
@@ -2003,6 +2081,8 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
         }
         if (path === `/app/workspace/${applicationId}/snapshot`) {
           return {
+            generation: '0',
+            projectRevision: '0',
             applicationId,
             mode: 'v2',
             revision: '1',
@@ -2104,6 +2184,8 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
         }
         if (path === `/app/workspace/${applicationId}/snapshot`) {
           return {
+            generation: '0',
+            projectRevision: '0',
             applicationId,
             mode: 'v2',
             revision: snapshotRevision,
@@ -2150,6 +2232,8 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
             });
           }
           return {
+            generation: '0',
+            projectRevision: '0',
             status: 'committed',
             applicationId,
             operationId: command.operationId,
@@ -2186,6 +2270,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
     expect(commits).toHaveLength(2);
     expect(commits[1]).toEqual(
       expect.objectContaining({
+        expectedGeneration: '0',
         baseRevision: '2',
         operations: expect.arrayContaining([
           expect.objectContaining({
@@ -2264,6 +2349,8 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
         request: vi.fn(async (path: string, options?: LocodeRequestOptions) => {
           if (path.endsWith('/snapshot'))
             return {
+              generation: '0',
+              projectRevision: '0',
               applicationId: 'app-doc',
               mode: 'v2',
               revision: '1',
@@ -2314,6 +2401,8 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
             commits.push(command);
             revision += 1;
             return {
+              generation: '0',
+              projectRevision: '0',
               status: 'committed',
               applicationId: 'app-doc',
               operationId: command.operationId,

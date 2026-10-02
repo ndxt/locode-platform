@@ -294,13 +294,12 @@ metadata sync, and metadata relation saving only preview unless `confirmWrite: t
 Physical table publishing always previews SQL first and requires `confirmPublish: true` before
 calling the publish endpoint.
 
-`commit` writes backend drafts, immediately publishes the corresponding formal versions, and only
-then updates the shared file tree manifest. If publish fails, the staged artifacts are kept so the
-same stage can be retried.
+`commit` saves backend drafts and their workspace nodes atomically. It returns `published: false`.
+Publish a reviewed saved draft separately through `artifact_publish` and verify its native status.
 
 For `react-page`, `commit` writes the TSX source into the existing page draft interface under
 `pageDefinition.config = { type: "react-page", version: 1, source }` and updates the shared file
-tree as `.page.tsx`, then publishes the same draft as the formal runtime version. Local modules
+tree as `.page.tsx`. Local modules
 remain embedded in `pageDefinition.config.modules`; no separate module publication is required.
 
 ## Debugging
@@ -377,6 +376,22 @@ Artifact, file and menu commits invalidate application context, including comple
 stage replays and uncertain responses. Concurrent context loads from an older generation cannot
 restore stale inventory. A replay returns the saved receipt without new writes.
 Retries retain their original prepared request and backend idempotency identifiers.
+
+Project reads establish the session's original decimal-string `generation`. Stages freeze that epoch;
+ordinary writes send it as `X-Project-Generation`. Dispatch never reads a new generation to make an
+old write eligible. Missing baselines or a stage without its prepared request fail before dispatch.
+After `PROJECT_GENERATION_CHANGED`, retain the original content and identities, then review in a new
+project session. An uncertain workspace stage only reads its original operation receipt, even if a
+new session has observed a later project generation. The receipt's application, operation,
+transaction and original generation must all match. Unknown or mismatched receipts remain unresolved.
+
+Database resource listing, context reads and read-only structure previews also freeze
+`/res/service/{resourceId}/write-state` once per resource in that session. Structure creation/saving,
+publication, metadata sync, revert, column behavior and relation writes send the retained
+`expectedGenerations` map as `X-Project-Generations`, covering every project associated with that
+shared resource. Confirmed writes without a resource baseline fail before backend IO. Dispatch does
+not obtain a newer map; conflicting epochs across resource baselines close further session writes.
+This does not change runtime row-data operations into project configuration writes.
 
 Validation and staging report `LOCODE_LEGACY_INTERNAL_MODULE` for the current application's retired
 `_files`/`_flow` ownership, including an existing API's inherited module. Choose a real business module

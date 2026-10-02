@@ -1,12 +1,14 @@
 # 项目版本与发布实施进度
 
+用户最新指示（2026-10-02）：已授权提交并推送本任务代码，排除无关 metadata/process/task-histories.md。继续在当前会话执行；不按小切片主动换会话，只有频繁上下文压缩使当前会话效率明显降低时才另起会话。以下“下一起点”是工作顺序，不是停止本会话。
+
 更新日期：2026-10-02。本记录用于逐会话交接，不记录 Token、密文或其他秘密。
 
 ## 当前状态
 
-用户已确认方案并要求连续推进。**S01 契约与范围已完成**；S02 源码、定向测试、结构迁移及有权租户的配置迁移已经完成，TestDB 来源与其 Git 设置仍待核实，不能将 S02 整步标记完成。S03 全量采集、S04 统一归档、S05 Git/持久操作底层、S06 来源映射及 S07 引用转换核心已落源码，集中验证与外部接口接入进行中；T01 离线准备已交付，真实 OA 尚未创建。S07～S15 尚未完成。各阶段的源码、实际服务版本和真实验收分别记录，当前不能称一期已交付。
+用户已确认方案并要求连续推进。**以[会话交接记录](session-handoff-20261002.md)为最新事实入口**，首条提示词见[next-session-prompt.md](next-session-prompt.md)。本轮按交接完成 S08/S11 当前源码切片：最新 Java 已编译，Apply 原七项及实际配置 DAO 已通过，并新增同包 B/C 原键独立规划/落库 H2 用例；MCP 全套 627 项为 626 通过、1 既有跳过。Role/RolePower、本体、共享 table/meta 实际写入口及活动前端已接原冻结代数，真实 clean workspace replacement 已接且定向测试通过。恢复内部原键事务及同事务准确采集 13 项 H2 通过，尚无双包持久/Git编排或公开路由。下一切片从恢复编排开始，不重做这些已完成接线。新接口仍未部署，真实 TestDB/OA、MySQL B/C、远端 GitLab 和浏览器验收未完成，不能称一期交付。下文保留历史切片的当时结果，不代表最终工作树全仓测试通过。
 
-用户进一步确认：现有 Git/版本接口没有真实投入使用、没有其他调用。两控制器按新目标直接改造，废弃接口及旧合同直接删除，不保留兼容路由、旧格式读取、旧来源映射迁入或双实现。能满足目标的底层 codec、Git 与领域转换实现优先改造复用；其他活动领域行为和用户数据仍须保护。
+用户进一步确认：现有 Git/版本接口没有真实投入使用、没有其他调用。两控制器按新目标直接改造，废弃接口及旧合同直接删除，不保留兼容路由、旧格式读取、旧来源映射迁入或双实现。能满足目标的 Git 与原生领域读取、导入主键替换实现优先改造复用；归档不使用业务 codec 格式转换，其他活动领域行为和用户数据仍须保护。
 
 ## S01 交付
 
@@ -94,3 +96,46 @@ T01已交付[离线准备目录](../fixtures/leave-approval/README.md)：意图�
 ## 本地提交检查点（2026-10-02）
 
 按用户要求保存当前阶段源码与文档，不推送。提交包含 S01 合同、S02 已验证配置实现、S03～S07 已落源码及待集中执行测试、T01 离线准备；并不代表一期全部完成。无关的 metadata 任务历史改动保留在工作区。Token、加密密钥、数据库备份、登录信息与测试私有记录不纳入仓库。提交后继续集中 clean 测试和新 API 接入；不因提交暂停后续工作。
+
+## 提交后继续及原生正文调整（2026-10-02）
+
+已本地提交 `b7ac9f7ca`（180文件），未推送；metadata任务历史改动保留。随后clean实际执行139项，102通过/37错误/0跳过：S03真实采集器17项通过，归档合成样例15错误、引用正则17错误、H2参数5错误。修正后再次执行81项，80通过/1错误/0跳过，剩余为H2的1000个UNION解析StackOverflow；已改参数批量表达，待复测。该轮也验证root新增裸Git标签及快照操作链，但不是TestDB完整验收。
+
+用户指出Git不需要业务文件格式转换，当前实现正在直接改为原生JSON BODY，并删除不再使用的codec、artifact-index和源码拆分；这不是历史兼容或新增版本分支。Git保持全量原主键，导入才转换主键。先前codec相关通过结果只记当时执行，不能替代调整后的测试。S05状态/历史/diff/快照预览、执行和操作查询已接新API源码，尚未重新打包部署。
+
+原生正文调整后实际执行141项，139通过/2错误/0跳过：剩余分别是新编写的无workspace样例仍引用已移除节点，以及目标读取将原生时间戳误读为数字；这两项不涉及历史格式兼容。前者仅修正样例为引用完整的当前对象，后者按实际JDBC类型修正。用户新增PrettyFormat要求已落实到统一采集BODY出口与manifest输出，Git/ZIP保留相同字节；已补相应格式和往返断言，待下一轮执行。
+
+S09发布管理与S10当前/固定发布版本整体和部分导出、上传预览已继续落源码并接入新路由；冻结下载不重读当前项目正文。新功能尚未重新打包部署，不能视为TestDB或远程GitLab验收。
+
+随后 JDK17 集中执行 **159 项全部通过，0 失败、0 错误、0 跳过**：覆盖原生采集/依赖、归档读写与 PrettyFormat、Git 全树与固定读取、发布状态和重试事务、整体/目录导出和上传冻结、来源映射与真实目标证明、持久 ZIP 产物边界。此次计数包含新增发布 H2 7 项、开发交换 5 项、产物存储 17 项；包构建跳过测试不能替代这些实际测试。现代前端独立 JSON 下载出口已使用 `JSON.stringify(..., null, 2)`，表/元数据归档统一走后端 PrettyFormat 出口；HTTP JSON 响应与内部摘要不作文件格式化改造。
+
+继续推进 S11 的真实追加事务和 S08 的共同写入门禁。审计发现普通 Workspace/页面/API 等写入口还未统一接入项目行锁与 generation，因此当前不能声称恢复或导入已具备完整并发安全，也未接未完成的恢复执行入口。下一切片优先补真实 Workspace 请求/持久队列的 expectedGeneration 和服务端事务门禁，再补其他活动写入口。
+
+新增资源关联 context 保留规则及 ER 每个实际 canvas 的原生版本证明后，再定向执行引用转换 21 项、真实目标 H2 9 项，**30 项全部通过**。来源包中的 W 关联不授予目标 W 权限，APPEND 不新建或扩大资源授权；列与表的版本证明分别核对实际来源位置，不能借用同 ID 的另一 canvas 摘要。此轮不重复无修改的已通过测试。
+
+## 当前续接切片：S08/S11 收尾与恢复事务（2026-10-02）
+
+最近本地提交仍为 b7ac9f7ca，未提交/推送本轮变更。所有既有未提交与未跟踪成果保留，无关 metadata/task-histories.md 未动；无 pull/sync/分支切换、服务重启、真实库迁移或远端 Git 写入。8080 仍为此前 S02 包。
+
+实际门禁补齐 Role/RolePower、ontology 六写和共享 table/meta 保存、批量、关系旧/新端点、回退、发布、元数据同步。共同 scope 按真实 App 排序锁定，保持原权限；共享请求使用读取时冻结的 X-Project-Generations canonical string map，发送时不补值。租户全局角色保护真实租户 App 集合，只给有 typed 定义影响的 App 计数。资源 scope 按实际服务/关联重核、完整 LOB 摘要及提交/回滚缓存失效；资源绑定也锁同一服务行。metadata GET 发布预览自愈 DAO 写已删除，明确发布才变 S，已有 precision 与缺失主键恢复行为保持。详情见[当前门禁核对](s08-write-gates-audit.md)第 8 节。
+
+前端实际 clean replacement 贯通 shell/VFS/editor/preview：POST 前干净编辑器/maintenance/outbox/conflict保护、原幂等请求，DB_APPLIED 回执核验后原子 IndexedDB CAS、正文重载与关闭 clean 文件 tab；未知结果继续冻结。成功 replacement 后新宿主轮换 native client，旧异步请求保留原代数/map。工作台更新确认后使用原 revision/generation 重新预检，pending 只能在核实原操作 FAILED 且未应用后结束。MCP 原 generation、shared map 和 receipt 保护、README/活动 skills 已同步。
+
+Restore 已验证同项目原键增改删/无变化、一次计数和 DB_APPLIED 同 TX、异常回滚、保护/目标漂移、UserRole/正式模块/共享表阻断、资源证明顺序和 workspace 控制重建。新增 captureInVersionTransaction 必须平台 TX + VERSION scope，复用同一原生 collector 读取自己的未提交正文，使用本事务预计 revision；不是 REQUIRES_NEW 的 capture。此内部采集尚未接 Apply/外部编排，准确结果持久关联原操作仍待落实，恢复路由未公开。
+
+| 本轮验证 | 结果/范围 |
+| --- | --- |
+| core reactor compile | SUCCESS；后续 Maven test 阶段编译覆盖本轮新增源码，不是 skipTests 测试证据 |
+| Apply7 + ConfigurationDAO2 | 首次复跑 9/9；fixture 采用真实 CLOB 与完整原 tombstones，未削弱校验 |
+| 门禁/资源绑定集中 | 38/38；后续 Gate/Role 新增回归以最新集中轮为准 |
+| metadata/回执/索引 | 52/52，0 跳过 |
+| B/C Apply8 + ontology3 | 11/11；同包真实规划/分配/DAO/映射，权限为fixture seam，不是全范围实际验收 |
+| 最新 Gate/Role/collector | 42/42：Gate16、Role5、SnapshotManager14、DatabaseLoader7；typed references4另轮通过 |
+| 最终 Apply/Restore/config | 23/23：Apply8、Restore13、ConfigurationDAO2，0 跳过 |
+| MCP 全套 | 627：626 通过、1 既有跳过、0 失败；typecheck/目标格式通过 |
+| 前端定向 | shell192、最后native client/shared34、editor-ui55、preview45、core11，API18、permission88、授权binding24/host1、本体123通过；计数有重叠，不相加 |
+| 静态检查 | 相关shell/preview/API/admin/permission/ontology typecheck与目标Prettier通过；任务范围diff检查通过，既有两份task-histories不改格式 |
+
+完整日志名及失败后复跑经过在[交接记录](session-handoff-20261002.md)。Restore10 首轮 fixture scope/诊断读取失败已按真实合同修，最终13项通过；中间 Gate assertion/Role重复建表 fixture失败已复跑通过。一次误传 pnpm 参数触发 shell 整包测试，在 application-runtime-url.test.ts 出现3个dev origin断言失败后取消，未改该无关文件。不得称全仓前后端测试通过。
+
+下一起点为固定历史 SHA、source/protection 双包持久、准确恢复结果与 DB_APPLIED 同事务冻结、向前 Git 与原产物阶段重试，然后合同/Controller/UI接线和必要故障测试。实际 MySQL read-view/gap/collation、运行数据完整基线、TestDB/OA、B/C全范围、正式tag/下载与浏览器验收尚未完成。真实迁移/部署遵循根AGENTS，不以当前源码和H2结果冒充验收。

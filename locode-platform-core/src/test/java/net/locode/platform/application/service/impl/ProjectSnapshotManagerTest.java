@@ -3,6 +3,7 @@ package net.locode.platform.application.service.impl;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONWriter;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.application.dto.ProjectArchivePackage;
 import net.locode.platform.application.dto.ProjectSnapshotRequest;
@@ -21,7 +22,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 
-/** Real domain-shaped codec bodies, not the minimal normalized S01 envelopes. */
+/** Native domain rows with unchanged string bodies, not editor-format codec envelopes. */
 class ProjectSnapshotManagerTest {
     private final ProjectSnapshotManagerImpl manager = new ProjectSnapshotManagerImpl();
 
@@ -57,25 +58,29 @@ class ProjectSnapshotManagerTest {
 
     @Test
     void fullDraftCoversAllFamiliesAndRoundTripsOriginalReactAndNonNodeDocuments() throws Exception {
-        ProjectArchivePackage archive = manager.assemble(mixed(), all(ProjectSnapshotRequest.SnapshotType.DRAFT), "developer");
+        LoadedProject loaded = mixed();
+        ProjectArchivePackage archive = manager.assemble(loaded, all(ProjectSnapshotRequest.SnapshotType.DRAFT), "developer");
         ProjectArchiveIO.validate(archive);
         Set<String> kinds = kinds(archive);
         Set<String> expected = new HashSet<>(ProjectArchiveSupport.KINDS); expected.remove("external-file");
         Assertions.assertEquals(expected, kinds);
         JSONObject workspace = jsonFile(archive, ".locode/workspace.json");
-        Assertions.assertEquals(1, workspace.getJSONArray("tombstones").size());
-        Assertions.assertFalse(workspace.containsKey("archiveSources"));
-        Assertions.assertFalse(workspace.containsKey("workspaceSync"));
-        Assertions.assertFalse(workspace.getJSONArray("nodes").getJSONObject(0).containsKey("nodeRevision"));
-        Assertions.assertEquals("export default () => <div>api-cycle-a</div>;\n", text(archive, "workspace/业务/组件.page.tsx"));
-        Assertions.assertEquals("export const label = 'page-desktop';\n", text(archive, "workspace/业务/组件.modules/lib/title.ts"));
-        JSONObject decoded = ProjectArchiveIO.decodeArtifact(archive, key("page", "pageId", "page-react"), "DRAFT", "0");
-        Assertions.assertEquals("export default () => <div>api-cycle-a</div>;\n", decoded.getJSONObject("pageDefinition").getJSONObject("config").getString("source"));
-        Assertions.assertEquals("export const label = 'page-desktop';\n", decoded.getJSONObject("pageDefinition").getJSONObject("config").getJSONObject("modules").getString("./lib/title.ts"));
-        JSONObject mobile = ProjectArchiveIO.decodeArtifact(archive, key("page", "pageId", "page-mobile"), "DRAFT", "0");
-        Assertions.assertNotNull(mobile.getJSONObject("appPageDefinition"));
-        Assertions.assertEquals("D1", ProjectArchiveIO.decodeArtifact(archive, key("page", "pageId", "page-desktop"), "DRAFT", "0")
-                .getJSONObject("pageDefinition").getJSONObject("body").getString("text"));
+        String originalWorkspace = loaded.definitions().stream().filter(value -> "workspace-document".equals(value.sourceKey().getString("docId"))).findFirst().orElseThrow().body().getString("docContent");
+        Assertions.assertEquals(originalWorkspace, workspace.getString("docContent"));
+        JSONObject originalTree = JSON.parseObject(originalWorkspace).getJSONObject("fileTree");
+        Assertions.assertEquals(1, originalTree.getJSONArray("tombstones").size());
+        Assertions.assertTrue(originalTree.containsKey("archiveSources"));
+        Assertions.assertTrue(JSON.parseObject(originalWorkspace).containsKey("workspaceSync"));
+        Assertions.assertEquals(3, JSON.parseArray(text(archive, ".locode/workspace-nodes.json")).getJSONObject(0).getIntValue("nodeRevision"));
+        JSONObject reactBody = jsonFile(archive, "workspace/业务/组件.page.tsx.json");
+        Assertions.assertEquals("page-react", reactBody.getString("pageId"));
+        Assertions.assertEquals("export default () => <div>api-cycle-a</div>;\n", reactBody.getJSONObject("pageDefinition").getJSONObject("config").getString("source"));
+        Assertions.assertEquals("export const label = 'page-desktop';\n", reactBody.getJSONObject("pageDefinition").getJSONObject("config").getJSONObject("modules").getString("./lib/title.ts"));
+        Assertions.assertFalse(archive.files().keySet().stream().anyMatch(path -> path.contains(".modules/") || path.contains("artifact-index")));
+        for (Object value : archive.manifest().getJSONArray("objects")) for (Object definition : ((JSONObject) value).getJSONArray("definitions")) {
+            JSONArray locations = ((JSONObject) definition).getJSONArray("locations");
+            Assertions.assertEquals(1, locations.size()); Assertions.assertEquals("BODY", locations.getJSONObject(0).getString("role"));
+        }
         Assertions.assertTrue(archive.files().keySet().stream().anyMatch(path -> path.startsWith(".locode/orphans/document/")));
         Assertions.assertEquals("default", jsonFile(archive, ".locode/application.json").getJSONObject("appSetUp").getString("loginPage"));
         ProjectArchivePackage restored = ProjectArchiveIO.readZip(ProjectArchiveIO.writeZip(archive));
@@ -88,7 +93,9 @@ class ProjectSnapshotManagerTest {
         JSONObject nativeWorkspace = decoded(definitions, "document", "docId", "workspace-document", "CURRENT", null).body();
         Assertions.assertEquals("workspace-document", nativeWorkspace.getString("docId"));
         Assertions.assertEquals("workspace", nativeWorkspace.getString("docType"));
-        Assertions.assertEquals(workspace, JSON.parseObject(nativeWorkspace.getString("docContent")).getJSONObject("fileTree"));
+        Assertions.assertEquals(workspace, nativeWorkspace);
+        Assertions.assertEquals(originalWorkspace, nativeWorkspace.getString("docContent"));
+        Assertions.assertNotNull(decoded(definitions, "page", "pageId", "page-mobile", "DRAFT", "0").body().getJSONObject("appPageDefinition"));
         Assertions.assertEquals("# 计划\n必须保持普通文字 page-desktop。\n", decoded(definitions, "document", "docId", "plan", "CURRENT", null).body().getString("docContent"));
         Assertions.assertEquals("D1", decoded(definitions, "page", "pageId", "page-desktop", "DRAFT", "0").body().getJSONObject("pageDefinition").getJSONObject("body").getString("text"));
         Assertions.assertEquals("B0", decoded(definitions, "page", "pageId", "page-desktop", "PUBLISHED", "B0").body().getJSONObject("pageDefinition").getJSONObject("body").getString("text"));
@@ -108,40 +115,44 @@ class ProjectSnapshotManagerTest {
     }
 
     @Test
-    void rawReactModulesAndMarkdownPreserveOriginalCrLfBytesThroughZipAndBatchDecode() throws Exception {
+    void nativePageStringReactModulesAndMarkdownPreserveOriginalCrLfBytesThroughZipAndBatchDecode() throws Exception {
         LoadedProject loaded = mixed();
         String source = "export default () => <div>第一行</div>;\r\n// second\r\n";
         String module = "export const title = '请假';\r\n";
         String markdown = "# 计划\r\n下一行\r\n";
+        String pageDefinition = null;
         for (SnapshotDefinition definition : loaded.definitions()) {
             if ("page-react".equals(definition.sourceKey().getString("pageId"))) {
                 JSONObject config = definition.body().getJSONObject("pageDefinition").getJSONObject("config");
                 config.put("source", source); config.put("modules", JSONObject.of("./lib/title.ts", module));
+                pageDefinition = "{\r\n  \"config\": " + config.toJSONString() + "\r\n}";
+                definition.body().put("pageDefinition", pageDefinition);
             }
             if ("plan".equals(definition.sourceKey().getString("docId"))) definition.body().put("docContent", markdown);
         }
         ProjectArchivePackage archive = manager.assemble(loaded, all(ProjectSnapshotRequest.SnapshotType.DRAFT), "developer");
         ProjectArchivePackage restored = ProjectArchiveIO.readZip(ProjectArchiveIO.writeZip(archive));
-        Assertions.assertArrayEquals(source.getBytes(StandardCharsets.UTF_8), restored.files().get("workspace/业务/组件.page.tsx"));
-        Assertions.assertArrayEquals(module.getBytes(StandardCharsets.UTF_8), restored.files().get("workspace/业务/组件.modules/lib/title.ts"));
+        Assertions.assertEquals(pageDefinition, jsonFile(restored, "workspace/业务/组件.page.tsx.json").getString("pageDefinition"));
         List<ProjectArchiveIO.DecodedDefinition> definitions = ProjectArchiveIO.decodeDefinitions(restored);
         JSONObject react = decoded(definitions, "page", "pageId", "page-react", "DRAFT", "0").body().getJSONObject("pageDefinition").getJSONObject("config");
+        Assertions.assertEquals(pageDefinition, decoded(definitions, "page", "pageId", "page-react", "DRAFT", "0").body().getString("pageDefinition"));
         Assertions.assertEquals(source, react.getString("source"));
         Assertions.assertEquals(module, react.getJSONObject("modules").getString("./lib/title.ts"));
         Assertions.assertEquals(markdown, decoded(definitions, "document", "docId", "plan", "CURRENT", null).body().getString("docContent"));
     }
 
     @Test
-    void releaseUsesFormalB0AndMetadataExcludesUnpublishedDraftAndTombstones() {
-        ProjectArchivePackage archive = manager.assemble(mixed(), all(ProjectSnapshotRequest.SnapshotType.RELEASE), "developer");
+    void releaseUsesFormalB0AndMetadataWhileWorkspaceRemainsOriginalOrganizationContext() {
+        LoadedProject loaded = mixed();
+        ProjectArchivePackage archive = manager.assemble(loaded, all(ProjectSnapshotRequest.SnapshotType.RELEASE), "developer");
         ProjectArchiveIO.validate(archive);
         for (Object value : archive.manifest().getJSONArray("objects")) for (Object version : ((JSONObject) value).getJSONArray("definitions"))
             Assertions.assertNotEquals("DRAFT", ((JSONObject) version).getString("state"));
         Assertions.assertFalse(has(archive, "table", "tableId", "table-draft"));
         Assertions.assertTrue(has(archive, "table", "tableId", "table-formal"));
-        JSONObject page = ProjectArchiveIO.decodeArtifact(archive, key("page", "pageId", "page-desktop"), "PUBLISHED", "B0");
+        JSONObject page = decoded(ProjectArchiveIO.decodeDefinitions(archive), "page", "pageId", "page-desktop", "PUBLISHED", "B0").body();
         Assertions.assertEquals("B0", page.getJSONObject("pageDefinition").getJSONObject("body").getString("text"));
-        Assertions.assertTrue(jsonFile(archive, ".locode/workspace.json").getJSONArray("tombstones").isEmpty());
+        Assertions.assertEquals(loaded.definitions().stream().filter(value -> "workspace-document".equals(value.sourceKey().getString("docId"))).findFirst().orElseThrow().body(), jsonFile(archive, ".locode/workspace.json"));
     }
 
     @Test
@@ -161,7 +172,11 @@ class ProjectSnapshotManagerTest {
         Assertions.assertTrue(archive.manifest().getJSONObject("selection").getJSONArray("requiredObjectKeys").size() > 0);
         Assertions.assertFalse(jsonFile(archive, ".locode/application.json").containsKey("appSetUp"));
         Assertions.assertEquals(List.of("business-directory"), archive.manifest().getJSONObject("selection").getJSONArray("contextNodeIds"));
-        Assertions.assertTrue(jsonFile(archive, ".locode/workspace.json").getJSONArray("tombstones").isEmpty());
+        Assertions.assertFalse(archive.files().containsKey(".locode/workspace.json"));
+        Assertions.assertFalse(has(archive, "document", "docId", "workspace-document"));
+        JSONArray selectedNodes = JSON.parseArray(text(archive, ".locode/workspace-nodes.json"));
+        Assertions.assertEquals(Set.of("business-directory", "category-directory", "desktop-file", "api-file"), selectedNodes.stream().map(value -> ((JSONObject) value).getString("id")).collect(java.util.stream.Collectors.toSet()));
+        Assertions.assertFalse(archive.files().values().stream().map(value -> new String(value, StandardCharsets.UTF_8)).anyMatch(value -> value.contains("deleted-file") || value.contains("react-file") || value.contains("outerExtension")));
     }
 
     @Test
@@ -201,12 +216,17 @@ class ProjectSnapshotManagerTest {
         JSONArray dependencies = archive.manifest().getJSONArray("dependencies");
         Assertions.assertTrue(dependencies.stream().anyMatch(value -> tableReceipt.equals(((JSONObject) value).getString("version")) && "table".equals(((JSONObject) value).getJSONObject("toObjectKey").getString("kind"))));
         Assertions.assertTrue(dependencies.stream().anyMatch(value -> apiReceipt.equals(((JSONObject) value).getString("version")) && "api".equals(((JSONObject) value).getJSONObject("toObjectKey").getString("kind"))));
-        Assertions.assertFalse(dependencies.stream().anyMatch(value -> columnReceipt.equals(((JSONObject) value).getString("version"))));
+        // 列receipt属于其原生column声明证据，仍绑定table对象；不作为table definition.version查历史。
+        Assertions.assertTrue(dependencies.stream().anyMatch(value -> columnReceipt.equals(((JSONObject) value).getString("version"))
+                && ((JSONObject) value).getString("referencePath").contains(".properties[")));
         Assertions.assertNull(object(archive, "table", "tableId", "table-formal").getJSONArray("definitions").getJSONObject(0).get("version"));
         JSONObject decoded = JSON.parseObject(decoded(ProjectArchiveIO.decodeDefinitions(archive), "document", "docId", "ontology-draft", "CURRENT", null).body().getString("docContent"));
         Assertions.assertEquals(tableReceipt, decoded.getJSONArray("objects").getJSONObject(0).getJSONObject("key").getJSONObject("source").getString("version"));
         Assertions.assertEquals(columnReceipt, decoded.getJSONArray("objects").getJSONObject(0).getJSONArray("properties").getJSONObject(0).getJSONObject("source").getString("version"));
         Assertions.assertEquals(apiReceipt, decoded.getJSONArray("actions").getJSONObject(0).getJSONObject("implementation").getString("version"));
+        ProjectArchivePackage frozenSelection = manager.selectArchive(archive, selectedObject(key("document", "docId", "ontology-draft")), "importer");
+        Assertions.assertEquals(archive.manifest().getJSONArray("dependencies"), frozenSelection.manifest().getJSONArray("dependencies"));
+        Assertions.assertEquals(ontology.toJSONString(), decoded(ProjectArchiveIO.decodeDefinitions(frozenSelection), "document", "docId", "ontology-draft", "CURRENT", null).body().getString("docContent"));
     }
 
     @Test
@@ -236,6 +256,85 @@ class ProjectSnapshotManagerTest {
         Assertions.assertEquals(longId, node.getJSONObject("sourceKey").getString("id"));
         Assertions.assertThrows(ObjectException.class, () -> manager.assemble(loaded, selectedNodes("missing"), "developer"));
         Assertions.assertThrows(ObjectException.class, () -> manager.assemble(loaded, selectedNodes(longId, longId), "developer"));
+    }
+
+    @Test
+    void fullWithoutWorkspaceDocumentKeepsNonNodeDesignsWithoutInventingNativeDocument() {
+        LoadedProject loaded = mixed();
+        loaded.definitions().removeIf(value -> "workspace-document".equals(value.sourceKey().getString("docId")));
+        loaded.workspace().put("nodes", new JSONArray());
+        // 此fixture是合法的无节点来源；不能同时留下指向已经移除节点的gatewayFileId。
+        for (SnapshotDefinition definition : loaded.definitions()) if ("page-desktop".equals(definition.sourceKey().getString("pageId")))
+            definition.body().getJSONObject("pageDefinition").remove("actions");
+        loaded.diagnostics().add(JSONObject.of("code", "snapshot.workspace_missing", "severity", "WARN", "message", "Synthetic missing singleton", "sourceId", "app"));
+        ProjectArchivePackage archive = manager.assemble(loaded, all(ProjectSnapshotRequest.SnapshotType.DRAFT), "developer");
+        ProjectArchiveIO.validate(archive);
+        Assertions.assertFalse(archive.files().containsKey(".locode/workspace.json"));
+        Assertions.assertTrue(has(archive, "page", "pageId", "page-desktop"));
+        Assertions.assertTrue(archive.files().keySet().stream().anyMatch(path -> path.startsWith(".locode/orphans/page/") && path.endsWith(".json")));
+        Assertions.assertTrue(hasDiagnostic(archive, "snapshot.workspace_missing", "WARN"));
+        Assertions.assertTrue(ProjectArchiveIO.decodeDefinitions(archive).stream().anyMatch(value -> "page".equals(value.objectKey().getString("kind"))));
+    }
+
+    @Test
+    void selectedWorkspaceSingletonCannotSmuggleFullSourceTreeIntoPartialPackage() {
+        Assertions.assertThrows(ObjectException.class, () -> manager.assemble(mixed(), selectedObject(key("document", "docId", "workspace-document")), "developer"));
+    }
+
+    @Test
+    void everyNativeArchiveBodyUsesPrettyFormatWhileEmbeddedStringsAndNullFieldsRemainOriginal() {
+        LoadedProject loaded = mixed();
+        SnapshotDefinition page = loaded.definitions().stream().filter(value -> "page-desktop".equals(value.sourceKey().getString("pageId")) && "DRAFT".equals(value.state())).findFirst().orElseThrow();
+        String originalDefinition = "{\r\n \"body\": {\"componentName\": \"div\", \"text\": \"原文\"}\r\n}";
+        page.body().put("pageDefinition", originalDefinition); page.body().put("sourceId", null);
+        ProjectArchivePackage archive = manager.assemble(loaded, all(ProjectSnapshotRequest.SnapshotType.DRAFT), "developer");
+        String formatted = text(archive, "workspace/业务/类别/类别.page.json");
+        Assertions.assertEquals(JSON.toJSONString(page.body(), JSONWriter.Feature.WriteMapNullValue, JSONWriter.Feature.PrettyFormat), formatted);
+        Assertions.assertTrue(formatted.startsWith("{\n")); Assertions.assertTrue(formatted.contains("\n"));
+        JSONObject parsed = JSON.parseObject(formatted);
+        Assertions.assertEquals(originalDefinition, parsed.get("pageDefinition"));
+        Assertions.assertTrue(parsed.containsKey("sourceId")); Assertions.assertNull(parsed.get("sourceId"));
+        for (byte[] bytes : archive.files().values()) Assertions.assertTrue(new String(bytes, StandardCharsets.UTF_8).contains("\n"));
+    }
+
+    @Test
+    void frozenReleaseDirectorySelectionUsesSameClosureWithoutSourceDatabaseReadsOrRecapture() {
+        ApplicationInfoDao applications = Mockito.mock(ApplicationInfoDao.class);
+        ProjectSnapshotDatabaseLoader database = Mockito.mock(ProjectSnapshotDatabaseLoader.class);
+        ReflectionTestUtils.setField(manager, "applicationInfoDao", applications); ReflectionTestUtils.setField(manager, "loader", database);
+        ProjectArchivePackage release = manager.assemble(mixed(), all(ProjectSnapshotRequest.SnapshotType.RELEASE), "source-publisher");
+        ProjectSnapshotRequest selection = new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.RELEASE,
+                ProjectSnapshotRequest.SelectionMode.SELECTED, List.of("category-directory"), List.of());
+        ProjectArchivePackage selected = manager.selectArchive(release, selection, "target-importer");
+        Assertions.assertEquals("RELEASE", selected.manifest().getString("snapshotType")); Assertions.assertEquals("PARTIAL", selected.manifest().getString("packageScope"));
+        for (String field : List.of("sourceProjectIdentity", "sourceApplicationId", "sourceTopUnit", "captureRevision", "createdAt", "createdBy")) Assertions.assertEquals(release.manifest().get(field), selected.manifest().get(field));
+        Assertions.assertFalse(selected.files().containsKey(".locode/workspace.json"));
+        Assertions.assertFalse(has(selected, "page", "pageId", "page-unrelated")); Assertions.assertTrue(has(selected, "api", "optApiId", "api-cycle-b"));
+        Assertions.assertEquals("B0", decoded(ProjectArchiveIO.decodeDefinitions(selected), "page", "pageId", "page-desktop", "PUBLISHED", "B0").body().getJSONObject("pageDefinition").getJSONObject("body").getString("text"));
+        Assertions.assertEquals(release.manifest(), manager.selectArchive(release, all(ProjectSnapshotRequest.SnapshotType.RELEASE), "another-user").manifest());
+        Assertions.assertThrows(ObjectException.class, () -> manager.selectArchive(release, selectedNodes("category-directory"), "importer"));
+        Mockito.verifyNoInteractions(applications, database);
+    }
+
+    @Test
+    void selectingFrozenObjectKeepsExistingHistoricalDefinitionsAndUploadedPartialCanBeSelectedAgain() {
+        LoadedProject loaded = mixed();
+        JSONObject create = api("api-create", "create-flow", JSONObject.of("flowCode", "approval", "optParams",
+                JSONObject.of("__type__", "list-as-map", "value", JSONArray.of(JSONObject.of("key", "flowVersion", "value", "1")))));
+        loaded.definitions().add(def("api", JSONObject.of("optApiId", "api-create"), "DRAFT", "0", "api", "PROJECT", create));
+        ProjectArchivePackage source = manager.assemble(loaded, all(ProjectSnapshotRequest.SnapshotType.DRAFT), "source-author");
+        ProjectArchivePackage selected = manager.selectArchive(source, selectedObject(key("flow", "flowCode", "approval")), "importer");
+        Set<String> versions = new HashSet<>();
+        for (Object value : object(selected, "flow", "flowCode", "approval").getJSONArray("definitions")) versions.add(((JSONObject) value).getString("version"));
+        Assertions.assertEquals(Set.of("0", "1", "2"), versions);
+        ProjectArchivePackage partial = manager.assemble(mixed(), selectedNodes("category-directory"), "source-author");
+        ProjectArchivePackage narrowed = manager.selectArchive(partial, selectedObject(key("api", "optApiId", "api-cycle-a")), "importer");
+        Assertions.assertFalse(has(narrowed, "application", "applicationId", "app"));
+        Assertions.assertEquals("app", jsonFile(narrowed, ".locode/application.json").getString("applicationId"));
+        Assertions.assertFalse(narrowed.files().containsKey(".locode/workspace.json"));
+        Assertions.assertTrue(has(narrowed, "api", "optApiId", "api-cycle-b"));
+        Assertions.assertFalse(has(narrowed, "page", "pageId", "page-desktop"));
+        Assertions.assertThrows(ObjectException.class, () -> manager.selectArchive(partial, selectedObject(key("page", "pageId", "page-unrelated")), "importer"));
     }
 
     static LoadedProject mixed() {
@@ -280,7 +379,8 @@ class ProjectSnapshotManagerTest {
         for (String table : List.of("table-formal", "table-other")) definitions.add(def("table", JSONObject.of("tableId", table), "FORMAL_BASELINE", null, null, "PROJECT", JSONObject.of("tableId", table, "serviceId", "service", "columns", JSONArray.of(JSONObject.of("tableId", table, "columnName", "id", "checkRuleId", "rule", "referenceType", "1", "referenceData", "catalog")))));
         definitions.add(def("table", JSONObject.of("tableId", "table-draft"), "DRAFT", "0", null, "PROJECT", JSONObject.of("tableId", "table-draft", "serviceId", "service", "metadataJson", JSONObject.of("columns", new JSONArray()))));
         definitions.add(def("relation", JSONObject.of("relationId", "relation"), "FORMAL_BASELINE", null, null, "PROJECT", JSONObject.of("relationId", "relation", "parentTableId", "table-formal", "childTableId", "table-other")));
-        definitions.add(current("document", JSONObject.of("docId", "workspace-document"), JSONObject.of("docId", "workspace-document", "docType", "workspace")));
+        JSONObject workspaceBody = JSONObject.of("docId", "workspace-document", "applicationId", "app", "docName", "workspace", "docType", "workspace", "creator", "source-author");
+        definitions.add(current("document", JSONObject.of("docId", "workspace-document"), workspaceBody));
         definitions.add(def("document", JSONObject.of("docId", "plan"), "CURRENT", null, "md", "PROJECT", JSONObject.of("docId", "plan", "docType", ApplicationDocument.DOC_TYPE_DEVELOP_PLAN, "docName", "计划", "docContent", "# 计划\n必须保持普通文字 page-desktop。\n")));
         definitions.add(def("document", JSONObject.of("docId", "ontology-draft"), "CURRENT", null, "ontology", "PROJECT", JSONObject.of("docId", "ontology-draft", "moduleId", "business", "docType", "ontology", "docName", "本体", "docContent", "{\"objects\":[]}")));
         definitions.add(def("ontology", JSONObject.of("ontologyId", "ontology"), "PUBLISHED", "1", null, "PROJECT", JSONObject.of("ontologyId", "ontology", "moduleId", "business", "sourceDraftId", "ontology-draft", "definitionJson", "{\"objects\":[],\"links\":[]}", "dependencyEvidence", new JSONArray())));
@@ -289,6 +389,7 @@ class ProjectSnapshotManagerTest {
                 node("react-file", "business-directory", "组件", "react-page", "page-react"), node("mobile-file", "business-directory", "移动", "mobile", "page-mobile"), dir("empty-directory", null, "空目录"));
         nodes.getJSONObject(0).put("nodeRevision", 3);
         JSONObject workspace = JSONObject.of("version", 1, "applicationId", "app", "nodes", nodes, "tombstones", JSONArray.of(JSONObject.of("id", "deleted-file", "remoteId", "deleted-page")), "workspaceSync", JSONObject.of("revision", 7), "archiveSources", JSONObject.of("old", "mapping"));
+        workspaceBody.put("docContent", "{\r\n  \"fileTree\":" + workspace.toJSONString() + ",\r\n  \"workspaceSync\":{\"revision\":7},\"outerExtension\":{\"label\":\"source-only\"}\r\n}");
         return new LoadedProject(app, workspace, definitions, new JSONArray());
     }
 

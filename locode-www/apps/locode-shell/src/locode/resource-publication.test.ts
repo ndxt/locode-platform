@@ -56,6 +56,7 @@ function fixture() {
     updatedAt: 0,
   };
   const vfs = {
+    captureProjectGeneration: vi.fn(() => '9007199254740993'),
     listTree: vi.fn(async () => [node]),
     getFileSyncState: vi.fn(async () => sync),
     getResourcePublicationFileIds: vi.fn(async () => [node.id]),
@@ -90,6 +91,30 @@ function fixture() {
 }
 
 describe('page publication', () => {
+  it('freezes the original editor generation before a draft flush changes the observed epoch', async () => {
+    const f = fixture();
+    let generation = '9007199254740993';
+    f.vfs.captureProjectGeneration = () => generation;
+    vi.mocked(f.vfs.flushPendingChanges!).mockImplementation(async () => {
+      generation = '9007199254740994';
+      return {} as WorkspaceSyncSummary;
+    });
+    await publishResourceBatch(f.host, [f.target], vi.fn());
+    expect(f.publish).toHaveBeenCalledWith(
+      'remote-1',
+      'draft-1',
+      '9007199254740993',
+      undefined,
+      'page',
+    );
+  });
+  it('does not start saving or publishing without an initialized generation', async () => {
+    const f = fixture();
+    delete f.vfs.captureProjectGeneration;
+    await expect(publishResourceBatch(f.host, [f.target], vi.fn())).rejects.toThrow();
+    expect(f.saveFile).not.toHaveBeenCalled();
+    expect(f.publish).not.toHaveBeenCalled();
+  });
   it('publishes an API through the scoped API endpoint with its expected draft digest', async () => {
     const request = vi
       .fn()
@@ -99,12 +124,16 @@ describe('page publication', () => {
     expect(await api.list(undefined, 'api')).toEqual([
       expect.objectContaining({ resourceId: 'api/one', name: '查询接口', fileType: 'api' }),
     ]);
-    await api.publish('api/one', 'expected', undefined, 'api');
+    await api.publish('api/one', 'expected', '9007199254740993', undefined, 'api');
     expect(request).toHaveBeenLastCalledWith(
       '/dde/info/publish/api%2Fone',
       expect.objectContaining({
         body: { expectedDraftDigest: 'expected' },
-        headers: { 'X-Locode-Application-Id': 'app', 'X-Locode-Reference-Kind': 'resource' },
+        headers: {
+          'X-Locode-Application-Id': 'app',
+          'X-Locode-Reference-Kind': 'resource',
+          'X-Project-Generation': '9007199254740993',
+        },
       }),
     );
   });
@@ -145,7 +174,13 @@ describe('page publication', () => {
     dirty.add(node.id);
     const results = await publishResourceBatch(host, [target], vi.fn());
     expect(saveFile).toHaveBeenCalledWith('local-1');
-    expect(publish).toHaveBeenCalledWith('remote-1', 'draft-1', undefined, 'api');
+    expect(publish).toHaveBeenCalledWith(
+      'remote-1',
+      'draft-1',
+      '9007199254740993',
+      undefined,
+      'api',
+    );
     expect(results[0]).toMatchObject({ phase: 'success', fileType: 'api' });
   });
 
@@ -156,7 +191,7 @@ describe('page publication', () => {
       .mockResolvedValueOnce({ pageId: 'remote-1' });
     const api = new ResourcePublicationApi('app/one', { request } as unknown as LocodeApiClient);
     expect(await api.list(undefined, 'page')).toHaveLength(1);
-    await api.publish('remote-1', 'expected');
+    await api.publish('remote-1', 'expected', '9007199254740993');
     expect(request).toHaveBeenNthCalledWith(
       1,
       '/page/info/publication-status',
@@ -167,7 +202,11 @@ describe('page publication', () => {
       '/page/info/publish/remote-1',
       expect.objectContaining({
         method: 'POST',
-        headers: { 'X-Locode-Application-Id': 'app/one', 'X-Locode-Reference-Kind': 'resource' },
+        headers: {
+          'X-Locode-Application-Id': 'app/one',
+          'X-Locode-Reference-Kind': 'resource',
+          'X-Project-Generation': '9007199254740993',
+        },
         body: { expectedDraftDigest: 'expected' },
       }),
     );
@@ -323,7 +362,13 @@ describe('page publication', () => {
     expect(vi.mocked(vfs.flushPendingChanges!).mock.invocationCallOrder[0]).toBeLessThan(
       publish.mock.invocationCallOrder[0]!,
     );
-    expect(publish).toHaveBeenCalledWith('remote-1', 'draft-1', undefined, 'page');
+    expect(publish).toHaveBeenCalledWith(
+      'remote-1',
+      'draft-1',
+      '9007199254740993',
+      undefined,
+      'page',
+    );
     expect(result[0]?.phase).toBe('success');
   });
 
@@ -473,7 +518,13 @@ describe('page publication', () => {
     );
     const [result] = await publishResourceBatch(host, [target], vi.fn());
     expect(result?.phase).toBe('success');
-    expect(publish).toHaveBeenCalledWith('remote-1', 'draft-1', undefined, 'page');
+    expect(publish).toHaveBeenCalledWith(
+      'remote-1',
+      'draft-1',
+      '9007199254740993',
+      undefined,
+      'page',
+    );
   });
 
   it.each(['bootstrap', 'transport', 'related-module', 'queue', 'remote-version'])(

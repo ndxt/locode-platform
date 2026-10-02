@@ -1,3 +1,4 @@
+import { projectWriteHeaders } from '@shenbi/editor-plugin-api';
 import type { LocodeApiClient } from './client';
 
 export interface FlowVariable {
@@ -156,7 +157,10 @@ function extractList<T>(value: unknown): T[] {
 export class LocodeFlowModuleApi {
   private client: LocodeApiClient;
 
-  constructor(client: LocodeApiClient) {
+  constructor(
+    client: LocodeApiClient,
+    private readonly captureProjectGeneration?: () => string,
+  ) {
     this.client = client;
   }
 
@@ -192,14 +196,19 @@ export class LocodeFlowModuleApi {
   }
 
   async listRolesByType(applicationId: string, roleType: string): Promise<Record<string, string>> {
-    const response = await this.client.request<unknown>(`/flow/define/roles/${encodeURIComponent(roleType)}`, {
-      query: { applicationId },
-    });
+    const response = await this.client.request<unknown>(
+      `/flow/define/roles/${encodeURIComponent(roleType)}`,
+      {
+        query: { applicationId },
+      },
+    );
     return extractStringMap(response);
   }
 
   async listSystemRoles(topUnit: string): Promise<Record<string, string>> {
-    const response = await this.client.request<unknown>(`/apis/sys/power/topUnitRole/${encodeURIComponent(topUnit)}`);
+    const response = await this.client.request<unknown>(
+      `/apis/sys/power/topUnitRole/${encodeURIComponent(topUnit)}`,
+    );
     return extractRoleListMap(response);
   }
 
@@ -211,6 +220,7 @@ export class LocodeFlowModuleApi {
   async createVariable(moduleId: string, input: FlowVariableCreateInput): Promise<void> {
     await this.client.request('/flow/module/variable', {
       method: 'POST',
+      headers: projectWriteHeaders(this.captureProjectGeneration?.()),
       body: {
         moduleId,
         ...input,
@@ -221,6 +231,7 @@ export class LocodeFlowModuleApi {
   async updateVariable(moduleId: string, input: FlowVariableUpdateInput): Promise<void> {
     await this.client.request('/flow/module/variable', {
       method: 'PUT',
+      headers: projectWriteHeaders(this.captureProjectGeneration?.()),
       body: {
         moduleId,
         ...input,
@@ -231,6 +242,7 @@ export class LocodeFlowModuleApi {
   async deleteVariable(moduleId: string, varName: string): Promise<void> {
     await this.client.request(`/flow/module/variable/${moduleId}/${varName}`, {
       method: 'DELETE',
+      headers: projectWriteHeaders(this.captureProjectGeneration?.()),
     });
   }
 
@@ -247,6 +259,7 @@ export class LocodeFlowModuleApi {
   async createStage(moduleId: string, input: FlowStageCreateInput): Promise<void> {
     await this.client.request('/flow/module/stage', {
       method: 'POST',
+      headers: projectWriteHeaders(this.captureProjectGeneration?.()),
       body: {
         moduleId,
         ...input,
@@ -257,6 +270,7 @@ export class LocodeFlowModuleApi {
   async updateStage(moduleId: string, input: FlowStageUpdateInput): Promise<void> {
     await this.client.request('/flow/module/stage', {
       method: 'PUT',
+      headers: projectWriteHeaders(this.captureProjectGeneration?.()),
       body: {
         moduleId,
         ...input,
@@ -267,6 +281,7 @@ export class LocodeFlowModuleApi {
   async deleteStage(moduleId: string, stageCode: string): Promise<void> {
     await this.client.request(`/flow/module/stage/${moduleId}/${stageCode}`, {
       method: 'DELETE',
+      headers: projectWriteHeaders(this.captureProjectGeneration?.()),
     });
   }
 
@@ -283,6 +298,7 @@ export class LocodeFlowModuleApi {
   async createRole(moduleId: string, input: FlowRoleCreateInput): Promise<void> {
     await this.client.request('/flow/module/role', {
       method: 'POST',
+      headers: projectWriteHeaders(this.captureProjectGeneration?.()),
       body: {
         moduleId,
         ...input,
@@ -293,6 +309,7 @@ export class LocodeFlowModuleApi {
   async updateRole(moduleId: string, input: FlowRoleUpdateInput): Promise<void> {
     await this.client.request('/flow/module/role', {
       method: 'PUT',
+      headers: projectWriteHeaders(this.captureProjectGeneration?.()),
       body: {
         moduleId,
         ...input,
@@ -303,6 +320,7 @@ export class LocodeFlowModuleApi {
   async deleteRole(moduleId: string, roleCode: string): Promise<void> {
     await this.client.request(`/flow/module/role/${moduleId}/${roleCode}`, {
       method: 'DELETE',
+      headers: projectWriteHeaders(this.captureProjectGeneration?.()),
     });
   }
 
@@ -319,6 +337,7 @@ export class LocodeFlowModuleApi {
   async createOrganize(moduleId: string, input: FlowOrganizeCreateInput): Promise<void> {
     await this.client.request('/flow/module/organize', {
       method: 'POST',
+      headers: projectWriteHeaders(this.captureProjectGeneration?.()),
       body: {
         moduleId,
         ...input,
@@ -329,6 +348,7 @@ export class LocodeFlowModuleApi {
   async updateOrganize(moduleId: string, input: FlowOrganizeUpdateInput): Promise<void> {
     await this.client.request('/flow/module/organize', {
       method: 'PUT',
+      headers: projectWriteHeaders(this.captureProjectGeneration?.()),
       body: {
         moduleId,
         ...input,
@@ -339,6 +359,7 @@ export class LocodeFlowModuleApi {
   async deleteOrganize(moduleId: string, roleCode: string): Promise<void> {
     await this.client.request(`/flow/module/organize/${moduleId}/${roleCode}`, {
       method: 'DELETE',
+      headers: projectWriteHeaders(this.captureProjectGeneration?.()),
     });
   }
 }

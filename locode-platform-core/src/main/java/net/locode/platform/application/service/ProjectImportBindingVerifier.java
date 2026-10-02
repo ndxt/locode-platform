@@ -1,5 +1,8 @@
 package net.locode.platform.application.service;
 
+import com.centit.support.common.ObjectException;
+import net.locode.platform.framework.common.I18nSupport;
+
 import net.locode.platform.application.dto.ProjectImportBindingIndex.Binding;
 import net.locode.platform.application.dto.ProjectImportBindingIndex.TypedKey;
 import net.locode.platform.application.dto.ProjectImportDefinition;
@@ -14,6 +17,11 @@ import java.util.Map;
 public interface ProjectImportBindingVerifier {
     Map<TypedKey, BindingProof> proveBindings(ApplicationInfo application, UserInfo user,
                                            List<ProjectImportDefinition> definitions, List<Binding> bindings);
+
+    /** App VERSION scope后、journal普通读取前锁实际共享依赖；返回本事务current-read证明器。规划不调用。 */
+    default ProjectImportBindingVerifier lockForImport(ApplicationInfo application, List<ProjectImportDefinition> definitions, List<Binding> bindings) {
+        throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.project_import_reference.binding_invalid"));
+    }
 
     record BindingProof(TypedKey target, String topUnit, String applicationId, String projectIdentity,
                         boolean authorized, boolean keyCapacityVerified, boolean compatible, boolean existing, boolean deleted, String contentDigest,

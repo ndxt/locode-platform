@@ -3,6 +3,8 @@ import type {
   DatabaseTableBatchInput,
 } from '@shenbi/editor-plugin-database-er';
 import { LOCODE_USER_PROFILE_UPDATED_EVENT } from './client';
+import { projectSharedWriteHeaders, projectWriteHeaders } from '@shenbi/editor-plugin-api';
+import { createProjectVersionCommandBindings } from './project-version-bindings';
 import { EXPRESSION_DIALOG_HOST_COMMAND_IDS } from '@shenbi/expression-tools';
 import { FORMULA_DIALOG_HOST_COMMAND_IDS } from '@shenbi/formula-tools';
 import type { ContractCommandEnumResult } from '@shenbi/schema';
@@ -160,6 +162,9 @@ import {
 type LocodeAdminCommandHandler = (payload?: unknown) => unknown | Promise<unknown>;
 
 export interface LocodeAdminCommandBindingsInput {
+  withProjectReplacement?:
+    | ((generation: string, action: () => Promise<unknown>) => Promise<unknown>)
+    | undefined;
   locodeDatabaseApiClient?: LocodeApiClient | undefined;
   locodeDatabaseApi?: LocodeDatabaseResourceApi | undefined;
   locodeFlowApi?: LocodeFlowModuleApi | undefined;
@@ -636,6 +641,7 @@ export function createLocodeAdminCommandBindings({
   locodeDatabaseHost,
   locodeDatabaseCommandContext,
   locodeFlowCommandContext,
+  withProjectReplacement,
 }: LocodeAdminCommandBindingsInput): LocodeAdminCommandBindings {
   const databaseHostApplicationId = locodeDatabaseHost?.applicationId ?? '';
   const databaseHostTopUnit = locodeDatabaseHost?.topUnit ?? '';
@@ -643,6 +649,13 @@ export function createLocodeAdminCommandBindings({
   const flowApplicationId = locodeFlowCommandContext?.applicationId ?? '';
 
   return {
+    ...(locodeDatabaseApiClient && databaseHostApplicationId
+      ? createProjectVersionCommandBindings({
+          client: locodeDatabaseApiClient,
+          applicationId: databaseHostApplicationId,
+          withProjectReplacement,
+        })
+      : {}),
     [LOCODE_AGENT_RUNTIME_MODEL_OPTIONS_COMMAND_ID]: () => listLocodeAgentRuntimeModelOptions(),
     [LOCODE_AGENT_KNOWLEDGE_BASE_OPTIONS_COMMAND_ID]: () =>
       listLocodeAgentKnowledgeBaseOptions(databaseHostApplicationId),
@@ -989,6 +1002,7 @@ export function createLocodeAdminCommandBindings({
       if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
       const p = payload as Record<string, unknown>;
       return locodeDatabaseApiClient.request('/res/service', {
+        captureDatabaseGeneration: 'resource-list',
         query: p as Record<string, unknown>,
       });
     },
@@ -997,6 +1011,7 @@ export function createLocodeAdminCommandBindings({
       const p = payload as Record<string, unknown>;
       return locodeDatabaseApiClient.request(
         `/res/service/${encodeURIComponent(String(p.serviceId ?? ''))}`,
+        { captureDatabaseGeneration: String(p.serviceId ?? '') },
       );
     },
     [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.detailTable]: (payload: unknown) => {
@@ -1004,6 +1019,7 @@ export function createLocodeAdminCommandBindings({
       const p = payload as Record<string, unknown>;
       return locodeDatabaseApiClient.request(
         `/res/table/${encodeURIComponent(String(p.tableId ?? ''))}`,
+        { captureDatabaseGeneration: 'table-owner' },
       );
     },
     [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.create]: (payload: unknown) => {
@@ -1060,6 +1076,7 @@ export function createLocodeAdminCommandBindings({
       const p = payload as Record<string, unknown>;
       return locodeDatabaseApiClient.request(
         `/res/meta/database/${encodeURIComponent(String(p.databaseId ?? p.serviceId ?? ''))}`,
+        { captureDatabaseGeneration: String(p.databaseId ?? p.serviceId ?? '') },
       );
     },
     [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.reverseSyncDatabase]: (payload: unknown) => {
@@ -1092,6 +1109,7 @@ export function createLocodeAdminCommandBindings({
       const p = payload as Record<string, unknown>;
       const databaseId = String(p.databaseId ?? p.serviceId ?? '');
       return locodeDatabaseApiClient.request(`/res/table/list/${encodeURIComponent(databaseId)}`, {
+        captureDatabaseGeneration: databaseId,
         query: p as Record<string, unknown>,
       });
     },
@@ -1933,20 +1951,36 @@ export function createLocodeAdminCommandBindings({
     },
     [LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS_FROM_HOST.create]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
+      const p = isPlainRecord(payload) ? payload : {};
+      const { expectedGeneration, expectedGenerations, ...body } = p;
       return locodeDatabaseApiClient.request('/sys/power/role', {
         method: 'POST',
-        body: payload,
+        ...(body.roleType === 'S' ? { headers: projectWriteHeaders(expectedGeneration) } : {}),
+        body,
       });
     },
     [LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS_FROM_HOST.update]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
-      return locodeDatabaseApiClient.request('/sys/power/role', { method: 'PUT', body: payload });
+      const p = isPlainRecord(payload) ? payload : {};
+      const { expectedGeneration, expectedGenerations, ...body } = p;
+      return locodeDatabaseApiClient.request('/sys/power/role', {
+        method: 'PUT',
+        body,
+        headers:
+          body.roleType === 'S'
+            ? projectWriteHeaders(expectedGeneration)
+            : projectSharedWriteHeaders(expectedGenerations),
+      });
     },
     [LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS_FROM_HOST.delete]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
       const p = payload as Record<string, unknown>;
       return locodeDatabaseApiClient.request(`/sys/power/role/${p.roleCode}`, {
         method: 'DELETE',
+        headers:
+          p.roleType === 'S'
+            ? projectWriteHeaders(p.expectedGeneration)
+            : projectSharedWriteHeaders(p.expectedGenerations),
       });
     },
     [LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS_FROM_HOST.listRoleUsers]: (payload: unknown) => {
@@ -1982,11 +2016,13 @@ export function createLocodeAdminCommandBindings({
     [LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS_FROM_HOST.addRolePower]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
       const p = payload as Record<string, unknown>;
+      const { expectedGeneration, ...body } = p;
       const topUnit = databaseHostTopUnit || String(p.topUnit ?? '');
       return locodeDatabaseApiClient.request('/sys/power/rolePower', {
         method: 'POST',
+        headers: projectWriteHeaders(expectedGeneration),
         ...(topUnit ? { query: { topUnit } } : {}),
-        body: topUnit ? { ...p, topUnit } : p,
+        body: topUnit ? { ...body, topUnit } : body,
       });
     },
     [LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS_FROM_HOST.removeRolePower]: (payload: unknown) => {
@@ -1997,6 +2033,7 @@ export function createLocodeAdminCommandBindings({
         `/sys/power/rolePower/${encodeURIComponent(String(p.roleCode ?? ''))}/${encodeURIComponent(String(p.powerType ?? ''))}/${encodeURIComponent(String(p.optApiId ?? ''))}`,
         {
           method: 'DELETE',
+          headers: projectWriteHeaders(p.expectedGeneration),
           ...(topUnit ? { query: { topUnit } } : {}),
         },
       );
@@ -2010,6 +2047,7 @@ export function createLocodeAdminCommandBindings({
         `/sys/power/rolePower/${roleCode}/application/${applicationId}`,
         {
           method: 'PUT',
+          headers: projectWriteHeaders(p.expectedGeneration),
           body: {
             managedApiIds: p.managedApiIds,
             managedModuleIds: p.managedModuleIds,
@@ -2159,15 +2197,18 @@ export function createLocodeAdminCommandBindings({
       if (!locodeDatabaseApiClient) return {};
       const p = payload as Record<string, unknown>;
       const applicationId = encodeURIComponent(String(p.applicationId ?? ''));
+      const { expectedGeneration, ...body } = p;
       return locodeDatabaseApiClient.request(`/res/service/createH2/${applicationId}`, {
         method: 'POST',
-        body: payload,
+        headers: projectWriteHeaders(expectedGeneration),
+        body,
       });
     },
     [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.set]: async (payload: unknown) => {
       if (!locodeDatabaseApiClient) throw new Error('当前宿主未连接平台 API');
       const result = await locodeDatabaseApiClient.request('/app/info', {
         method: 'PUT',
+        headers: projectWriteHeaders(isPlainRecord(payload) ? payload.generation : undefined),
         body: applicationSettingsUpdate(payload),
       });
       return attachLogoPreviewUrl(result);
@@ -2255,6 +2296,13 @@ export function createLocodeAdminCommandBindings({
         query: p as Record<string, unknown>,
       });
     },
+    [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.resourceState]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) throw new Error('当前宿主未连接平台 API');
+      const p = payload as Record<string, unknown>;
+      return locodeDatabaseApiClient.request(
+        `/app/info/resources/${encodeURIComponent(String(p.applicationId ?? ''))}/state`,
+      );
+    },
     [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.listDictionaries]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
       const p = payload as Record<string, unknown>;
@@ -2331,9 +2379,11 @@ export function createLocodeAdminCommandBindings({
     },
     [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.addDispense]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
+      const { expectedGeneration, ...body } = isPlainRecord(payload) ? payload : {};
       return locodeDatabaseApiClient.request('/app/info/resources', {
         method: 'POST',
-        body: payload,
+        headers: projectWriteHeaders(expectedGeneration),
+        body,
       });
     },
     [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.removeDispense]: (payload: unknown) => {
@@ -2343,6 +2393,7 @@ export function createLocodeAdminCommandBindings({
       const resourceId = encodeURIComponent(String(p.resourceId ?? ''));
       return locodeDatabaseApiClient.request(`/app/info/resources/${applicationId}/${resourceId}`, {
         method: 'DELETE',
+        headers: projectWriteHeaders(p.expectedGeneration),
       });
     },
     // Personal

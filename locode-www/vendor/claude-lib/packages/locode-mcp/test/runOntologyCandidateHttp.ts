@@ -10,10 +10,12 @@ async function session(role: string) {
   const account = env.match(new RegExp(`^\\| ${role} \\| (User${role}) \\| ([^|]+) \\|`, 'm'));
   assert.ok(account, 'Missing test account');
   let token: string | null = null;
+  let expectedGeneration: string | undefined;
   const request = async (path: string, method = 'GET', body?: unknown) => {
     const response = await fetch('http://127.0.0.1:8080/apis' + path, {
       method, headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:8080',
-        ...(token ? { 'x-auth-token': token } : {}) },
+        ...(token ? { 'x-auth-token': token } : {}),
+        ...(method !== 'GET' && path !== '/sys/auth/testLogin' ? { 'X-Project-Generation': expectedGeneration! } : {}) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(30000),
     });
     if (path.endsWith('/testLogin')) token = response.headers.get('x-auth-token');
@@ -22,6 +24,12 @@ async function session(role: string) {
   const login = await request('/sys/auth/testLogin', 'POST', { username: account[1], password: account[2].trim(),
     topUnit: 'Toftxj8v', loginSource: 'ontology-candidate-http' });
   assert.equal(login.code, 0); assert.ok(token);
+  if (role === 'D') {
+    const workspace = await request(`/app/workspace/${app}/snapshot`);
+    assert.equal(workspace.code, 0);
+    assert.ok(typeof workspace.data?.generation === 'string' && /^(0|[1-9]\d*)$/.test(workspace.data.generation));
+    expectedGeneration = workspace.data.generation;
+  }
   return request;
 }
 const developer = await session('D');

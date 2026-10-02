@@ -1,3 +1,4 @@
+import { resourceWriteStateResponse } from './resourceWriteState.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LocodeArtifactService } from '../src/artifactService.js';
@@ -5,13 +6,17 @@ import { LocodeArtifactService } from '../src/artifactService.js';
 function fixture(mode: 'complete' | 'truncated' | 'overlap' | 'malformed') {
   const pages: number[] = [];
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app',
     baseUrl: 'https://example.test',
     fetchImpl: async (url) => {
+      const resourceState = resourceWriteStateResponse(url, 'app');
+      if (resourceState) return resourceState;
       const parsed = new URL(String(url));
       const path = parsed.pathname;
       let data: unknown = [];
-      if (path.endsWith('/app/info/app')) data = { applicationId: 'app', topUnit: 'unit' };
+      if (path.endsWith('/app/info/app'))
+        data = { generation: '7', applicationId: 'app', topUnit: 'unit' };
       else if (path.endsWith('/app/info/resources/services/app')) data = [{ serviceId: 'db' }];
       else if (path.endsWith('/res/meta/tables/db')) {
         const pageNo = Number(parsed.searchParams.get('pageNo'));
@@ -54,13 +59,17 @@ for (const kind of ['draft catalog', 'selected columns'] as const) {
   test(`database context reads all 501 ${kind} rows`, async () => {
     const pages: number[] = [];
     const service = new LocodeArtifactService({
+      projectGeneration: '7',
       applicationId: 'app',
       baseUrl: 'https://example.test',
       fetchImpl: async (url) => {
+        const resourceState = resourceWriteStateResponse(url, 'app');
+        if (resourceState) return resourceState;
         const parsed = new URL(String(url));
         const path = parsed.pathname;
         let data: unknown = [];
-        if (path.endsWith('/app/info/app')) data = { applicationId: 'app', topUnit: 'unit' };
+        if (path.endsWith('/app/info/app'))
+          data = { generation: '7', applicationId: 'app', topUnit: 'unit' };
         else if (path.endsWith('/app/info/resources/services/app')) data = [{ serviceId: 'db' }];
         else if (
           path.endsWith(kind === 'draft catalog' ? '/res/table/list/db' : '/res/meta/columns/m0')

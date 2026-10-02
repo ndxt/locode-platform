@@ -36,7 +36,7 @@ const physical = {
 function fixture(overrides: Record<string, unknown | ((page: number) => unknown)> = {}) {
   const requests: { path: string; page: number; method: string }[] = [];
   const state = {
-    '/app/info/app': { applicationId: 'app' },
+    '/app/info/app': { generation: '7', applicationId: 'app' },
     '/app/info/resources/services/app': [{ serviceId: 'db' }],
     '/res/meta/table/meta-1': meta,
     '/res/table/draft-1': draft,
@@ -46,6 +46,7 @@ function fixture(overrides: Record<string, unknown | ((page: number) => unknown)
     ...overrides,
   } as Record<string, unknown | ((page: number) => unknown)>;
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app',
     baseUrl: 'https://example.test',
     apiPrefix: '/apis/locode',

@@ -93,10 +93,11 @@ remainingTables；前端提示"失败表可修复后单独重试"（database-adm
 ### 12. 完全一致仍挂"待发布"（用户提出）
 三者（草稿/元数据/物理）已一致、0 条 DDL 的表，状态仍是历史遗留 W，
 要求用户空跑一次发布才能翻 S。
-**修复**：`previewPublish(tableId, selfHeal=true)` 用户预览路径发现"无待发布 DDL 且
-status()==S"时自愈 PUBLISH_STATUS=S（自愈在指纹计算之前，保证预览与确认发布两次
-指纹一致）；**发布执行路径（publishTable）传 selfHeal=false**——发布中的状态以发布
-结果为准（索引证据陈旧必须保持 W），预览不得有状态副作用。
+**2026-09-30 当时修复**：预览曾直接修正 PUBLISH_STATUS。
+**2026-10-02 当前行为**：项目写入门禁要求预览只读，已移除 `selfHeal` 参数及预览中的
+DAO 更新。0 条 DDL 且结构一致时预览报告一致，但保留原 W；用户明确确认发布后，
+实际共享项目代数和资源 scope 保护下才写 S。索引证据陈旧仍保持 W。
+对应当前测试为 `consistentTablePreviewIsReadOnlyAndExplicitPublishChangesStatus`。
 
 ## 三、测试基线
 
@@ -120,15 +121,15 @@ status()==S"时自愈 PUBLISH_STATUS=S（自愈在指纹计算之前，保证预
    tab.close 正常会 removeSession，来源疑似发布刷新设计文档等旁路写入）；
 3. 跳过原因文案若非"未保存修改"类（如"有待同步、冲突或结果未确认的操作"），属
    outbox/冲突保护，需先在工作区同步面板处理未确认操作；
-4. 后端自愈（修复 12）可直接观察：点开表预览（0 SQL 且一致）后列表刷新，
-   状态应直接变"已发布"。
+4. 按 2026-10-02 当前合同，点开预览不会改 PUBLISH_STATUS；确认发布后再核实 S。
+   确认写请求必须带初次资源读取时冻结的 `X-Project-Generations`，发送时不得获取新代数。
 
 ## 五、涉及文件清单
 
 后端（locode）：
 - resource/po/TableStruct.java（normalizeFieldTypes）
 - resource/service/impl/TableStructManagerImpl.java（三处归一调用、回执放宽、
-  批量跳过继续、previewPublish 自愈 + selfHeal 参数）
+  批量跳过继续、当前纯只读 previewPublish 与共享写门禁）
 - resource/service/impl/TableBatchManagerImpl.java（rebuild 判定加 tableExists）
 - resource/utils/TableDdlDefaults.java（appendPrimaryKeySql）
 - resource/utils/TableStructureState.java（COLUMN_FIELDS 剔除 columnOrder）

@@ -1,7 +1,7 @@
 import { Button, Input, Tag } from 'antd';
 import { ChevronDown, ChevronRight, ShieldCheck, LoaderCircle } from 'lucide-react';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { PluginBackendService } from '@shenbi/editor-plugin-api';
+import { projectWriteHeaders, type PluginBackendService } from '@shenbi/editor-plugin-api';
 import { diagnosticTarget, diagnosticAttribution, diagnosticEditState } from './diagnostic-target';
 import { diagnosticSource, type ModelSource } from './model-sources';
 import { record } from './model-graph';
@@ -23,6 +23,7 @@ interface Diagnostic {
   message: string;
 }
 interface Checkpoint {
+  expectedGeneration: string;
   stamp: string;
   backendKey: string;
   revisions: Json;
@@ -290,6 +291,7 @@ export function ModelReview({
     }
     try {
       if (action === 'submit') {
+        const headers = projectWriteHeaders(checkpoint?.expectedGeneration);
         let reviewId: string;
         let contentHash: string;
         if (canApprove) {
@@ -298,6 +300,7 @@ export function ModelReview({
         } else {
           const stagedResult = await backend.request<unknown>(`${base}/stage/${suffix}`, {
             method: 'POST',
+            headers,
             body: { expectedRevisions: checkpoint!.revisions },
           });
           if (!active()) return;
@@ -316,6 +319,7 @@ export function ModelReview({
         }
         const approvedResult = await backend.request<unknown>(`${base}/approve/${suffix}`, {
           method: 'POST',
+          headers,
           body: { reviewId, contentHash, comment: comment.trim() },
         });
         if (!active()) return;
@@ -345,6 +349,7 @@ export function ModelReview({
         // warnings the checked list could not show, e.g. publish-time drift.
         const result = await backend.request<unknown>(`/app/ontology/publish/${suffix}`, {
           method: 'POST',
+          headers: projectWriteHeaders(checkpoint?.expectedGeneration),
           body: { confirmWarnings: true },
         });
         if (!active()) return;
@@ -367,6 +372,9 @@ export function ModelReview({
         }
         return;
       }
+      const expectedGeneration = projectWriteHeaders(backend.captureProjectGeneration?.())[
+        'X-Project-Generation'
+      ]!;
       const before = revisionsOf(await backend.request(`${base}/revisions/${suffix}`));
       if (!active()) return;
       const workspace = await backend.request<unknown>(
@@ -375,6 +383,8 @@ export function ModelReview({
       if (!active()) return;
       if (!record(workspace) || typeof workspace.revision !== 'string')
         throw new Error('workspace 修订信息不完整');
+      if (workspace.generation !== expectedGeneration)
+        throw new Error('项目版本已变化，请重新打开工作区后进行技术检查');
       const nodes =
         record(workspace) && workspace.applicationId === applicationId && record(workspace.fileTree)
           ? workspace.fileTree.nodes
@@ -451,10 +461,12 @@ export function ModelReview({
       if (
         !record(workspaceAfter) ||
         workspaceAfter.applicationId !== applicationId ||
+        workspaceAfter.generation !== expectedGeneration ||
         workspaceAfter.revision !== workspace.revision
       )
         throw new Error('校验期间 workspace 已变化，请重新技术检查');
       setCheckpoint({
+        expectedGeneration,
         stamp,
         // `run` is gated on `ready`, which requires a backend connection.
         backendKey: backendKey!,

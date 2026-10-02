@@ -85,6 +85,8 @@ that readback.
 `artifact_stage` snapshots the resolved bytes and content hash. If the local source changes after
 staging, discard that assumption and run validate, diff, and stage again; the existing stage will
 not silently change.
+It also freezes the original project generation. Dispatch never fetches a newer generation to
+authorize an old stage; a missing prepared request requires reviewing and staging again.
 
 Advance only when the current call succeeds. After every `artifact_commit`, require all of these
 postconditions before advancing:
@@ -183,7 +185,12 @@ explicitly requested database operation through `locode-db` and its own preview/
   have committed. Keep the original `stageId`, operation/transaction IDs and frozen request.
   Read its native operation receipt and original file identity first. Reinvoking this stage
   reads the receipt without another POST; an unknown, denied or mismatched receipt does not
-  prove absence and remains unresolved. Never replay a confirmed write or allocate replacement IDs.
+  prove absence and remains unresolved. Its original generation must match alongside application,
+  operation and transaction identities, even after a newer session observes a project replacement.
+  Never replay a confirmed write or allocate replacement IDs.
+- For `PROJECT_GENERATION_CHANGED`, preserve the original request, content and identities. Review
+  in a new project session before preparing new writes; fetching a newer generation only to resend
+  older content bypasses the protection and is prohibited.
 - For `WORKSPACE_STAGE_STALE` / `recovery: "read-diff-restage"`, the rejection is confirmed.
   Read the latest tree and remote draft, compare with the retained staged content, and resolve
   the difference before validating, diffing and staging again with the original `fileId`.

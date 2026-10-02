@@ -73,12 +73,13 @@ public class WorkspaceSyncController extends BaseController {
     @WrapUpResponseBody
     public JSONObject commit(
             @PathVariable String applicationId,
-            @RequestBody WorkspaceSyncCommitCommand command,
+            @RequestBody JSONObject input,
             HttpServletRequest request,
             HttpServletResponse response) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
         try {
+            WorkspaceSyncCommitCommand command = WorkspaceSyncCommitCommand.fromJson(input);
             return workspaceSyncManager.commit(applicationId, command, currentUser);
         } catch (ObjectException e) {
             return writeConflictIfPresent(e, response);

@@ -24,7 +24,7 @@ async function fixture(
     existing?: boolean;
     failFirst?: boolean;
     api?: boolean;
-    receipt?: 'unknown' | 'mismatch' | 'forbidden';
+    receipt?: 'unknown' | 'mismatch' | 'generation-mismatch' | 'forbidden';
   } = {},
 ) {
   const repository = new MemoryStageRepository();
@@ -73,12 +73,13 @@ async function fixture(
       const body = init?.body ? JSON.parse(String(init.body)) : undefined;
       requests.push({ path, body });
       if (path.endsWith('/app/info/app1'))
-        return Response.json({ code: 0, data: { applicationId: 'app1' } });
+        return Response.json({ code: 0, data: { generation: '7', applicationId: 'app1' } });
       if (path.endsWith('/snapshot'))
         return Response.json({
           code: 0,
           data: {
             mode: 'v2',
+            generation: '7',
             revision: '5',
             fileTree: {
               version: 1,
@@ -148,6 +149,8 @@ async function fixture(
               applicationId: 'app1',
               operationId: frozen.operationId,
               transactionId: options.receipt === 'mismatch' ? 'other-write' : frozen.transactionId,
+              generation:
+                options.receipt === 'generation-mismatch' ? '8' : frozen.expectedGeneration,
               revision: '6',
             },
           },
@@ -157,6 +160,17 @@ async function fixture(
     },
   };
   const service = new LocodeArtifactService(configuration);
+  const frozenStage = (await repository.get('stage1'))!;
+  frozenStage.preparedRequest = await (
+    service as unknown as {
+      prepareArtifactWorkspaceCommit(
+        artifacts: unknown[],
+        app: { raw: object },
+        id: string,
+      ): Promise<Record<string, unknown>>;
+    }
+  ).prepareArtifactWorkspaceCommit(payload, { raw: {} }, 'stage1');
+  await repository.update(frozenStage);
   return { service, requests, repository, rebuild: () => new LocodeArtifactService(configuration) };
 }
 
@@ -215,7 +229,7 @@ test('workspace artifact retry reads the native receipt without replaying a lost
   assert.equal(requests.filter((request) => request.path.endsWith('/snapshot')).length, 1);
 });
 
-for (const receipt of ['unknown', 'mismatch', 'forbidden'] as const)
+for (const receipt of ['unknown', 'mismatch', 'generation-mismatch', 'forbidden'] as const)
   test(`uncertain workspace ${receipt} receipt retains identity and blocks every later POST`, async () => {
     const { service, repository, requests, rebuild } = await fixture({ failFirst: true, receipt });
     await assert.rejects(service.commitStage('stage1'), /WORKSPACE_COMMIT_UNCERTAIN/);
@@ -232,6 +246,7 @@ for (const receipt of ['unknown', 'mismatch', 'forbidden'] as const)
 test('workspace ordinary documents preserve docType and submit text or JSON without module ownership', async () => {
   let request!: WorkspaceTestRequest;
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://example.test',
     fetchImpl: async (url, init) => {
@@ -241,6 +256,7 @@ test('workspace ordinary documents preserve docType and submit text or JSON with
           code: 0,
           data: {
             mode: 'v2',
+            generation: '7',
             revision: '0',
             fileTree: {
               version: 1,
@@ -256,7 +272,7 @@ test('workspace ordinary documents preserve docType and submit text or JSON with
         return Response.json({ code: 0, data: { status: 'committed', revision: '1' } });
       }
       if (path.endsWith('/app/info/app1'))
-        return Response.json({ code: 0, data: { applicationId: 'app1' } });
+        return Response.json({ code: 0, data: { generation: '7', applicationId: 'app1' } });
       return Response.json({ code: 0, data: [] });
     },
   });
@@ -300,16 +316,18 @@ test('confirmed CAS rejection preserves the old stage and restaging retains reso
     updatedAt: 1,
   };
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://example.test',
     stageRepository: repository,
     fetchImpl: async (url, init) => {
       const path = new URL(String(url)).pathname;
       let data: unknown = [];
-      if (path.endsWith('/app/info/app1')) data = { applicationId: 'app1' };
+      if (path.endsWith('/app/info/app1')) data = { generation: '7', applicationId: 'app1' };
       if (path.endsWith('/snapshot'))
         data = {
           mode: 'v2',
+          generation: '7',
           revision,
           fileTree: {
             version: 1,
@@ -392,6 +410,7 @@ test('frozen request identity and business ownership survive receipt recovery wi
     stepIds: ['artifact:api1'],
   });
   record.preparedRequest = {
+    expectedGeneration: '7',
     operationId: 'frozen',
     transactionId: 'frozen',
     baseRevision: '5',
@@ -408,6 +427,7 @@ test('frozen request identity and business ownership survive receipt recovery wi
   await repository.put(record);
   const requests: unknown[] = [];
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://example.test',
     stageRepository: repository,
@@ -428,6 +448,7 @@ test('frozen request identity and business ownership survive receipt recovery wi
               applicationId: 'app1',
               operationId: 'frozen',
               transactionId: 'frozen',
+              generation: '7',
               revision: '6',
               artifacts: [
                 { nodeId: 'node1', remoteId: 'api1', fileType: 'api', moduleId: 'business' },
@@ -436,7 +457,7 @@ test('frozen request identity and business ownership survive receipt recovery wi
           },
         });
       }
-      return Response.json({ code: 0, data: { applicationId: 'app1' } });
+      return Response.json({ code: 0, data: { generation: '7', applicationId: 'app1' } });
     },
   });
   await assert.rejects(service.commitStage('frozen'), /WORKSPACE_COMMIT_UNCERTAIN/);

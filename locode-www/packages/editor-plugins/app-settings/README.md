@@ -42,6 +42,7 @@ Git 配置只在此表单编辑，通过既有宿主命令桥接到专用接口�
 Token 输入只存在于表单内存，提交请求后或切换项目时清空；GET 的凭据状态不回填 Token。
 Git 保存不通过普通 ApplicationInfo 更新，修订冲突不自动取得新修订重放旧请求。
 
-本插件没有旧版本设置页；项目 Git 保存/恢复、正式版本与功能复用由后续版本工作台接入，
-并链接此唯一配置表单。宿主测试位于 preview 的 ApplicationImSettings/ApplicationGitSettings
+项目版本工作台提供 Git 保存、正式发布、整体/部分导出及功能模块导入，使用 shell 的严格版本命令桥接，并链接此唯一配置表单。导入 UPDATE 必须逐项确认后重新预检；每次预检保留原目标修订和代数。未结束操作只能核对或重试原操作，已落库重试只补回执；明确核对的未落库失败可以结束本地跟踪。恢复执行尚未公开。
+
+宿主测试位于 preview 的 project-version-workbench、ApplicationImSettings/ApplicationGitSettings
 和 locode-shell 的 application-im-settings/admin-command-bindings；本包没有独立 test script。

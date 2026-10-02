@@ -11,6 +11,11 @@ import type {
 import { ADMIN_NAVIGATION_GROUPS, findAdminNavigationItem } from './admin-navigation';
 
 const CAPABILITIES: Record<AdminHostAction, AdminPageCapability> = {
+  resourceState: {
+    action: 'resourceState',
+    label: '读取资源编辑基线',
+    description: '在编辑开始时冻结项目代数，写入使用原基线',
+  },
   list: {
     action: 'list',
     label: '查询',

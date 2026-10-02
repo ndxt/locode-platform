@@ -30,19 +30,21 @@ test('artifact commits retain source versions when staging reads a later workspa
     });
   let command: { operations: Array<Record<string, unknown>> } | undefined;
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
     fetchImpl: async (url, init) => {
       const pathname = new URL(String(url)).pathname;
       if (pathname.endsWith('/snapshot')) {
-        return respond({ mode: 'v2', revision: '0', fileTree });
+        return respond({ mode: 'v2', generation: '7', revision: '0', fileTree });
       }
       if (pathname.endsWith('/commit')) {
         command = JSON.parse(String(init?.body));
         return respond({ status: 'committed', revision: '1', fileTree });
       }
-      if (pathname.endsWith('/app/info/app1')) return respond({ applicationId: 'app1' });
+      if (pathname.endsWith('/app/info/app1'))
+        return respond({ generation: '7', applicationId: 'app1' });
       return respond([]);
     },
   });

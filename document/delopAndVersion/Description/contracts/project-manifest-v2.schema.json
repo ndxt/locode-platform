@@ -168,11 +168,7 @@
             "minimum": 0
           },
           "mediaType": {
-            "enum": [
-              "JSON",
-              "MARKDOWN",
-              "SOURCE"
-            ]
+            "const": "JSON"
           },
           "sha256": {
             "type": "string",
@@ -288,18 +284,15 @@
                         "minLength": 1
                       },
                       "role": {
-                        "enum": [
-                          "BODY",
-                          "METADATA",
-                          "SOURCE"
-                        ]
+                        "const": "BODY"
                       },
                       "pointer": {
                         "type": "string",
                         "pattern": "^(/|$)"
                       }
                     }
-                  }
+                  },
+                  "maxItems": 1
                 }
               }
             }

@@ -172,3 +172,9 @@ VFS 可选提供 `inspectSyncRecovery`、`resolveFileConflict`、`listSyncRecove
 `WorkspaceSyncDetails.copyConfirmation` 保存最近一次等价副本核验的路径、结论及采样时间，恢复面板可查看被保护、正文不同或关联目录未匹配的原因。它是同步核验证据，不是业务验收。API 比较采用完整文档或实际编码器；兼容旧解码器重复生成且与规范字段完全相同的名称、类型和事务策略，不忽略其他字段。未指定的本地排序不代表重排意图，显式排序差异仍阻止自动确认。
 
 远端移除后的干净标签保留会话和历史，标记为不可用；VFS 持久化保存阻断标记，防止迟到回调重建资源。后续服务器目录版本确认显式恢复后解除标记。未保存标签继续沿用现有远端刷新保护。
+
+## 项目代数与冷启动缓存
+
+远端目录检查可提供项目 `generation/projectRevision`；`fs.recoverRemoteFiles` 原样转发检查时冻结的 `expectedGeneration`，不推测服务器当前值。Outbox 元数据保留请求创建时的代数；没有证据的持久队列由宿主阻断，核心不会迁移填值。
+
+`applyRemoteMetadataSnapshot` 的 `projectVersion` 与目录 revision 同事务保存。显式 `replaceGeneration` 仅用于没有待同步/队列/冲突内容的冷启动完整快照；事务核对原代数并清除所有正文缓存，允许新代数下目录 revision 降低。普通快照继续保护本地工作并遵守目录 revision 单调规则。

@@ -6,6 +6,7 @@ import { LOCODE_FILE_READ_TOOL_NAME } from '../src/toolDefinitions.js';
 
 function service() {
   return new LocodeArtifactService({
+    projectGeneration: '7',
     baseUrl: 'https://locode.invalid',
     applicationId: 'app',
     authToken: 'test',

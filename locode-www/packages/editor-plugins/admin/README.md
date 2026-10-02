@@ -2,6 +2,8 @@
 
 `@shenbi/editor-plugin-admin` 是 IDE 内后台管理空间的框架插件。它只负责 admin 入口、导航、Workbench View、页面布局协议和宿主命令边界，不负责迁移旧 `apps/admin` 的 router、store、axios 或具体业务页面。
 
+应用资源页加载目标项目时通过 `resourceState` 宿主动作读取 `GET /app/info/resources/{applicationId}/state`，固定其 `generation` 为资源任务基线。新建本地库、引入或解除资源只透传该基线给宿主，宿主以 `X-Project-Generation` 发送，禁止执行旧任务时读取新代数。资源管理权限不要求普通项目设计读取权限；新建项目后的第一项资源任务可以先读取该新项目状态。
+
 ## 这个包负责什么
 
 - `createAdminPlugin(...)`

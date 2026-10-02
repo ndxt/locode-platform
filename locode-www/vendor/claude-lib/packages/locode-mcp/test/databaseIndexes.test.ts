@@ -1,3 +1,4 @@
+import { resourceWriteStateResponse } from './resourceWriteState.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { LocodeArtifactService } from '../src/artifactService.js';
@@ -22,15 +23,18 @@ function fixture(stale = false) {
   };
   const requests: { path: string; method: string; body?: Record<string, unknown> }[] = [];
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app',
     baseUrl: 'https://example.test',
     fetchImpl: async (url, init) => {
+      const resourceState = resourceWriteStateResponse(url, 'app');
+      if (resourceState) return resourceState;
       const path = new URL(String(url)).pathname;
       const method = init?.method ?? 'GET';
       const body = init?.body ? JSON.parse(String(init.body)) : undefined;
       requests.push({ path, method, body });
       let data: unknown = [];
-      if (path.endsWith('/app/info/app')) data = { applicationId: 'app' };
+      if (path.endsWith('/app/info/app')) data = { generation: '7', applicationId: 'app' };
       else if (path.endsWith('/app/info/resources/services/app')) data = [{ serviceId: 'db' }];
       else if (path.endsWith('/res/table/draft')) data = stored;
       else if (path.endsWith('/res/table') && ['POST', 'PUT'].includes(method)) {
@@ -82,6 +86,7 @@ for (const name of [
 
   test(`${name} rejects stale index readback without replay`, async () => {
     const { service, requests } = fixture(true);
+    await service.listDatabaseResources();
     await assert.rejects(
       executeLocodeArtifactTool(service, name, {
         ...(name === LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME

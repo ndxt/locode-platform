@@ -30,6 +30,8 @@ describe('workspace recovery enqueue races', () => {
     const request = vi.fn(async (path: string, options?: LocodeRequestOptions) => {
       if (path.endsWith('/snapshot')) {
         return {
+          generation: '0',
+          projectRevision: '0',
           applicationId: projectId,
           mode: 'v2',
           revision: '1',
@@ -63,11 +65,20 @@ describe('workspace recovery enqueue races', () => {
         };
       }
       if (path.endsWith('/changes'))
-        return { mode: 'v2', revision: '1', changes: [], resetRequired: false };
+        return {
+          generation: '0',
+          projectRevision: '0',
+          mode: 'v2',
+          revision: '1',
+          changes: [],
+          resetRequired: false,
+        };
       if (path.endsWith('/commit')) {
         const command = structuredClone(options?.body) as WorkspaceSyncCommitCommand;
         commits.push(command);
         return {
+          generation: '0',
+          projectRevision: '0',
           status: 'committed',
           applicationId: projectId,
           operationId: command.operationId,

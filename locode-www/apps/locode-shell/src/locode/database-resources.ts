@@ -2694,6 +2694,7 @@ export async function listLocodeDatabaseResources(
     const payload = await client.request<unknown>(
       `/app/info/resources/services/${input.applicationId}`,
       {
+        captureDatabaseGeneration: 'resource-list',
         query: {
           pageNo: 1,
           pageSize: 500,
@@ -2747,6 +2748,7 @@ export async function listLocodeDatabaseMetadataTableOptions(
   const cacheVersion = getMetadataTableCacheVersion(resourceId);
   const request = (async () => {
     const payload = await client.request<unknown>(`/res/meta/tables/${resourceId}`, {
+      captureDatabaseGeneration: resourceId,
       query: {
         pageNo: 1,
         pageSize: -1,
@@ -2775,7 +2777,9 @@ export async function getLocodeDatabaseResourceDetail(
   client: LocodeApiClient,
   input: { resourceId: string },
 ): Promise<DatabaseResourceDetail> {
-  const payload = await client.request<unknown>(`/res/service/${input.resourceId}`);
+  const payload = await client.request<unknown>(`/res/service/${input.resourceId}`, {
+    captureDatabaseGeneration: input.resourceId,
+  });
   const detail = normalizeResourceDetail(payload);
   if (!detail) {
     throw new Error('数据库资源详情读取失败');
@@ -3611,6 +3615,7 @@ export async function readLocodeDatabasePhysicalTableSchema(
   };
   const detailPayload = await client.request<unknown>(
     `/res/meta/database/${resource.serviceId}/${encodeURIComponent(tableName)}`,
+    { captureDatabaseGeneration: resource.serviceId },
   );
   return normalizeDetailedPhysicalTable(detailPayload, 0, fallback) ?? undefined;
 }
@@ -3666,6 +3671,7 @@ export async function readLocodeDatabaseDraftTableSchema(
   }
 
   const listPayload = await client.request<unknown>(`/res/table/list/${resource.serviceId}`, {
+    captureDatabaseGeneration: resource.serviceId,
     query: {
       tableName,
       pageNo: 1,
@@ -3690,7 +3696,9 @@ export async function readLocodeDatabaseDraftTableById(
   client: LocodeApiClient,
   input: { tableId: string },
 ): Promise<{ resourceId: string; draft: DraftTableSnapshot } | undefined> {
-  const payload = await client.request<unknown>(`/res/table/${encodeURIComponent(input.tableId)}`);
+  const payload = await client.request<unknown>(`/res/table/${encodeURIComponent(input.tableId)}`, {
+    captureDatabaseGeneration: 'table-owner',
+  });
   if (!isRecord(payload)) return undefined;
   const resourceId = pickString(payload, ['serviceId']);
   const table = normalizeTableStructListItem(payload);
@@ -3725,7 +3733,9 @@ export async function readLocodeDatabasePhysicalSchema(
     onProgress?: (progress: { current: number; total: number; tableName?: string }) => void;
   },
 ): Promise<PhysicalDatabaseSnapshot> {
-  const payload = await client.request<unknown>(`/res/meta/database/${resource.serviceId}`);
+  const payload = await client.request<unknown>(`/res/meta/database/${resource.serviceId}`, {
+    captureDatabaseGeneration: resource.serviceId,
+  });
   const shallowTables = extractList<unknown>(payload)
     .map((table, index) => normalizeShallowPhysicalTable(table, index, resource.serviceId))
     .filter((table): table is PhysicalTableSnapshot => Boolean(table));
@@ -4184,7 +4194,7 @@ export function createLocodeDatabaseResourceApi(
     listDesignTables: async (resource) => {
       const draft = await client.request<unknown>(
         `/res/table/list/${encodeURIComponent(resource.serviceId)}`,
-        { query: { pageSize: -1 } },
+        { query: { pageSize: -1 }, captureDatabaseGeneration: resource.serviceId },
       );
       const records = (value: unknown): Record<string, unknown>[] =>
         Array.isArray(value)

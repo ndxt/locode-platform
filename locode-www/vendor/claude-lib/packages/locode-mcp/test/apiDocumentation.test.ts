@@ -76,7 +76,12 @@ function fixture(
       : undefined;
     requests.push({ method, path, body });
     if (path.endsWith('/app/info/app1'))
-      return reply({ applicationId: 'app1', appName: 'App', topUnit: 'not-the-original' });
+      return reply({
+        generation: '7',
+        applicationId: 'app1',
+        appName: 'App',
+        topUnit: 'not-the-original',
+      });
     if (path.endsWith('/app/module/list/app1'))
       return reply([{ moduleId: 'mod1', applicationId: 'app1', moduleName: 'Module' }]);
     if (path.endsWith('/dde/info/draft/module/mod1'))
@@ -118,6 +123,7 @@ function fixture(
         applicationId: 'app1',
         operationId: body!.operationId,
         transactionId: body!.transactionId,
+        generation: body!.expectedGeneration,
       };
       receipt = { ...result, result };
       if (options.loseWriteResponse) throw new Error('connection closed after persistence');
@@ -128,6 +134,7 @@ function fixture(
       if (wrote && options.failWorkspace) throw new Error('workspace unavailable');
       return reply({
         mode: 'v2',
+        generation: '7',
         revision: currentRevision,
         fileTree: {
           version: 1,
@@ -166,6 +173,7 @@ function fixture(
       headers: { 'content-type': 'application/json' },
     });
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     apiPrefix: '/api',

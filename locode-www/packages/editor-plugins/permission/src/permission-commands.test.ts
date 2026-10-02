@@ -26,6 +26,7 @@ function createContext(execute = vi.fn().mockResolvedValue({ ok: true })): Plugi
       applicationId: 'app-1',
       topUnit: 'tenant-1',
       request: vi.fn(),
+      captureProjectGeneration: () => '9007199254740993',
     },
     commands: { execute },
   };
@@ -85,6 +86,8 @@ describe('permission role commands', () => {
         .fn()
         .mockResolvedValue({ ok: true, data: { powers: [], fingerprint: 'next' } });
       const context = createContext(execute);
+      let editGeneration = '9007199254740993';
+      context.backend!.captureProjectGeneration = () => editGeneration;
       context.backend!.request = vi.fn((path: string) =>
         path.includes('/permissions') ? pending : Promise.resolve({ fileTree: { nodes: [] } }),
       ) as NonNullable<PluginContext['backend']>['request'];
@@ -103,6 +106,7 @@ describe('permission role commands', () => {
         },
       );
       expect(execute).not.toHaveBeenCalled();
+      editGeneration = '9007199254740994';
       if (fail) {
         const rejected = expect(saving).rejects.toThrow('接口清单尚未完整加载');
         rejectCatalog(new Error('catalog unavailable'));
@@ -114,7 +118,12 @@ describe('permission role commands', () => {
         expect(execute).toHaveBeenCalledWith(
           'admin.invoke',
           expect.objectContaining({
-            params: { record: expect.objectContaining({ managedApiIds: ['api-loaded'] }) },
+            params: {
+              record: expect.objectContaining({
+                managedApiIds: ['api-loaded'],
+                expectedGeneration: '9007199254740993',
+              }),
+            },
           }),
         );
       }
@@ -148,6 +157,7 @@ describe('permission role commands', () => {
           applicationId: 'app-1',
           roleDesc: '只读',
           roleType: 'S',
+          expectedGeneration: '9007199254740993',
         },
       },
     });
@@ -166,7 +176,9 @@ describe('permission role commands', () => {
       viewId: 'admin.application.authorization',
       action: 'delete',
       authorizationScope: 'application',
-      params: { record: { roleCode: 'admin' } },
+      params: {
+        record: { roleCode: 'admin', roleType: 'S', expectedGeneration: '9007199254740993' },
+      },
     });
     expect(getPermissionStateSnapshot().roles).toEqual([]);
   });
@@ -246,7 +258,14 @@ describe('permission role commands', () => {
       'admin.invoke',
       expect.objectContaining({
         action: 'removeRolePower',
-        params: { record: { roleCode: 'admin', powerType: 'M', optApiId: 'menu-a' } },
+        params: {
+          record: {
+            roleCode: 'admin',
+            powerType: 'M',
+            optApiId: 'menu-a',
+            expectedGeneration: '9007199254740993',
+          },
+        },
       }),
     );
     expect(execute).toHaveBeenCalledWith(
@@ -254,7 +273,13 @@ describe('permission role commands', () => {
       expect.objectContaining({
         action: 'addRolePower',
         params: {
-          record: { roleCode: 'admin', powerType: 'M', optApiId: 'menu-b', optScopeCodes: null },
+          record: {
+            roleCode: 'admin',
+            powerType: 'M',
+            optApiId: 'menu-b',
+            optScopeCodes: null,
+            expectedGeneration: '9007199254740993',
+          },
         },
       }),
     );

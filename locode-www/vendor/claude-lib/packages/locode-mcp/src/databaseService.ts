@@ -50,6 +50,7 @@ import {
   parseOptionalJsonObject,
 } from './utils.js';
 import { LocodePartialWriteError } from './partialWrite.js';
+import { validateProjectGenerations } from './projectGeneration.js';
 import { assertDatabaseDraftReadback } from '@shenbi/schema';
 import { readDatabaseLayerComparison, type DatabaseComparisonInput } from './databaseComparison.js';
 import {
@@ -61,6 +62,9 @@ import {
 } from './databaseVerification.js';
 
 export class LocodeDatabaseService {
+  private readonly resourceGenerations = new Map<string, Record<string, string>>();
+  private readonly resourceGenerationReads = new Map<string, Promise<void>>();
+  private resourceGenerationChanged = false;
   private readonly metadataTableContextCache = new Map<
     string,
     Promise<NonNullable<LocodeDatabaseReadContextResult['tableContext']> | undefined>
@@ -71,10 +75,21 @@ export class LocodeDatabaseService {
       applicationId: string;
       client: LocodeBackendClient;
       getApplicationInfo: () => Promise<LocodeApplicationInfo>;
+      expectedGeneration: () => string;
     },
   ) {}
 
   async listResources(): Promise<LocodeDatabaseResourceListResult> {
+    const result = await this.loadResources();
+    await Promise.all(
+      [...result.boundResources, ...result.referenceableResources].map((resource) =>
+        this.captureResourceGenerations(resource.serviceId),
+      ),
+    );
+    return result;
+  }
+
+  private async loadResources(): Promise<LocodeDatabaseResourceListResult> {
     const application = await this.options.getApplicationInfo();
     const [boundResources, allResources] = await Promise.all([
       this.readBoundResources(),
@@ -100,6 +115,7 @@ export class LocodeDatabaseService {
     input: LocodeDatabaseReadContextInput = {},
   ): Promise<LocodeDatabaseReadContextResult> {
     const resource = await this.resolveResource(input.resourceId);
+    await this.captureResourceGenerations(resource.serviceId);
     const [metadataTables, draftTables] = await Promise.all([
       this.readMetadataTables(resource.serviceId),
       this.readDraftTables(resource.serviceId),
@@ -333,6 +349,7 @@ export class LocodeDatabaseService {
   async createDictionary(
     input: LocodeDictionaryCreateInput,
   ): Promise<LocodeDictionaryMutationResult> {
+    if (input.confirmWrite === true) this.options.expectedGeneration();
     const application = await this.requireDictionaryApplicationContext();
     const catalogCode = requiredDictionaryText(input.catalogCode, 'catalogCode');
     const catalogName = requiredDictionaryText(input.catalogName, 'catalogName');
@@ -413,7 +430,11 @@ export class LocodeDatabaseService {
     let created = false;
     let completedCount = 0;
     if (!existingCatalog) {
-      await this.options.client.request<unknown>(endpoint, { method: 'POST', body: payload });
+      await this.options.client.request<unknown>(endpoint, {
+        method: 'POST',
+        body: payload,
+        expectedGeneration: this.options.expectedGeneration(),
+      });
       created = true;
       completedCount += 1;
     }
@@ -422,6 +443,7 @@ export class LocodeDatabaseService {
       if (!associated) {
         await this.options.client.request<unknown>(associationEndpoint, {
           method: 'POST',
+          expectedGeneration: this.options.expectedGeneration(),
           body: {
             applicationId: this.options.applicationId,
             resourceId: catalogCode,
@@ -476,6 +498,7 @@ export class LocodeDatabaseService {
   async updateDictionary(
     input: LocodeDictionaryUpdateInput,
   ): Promise<LocodeDictionaryMutationResult> {
+    if (input.confirmWrite === true) this.options.expectedGeneration();
     if (
       input.catalogName === undefined &&
       input.catalogType === undefined &&
@@ -572,7 +595,11 @@ export class LocodeDatabaseService {
         issues: [],
       };
     }
-    await this.options.client.request<unknown>(endpoint, { method: 'PUT', body: payload });
+    await this.options.client.request<unknown>(endpoint, {
+      method: 'PUT',
+      body: payload,
+      expectedGeneration: this.options.expectedGeneration(),
+    });
     const after = await this.readDictionary({ catalogCode });
     return {
       ...baseResult,
@@ -672,7 +699,9 @@ export class LocodeDatabaseService {
   async updateMetadataColumns(
     input: LocodeDatabaseMetadataColumnsUpdateInput,
   ): Promise<LocodeDatabaseMetadataColumnsUpdateResult> {
+    if (input.confirmWrite === true) this.requireResourceGenerations(input.resourceId);
     const resource = await this.resolveResource(input.resourceId);
+    if (input.confirmWrite !== true) await this.captureResourceGenerations(resource.serviceId);
     const tables = await this.readMetadataTables(resource.serviceId);
     const table = selectTable(tables, input);
     if (!table) {
@@ -726,6 +755,7 @@ export class LocodeDatabaseService {
         if (item.diff.length > 0) {
           await this.options.client.request<unknown>(item.endpoint, {
             method: 'PUT',
+            expectedGenerations: this.requireResourceGenerations(resource.serviceId),
             body: item.merged,
           });
         }
@@ -1018,7 +1048,9 @@ export class LocodeDatabaseService {
   async createDraftTable(
     input: LocodeDatabaseDraftTableCreateInput,
   ): Promise<LocodeDatabaseDraftTableMutationResult> {
+    if (input.confirmWrite === true) this.requireResourceGenerations(input.resourceId);
     const resource = await this.resolveResource(input.resourceId);
+    if (input.confirmWrite !== true) await this.captureResourceGenerations(resource.serviceId);
     const tableName = requireNonEmptyString(input.tableName, 'tableName').toUpperCase();
     const tableLabelName = requireNonEmptyString(input.tableLabelName, 'tableLabelName');
     const columns = normalizeDraftColumns(input.columns);
@@ -1049,6 +1081,7 @@ export class LocodeDatabaseService {
 
     const payload = await this.options.client.request<unknown>('/res/table', {
       method: 'POST',
+      expectedGenerations: this.requireResourceGenerations(resource.serviceId),
       body,
     });
     const draftTable = isRecord(payload) ? { ...payload } : {};
@@ -1098,7 +1131,9 @@ export class LocodeDatabaseService {
   async saveDraftTableColumns(
     input: LocodeDatabaseDraftTableColumnsSaveInput,
   ): Promise<LocodeDatabaseDraftTableMutationResult> {
+    if (input.confirmWrite === true) this.requireResourceGenerations(input.resourceId);
     const resource = await this.resolveResource(input.resourceId);
+    if (input.confirmWrite !== true) await this.captureResourceGenerations(resource.serviceId);
     const expectedFingerprint = requireNonEmptyString(
       input.expectedFingerprint,
       'expectedFingerprint',
@@ -1146,7 +1181,11 @@ export class LocodeDatabaseService {
       });
     }
 
-    await this.options.client.request('/res/table', { method: 'PUT', body });
+    await this.options.client.request('/res/table', {
+      method: 'PUT',
+      body,
+      expectedGenerations: this.requireResourceGenerations(resource.serviceId),
+    });
     let nextPayload: unknown;
     try {
       nextPayload = await this.options.client.request<unknown>(
@@ -1193,6 +1232,7 @@ export class LocodeDatabaseService {
     input: LocodeDatabasePublishTableInput,
   ): Promise<LocodeDatabasePublishSqlPreviewResult> {
     const resource = await this.resolveResource(input.resourceId);
+    if (input.confirmPublish !== true) await this.captureResourceGenerations(resource.serviceId);
     const draftTable = await this.resolveDraftTable(resource.serviceId, input);
     const endpoint = `/res/table/publish/sql/${encodeURIComponent(draftTable.tableId)}`;
     const payload = await this.options.client.request<unknown>(endpoint);
@@ -1224,6 +1264,7 @@ export class LocodeDatabaseService {
   async publishTable(
     input: LocodeDatabasePublishTableInput,
   ): Promise<LocodeDatabasePublishTableResult> {
+    if (input.confirmPublish === true) this.requireResourceGenerations(input.resourceId);
     const preview = await this.previewPublishTableSql(input);
     const endpoint = `/res/table/publish/${encodeURIComponent(preview.tableId)}`;
     if (input.confirmPublish !== true) {
@@ -1251,6 +1292,7 @@ export class LocodeDatabaseService {
     try {
       publishResult = await this.options.client.request<unknown>(endpoint, {
         method: 'POST',
+        expectedGenerations: this.requireResourceGenerations(preview.resourceId),
         body: { fingerprint: input.fingerprint },
       });
     } finally {
@@ -1285,7 +1327,9 @@ export class LocodeDatabaseService {
     fingerprint?: string;
     confirmWrite?: boolean;
   }) {
+    if (input.confirmWrite === true) this.requireResourceGenerations(input.resourceId);
     const resource = await this.resolveResource(input.resourceId);
+    if (input.confirmWrite !== true) await this.captureResourceGenerations(resource.serviceId);
     const target = {
       resourceId: resource.serviceId,
       draftTableId: input.draftTableId,
@@ -1302,6 +1346,9 @@ export class LocodeDatabaseService {
         confirmed ? '/res/table/revert' : '/res/table/revert/preview',
         {
           method: 'POST',
+          ...(confirmed
+            ? { expectedGenerations: this.requireResourceGenerations(resource.serviceId) }
+            : {}),
           body: { targets: [target] },
         },
       );
@@ -1320,7 +1367,9 @@ export class LocodeDatabaseService {
   async syncMetadata(
     input: LocodeDatabaseMetadataSyncInput,
   ): Promise<LocodeDatabaseMetadataSyncResult> {
+    if (input.confirmWrite === true) this.requireResourceGenerations(input.resourceId);
     const resource = await this.resolveResource(input.resourceId);
+    if (input.confirmWrite !== true) await this.captureResourceGenerations(resource.serviceId);
     const tableNames = normalizeTableNames(input.tableNames);
     if (tableNames.length === 0) {
       throw new Error('tableNames 至少需要包含一个有效表名。');
@@ -1342,6 +1391,7 @@ export class LocodeDatabaseService {
     try {
       result = await this.options.client.request<unknown>('/res/meta/syncTables', {
         method: 'POST',
+        expectedGenerations: this.requireResourceGenerations(resource.serviceId),
         body: payload,
       });
     } finally {
@@ -1364,7 +1414,9 @@ export class LocodeDatabaseService {
   async saveMetadataRelation(
     input: LocodeDatabaseMetadataRelationSaveInput,
   ): Promise<LocodeDatabaseMetadataRelationSaveResult> {
+    if (input.confirmWrite === true) this.requireResourceGenerations(input.resourceId);
     const resource = await this.resolveResource(input.resourceId);
+    if (input.confirmWrite !== true) await this.captureResourceGenerations(resource.serviceId);
     const relationName = requireNonEmptyString(input.relationName, 'relationName');
     const relationDetail = normalizeReferenceColumns(input.referenceColumns);
     const tables = await this.readMetadataTables(resource.serviceId);
@@ -1400,6 +1452,7 @@ export class LocodeDatabaseService {
     }
     const result = await this.options.client.request<unknown>('/res/meta/relation', {
       method,
+      expectedGenerations: this.requireResourceGenerations(resource.serviceId),
       body: payload,
     });
     return {
@@ -1465,7 +1518,7 @@ export class LocodeDatabaseService {
     resourceId: string | undefined,
   ): Promise<LocodeDatabaseResourceSummary> {
     const normalizedResourceId = normalizeString(resourceId);
-    const resources = await this.listResources();
+    const resources = await this.loadResources();
     if (
       !normalizedResourceId &&
       resources.boundResources.length + resources.referenceableResources.length > 1
@@ -1481,6 +1534,79 @@ export class LocodeDatabaseService {
       throw new Error('当前应用没有可用数据库资源。');
     }
     return resource;
+  }
+
+  private async captureResourceGenerations(resourceId: string): Promise<void> {
+    if (this.resourceGenerations.has(resourceId)) {
+      this.requireResourceGenerations(resourceId);
+      return;
+    }
+    let pending = this.resourceGenerationReads.get(resourceId);
+    if (!pending) {
+      pending = (async () => {
+        const observed = await this.options.client.request<unknown>(
+          `/res/service/${encodeURIComponent(resourceId)}/write-state`,
+        );
+        if (!isRecord(observed) || observed.serviceId !== resourceId)
+          throw new Error(
+            'PROJECT_WRITE_REQUEST_INVALID: shared resource baseline identity differs.',
+          );
+        const generations = validateProjectGenerations(observed.expectedGenerations);
+        const current = this.options.expectedGeneration();
+        if (
+          generations[this.options.applicationId] !== undefined &&
+          generations[this.options.applicationId] !== current
+        ) {
+          this.resourceGenerationChanged = true;
+          throw new Error(
+            'PROJECT_GENERATION_CHANGED: shared resource baseline differs from the original project session.',
+          );
+        }
+        for (const previous of this.resourceGenerations.values()) {
+          for (const [applicationId, generation] of Object.entries(generations))
+            if (previous[applicationId] !== undefined && previous[applicationId] !== generation) {
+              this.resourceGenerationChanged = true;
+              throw new Error(
+                'PROJECT_GENERATION_CHANGED: shared resource baselines disagree; start a new session and review again.',
+              );
+            }
+        }
+        this.resourceGenerations.set(resourceId, generations);
+      })();
+      this.resourceGenerationReads.set(resourceId, pending);
+    }
+    try {
+      await pending;
+    } finally {
+      if (this.resourceGenerationReads.get(resourceId) === pending)
+        this.resourceGenerationReads.delete(resourceId);
+    }
+  }
+
+  private requireResourceGenerations(resourceId?: string): Record<string, string> {
+    if (this.resourceGenerationChanged)
+      throw new Error(
+        'PROJECT_GENERATION_CHANGED: preserve the original shared resource request and review in a new session.',
+      );
+    const current = this.options.expectedGeneration();
+    const selected =
+      normalizeString(resourceId) ??
+      (this.resourceGenerations.size === 1
+        ? this.resourceGenerations.keys().next().value
+        : undefined);
+    const generations = selected ? this.resourceGenerations.get(selected) : undefined;
+    if (!generations)
+      throw new Error(
+        'PROJECT_GENERATION_REQUIRED: read the selected database context or preview before preparing a shared resource write.',
+      );
+    if (
+      generations[this.options.applicationId] !== undefined &&
+      generations[this.options.applicationId] !== current
+    )
+      throw new Error(
+        'PROJECT_GENERATION_CHANGED: preserve the original shared resource request and review in a new session.',
+      );
+    return { ...generations };
   }
 
   private async readBoundResources(): Promise<LocodeDatabaseResourceSummary[]> {

@@ -49,6 +49,21 @@ public class ApplicationVersionOperationManagerImpl implements ApplicationVersio
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public OperationBeginResult begin(String appId, ApplicationVersionOperation.Type type, String key, String fingerprint,
             String expectedRevision, String expectedGeneration, JSONObject frozenInput, UserInfo user) {
+        if (type == ApplicationVersionOperation.Type.RELEASE) throw invalid("domain_transaction_required");
+        return beginIntent(appId, type, key, fingerprint, expectedRevision, expectedGeneration, frozenInput, user);
+    }
+
+    /** Release label reservation and intent must commit or roll back together. */
+    @Override @Transactional(propagation = Propagation.MANDATORY)
+    public OperationBeginResult beginInTransaction(String appId, ApplicationVersionOperation.Type type, String key, String fingerprint,
+            String expectedRevision, String expectedGeneration, JSONObject frozenInput, UserInfo user) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) throw invalid("domain_transaction_required");
+        if (type != ApplicationVersionOperation.Type.RELEASE) throw invalid("phase_conflict");
+        return beginIntent(appId, type, key, fingerprint, expectedRevision, expectedGeneration, frozenInput, user);
+    }
+
+    private OperationBeginResult beginIntent(String appId, ApplicationVersionOperation.Type type, String key, String fingerprint,
+            String expectedRevision, String expectedGeneration, JSONObject frozenInput, UserInfo user) {
         ApplicationInfo app = authorize(applicationInfoDao.getObjectById(appId), user);
         validateKey(key); validateDigest(fingerprint); if (type == null) throw invalid("input");
         ApplicationVersionOperation old = operationDao.findByKey(app.getTopUnit(), app.getApplicationId(), key, false);

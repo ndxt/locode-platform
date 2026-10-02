@@ -72,7 +72,7 @@ describe('LocodeApiClient', () => {
       );
       vi.stubGlobal('fetch', fetchMock);
       try {
-        const result = new LocodeApiClient().request('/res/table/publish/test', {
+        const result = new LocodeApiClient().request('/dde/job/test', {
           method: 'POST',
           timeoutMs,
         });

@@ -1,62 +1,105 @@
 {
+  "$comment": "requestSchema/endpoint are test harness metadata. Only body is sent; null denotes an absent HTTP body.",
   "valid": [
     {
-      "commandType": "EXPORT_PLAN",
-      "sourceType": "CURRENT",
-      "sourceRevision": "9007199254740993",
-      "selection": {
-        "mode": "SELECTED",
-        "nodeIds": [
-          "dir-category"
-        ],
-        "objectKeys": []
+      "requestSchema": "exportPlan",
+      "endpoint": "POST /app/version/{applicationId}/export-plans",
+      "body": {
+        "sourceType": "CURRENT",
+        "sourceRevision": "9007199254740993",
+        "selection": {
+          "mode": "SELECTED",
+          "nodeIds": [
+            "dir-category"
+          ],
+          "objectKeys": []
+        }
       }
     },
     {
-      "commandType": "EXPORT_PLAN",
-      "sourceType": "RELEASE",
-      "versionId": "release-01",
-      "selection": {
-        "mode": "ALL",
-        "nodeIds": [],
-        "objectKeys": []
+      "requestSchema": "exportPlan",
+      "endpoint": "POST /app/version/{applicationId}/export-plans",
+      "body": {
+        "sourceType": "RELEASE",
+        "versionId": "release-01",
+        "selection": {
+          "mode": "ALL",
+          "nodeIds": [],
+          "objectKeys": []
+        }
       }
     },
     {
-      "commandType": "IMPORT_PLAN",
-      "uploadId": "upload-01",
-      "selection": {
-        "mode": "SELECTED",
-        "nodeIds": [
-          "dir-category"
-        ],
-        "objectKeys": []
-      },
-      "targetDirectoryId": null,
-      "moduleBindings": [],
-      "resourceBindings": [],
-      "confirmedUpdateKeys": [],
-      "expectedRevision": "0",
-      "expectedGeneration": "3"
+      "requestSchema": "importPlan",
+      "endpoint": "POST /app/version/{applicationId}/import-plans",
+      "body": {
+        "uploadId": "upload-01",
+        "selection": {
+          "mode": "SELECTED",
+          "nodeIds": [
+            "dir-category"
+          ],
+          "objectKeys": []
+        },
+        "targetDirectoryId": null,
+        "moduleBindings": [],
+        "resourceBindings": [],
+        "confirmedUpdateKeys": [],
+        "expectedRevision": "0",
+        "expectedGeneration": "3"
+      }
     },
     {
-      "commandType": "EXECUTE",
-      "operationType": "IMPORT",
-      "planId": "plan-01",
-      "fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      "idempotencyKey": "request-key-01",
-      "expectedRevision": "0",
-      "expectedGeneration": "3"
+      "requestSchema": "importExecute",
+      "endpoint": "POST /app/version/{applicationId}/imports",
+      "body": {
+        "planId": "ABCDEFGHIJKLMNOPQRSTUV",
+        "fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "idempotencyKey": "request-key-01",
+        "expectedRevision": "0",
+        "expectedGeneration": "3"
+      }
     },
     {
-      "commandType": "EXECUTE",
-      "operationType": "SNAPSHOT",
-      "planId": "plan-02",
-      "fingerprint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      "idempotencyKey": "request-key-02",
-      "expectedRevision": "9",
-      "expectedGeneration": "3",
-      "expectedHead": null
+      "requestSchema": "snapshotExecute",
+      "endpoint": "POST /app/git/{applicationId}/snapshots",
+      "body": {
+        "planId": "ABCDEFGHIJKLMNOPQRSTUV",
+        "fingerprint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "idempotencyKey": "request-key-02",
+        "expectedRevision": "9",
+        "expectedGeneration": "3",
+        "expectedHead": null
+      }
+    },
+    {
+      "requestSchema": "releasePlan",
+      "endpoint": "POST /app/version/{applicationId}/release-plans",
+      "body": {
+        "versionLabel": "v1.0.0",
+        "note": "Formal published snapshot"
+      }
+    },
+    {
+      "requestSchema": "releaseExecute",
+      "endpoint": "POST /app/version/{applicationId}/releases",
+      "body": {
+        "planId": "QRSTUVWXYZabcdefghijkl",
+        "fingerprint": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "idempotencyKey": "request-key-release",
+        "expectedRevision": "9",
+        "expectedGeneration": "3"
+      }
+    },
+    {
+      "requestSchema": "snapshotPlan",
+      "endpoint": "POST /app/git/{applicationId}/snapshot-plans",
+      "body": null
+    },
+    {
+      "requestSchema": "retry",
+      "endpoint": "POST /app/version/{applicationId}/operations/{operationId}/retries",
+      "body": null
     }
   ]
 }

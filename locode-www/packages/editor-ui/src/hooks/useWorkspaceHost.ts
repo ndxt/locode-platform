@@ -378,6 +378,7 @@ export interface WorkspaceHostVfsAdapter extends Pick<
   | 'getNode'
   | 'getNodeByPath'
 > {
+  withProjectReplacement?: VirtualFileSystemAdapter['withProjectReplacement'];
   listRecycleFiles?: VirtualFileSystemAdapter['listRecycleFiles'];
   restoreRecycleFiles?: VirtualFileSystemAdapter['restoreRecycleFiles'];
   deleteRecycleFiles?: VirtualFileSystemAdapter['deleteRecycleFiles'];
@@ -489,6 +490,7 @@ export interface WorkspaceHostState {
   shellGenerationLock: boolean;
   shellGenerationReason: string;
   notifyGenerationLock: () => boolean;
+  withProjectReplacement: (generation: string, action: () => Promise<unknown>) => Promise<unknown>;
   filesystemService?: PluginFileSystemService | undefined;
   handleSaveGuarded: () => Promise<void>;
   handleUndoGuarded: () => void;
@@ -745,6 +747,8 @@ export function useWorkspaceHost({
   const vfsInitializationGenerationRef = useRef(0);
   const [savingFileIds, setSavingFileIds] = useState<Set<string>>(() => new Set());
   const [rendererContentVersion, setRendererContentVersion] = useState(0);
+  const [projectReplacementBusy, setProjectReplacementBusy] = useState(false);
+  const projectReplacementBusyRef = useRef(false);
   const savingFileIdsRef = useRef(savingFileIds);
   savingFileIdsRef.current = savingFileIds;
   const protectionRefreshRef = useRef<(() => void) | undefined>(undefined);
@@ -1301,10 +1305,14 @@ export function useWorkspaceHost({
   }, [activeDocument, activeShellTab, appMode, shellSnapshot.currentFileId]);
   const shellGenerationLock =
     appMode === 'shell' &&
-    (Boolean(activeShellTab?.isGenerating) || isFileTabUnavailable(activeShellTab));
-  const shellGenerationReason = isFileTabUnavailable(activeShellTab)
-    ? '文件内容尚未加载完成，请加载成功后操作。'
-    : (activeShellTab?.readOnlyReason ?? messages.generationLockReasonFallback);
+    (projectReplacementBusy ||
+      Boolean(activeShellTab?.isGenerating) ||
+      isFileTabUnavailable(activeShellTab));
+  const shellGenerationReason = projectReplacementBusy
+    ? '正在替换项目工作区，请等待操作回执与目录刷新完成。'
+    : isFileTabUnavailable(activeShellTab)
+      ? '文件内容尚未加载完成，请加载成功后操作。'
+      : (activeShellTab?.readOnlyReason ?? messages.generationLockReasonFallback);
 
   useEffect(() => {
     if (
@@ -2703,6 +2711,67 @@ export function useWorkspaceHost({
     setFileExplorerFocusedId((previous) => (previous === nextFocusedId ? previous : nextFocusedId));
   }, []);
 
+  const withProjectReplacement = useCallback(
+    async (generation: string, action: () => Promise<unknown>): Promise<unknown> => {
+      if (!vfsInitialized || vfsInitializationFailed || !vfs.withProjectReplacement)
+        throw new Error('当前宿主尚未提供安全导入的工作区冻结能力');
+      if (projectReplacementBusyRef.current) throw new Error('项目工作区正在替换');
+      const tabs = tabManager.getTabs();
+      if (
+        tabs.some(
+          (tab) =>
+            tab.isDirty || tab.isGenerating || (tab.kind === 'file' && tab.loadState === 'loading'),
+        ) ||
+        fileEditor.sessions?.getDirtyFileIds?.().length ||
+        savingFileIdsRef.current.size ||
+        (appMode === 'shell' && shellSnapshot.isDirty)
+      )
+        throw new Error('工作区存在未保存、正在加载或正在保存的内容，请先处理后导入');
+      projectReplacementBusyRef.current = true;
+      setProjectReplacementBusy(true);
+      try {
+        return await vfs.withProjectReplacement(activeProjectId, generation, action, async () => {
+          // Keep the version workbench and its receipt visible; clean resource
+          // tabs are closed because every cached body/history belongs to the old epoch.
+          const openFiles = tabManager.getTabs().filter((tab) => tab.kind === 'file');
+          const activeId = tabManager.getActiveTabId();
+          openFiles.sort(
+            (left, right) => Number(left.fileId === activeId) - Number(right.fileId === activeId),
+          );
+          for (const tab of openFiles) {
+            const closed = await fileEditor.commands.execute('tab.close', {
+              fileId: tab.fileId,
+              expectedSessionDirty: false,
+            });
+            if (isRecord(closed) && closed.closed === false)
+              throw new Error('文件会话在项目替换期间发生变化，请保留本地内容并重新载入项目');
+          }
+          await fileEditor.commands.execute('editor.restoreSnapshot', {
+            snapshot: { schema: createEmptySchema(), isDirty: false },
+          });
+          setRendererContentVersion((value) => value + 1);
+          refreshFsTree();
+        });
+      } finally {
+        projectReplacementBusyRef.current = false;
+        setProjectReplacementBusy(false);
+      }
+    },
+    [
+      activeProjectId,
+      appMode,
+      createEmptySchema,
+      fileEditor.commands,
+      fileEditor.sessions,
+      refreshFsTree,
+      shellSnapshot.isDirty,
+      tabManager,
+      vfs,
+      vfsInitialized,
+      vfsInitializationFailed,
+    ],
+  );
+
   return {
     vfs,
     tabManager,
@@ -2732,6 +2801,7 @@ export function useWorkspaceHost({
     shellGenerationLock,
     shellGenerationReason,
     notifyGenerationLock,
+    withProjectReplacement,
     filesystemService,
     handleSaveGuarded,
     handleUndoGuarded,

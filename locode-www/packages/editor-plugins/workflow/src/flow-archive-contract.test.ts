@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { backendFormatToFlowDocument, flowDocumentToBackendFormat } from './flow-backend-format';
 import type { FlowDocumentSchema } from './types';
 
-// JVM 离线转换也读取此 fixture，防止编辑器格式变更后两端悄然分歧。
-describe('offline workflow format contract', () => {
-  it('keeps the canonical document and parameter wrappers in sync with the JVM fixture', () => {
+// 此 fixture 校验编辑器与后端保存格式；项目 Git/ZIP 归档直接保留数据库原生 JSON。
+describe('workflow editor and backend format contract', () => {
+  it('keeps the canonical document and parameter wrappers in sync with the shared fixture', () => {
     const { source } = fixture;
     const document = backendFormatToFlowDocument(
       { ...source.flowJsonDesc, ...source },
@@ -16,7 +16,7 @@ describe('offline workflow format contract', () => {
     expect(flowDocumentToBackendFormat(document)).toEqual(fixture.persisted);
   });
 
-  it('keeps group entry and exit compilation in sync with the JVM fixture', () => {
+  it('keeps group entry and exit compilation in sync with the shared fixture', () => {
     expect(flowDocumentToBackendFormat(fixture.grouped as FlowDocumentSchema)).toEqual(
       fixture.groupedPersisted,
     );

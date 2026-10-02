@@ -3,6 +3,7 @@ package net.locode.platform.application.utils;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONWriter;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.application.dto.ArchivePreflightReport;
 import net.locode.platform.application.dto.ProjectArchivePackage;
@@ -48,7 +49,7 @@ public final class ProjectArchiveIO {
         }
     }
     private static final Set<String> RESOURCE_KINDS = Set.of("service", "catalog", "rule", "formula");
-    private static final Set<String> CONTEXT_FILES = Set.of(WORKSPACE_PATH, ".locode/application.json", ".locode/artifact-index.json",
+    private static final Set<String> CONTEXT_FILES = Set.of(WORKSPACE_PATH, ".locode/application.json", ".locode/workspace-nodes.json",
         ".locode/config/modules.json", ".locode/config/roles.json", ".locode/config/permissions.json", ".locode/config/data-scopes.json",
         ".locode/config/flow-role.json", ".locode/config/flow-organize.json", ".locode/config/flow-stage.json", ".locode/config/flow-variable.json", ".locode/config/i18n.json");
     private static final Map<String, Set<String>> SOURCE_FIELDS = Map.ofEntries(
@@ -109,7 +110,7 @@ public final class ProjectArchiveIO {
         validatedArchive(archive, limits);
     }
 
-    private record ValidatedArchive(JSONObject manifest, Map<String, byte[]> files, Map<String, Object> json) { }
+    private record ValidatedArchive(JSONObject manifest, Map<String, byte[]> files) { }
 
     private static ValidatedArchive validatedArchive(ProjectArchivePackage archive, Limits limits) {
         if (archive == null || limits == null) throw invalid("context", "package");
@@ -122,7 +123,6 @@ public final class ProjectArchiveIO {
         long total = ProjectArchiveSupport.canonicalBytes(manifest).length;
         if (total > limits.maxFileBytes()) throw invalid("limits", MANIFEST_PATH);
         Map<String, JSONObject> listed = new LinkedHashMap<>();
-        Map<String, Object> json = new HashMap<>();
         Set<String> folded = new HashSet<>();
         for (Object value : manifest.getJSONArray("files")) {
             JSONObject entry = (JSONObject) value;
@@ -133,32 +133,11 @@ public final class ProjectArchiveIO {
             byte[] bytes = files.get(path);
             if (bytes == null) throw invalid("file_missing", path);
             total = boundedTotal(total, bytes.length, limits, path);
-            if (entry.getLongValue("bytes") != bytes.length || !ProjectArchiveSupport.sha256(bytes).equals(entry.getString("sha256"))) {
-                throw invalid("file_digest", path);
-            }
-            String text = utf8(bytes, path);
-            if ("JSON".equals(entry.getString("mediaType"))) json.put(path, parseJson(text, path));
+            if (entry.getLongValue("bytes") != bytes.length || !ProjectArchiveSupport.sha256(bytes).equals(entry.getString("sha256"))) throw invalid("file_digest", path);
         }
         if (!files.keySet().equals(listed.keySet())) throw invalid("extra_entry", "files");
         rejectFileParents(listed.keySet());
-        if (!(json.get(WORKSPACE_PATH) instanceof JSONObject workspace) || !(json.get(".locode/application.json") instanceof JSONObject application)) {
-            throw invalid("context", "");
-        }
-        if (!Integer.valueOf(1).equals(workspace.get("version")) || !(workspace.get("nodes") instanceof JSONArray)
-                || !manifest.get("sourceApplicationId").equals(workspace.get("applicationId"))
-                || !manifest.get("sourceApplicationId").equals(application.get("applicationId"))) throw invalid("context", WORKSPACE_PATH);
-        for (String field : List.of("gitConfig", "gitConfigRevision", "projectRevision", "generation", "projectIdentity", "imGroupId")) if (application.containsKey(field)) throw invalid("context", field);
-        if (application.get("appSetUp") != null && !(application.get("appSetUp") instanceof JSONObject)) throw invalid("context", "appSetUp");
-        JSONObject appSetUp = application.getJSONObject("appSetUp");
-        Set<String> archiveRuntimeFields = new HashSet<>(ApplicationConfigurationFields.RUNTIME_FIELDS); archiveRuntimeFields.add("pageCode");
-        if (appSetUp != null && (!archiveRuntimeFields.containsAll(appSetUp.keySet()) || appSetUp.get("pageCode") != null && !(appSetUp.get("pageCode") instanceof String))) throw invalid("context", "appSetUp classification");
-        try { ApplicationConfigurationFields.validateRuntimePatch(appSetUp); }
-        catch (ObjectException error) { throw invalid("context", "appSetUp"); }
-        for (String field : List.of("workspaceSync", "archiveSources", "outbox", "recentOperations", "reconciliation")) if (workspace.containsKey(field)) throw invalid("context", field);
-        for (Object value : workspace.getJSONArray("nodes")) if (value instanceof JSONObject node) {
-            for (String field : List.of("nodeRevision", "contentRevision", "outbox", "dirty", "syncStatus")) if (node.containsKey(field)) throw invalid("context", field);
-        }
-        Map<String, String> nodePaths = workspacePaths(workspace);
+        if (!listed.containsKey(".locode/workspace-nodes.json") || !listed.containsKey(".locode/application.json") || "PARTIAL".equals(manifest.getString("packageScope")) && listed.containsKey(WORKSPACE_PATH)) throw invalid("context", "");
         Map<String, JSONObject> objects = new LinkedHashMap<>();
         Map<String, List<JSONObject>> locationOwners = new HashMap<>();
         for (Object value : manifest.getJSONArray("objects")) {
@@ -181,27 +160,18 @@ public final class ProjectArchiveIO {
                     if (!locations.add(key(location))) throw invalid("duplicate_definition", "locations");
                     String path = location.getString("path");
                     if (!listed.containsKey(path)) throw invalid("file_missing", path);
-                    if (location.containsKey("pointer")) {
-                        if (!json.containsKey(path)) throw invalid("pointer", path);
-                        pointer(json.get(path), location.getString("pointer"), path);
-                    }
-                    if ("BODY".equals(location.getString("role")) && json.containsKey(path)) {
-                        Object body = pointer(json.get(path), location.getString("pointer"), path);
-                        if (body instanceof JSONObject entity && entity.keySet().containsAll(sourceKey.keySet())) {
-                            for (String field : sourceKey.keySet()) if (!sourceKey.get(field).equals(entity.get(field))) throw invalid("source_key", kind);
-                        }
-                    }
+                    String pointer = location.getString("pointer");
+                    if (pointer != null && (!pointer.isEmpty() && !pointer.startsWith("/") || pointer.matches(".*~(?![01]).*"))) throw invalid("pointer", path);
                     locationOwners.computeIfAbsent(path, unused -> new ArrayList<>()).add(object);
                 }
-                validateCodecLocations(object, definition, files, json);
+                bodyLocation(definition);
             }
         }
         for (String path : listed.keySet()) if (!CONTEXT_FILES.contains(path) && !locationOwners.containsKey(path)) throw invalid("extra_entry", path);
-        validateWorkspace(workspace, nodePaths, objects, listed, locationOwners, manifest);
-        validateClosure(manifest, objects, workspace);
+        validateClosure(manifest, objects);
         if (!ProjectArchiveSupport.contentDigest(manifest).equals(manifest.getString("contentDigest"))) throw invalid("content_digest", "");
-        if ((long) files.size() + 1 + directories(files.keySet(), workspace, nodePaths).size() > limits.maxEntries()) throw invalid("limits", "entries");
-        return new ValidatedArchive(manifest, files, json);
+        if ((long) files.size() + 1 + directories(files.keySet()).size() > limits.maxEntries()) throw invalid("limits", "entries");
+        return new ValidatedArchive(manifest, files);
     }
 
     public static void validateSourceKey(String kind, JSONObject sourceKey) {
@@ -227,6 +197,20 @@ public final class ProjectArchiveIO {
     }
 
     public static ProjectArchivePackage readDirectory(Path root) throws IOException { return readDirectory(root, DEFAULT_LIMITS); }
+
+    /** Git trees use the same bounded byte-level manifest and whole-package checks as ZIP input. */
+    public static ProjectArchivePackage readTree(Map<String, byte[]> source) {
+        if (source == null || source.size() > DEFAULT_LIMITS.maxEntries()) throw invalid("limits", "entries");
+        Map<String, byte[]> files = new LinkedHashMap<>(); Set<String> folded = new HashSet<>(); long total = 0;
+        for (Map.Entry<String, byte[]> entry : source.entrySet()) {
+            validatePath(entry.getKey());
+            if (!folded.add(entry.getKey().toLowerCase(Locale.ROOT))) throw invalid("duplicate_path", entry.getKey());
+            if (entry.getValue() == null) throw invalid("file_missing", entry.getKey());
+            total = boundedTotal(total, entry.getValue().length, DEFAULT_LIMITS, entry.getKey());
+            files.put(entry.getKey(), entry.getValue().clone());
+        }
+        return packageEntries(files, DEFAULT_LIMITS);
+    }
 
     public static ProjectArchivePackage readDirectory(Path root, Limits limits) throws IOException {
         checkRoot(root);
@@ -300,50 +284,25 @@ public final class ProjectArchiveIO {
         return archive;
     }
 
-    /** Restores split React module sources into metadata before the existing domain codec runs. */
-    public static JSONObject codecEntry(ProjectArchivePackage archive, JSONObject objectKey, String state, String version) {
-        ValidatedArchive validated = validatedArchive(archive, DEFAULT_LIMITS);
-        JSONObject object = findObject(validated.manifest(), objectKey);
-        JSONObject definition = findDefinition(object, state, version);
-        JSONObject entry = metadataEntry(definition, validated.json());
-        if (entry == null || !entry.containsKey("fileType")) throw invalid("codec", objectKey.getString("kind"));
-        entry = copy(entry);
-        restoreModules(entry, definition, validated.files());
-        return entry;
-    }
-
-    public static JSONObject decodeArtifact(ProjectArchivePackage archive, JSONObject objectKey, String state, String version) {
-        ValidatedArchive validated = validatedArchive(archive, DEFAULT_LIMITS);
-        JSONObject object = findObject(validated.manifest(), objectKey);
-        JSONObject definition = findDefinition(object, state, version);
-        JSONObject entry = metadataEntry(definition, validated.json());
-        if (entry == null || !entry.containsKey("fileType")) throw invalid("codec", objectKey.getString("kind"));
-        return decodeBody(object, definition, validated);
-    }
-
-    /** Native domain definitions, with one whole-package preflight and one JSON-file parse pass. */
+    /** Import reads original native rows; Git transport never invokes a business codec. */
     public static List<DecodedDefinition> decodeDefinitions(ProjectArchivePackage archive) {
         ValidatedArchive validated = validatedArchive(archive, DEFAULT_LIMITS);
+        Map<String, Object> json = new HashMap<>();
+        for (Map.Entry<String, byte[]> file : validated.files().entrySet()) json.put(file.getKey(), parseJson(utf8(file.getValue(), file.getKey()), file.getKey()));
+        validateNativeContext(validated.manifest(), json);
         List<DecodedDefinition> result = new ArrayList<>();
         for (Object objectValue : validated.manifest().getJSONArray("objects")) {
             JSONObject object = (JSONObject) objectValue;
+            JSONObject sourceKey = object.getJSONObject("sourceKey");
             for (Object definitionValue : object.getJSONArray("definitions")) {
                 JSONObject definition = (JSONObject) definitionValue;
-                JSONObject entry = metadataEntry(definition, validated.json());
-                JSONObject body = decodeBody(object, definition, validated);
-                if (entry != null && "flow".equals(entry.getString("fileType"))) {
-                    // Offline import needs the source's declared native relationship evidence.
-                    // The target draft writer owns clearing published relationships after rewriting.
-                    JSONObject metadata = entry.getJSONObject("metadata");
-                    for (String field : List.of("nodeList", "transList")) if (metadata.containsKey(field)) {
-                        Object value = metadata.get(field);
-                        if (value != null && !(value instanceof JSONArray)) throw invalid("codec", field);
-                        body.put(field, JSON.parse(new String(ProjectArchiveSupport.canonicalBytes(value), StandardCharsets.UTF_8)));
-                    }
-                }
-                result.add(new DecodedDefinition(object.getJSONObject("objectKey"), object.getJSONObject("sourceKey"),
-                    definition.getString("state"), definition.getString("version"), object.getString("scope"),
-                    entry == null ? null : entry.getString("fileType"), body));
+                JSONObject location = bodyLocation(definition);
+                String path = location.getString("path");
+                Object value = pointer(json.get(path), location.getString("pointer"), path);
+                if (!(value instanceof JSONObject body)) throw invalid("json", path);
+                for (String field : sourceKey.keySet()) if (!sourceKey.get(field).equals(body.get(field))) throw invalid("source_key", object.getJSONObject("objectKey").getString("kind"));
+                result.add(new DecodedDefinition(object.getJSONObject("objectKey"), sourceKey,
+                    definition.getString("state"), definition.getString("version"), object.getString("scope"), null, body));
             }
         }
         return List.copyOf(result);
@@ -359,99 +318,22 @@ public final class ProjectArchiveIO {
         @Override public JSONObject body() { return copy(body); }
     }
 
-    private static JSONObject decodeBody(JSONObject object, JSONObject definition, ValidatedArchive validated) {
-        JSONObject entry = metadataEntry(definition, validated.json());
-        if (entry != null && entry.containsKey("fileType")) {
-            JSONObject restored = copy(entry); restoreModules(restored, definition, validated.files());
-            String path = singleBody(definition);
-            return WorkspaceArtifactCodec.decode(restored, utf8(validated.files().get(path), path));
+    private static void validateNativeContext(JSONObject manifest, Map<String, Object> json) {
+        if (!(json.get(".locode/application.json") instanceof JSONObject application) || !manifest.get("sourceApplicationId").equals(application.get("applicationId"))
+                || !(json.get(".locode/workspace-nodes.json") instanceof JSONArray)) throw invalid("context", ".locode/application.json");
+        if (json.containsKey(WORKSPACE_PATH)) {
+            if ("PARTIAL".equals(manifest.getString("packageScope")) || !(json.get(WORKSPACE_PATH) instanceof JSONObject workspace)
+                || !manifest.get("sourceApplicationId").equals(workspace.get("applicationId"))
+                || !ApplicationDocument.DOC_TYPE_WORKSPACE.equals(workspace.getString("docType"))
+                || !(workspace.get("docContent") instanceof String)) throw invalid("context", WORKSPACE_PATH);
         }
-        JSONObject bodyLocation = bodyLocation(definition);
-        String path = bodyLocation.getString("path");
-        Object value = pointer(validated.json().get(path), bodyLocation.getString("pointer"), path);
-        if (!(value instanceof JSONObject body)) throw invalid("codec", path);
-        if (entry == null) {
-            if (Set.of("page", "api", "flow", "document").contains(object.getJSONObject("objectKey").getString("kind"))) throw invalid("codec", "METADATA");
-            return copy(body);
-        }
-        validateWorkspaceMetadata(object, definition, entry);
-        JSONObject restored = copy(entry.getJSONObject("metadata"));
-        restored.put("docContent", new String(ProjectArchiveSupport.canonicalBytes(JSONObject.of("fileTree", body)), StandardCharsets.UTF_8));
-        return restored;
-    }
-
-    public static String metadataModulePath(String bodyPath, String fileType, String module) {
-        String normalized = module.startsWith("./") ? module.substring(2) : module;
-        validateRelativePath(normalized);
-        String extension = WorkspaceFilePaths.extension(fileType);
-        if (!bodyPath.endsWith(extension)) throw invalid("codec", bodyPath);
-        return bodyPath.substring(0, bodyPath.length() - extension.length()) + ".modules/" + normalized;
-    }
-
-    private static void validateCodecLocations(JSONObject object, JSONObject definition, Map<String, byte[]> files, Map<String, Object> json) {
-        JSONObject entry = metadataEntry(definition, json);
-        if (entry == null) return; // Aggregate/raw entity definitions do not use a workspace codec.
-        if (!entry.containsKey("fileType")) { validateWorkspaceMetadata(object, definition, entry); return; }
-        String type = entry.getString("fileType");
-        try { WorkspaceFilePaths.extension(type); } catch (ObjectException error) { throw invalid("codec", "fileType"); }
-        String kind = object.getJSONObject("objectKey").getString("kind");
-        String expectedKind = kindForFileType(type);
-        String sourceId = object.getJSONObject("sourceKey").getString(sourceField(expectedKind));
-        if (!kind.equals(expectedKind) || !java.util.Objects.equals(sourceId, entry.getString("remoteId")) || !(entry.get("metadata") instanceof JSONObject)) throw invalid("codec", kind);
-        String body = singleBody(definition);
-        if (!body.endsWith(WorkspaceFilePaths.extension(type))) throw invalid("codec", body);
-        validateDocumentType(type, entry.getString("docType"));
-        JSONObject restored = copy(entry);
-        restoreModules(restored, definition, files);
-        try { WorkspaceArtifactCodec.decode(restored, utf8(files.get(body), body)); }
-        catch (ObjectException error) { throw invalid("codec", body); }
-    }
-
-    private static void restoreModules(JSONObject entry, JSONObject definition, Map<String, byte[]> files) {
-        Set<String> sources = new HashSet<>();
-        for (Object value : definition.getJSONArray("locations")) { JSONObject location = (JSONObject) value; if ("SOURCE".equals(location.getString("role"))) sources.add(location.getString("path")); }
-        if (!"react-page".equals(entry.getString("fileType"))) { if (!sources.isEmpty()) throw invalid("codec", "SOURCE"); return; }
-        JSONObject metadata = entry.getJSONObject("metadata");
-        String definitionField = metadata == null ? null : metadata.getString("archiveDefinitionField");
-        if (!"pageDefinition".equals(definitionField) && !"appPageDefinition".equals(definitionField)) throw invalid("codec", "archiveDefinitionField");
-        JSONObject pageDefinition = metadata.getJSONObject(definitionField);
-        JSONObject config = pageDefinition == null ? null : pageDefinition.getJSONObject("config");
-        if (config == null || config.containsKey("source") || config.containsKey("modules")) throw invalid("codec", "React metadata");
-        JSONArray keys = entry.getJSONArray("moduleKeys");
-        JSONObject modules = new JSONObject();
-        Set<String> expected = new HashSet<>();
-        Set<String> folded = new HashSet<>();
-        if (keys != null) for (Object value : keys) {
-            if (!(value instanceof String module)) throw invalid("codec", "moduleKeys");
-            String path = metadataModulePath(singleBody(definition), "react-page", module);
-            if (!expected.add(path) || !sources.contains(path) || !folded.add(path.toLowerCase(Locale.ROOT))) throw invalid("codec", path);
-            modules.put(module, utf8(files.get(path), path));
-        }
-        if (!sources.equals(expected)) throw invalid("codec", "SOURCE");
-        if (keys != null) config.put("modules", modules);
-    }
-
-    private static JSONObject metadataEntry(JSONObject definition, Map<String, Object> json) {
-        JSONObject result = null;
-        for (Object value : definition.getJSONArray("locations")) {
-            JSONObject location = (JSONObject) value;
-            if (!"METADATA".equals(location.getString("role"))) continue;
-            Object metadata = pointer(json.get(location.getString("path")), location.getString("pointer"), location.getString("path"));
-            if (!(metadata instanceof JSONObject entry)) throw invalid("codec", location.getString("path"));
-            if (result != null) throw invalid("codec", "METADATA"); result = entry;
-        }
-        return result;
-    }
-
-    private static void validateWorkspaceMetadata(JSONObject object, JSONObject definition, JSONObject entry) {
-        JSONObject metadata = entry.getJSONObject("metadata");
-        if (!"document".equals(object.getJSONObject("objectKey").getString("kind"))
-                || !ApplicationDocument.DOC_TYPE_WORKSPACE.equals(entry.getString("docType"))
-                || !WORKSPACE_PATH.equals(singleBody(definition)) || metadata == null
-                || !ApplicationDocument.DOC_TYPE_WORKSPACE.equals(metadata.getString("docType"))
-                || !java.util.Objects.equals(object.getJSONObject("sourceKey").getString("docId"), entry.getString("remoteId"))
-                || !java.util.Objects.equals(entry.getString("remoteId"), metadata.getString("docId"))
-                || metadata.containsKey("docContent")) throw invalid("codec", "workspace metadata");
+        for (String field : List.of("gitConfig", "gitConfigRevision", "projectRevision", "generation", "projectIdentity", "imGroupId")) if (application.containsKey(field)) throw invalid("context", field);
+        if (application.get("appSetUp") != null && !(application.get("appSetUp") instanceof JSONObject)) throw invalid("context", "appSetUp");
+        JSONObject appSetUp = application.getJSONObject("appSetUp");
+        Set<String> allowed = new HashSet<>(ApplicationConfigurationFields.RUNTIME_FIELDS); allowed.add("pageCode");
+        if (appSetUp != null && (!allowed.containsAll(appSetUp.keySet()) || appSetUp.get("pageCode") != null && !(appSetUp.get("pageCode") instanceof String))) throw invalid("context", "appSetUp classification");
+        try { ApplicationConfigurationFields.validateRuntimePatch(appSetUp); }
+        catch (ObjectException failure) { throw invalid("context", "appSetUp"); }
     }
 
     private static JSONObject bodyLocation(JSONObject definition) {
@@ -459,9 +341,9 @@ public final class ProjectArchiveIO {
         for (Object value : definition.getJSONArray("locations")) {
             JSONObject location = (JSONObject) value;
             if (!"BODY".equals(location.getString("role"))) continue;
-            if (result != null) throw invalid("codec", "BODY"); result = location;
+            if (result != null) throw invalid("json", "BODY"); result = location;
         }
-        if (result == null) throw invalid("codec", "BODY");
+        if (result == null) throw invalid("json", "BODY");
         return result;
     }
 
@@ -469,46 +351,7 @@ public final class ProjectArchiveIO {
         return value == null ? null : JSON.parseObject(new String(ProjectArchiveSupport.canonicalBytes(value), StandardCharsets.UTF_8));
     }
 
-    private static String singleBody(JSONObject definition) {
-        String result = null;
-        for (Object value : definition.getJSONArray("locations")) {
-            JSONObject location = (JSONObject) value;
-            if (!"BODY".equals(location.getString("role"))) continue;
-            if (result != null || location.containsKey("pointer")) throw invalid("codec", "BODY");
-            result = location.getString("path");
-        }
-        if (result == null) throw invalid("codec", "BODY");
-        return result;
-    }
-
-    private static void validateWorkspace(JSONObject workspace, Map<String, String> paths, Map<String, JSONObject> objects,
-            Map<String, JSONObject> files, Map<String, List<JSONObject>> owners, JSONObject manifest) {
-        Set<String> foldedPaths = new HashSet<>(); for (String path : paths.values()) foldedPaths.add(("workspace/" + path).toLowerCase(Locale.ROOT));
-        for (Object value : workspace.getJSONArray("nodes")) {
-            JSONObject node = (JSONObject) value;
-            if (!"file".equals(node.getString("type"))) continue;
-            String type = node.getString("fileType");
-            String kind = kindForFileType(type);
-            validateDocumentType(type, node.getString("docType"));
-            String path = "workspace/" + paths.get(node.getString("id"));
-            if (!files.containsKey(path)) throw invalid("file_missing", path);
-            if (owners.getOrDefault(path, List.of()).stream().noneMatch(object -> kind.equals(object.getJSONObject("objectKey").getString("kind"))
-                    && node.getString("remoteId").equals(object.getJSONObject("sourceKey").getString(sourceField(kind))))) throw invalid("workspace", path);
-            String expectedMedia = "md".equals(type) ? "MARKDOWN" : "react-page".equals(type) ? "SOURCE" : "JSON";
-            if (!expectedMedia.equals(files.get(path).getString("mediaType"))) throw invalid("workspace", path);
-            if ("react-page".equals(type)) {
-                String modules = path.substring(0, path.length() - WorkspaceFilePaths.extension(type).length()) + ".modules";
-                if (foldedPaths.contains(modules.toLowerCase(Locale.ROOT))) throw invalid("duplicate_path", modules);
-            }
-        }
-        if (("PARTIAL".equals(manifest.getString("packageScope")) || "RELEASE".equals(manifest.getString("snapshotType")))
-                && workspace.getJSONArray("tombstones") != null && !workspace.getJSONArray("tombstones").isEmpty()) throw invalid("scope", "tombstones");
-        if ("RELEASE".equals(manifest.getString("snapshotType"))) for (JSONObject object : objects.values()) {
-            for (Object value : object.getJSONArray("definitions")) if ("DRAFT".equals(((JSONObject) value).getString("state"))) throw invalid("scope", "DRAFT");
-        }
-    }
-
-    private static void validateClosure(JSONObject manifest, Map<String, JSONObject> objects, JSONObject workspace) {
+    private static void validateClosure(JSONObject manifest, Map<String, JSONObject> objects) {
         for (Object value : manifest.getJSONObject("coverage").getJSONArray("diagnostics")) {
             if ("ERROR".equals(((JSONObject) value).getString("severity"))) throw invalid("coverage", "ERROR diagnostics");
         }
@@ -539,51 +382,13 @@ public final class ProjectArchiveIO {
         for (String field : List.of("requestedObjectKeys", "requiredObjectKeys")) for (Object value : selection.getJSONArray(field)) {
             if (!objects.containsKey(key(value))) throw invalid("selection", field);
         }
-        Set<String> nodeIds = new HashSet<>();
-        for (Object value : workspace.getJSONArray("nodes")) nodeIds.add(((JSONObject) value).getString("id"));
-        for (String field : List.of("requestedNodeIds", "contextNodeIds")) for (Object value : selection.getJSONArray(field)) {
-            if (!nodeIds.contains(value)) throw invalid("selection", field);
-        }
+        if ("RELEASE".equals(manifest.getString("snapshotType"))) for (JSONObject object : objects.values())
+            for (Object definition : object.getJSONArray("definitions")) if ("DRAFT".equals(((JSONObject) definition).getString("state"))) throw invalid("scope", "DRAFT");
         if ("FULL".equals(manifest.getString("packageScope")) && objects.values().stream().noneMatch(object -> "application".equals(object.getJSONObject("objectKey").getString("kind"))
                 && manifest.getString("sourceApplicationId").equals(object.getJSONObject("sourceKey").getString("applicationId")))) throw invalid("context", "application");
     }
 
-    private static Map<String, String> workspacePaths(JSONObject workspace) {
-        try { return WorkspaceFilePaths.paths(workspace.getJSONArray("nodes")); }
-        catch (ObjectException error) { throw invalid("workspace", "nodes"); }
-    }
-
-    private static void validateDocumentType(String fileType, String docType) {
-        boolean document = Set.of("md", "db", "document", "ontology").contains(fileType);
-        if (document && (docType == null || docType.isBlank() || ApplicationDocument.isSingletonDocType(docType))
-                || !document && docType != null) throw invalid("codec", "docType");
-    }
-
-    private static String kindForFileType(String type) {
-        return switch (type) {
-            case "page", "mobile", "react-page" -> "page";
-            case "api" -> "api";
-            case "flow" -> "flow";
-            case "md", "db", "document", "ontology" -> "document";
-            default -> throw invalid("workspace", "fileType");
-        };
-    }
-
-    private static String sourceField(String kind) { return switch (kind) { case "page" -> "pageId"; case "api" -> "optApiId"; case "flow" -> "flowCode"; case "document" -> "docId"; default -> throw invalid("codec", kind); }; }
     private static String key(Object value) { return new String(ProjectArchiveSupport.canonicalBytes(value), StandardCharsets.UTF_8); }
-
-    private static JSONObject findObject(JSONObject manifest, JSONObject objectKey) {
-        for (Object value : manifest.getJSONArray("objects")) if (key(((JSONObject) value).getJSONObject("objectKey")).equals(key(objectKey))) return (JSONObject) value;
-        throw invalid("object_key", objectKey.getString("kind"));
-    }
-
-    private static JSONObject findDefinition(JSONObject object, String state, String version) {
-        for (Object value : object.getJSONArray("definitions")) {
-            JSONObject definition = (JSONObject) value;
-            if (java.util.Objects.equals(state, definition.getString("state")) && java.util.Objects.equals(version, definition.getString("version"))) return definition;
-        }
-        throw invalid("duplicate_definition", "missing definition");
-    }
 
     private static Object pointer(Object source, String pointer, String path) {
         if (pointer == null || pointer.isEmpty()) return source;
@@ -682,20 +487,24 @@ public final class ProjectArchiveIO {
     }
 
     private static Map<String, byte[]> allFiles(ProjectArchivePackage archive) {
-        Map<String, byte[]> result = new java.util.TreeMap<>(archive.files()); result.put(MANIFEST_PATH, ProjectArchiveSupport.canonicalBytes(archive.manifest())); return result;
+        Map<String, byte[]> result = new java.util.TreeMap<>(archive.files());
+        byte[] manifest = JSON.toJSONString(archive.manifest(), JSONWriter.Feature.WriteMapNullValue, JSONWriter.Feature.PrettyFormat).getBytes(StandardCharsets.UTF_8);
+        long total = boundedTotal(0, manifest.length, DEFAULT_LIMITS, MANIFEST_PATH);
+        for (Map.Entry<String, byte[]> file : result.entrySet()) total = boundedTotal(total, file.getValue().length, DEFAULT_LIMITS, file.getKey());
+        result.put(MANIFEST_PATH, manifest);
+        return result;
     }
 
-    private static Set<String> directories(ProjectArchivePackage archive) {
-        Map<String, byte[]> files = archive.files();
-        JSONObject workspace = JSON.parseObject(utf8(files.get(WORKSPACE_PATH), WORKSPACE_PATH));
-        Map<String, String> paths = workspacePaths(workspace);
-        return directories(files.keySet(), workspace, paths);
+    /** Writer's readable manifest plus untouched native payload bytes, shared by Git and ZIP. */
+    public static Map<String, byte[]> treeFiles(ProjectArchivePackage archive) {
+        validate(archive); return java.util.Collections.unmodifiableMap(allFiles(archive));
     }
 
-    private static Set<String> directories(Set<String> files, JSONObject workspace, Map<String, String> paths) {
+    private static Set<String> directories(ProjectArchivePackage archive) { return directories(archive.files().keySet()); }
+
+    private static Set<String> directories(Set<String> files) {
         Set<String> result = new TreeSet<>();
         for (String path : files) for (int index = path.lastIndexOf('/'); index >= 0; index = path.lastIndexOf('/', index - 1)) result.add(path.substring(0, index));
-        for (Object value : workspace.getJSONArray("nodes")) { JSONObject node = (JSONObject) value; if ("directory".equals(node.getString("type"))) result.add("workspace/" + paths.get(node.getString("id"))); }
         return result;
     }
 

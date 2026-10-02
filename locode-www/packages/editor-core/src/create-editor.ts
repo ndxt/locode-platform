@@ -130,6 +130,7 @@ function readRemoteFileRecoveryRequest(
     !isRecord(args) ||
     !nonEmptyString(args.previewRevision) ||
     !nonEmptyString(args.idempotencyKey) ||
+    (args.expectedGeneration !== undefined && !nonEmptyString(args.expectedGeneration)) ||
     (args.parentId !== null && !nonEmptyString(args.parentId)) ||
     !Array.isArray(args.targets) ||
     args.targets.length === 0
@@ -157,6 +158,9 @@ function readRemoteFileRecoveryRequest(
   return {
     ...(args.scope === 'consistency' ? { scope: 'consistency' as const } : {}),
     previewRevision: args.previewRevision,
+    ...(args.expectedGeneration !== undefined
+      ? { expectedGeneration: args.expectedGeneration }
+      : {}),
     idempotencyKey: args.idempotencyKey,
     parentId: args.parentId,
     targets,

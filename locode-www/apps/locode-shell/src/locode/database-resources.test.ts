@@ -163,7 +163,9 @@ describe('database resources adapters', () => {
         publishStatus: 'N',
       },
     });
-    expect(request).toHaveBeenCalledExactlyOnceWith('/res/table/stable-draft-id');
+    expect(request).toHaveBeenCalledExactlyOnceWith('/res/table/stable-draft-id', {
+      captureDatabaseGeneration: 'table-owner',
+    });
   });
   it('offers only shared design drafts when adding existing tables to a group', async () => {
     const request = vi.fn(async () => ({
@@ -178,6 +180,7 @@ describe('database resources adapters', () => {
       { tableName: 'USERS' },
     ]);
     expect(request).toHaveBeenCalledExactlyOnceWith('/res/table/list/bound-db', {
+      captureDatabaseGeneration: 'bound-db',
       query: { pageSize: -1 },
     });
   });
@@ -1086,7 +1089,9 @@ describe('database resources adapters', () => {
       ],
     });
     expect(client.request).toHaveBeenCalledTimes(1);
-    expect(client.request).toHaveBeenCalledWith('/res/meta/database/svc-single-1/users');
+    expect(client.request).toHaveBeenCalledWith('/res/meta/database/svc-single-1/users', {
+      captureDatabaseGeneration: 'svc-single-1',
+    });
   });
 
   it('reads a single metadata table through filtered list and current table endpoints', async () => {
@@ -1239,6 +1244,7 @@ describe('database resources adapters', () => {
     });
     expect(client.request).toHaveBeenCalledTimes(2);
     expect(client.request).toHaveBeenNthCalledWith(1, '/res/table/list/svc-single-3', {
+      captureDatabaseGeneration: 'svc-single-3',
       query: { tableName: 'users', pageNo: 1, pageSize: 10 },
     });
     expect(client.request).toHaveBeenNthCalledWith(2, '/res/table/draft-users');
@@ -1258,6 +1264,7 @@ describe('database resources adapters', () => {
     ).resolves.toBeUndefined();
     expect(client.request).toHaveBeenCalledTimes(1);
     expect(client.request).toHaveBeenCalledWith('/res/table/list/svc-single-4', {
+      captureDatabaseGeneration: 'svc-single-4',
       query: { tableName: 'users', pageNo: 1, pageSize: 10 },
     });
   });
@@ -1293,7 +1300,9 @@ describe('database resources adapters', () => {
     expect(result.physical?.tableName).toBe('users');
     expect(result.metadata?.tableName).toBe('users');
     expect(result.draft).toBeUndefined();
-    expect(client.request).toHaveBeenCalledWith('/res/meta/database/svc-single-5/users');
+    expect(client.request).toHaveBeenCalledWith('/res/meta/database/svc-single-5/users', {
+      captureDatabaseGeneration: 'svc-single-5',
+    });
     expect(client.request).not.toHaveBeenCalledWith('/res/meta/database/svc-single-5');
   });
 

@@ -14,16 +14,19 @@ import {
   buildGatewayExtProps,
 } from './backend-flow';
 
-describe('offline gateway format contract', () => {
-  it.each([false, true])('keeps the JVM fixture aligned with the editor (stored=%s)', (stored) => {
-    const source = stored ? fixture.storedSource : fixture.source;
-    const document = backendDraftToGatewayDocument(source);
-    expect(document).toEqual(stored ? fixture.storedDocument : fixture.document);
-    expect(gatewayDocumentToBackendFlow(document)).toEqual(
-      stored ? fixture.storedPersisted : fixture.persisted,
-    );
-    expect(buildGatewayExtProps(document, source.extProps)).toEqual(fixture.extProps);
-  });
+describe('gateway editor and backend format contract', () => {
+  it.each([false, true])(
+    'keeps the shared fixture aligned with the editor (stored=%s)',
+    (stored) => {
+      const source = stored ? fixture.storedSource : fixture.source;
+      const document = backendDraftToGatewayDocument(source);
+      expect(document).toEqual(stored ? fixture.storedDocument : fixture.document);
+      expect(gatewayDocumentToBackendFlow(document)).toEqual(
+        stored ? fixture.storedPersisted : fixture.persisted,
+      );
+      expect(buildGatewayExtProps(document, source.extProps)).toEqual(fixture.extProps);
+    },
+  );
 
   it('keeps every generated node type and default port aligned with frontend contracts', () => {
     const contracts = Object.fromEntries(

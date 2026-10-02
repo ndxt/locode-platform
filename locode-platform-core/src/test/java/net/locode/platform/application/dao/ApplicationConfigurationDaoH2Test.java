@@ -38,6 +38,8 @@ class ApplicationConfigurationDaoH2Test {
             afterGit.setAppName("Renamed"); afterGit.setAppSetUp(JSONObject.of("useCss", true, "im", JSONObject.of("extension", "old")));
             afterGit.setLastUpdator("developer"); afterGit.setLastUpdateTime(new java.util.Date());
             Assertions.assertEquals(1, dao.updateApplicationInfoFields(afterGit, List.of("appName", "appSetUp"), 5L));
+            Assertions.assertEquals(5L, dao.getObjectById("app").getProjectRevision(), "The field writer leaves counting to the shared project scope");
+            Assertions.assertEquals(1, dao.advanceContentCounters("app", "AAAAAAAAAAAAAAAAAAAAAA", 5L, 3L, false, "developer"));
             Assertions.assertEquals(0, dao.updateApplicationInfoFields(afterGit, List.of("appName"), 5L));
             ApplicationInfo afterRuntime = dao.getObjectById("app");
             Assertions.assertEquals("Renamed", afterRuntime.getAppName());

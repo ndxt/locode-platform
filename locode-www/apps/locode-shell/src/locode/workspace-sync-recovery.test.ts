@@ -97,6 +97,8 @@ async function fixture(react = false, api = false) {
     request: vi.fn(async (path: string, options?: LocodeRequestOptions) => {
       if (path.endsWith('/snapshot'))
         return {
+          generation: '0',
+          projectRevision: '0',
           applicationId: project,
           mode: 'v2',
           revision: String(revision),
@@ -115,7 +117,14 @@ async function fixture(react = false, api = false) {
           },
         };
       if (path.includes('/changes'))
-        return { mode: 'v2', revision: String(revision), changes: [], resetRequired: false };
+        return {
+          generation: '0',
+          projectRevision: '0',
+          mode: 'v2',
+          revision: String(revision),
+          changes: [],
+          resetRequired: false,
+        };
       if (path.startsWith('/page/info/draft/')) return draft();
       if (path.includes('/operations/')) {
         if (network) throw new TypeError('offline');
@@ -176,6 +185,8 @@ async function fixture(react = false, api = false) {
         }
         revision++;
         const result = {
+          generation: '0',
+          projectRevision: '0',
           status: 'committed',
           applicationId: project,
           operationId: command.operationId,
@@ -312,6 +323,7 @@ describe('equivalent external saves', () => {
     });
     const state = await f.base.getFileSyncState(f.project, 'page');
     await f.base.putOutboxRecord(f.project, {
+      expectedGeneration: '0',
       id: 'old-save',
       projectId: f.project,
       transactionId: 'old-save',
@@ -699,6 +711,7 @@ describe('workspace recovery and causal acknowledgments', () => {
   it('accepts a remote file even while an unrelated command is permanently blocked', async () => {
     const f = await fixture();
     await f.base.putOutboxRecord(f.project, {
+      expectedGeneration: '0',
       id: 'blocked-api',
       projectId: f.project,
       transactionId: 'blocked-api',

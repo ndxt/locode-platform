@@ -4,6 +4,10 @@
 
 ## 草稿同步与恢复
 
+- Workspace snapshot/changes/commit/reconcile 使用真实 `generation`、`projectRevision` 十进制字符串；目录的 `revision/baseRevision` 独立计数。新任务创建时冻结 `expectedGeneration` 到 payload 和 Outbox 元数据，重试及回执核对保留原代数。项目写门禁拒绝属于永久业务阻断。
+- 已打开编辑实例看到 generation 改变即停止写入，保留本地正文、队列及请求身份。冷启动发现旧队列/待同步内容缺少代数证据或与服务器不同，也不得补填当前代数。仅没有待同步和冲突内容的新实例可接受新代数；完整目录、降低后的目录 revision、全部正文缓存失效及 generation 锚点由同一 IndexedDB 事务提交，并在事务内再次核对队列、冲突和文件状态。
+- 目录修复检查回传 generation，确认及原批次重试使用该检查的 `expectedGeneration`，跨代检查结果不能重新贴当前值执行。
+
 - 文件移动和排序将 `pendingChange: metadata` 与本地目录修改一同持久化；重排兄弟节点、离线重启均恢复为目录操作，不读取或重写正文。正文保存使用 `content`；旧待同步记录缺少分类时按正文处理，避免遗漏实际修改。
 - Outbox 入队在同一 IndexedDB 事务核对本地版本及已有任务，拒绝过期、重复和已确认版本。同步回执仅确认对应版本；目录回执保留正文摘要。React 源码模块按所属页面串行聚合，避免并发保存遗漏模块确认。
 - `client.ts` 分开记录 HTTP 状态和后台业务码。HTTP 200 的业务校验 611 属于可处理失败；网络中断、限流和临时服务异常才退避重试。冲突独立分类。
@@ -16,7 +20,7 @@
 
 ## 升级顺序与验收
 
-先部署兼容的后台 workspace contents/receipt/error 接口，再升级编辑器，最后发布 MCP 与 Skills 包。技能以仓库 `skills/` 为真源，用既有 bundle/installer 生成和安装，不编辑镜像文件。部署前核对 Cloud 实际构建、后台版本和历史模块，不直接重放开发库 SQL。
+后台与编辑器共同更新 Workspace 当前协议及真实 generation 调用，MCP 与 Skills 包同步更新；缺少原代数的本地请求须保留并处理，不能以兼容分支继续发送。技能以仓库 `skills/` 为真源，用既有 bundle/installer 生成和安装，不编辑镜像文件。部署前核对 Cloud 实际构建、后台版本和历史模块，不直接重放开发库 SQL。
 
 定向验证包括 locode-shell 的 client、outbox、synced-vfs、workspace reconciliation 与 resource-publication 测试；editor-core 的保存、IndexedDB、恢复事务测试；editor-ui 恢复桥及 preview 的恢复/发布 UI。线上已有队列通过新版恢复入口处理，绝不通过清空浏览器数据库消除错误。
 

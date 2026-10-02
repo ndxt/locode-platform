@@ -1,5 +1,6 @@
 import { LocodeBackendError, type LocodeBackendClient } from './client.js';
 import { isRecord } from './utils.js';
+import { validateProjectGeneration } from './projectGeneration.js';
 
 export interface LocodeModuleCreateInput {
   moduleId: string;
@@ -14,7 +15,9 @@ export async function createBusinessModule(
   client: LocodeBackendClient,
   applicationId: string,
   input: LocodeModuleCreateInput,
+  expectedGeneration: string,
 ) {
+  validateProjectGeneration(expectedGeneration);
   if (!/^[A-Za-z0-9_-]{22}$/.test(input.moduleId) || !input.moduleName.trim())
     throw new Error('A stable 22-character moduleId and non-blank moduleName are required.');
   if (input.preModuleId === input.moduleId) throw new Error('A module cannot be its own parent.');
@@ -81,7 +84,11 @@ export async function createBusinessModule(
   let writeError: unknown;
   let receiptModuleId: string | undefined;
   try {
-    const response = await client.request<unknown>('/app/module', { method: 'POST', body: intent });
+    const response = await client.request<unknown>('/app/module', {
+      method: 'POST',
+      body: intent,
+      expectedGeneration,
+    });
     receiptModuleId =
       isRecord(response) && typeof response.moduleId === 'string' ? response.moduleId : undefined;
     if (

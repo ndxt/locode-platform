@@ -15,6 +15,8 @@ import {
 import { LocodeApiError, getLocodeSyncErrorKind, getLocodeErrorDetails } from './client';
 import {
   LocodeWorkspaceSyncClient,
+  isProjectCounter,
+  requireProjectVersion,
   type WorkspaceSyncCommitCommand,
   type WorkspaceSyncCommitResponse,
 } from './workspace-sync-protocol';
@@ -100,6 +102,8 @@ export class WorkspaceSyncOutbox {
   private disposed = false;
 
   private revision = '0';
+  private generation: string | undefined;
+  private generationBlock: { code: string; message: string } | undefined;
 
   private paused = true;
   private recoveryDepth = 0;
@@ -135,9 +139,67 @@ export class WorkspaceSyncOutbox {
     return this.revision;
   }
 
+  /** Establish once per editor lifetime. A remote reset never relabels its queued requests. */
+  configureGeneration(generation: string): void {
+    if (!isProjectCounter(generation)) {
+      this.blockGeneration('PROJECT_GENERATION_REQUIRED');
+    } else if (this.generation !== undefined && this.generation !== generation) {
+      this.blockGeneration('PROJECT_GENERATION_CHANGED');
+    } else {
+      this.generation = generation;
+    }
+  }
+
+  getGeneration(): string {
+    if (this.generationBlock)
+      throw Object.assign(new Error(this.generationBlock.message), {
+        code: this.generationBlock.code,
+      });
+    if (!this.generation)
+      throw Object.assign(new Error('项目代数尚未初始化，请完成工作区刷新后保存'), {
+        code: 'PROJECT_GENERATION_REQUIRED',
+      });
+    return this.generation;
+  }
+
+  rejectGeneration(code: 'PROJECT_GENERATION_REQUIRED' | 'PROJECT_GENERATION_CHANGED'): never {
+    const block = this.blockGeneration(code);
+    throw Object.assign(new Error(block.message), { code: block.code });
+  }
+
+  private blockGeneration(code: string): { code: string; message: string } {
+    this.generationBlock ??= {
+      code,
+      message:
+        code === 'PROJECT_GENERATION_CHANGED'
+          ? '项目已恢复或导入，旧编辑内容和同步请求已保留；请先处理本地副本，再重新载入项目'
+          : '同步请求缺少原项目代数，已保留本地内容与队列；请核对并处理后重新载入项目',
+    };
+    this.callbacks.onChanged?.();
+    return this.generationBlock;
+  }
+
   /** Called only after the confirmed recovery transaction committed under the send lock. */
   adoptRecoveryRevision(revision: string): void {
     if (this.recoveryDepth === 0) throw new Error('恢复基线只能在恢复发送锁内更新');
+    this.revision = revision;
+  }
+
+  /** Only a committed clean-cache replacement may establish a new editor epoch. */
+  adoptReplacementGeneration(
+    expectedGeneration: string,
+    generation: string,
+    revision: string,
+  ): void {
+    if (
+      this.recoveryDepth === 0 ||
+      this.generation !== expectedGeneration ||
+      !isProjectCounter(generation) ||
+      BigInt(generation) <= BigInt(expectedGeneration)
+    )
+      throw new Error('项目代数只能在干净工作区替换提交后更新');
+    this.generation = generation;
+    this.generationBlock = undefined;
     this.revision = revision;
   }
 
@@ -213,18 +275,22 @@ export class WorkspaceSyncOutbox {
         try {
           const receipt = await this.client.getOperationReceipt(record.id);
           if (receipt.status === 'committed' && receipt.result) {
+            requireProjectVersion(receipt.result);
+            this.assertRecordGeneration(record);
+            if (receipt.result.generation !== record.expectedGeneration)
+              this.rejectGeneration('PROJECT_GENERATION_CHANGED');
             await this.callbacks.onCommitted?.(record, receipt.result);
             await this.persistence.deleteOutboxRecord(this.projectId, record.id);
             continue;
           }
         } catch (error) {
-          // Old servers have no receipt endpoint; exact replay still has idempotency.
-          if (!(error instanceof LocodeApiError && error.status === 404))
-            throw Object.assign(new Error('无法确认上次同步结果，请恢复连接后重试'), {
-              code: 'WORKSPACE_RECOVERY_UNKNOWN_OUTCOME',
-            });
+          if (this.generationBlock) throw error;
+          throw Object.assign(new Error('无法确认上次同步结果，请恢复连接后重试'), {
+            code: 'WORKSPACE_RECOVERY_UNKNOWN_OUTCOME',
+          });
         }
       }
+      this.assertRecordGeneration(record);
       await this.sendRecord(record);
       const after = await readOutboxRecord(this.persistence, this.projectId, metadata.id);
       if (after && ['sending', 'retry'].includes(after.state))
@@ -276,6 +342,15 @@ export class WorkspaceSyncOutbox {
             },
           }
         : {}),
+      ...(this.generationBlock
+        ? {
+            lastError: this.generationBlock.message,
+            blocked: {
+              ...this.generationBlock,
+              fileIds: [...new Set(records.flatMap((record) => record.aggregateIds))],
+            },
+          }
+        : {}),
     };
   }
 
@@ -303,7 +378,15 @@ export class WorkspaceSyncOutbox {
   }
 
   private async flushReadyRecords(): Promise<void> {
-    if (this.disposed || this.paused) return;
+    if (this.disposed || this.paused || this.generationBlock) return;
+    const storedGeneration = await this.persistence.getWorkspaceMeta<string>(
+      this.projectId,
+      'workspace-sync:generation',
+    );
+    if (storedGeneration !== undefined && storedGeneration !== this.generation) {
+      this.blockGeneration('PROJECT_GENERATION_CHANGED');
+      return;
+    }
     const storedRevision = await this.persistence.getWorkspaceMeta<string>(
       this.projectId,
       'workspace-sync:revision',
@@ -321,6 +404,29 @@ export class WorkspaceSyncOutbox {
       if (this.disposed || this.paused || !isOnline()) return;
       const record = await readOutboxRecord(this.persistence, this.projectId, metadata.id);
       if (!record) continue;
+      const payload = record.payload as Partial<WorkspaceSyncCommitCommand> | undefined;
+      if (
+        !isProjectCounter(record.expectedGeneration) ||
+        !isProjectCounter(payload?.expectedGeneration) ||
+        record.expectedGeneration !== payload.expectedGeneration ||
+        !isProjectCounter(this.generation) ||
+        payload.expectedGeneration !== this.generation
+      ) {
+        const block = this.blockGeneration(
+          isProjectCounter(record.expectedGeneration) &&
+            isProjectCounter(payload?.expectedGeneration) &&
+            isProjectCounter(this.generation)
+            ? 'PROJECT_GENERATION_CHANGED'
+            : 'PROJECT_GENERATION_REQUIRED',
+        );
+        await this.persistence.putOutboxRecord(this.projectId, {
+          ...record,
+          blockedCode: block.code,
+          lastError: block.message,
+          updatedAt: Date.now(),
+        });
+        return;
+      }
       if (record.state === 'failed' && (await this.replaceRejectedDraft(record, records))) continue;
       // The outbox is strictly ordered. A permanent failure, conflict, or unfinished
       // local transaction must be resolved before a newer mutation may reach the server.
@@ -471,11 +577,32 @@ export class WorkspaceSyncOutbox {
     return true;
   }
 
+  private assertRecordGeneration(record: WorkspaceOutboxRecord): void {
+    const payload = record.payload as Partial<WorkspaceSyncCommitCommand> | undefined;
+    if (
+      !isProjectCounter(record.expectedGeneration) ||
+      !isProjectCounter(payload?.expectedGeneration)
+    )
+      this.rejectGeneration('PROJECT_GENERATION_REQUIRED');
+    if (
+      record.expectedGeneration !== payload.expectedGeneration ||
+      payload.expectedGeneration !== this.getGeneration()
+    )
+      this.rejectGeneration('PROJECT_GENERATION_CHANGED');
+  }
+
   private async sendRecord(record: WorkspaceOutboxRecord): Promise<boolean> {
+    this.assertRecordGeneration(record);
     const payload = record.payload as WorkspaceSyncCommitCommand;
     const firstAttemptPayload =
       record.attempts === 0 && record.state !== 'sending'
-        ? { ...payload, baseRevision: this.revision }
+        ? {
+            ...payload,
+            baseRevision:
+              compareRevision(payload.baseRevision, this.revision) >= 0
+                ? payload.baseRevision
+                : this.revision,
+          }
         : payload;
     const sending: WorkspaceOutboxRecord = {
       ...record,
@@ -489,6 +616,11 @@ export class WorkspaceSyncOutbox {
     try {
       const command = sending.payload as WorkspaceSyncCommitCommand;
       const response = await this.client.commit(command, this.abortController.signal);
+      requireProjectVersion(response);
+      if (response.generation !== command.expectedGeneration)
+        throw Object.assign(new Error(this.blockGeneration('PROJECT_GENERATION_CHANGED').message), {
+          code: 'PROJECT_GENERATION_CHANGED',
+        });
       if (compareRevision(response.revision, this.revision) >= 0) {
         this.revision = response.revision;
       }
@@ -501,6 +633,40 @@ export class WorkspaceSyncOutbox {
     } catch (error) {
       if (this.disposed || this.abortController.signal.aborted) return false;
       const kind = getLocodeSyncErrorKind(error);
+      const projectDetails = getLocodeErrorDetails(error);
+      const projectCode =
+        typeof projectDetails?.code === 'string'
+          ? projectDetails.code
+          : (error as { code?: string })?.code;
+      if (
+        projectCode &&
+        [
+          'PROJECT_GENERATION_REQUIRED',
+          'PROJECT_GENERATION_CHANGED',
+          'PROJECT_WRITE_REQUEST_INVALID',
+          'PROJECT_WRITE_SCOPE_CONFLICT',
+          'PROJECT_REVISION_CHANGED',
+        ].includes(projectCode)
+      ) {
+        const message = errorMessage(error);
+        await this.persistence.putOutboxRecord(this.projectId, {
+          ...sending,
+          state: 'failed',
+          nextAttemptAt: Number.MAX_SAFE_INTEGER,
+          blockedCode: projectCode,
+          lastError: message,
+          updatedAt: Date.now(),
+        });
+        await this.markAggregateStates(sending, 'error', message);
+        this.lastError = message;
+        if (
+          projectCode === 'PROJECT_GENERATION_REQUIRED' ||
+          projectCode === 'PROJECT_GENERATION_CHANGED'
+        )
+          this.blockGeneration(projectCode);
+        this.callbacks.onChanged?.();
+        return false;
+      }
       if (kind === 'conflict') {
         const details = getLocodeErrorDetails(error);
         const payload =

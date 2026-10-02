@@ -17,6 +17,7 @@ function fixture() {
   const requests: URL[] = [];
   const payload = { ontologyId: 'scope/id', version: 3, objects: [], truncated: false };
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     moduleId: 'module1',
     baseUrl: 'https://locode.example',
@@ -59,7 +60,10 @@ test('ontology schema reads the canonical backend contract without application i
 test('reviewed generation context uses a separate developer endpoint within configured application', async () => {
   const { service, requests, payload } = fixture();
   assert.deepEqual(await service.getOntologyGenerationContext('module/one'), payload);
-  assert.equal(requests[0]?.pathname, '/apis/app/ontology/draft/generation-context/app1/module%2Fone');
+  assert.equal(
+    requests[0]?.pathname,
+    '/apis/app/ontology/draft/generation-context/app1/module%2Fone',
+  );
 });
 
 test('ontology scope defaults to the embedded module and remains inside the configured application', async () => {
@@ -76,6 +80,7 @@ test('ontology scope defaults to the embedded module and remains inside the conf
 test('ontology scope fails closed when neither input nor host provides a module', async () => {
   let requests = 0;
   const unscoped = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     fetchImpl: async () => {

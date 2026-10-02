@@ -489,10 +489,10 @@
   ],
   "files": [
     {
-      "path": ".locode/artifact-index.json",
-      "bytes": 117,
+      "path": ".locode/application.json",
+      "bytes": 110,
       "mediaType": "JSON",
-      "sha256": "2eda51f815b60c68aa93a169ba8b31d13eb2d567dbf87e612b0a5c100faa99db"
+      "sha256": "18b86f5e0e00fb2cc805dc9e912d2718569ddee40c19ed97801f51668ccab6b6"
     },
     {
       "path": ".locode/config/modules.json",
@@ -520,9 +520,9 @@
     },
     {
       "path": ".locode/ontology/published/ontology-project/1.json",
-      "bytes": 148,
+      "bytes": 184,
       "mediaType": "JSON",
-      "sha256": "c0fc5b3caa161d481eef9a4277287d84373b3b9318330f2f3fa78d86c444ba86"
+      "sha256": "c83622d17938582382b83ee4960ad54b51fd0aa68410943834afc45adfb32b6e"
     },
     {
       "path": ".locode/resources/dictionaries/status.json",
@@ -549,10 +549,10 @@
       "sha256": "12cedae5cbf199de3fda464462f5a6714e294c199e2504326bf6c55cc48ab9ec"
     },
     {
-      "path": ".locode/workspace.json",
-      "bytes": 890,
+      "path": ".locode/workspace-nodes.json",
+      "bytes": 683,
       "mediaType": "JSON",
-      "sha256": "e8078cf7652368c6e12f8beca323316151cd0dd9e0181cc0d2ee612b355e667d"
+      "sha256": "c0a5deb2652536584feb648396b3593bdd85c2e077786b12db1ae3fa080f118b"
     },
     {
       "path": "workspace/公共/循环.api.json",
@@ -696,5 +696,5 @@
       }
     ]
   },
-  "contentDigest": "a7330dfa3256599a564038b4b6418650505dac166753cf39b7b82f6181b24186"
+  "contentDigest": "307ad4a524b32926cde61666e008674de5b4d249517fb1df87df7bdaaa6d399c"
 }

@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSONObject;
 import jakarta.persistence.Column;
 import jakarta.persistence.Id;
 import net.locode.platform.application.po.ApplicationInfo;
+import net.locode.platform.application.po.ApplicationVersion;
 import net.locode.platform.application.po.ApplicationVersionOperation;
 import net.locode.platform.application.service.ApplicationVersionOperationManager;
 import net.locode.platform.application.service.impl.ApplicationVersionOperationManagerImpl;
@@ -93,21 +94,45 @@ class ApplicationVersionOperationH2Test {
     }
 
     @Test
-    void releaseFinalStateAndSuccessReceiptShareOneRealTransaction() {
+    void releaseReservationAndFinalReceiptShareRealVersionTransactions() {
         DriverManagerDataSource platform = database(); JdbcTemplate jdbc = new JdbcTemplate(platform);
-        schema(jdbc, ApplicationInfo.class); schema(jdbc, ApplicationVersionOperation.class);
-        jdbc.execute("create table TEST_RELEASE (VERSION_ID varchar(32) primary key, RELEASE_STATE varchar(16))");
-        jdbc.update("insert into TEST_RELEASE values ('version','SYNC_PENDING')");
+        schema(jdbc, ApplicationInfo.class); schema(jdbc, ApplicationVersionOperation.class); schema(jdbc, ApplicationVersion.class);
         jdbc.update("insert into F_APPLICATION_INFO (APPLICATION_ID,TOP_UNIT,APP_STATUS,PROJECT_IDENTITY,PROJECT_REVISION,GENERATION) values (?,?,?,?,?,?)", "app", "tenant", "T", "ABCDEFGHIJKLMNOPQRSTUV", 3L, 7L);
         ApplicationInfoDao applications = new ApplicationInfoDao(); applications.setDataSource(platform);
         ApplicationVersionOperationDao operations = new ApplicationVersionOperationDao(); operations.setDataSource(platform);
+        ApplicationVersionDao versions = new ApplicationVersionDao(); versions.setDataSource(platform);
         ApplicationVersionOperationManagerImpl target = new ApplicationVersionOperationManagerImpl(); ReflectionTestUtils.setField(target, "applicationInfoDao", applications); ReflectionTestUtils.setField(target, "operationDao", operations);
         DataSourceTransactionManager transactions = new DataSourceTransactionManager(platform);
         ProxyFactory proxy = new ProxyFactory(target); proxy.setInterfaces(ApplicationVersionOperationManager.class);
         proxy.addAdvice(new TransactionInterceptor(transactions, new AnnotationTransactionAttributeSource()));
         ApplicationVersionOperationManager manager = (ApplicationVersionOperationManager) proxy.getProxy(); UserInfo user = new UserInfo(); user.setUserCode("creator");
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
-            String id = manager.begin("app", ApplicationVersionOperation.Type.RELEASE, "release-key", fingerprint, "3", "7", JSONObject.of("versionId", "version", "contentDigest", digest), user).operation().getOperationId();
+            TransactionTemplate domain = new TransactionTemplate(transactions);
+            JSONObject frozen = JSONObject.of("versionId", "version", "contentDigest", digest);
+            Assertions.assertThrows(IllegalTransactionStateException.class, () -> manager.beginInTransaction("app", ApplicationVersionOperation.Type.RELEASE, "release-key", fingerprint, "3", "7", frozen, user));
+            Assertions.assertThrows(com.centit.support.common.ObjectException.class, () -> manager.begin("app", ApplicationVersionOperation.Type.RELEASE, "release-key", fingerprint, "3", "7", frozen, user));
+            Assertions.assertThrows(IllegalStateException.class, () -> domain.execute(status -> {
+                String operationId = manager.beginInTransaction("app", ApplicationVersionOperation.Type.RELEASE, "release-key", fingerprint, "3", "7", frozen, user).operation().getOperationId();
+                Assertions.assertEquals(1, versions.insertReservation(version("version", operationId, "v1", "v1")));
+                throw new IllegalStateException("Synthetic failure after the intent and reservation");
+            }));
+            Assertions.assertEquals(0, jdbc.queryForObject("select count(*) from F_APPLICATION_VERSION_OPERATION", Integer.class));
+            Assertions.assertEquals(0, jdbc.queryForObject("select count(*) from F_APPLICATION_VERSION", Integer.class));
+            String id = domain.execute(status -> {
+                String operationId = manager.beginInTransaction("app", ApplicationVersionOperation.Type.RELEASE, "release-key", fingerprint, "3", "7", frozen, user).operation().getOperationId();
+                Assertions.assertEquals(1, versions.insertReservation(version("version", operationId, "v1", "v1"))); return operationId;
+            });
+            // A reserved label or physical-repository tag cannot leave a second durable intent.
+            for (boolean labelCollision : List.of(true, false)) {
+                Assertions.assertThrows(RuntimeException.class, () -> domain.execute(status -> {
+                    String operationId = manager.beginInTransaction("app", ApplicationVersionOperation.Type.RELEASE, labelCollision ? "duplicate-label" : "duplicate-tag", fingerprint, "3", "7", frozen, user).operation().getOperationId();
+                    versions.insertReservation(version(labelCollision ? "version-label" : "version-tag", operationId, labelCollision ? "v1" : "v2", labelCollision ? "different-tag" : "v1")); return null;
+                }));
+            }
+            Assertions.assertEquals(1, jdbc.queryForObject("select count(*) from F_APPLICATION_VERSION_OPERATION", Integer.class));
+            Assertions.assertEquals(1, jdbc.queryForObject("select count(*) from F_APPLICATION_VERSION", Integer.class));
+            Boolean reused = domain.execute(status -> manager.beginInTransaction("app", ApplicationVersionOperation.Type.RELEASE, "release-key", fingerprint, "0", "0", null, user).created());
+            Assertions.assertEquals(Boolean.FALSE, reused);
             manager.recordPhase("app", id, ApplicationVersionOperation.Phase.PREPARED, ApplicationVersionOperation.Phase.ARTIFACT_READY, null, "ops/" + id + "/release.zip", null, digest, user);
             ApplicationVersionOperation.Phase[] phases = { ApplicationVersionOperation.Phase.ARTIFACT_READY, ApplicationVersionOperation.Phase.LOCAL_COMMITTED,
                 ApplicationVersionOperation.Phase.TAG_CREATED, ApplicationVersionOperation.Phase.BRANCH_PUSHED, ApplicationVersionOperation.Phase.TAG_PUSHED, ApplicationVersionOperation.Phase.REMOTE_VERIFIED };
@@ -122,17 +147,20 @@ class ApplicationVersionOperationH2Test {
             Assertions.assertThrows(IllegalTransactionStateException.class, () -> manager.markSucceededInTransaction("app", id, ApplicationVersionOperation.Phase.REMOTE_VERIFIED, receipt, user));
             TransactionTemplate finalState = new TransactionTemplate(transactions);
             Assertions.assertThrows(IllegalStateException.class, () -> finalState.execute(status -> {
-                jdbc.update("update TEST_RELEASE set RELEASE_STATE='RELEASED' where VERSION_ID='version'");
+                ApplicationVersion value = versions.findForUpdate("version"); value.setReleaseState("RELEASED"); value.setReleaseTime(new java.util.Date());
+                Assertions.assertEquals(1, versions.compareAndSet(value, "PREPARING"));
                 manager.markSucceededInTransaction("app", id, ApplicationVersionOperation.Phase.REMOTE_VERIFIED, receipt, user);
                 throw new IllegalStateException("Synthetic failure after both final-state writes");
             }));
-            Assertions.assertEquals("SYNC_PENDING", jdbc.queryForObject("select RELEASE_STATE from TEST_RELEASE", String.class));
+            Assertions.assertEquals("PREPARING", versions.getObjectById("version").getReleaseState());
             Assertions.assertEquals("RUNNING", operations.getObjectById(id).getOperationState()); Assertions.assertNull(operations.getObjectById(id).getResultJson());
             finalState.executeWithoutResult(status -> {
-                jdbc.update("update TEST_RELEASE set RELEASE_STATE='RELEASED' where VERSION_ID='version'");
+                ApplicationVersion value = versions.findForUpdate("version"); value.setReleaseState("RELEASED"); value.setReleaseTime(new java.util.Date());
+                Assertions.assertEquals(1, versions.compareAndSet(value, "PREPARING"));
                 manager.markSucceededInTransaction("app", id, ApplicationVersionOperation.Phase.REMOTE_VERIFIED, receipt, user);
             });
-            Assertions.assertEquals("RELEASED", jdbc.queryForObject("select RELEASE_STATE from TEST_RELEASE", String.class));
+            Assertions.assertEquals("RELEASED", versions.getObjectById("version").getReleaseState());
+            Assertions.assertNotNull(versions.getObjectById("version").getReleaseTime());
             Assertions.assertEquals("SUCCEEDED", manager.getOperation("app", id, user).getString("state"));
         }
     }
@@ -143,12 +171,24 @@ class ApplicationVersionOperationH2Test {
         List<String> columns = new ArrayList<>();
         for (Field field : type.getDeclaredFields()) {
             Column column = field.getAnnotation(Column.class); if (column == null) continue;
-            String sqlType = field.getType() == JSONObject.class ? "clob" : field.getType() == java.util.Date.class ? "timestamp" : field.getType() == Long.class ? "bigint" : "varchar(2000)";
+            String sqlType = field.getType() == JSONObject.class ? "clob" : field.getType() == java.util.Date.class ? "timestamp" : field.getType() == Long.class ? "bigint" : field.getType() == Integer.class ? "int" : "varchar(2000)";
             columns.add(column.name() + " " + sqlType + (field.isAnnotationPresent(Id.class) ? " primary key" : ""));
         }
         String table = type.getAnnotation(jakarta.persistence.Table.class).name();
         jdbc.execute("create table " + table + " (" + String.join(",", columns) + ")");
         if (type == ApplicationVersionOperation.class) jdbc.execute("create unique index uk_operation_idempotency on F_APPLICATION_VERSION_OPERATION(TOP_UNIT,APPLICATION_ID,IDEMPOTENCY_KEY)");
+        if (type == ApplicationVersion.class) {
+            jdbc.execute("create unique index uk_version_label on F_APPLICATION_VERSION(TOP_UNIT,APPLICATION_ID,VERSION_LABEL)");
+            jdbc.execute("create unique index uk_version_operation on F_APPLICATION_VERSION(OPERATION_ID)");
+            jdbc.execute("create unique index uk_version_tag on F_APPLICATION_VERSION(REPOSITORY_KEY,TAG_NAME)");
+        }
+    }
+
+    private ApplicationVersion version(String id, String operationId, String label, String tag) {
+        ApplicationVersion value = new ApplicationVersion(); value.setAppVersionId(id); value.setApplicationId("app"); value.setTopUnit("tenant");
+        value.setProjectIdentity("ABCDEFGHIJKLMNOPQRSTUV"); value.setVersionLabel(label); value.setFormatVersion(2); value.setContentDigest(digest);
+        value.setRepositoryKey("e".repeat(64)); value.setTagName(tag); value.setReleaseState("PREPARING"); value.setOperationId(operationId);
+        value.setCreator("creator"); value.setCreateTime(new java.util.Date()); return value;
     }
 
     private ApplicationVersionOperation row() {

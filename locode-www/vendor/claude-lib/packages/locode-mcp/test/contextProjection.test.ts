@@ -35,6 +35,7 @@ function fixture() {
     skillBundle: { bundleVersion: 'v1', skills: [], nativeInstallation: { irrelevant: body } },
   };
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     baseUrl: 'https://locode.invalid',
     applicationId: 'app',
     authToken: 'test',

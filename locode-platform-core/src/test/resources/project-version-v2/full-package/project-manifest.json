@@ -164,9 +164,9 @@
           "version": null,
           "locations": [
             {
-              "path": ".locode/workspace.json",
+              "path": ".locode/workspace-nodes.json",
               "role": "BODY",
-              "pointer": "/nodes/12"
+              "pointer": "/12"
             }
           ]
         }
@@ -187,7 +187,7 @@
           "version": null,
           "locations": [
             {
-              "path": "workspace/资料/计划.md",
+              "path": "workspace/资料/计划.md.json",
               "role": "BODY"
             }
           ]
@@ -549,17 +549,8 @@
           "version": "0",
           "locations": [
             {
-              "path": "workspace/React/sample.page.tsx",
+              "path": "workspace/React/sample.page.tsx.json",
               "role": "BODY"
-            },
-            {
-              "path": ".locode/artifact-index.json",
-              "role": "METADATA",
-              "pointer": "/entries/0"
-            },
-            {
-              "path": "workspace/React/sample.modules/main.tsx",
-              "role": "SOURCE"
             }
           ]
         }
@@ -605,10 +596,6 @@
               "path": ".locode/config/roles.json",
               "role": "BODY",
               "pointer": "/0"
-            },
-            {
-              "path": ".locode/config/permissions.json",
-              "role": "METADATA"
             }
           ]
         }
@@ -1114,12 +1101,6 @@
       "sha256": "f0d701c622e3ec936cc596d8cbeb7d7fb740cf2c1c32dc932ca147ac7f6acfe7"
     },
     {
-      "path": ".locode/artifact-index.json",
-      "bytes": 720,
-      "mediaType": "JSON",
-      "sha256": "19672b5097df56cb9eff3b84813cd8eae6c9464d2184102635d09ffed6d28167"
-    },
-    {
       "path": ".locode/config/data-scopes.json",
       "bytes": 109,
       "mediaType": "JSON",
@@ -1217,15 +1198,15 @@
     },
     {
       "path": ".locode/documents/singletons/testStats.json",
-      "bytes": 94,
+      "bytes": 128,
       "mediaType": "JSON",
-      "sha256": "e009791c95ef3c186c04d3d9ac6f32f2e8b66efd000f3b27ae78de3ef53cb9e8"
+      "sha256": "d4aeac53848e7e4df04e8d6a7f7c0b5126734d966ba918e20d0ce4d973801056"
     },
     {
       "path": ".locode/ontology/published/ontology-project/1.json",
-      "bytes": 148,
+      "bytes": 184,
       "mediaType": "JSON",
-      "sha256": "c0fc5b3caa161d481eef9a4277287d84373b3b9318330f2f3fa78d86c444ba86"
+      "sha256": "c83622d17938582382b83ee4960ad54b51fd0aa68410943834afc45adfb32b6e"
     },
     {
       "path": ".locode/orphans/api/api-orphan/definition.json",
@@ -1258,22 +1239,22 @@
       "sha256": "12cedae5cbf199de3fda464462f5a6714e294c199e2504326bf6c55cc48ab9ec"
     },
     {
-      "path": ".locode/workspace.json",
-      "bytes": 2248,
+      "path": ".locode/workspace-nodes.json",
+      "bytes": 1829,
       "mediaType": "JSON",
-      "sha256": "dbc52794ed176e5f39428bf32ebba04d802cc693ba2c83fb976da23ce7ff09ca"
+      "sha256": "b4108dd8968ab08cce41506f37f7bfcb9a239ac25712d0b0af1840061a5eae22"
     },
     {
-      "path": "workspace/React/sample.modules/main.tsx",
-      "bytes": 105,
-      "mediaType": "SOURCE",
-      "sha256": "93cc89dc4751176f913005f7b8a33b2b42ff83a633195593ccc8b9cc2f86e33c"
+      "path": ".locode/workspace.json",
+      "bytes": 2043,
+      "mediaType": "JSON",
+      "sha256": "627bdd3e560affb40e3ee51e7874164c868a98048b0d3fde739e1a2dd7255f83"
     },
     {
-      "path": "workspace/React/sample.page.tsx",
-      "bytes": 123,
-      "mediaType": "SOURCE",
-      "sha256": "387ca568eb462547fc83efd2491651537fd3cc1e6a9cba11826510e52293364b"
+      "path": "workspace/React/sample.page.tsx.json",
+      "bytes": 537,
+      "mediaType": "JSON",
+      "sha256": "449ee93a10f33c0c9c0689d0c170c66cf1dad7cb204163584aba405832214564"
     },
     {
       "path": "workspace/公共/循环.api.json",
@@ -1300,10 +1281,10 @@
       "sha256": "7cbbf95d1a6b9680c45636342454fc29946b5502aa92a49568ca93e75e7df79d"
     },
     {
-      "path": "workspace/资料/计划.md",
-      "bytes": 60,
-      "mediaType": "MARKDOWN",
-      "sha256": "775acb8b2ae994688796c6e4e6e9c846cc0534d7161d5a7230de140affabbbf3"
+      "path": "workspace/资料/计划.md.json",
+      "bytes": 181,
+      "mediaType": "JSON",
+      "sha256": "e4ab0436e22c500b5dce56eaf31c22fbe7254677ad68a4ee75e96e6092111bf9"
     }
   ],
   "coverage": {
@@ -1434,5 +1415,5 @@
       }
     ]
   },
-  "contentDigest": "88d4f02af77a0dac799549fbe8737468a97139a27a72955bdde18c70a5564e19"
+  "contentDigest": "4ebf43148e1a92c32f68b917d6539042255585046c8f1bd434484468c26c86a3"
 }

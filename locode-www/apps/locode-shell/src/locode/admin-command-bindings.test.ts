@@ -194,6 +194,7 @@ describe('createLocodeAdminCommandBindings', () => {
     const addRolePower = bindings[LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS.addRolePower]!;
 
     await addRolePower({
+      expectedGeneration: '9007199254740993',
       roleCode: 'anonymous',
       optApiId: 'api-1',
       powerType: 'A',
@@ -201,6 +202,7 @@ describe('createLocodeAdminCommandBindings', () => {
 
     expect(request).toHaveBeenCalledWith('/sys/power/rolePower', {
       method: 'POST',
+      headers: { 'X-Project-Generation': '9007199254740993' },
       query: { topUnit: 'Txuy9xgj' },
       body: {
         roleCode: 'anonymous',
@@ -229,6 +231,7 @@ describe('createLocodeAdminCommandBindings', () => {
     const removeRolePower = bindings[LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS.removeRolePower]!;
 
     await removeRolePower({
+      expectedGeneration: '9007199254740993',
       roleCode: 'anonymous',
       optApiId: 'api-1',
       powerType: 'A',
@@ -236,6 +239,7 @@ describe('createLocodeAdminCommandBindings', () => {
 
     expect(request).toHaveBeenCalledWith('/sys/power/rolePower/anonymous/A/api-1', {
       method: 'DELETE',
+      headers: { 'X-Project-Generation': '9007199254740993' },
       query: { topUnit: 'Txuy9xgj' },
     });
   });
@@ -253,6 +257,7 @@ describe('createLocodeAdminCommandBindings', () => {
     });
 
     await bindings[LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS.syncRoleApiPowers]!({
+      expectedGeneration: '9007199254740993',
       roleCode: 'reader role',
       applicationId: 'app/1',
       managedApiIds: ['api-1'],
@@ -266,6 +271,7 @@ describe('createLocodeAdminCommandBindings', () => {
 
     expect(request).toHaveBeenCalledWith('/sys/power/rolePower/reader%20role/application/app%2F1', {
       method: 'PUT',
+      headers: { 'X-Project-Generation': '9007199254740993' },
       body: {
         managedApiIds: ['api-1'],
         managedModuleIds: ['module-1'],
@@ -295,6 +301,7 @@ describe('createLocodeAdminCommandBindings', () => {
     const payload = {
       applicationId: 'app-1',
       appName: 'Demo',
+      generation: '7',
       projectRevision: '9007199254740993',
       appSetUp: { applicationId: 'app-1', appName: 'Demo', logLevel: '0' },
     };
@@ -303,7 +310,13 @@ describe('createLocodeAdminCommandBindings', () => {
 
     expect(request).toHaveBeenCalledWith('/app/info', {
       method: 'PUT',
-      body: payload,
+      headers: { 'X-Project-Generation': '7' },
+      body: {
+        applicationId: payload.applicationId,
+        appName: payload.appName,
+        projectRevision: payload.projectRevision,
+        appSetUp: payload.appSetUp,
+      },
     });
   });
 
@@ -331,6 +344,7 @@ describe('createLocodeAdminCommandBindings', () => {
     });
     expect(request).toHaveBeenCalledWith('/app/info', {
       method: 'PUT',
+      headers: { 'X-Project-Generation': '99' },
       body: {
         applicationId: 'app-1',
         projectRevision: '7',
@@ -343,6 +357,7 @@ describe('createLocodeAdminCommandBindings', () => {
       bindings[LOCODE_ADMIN_APPLICATION_COMMAND_IDS.set]!({
         applicationId: 'app-1',
         appName: 'Missing revision',
+        generation: '7',
       }),
     ).rejects.toThrow('重新读取');
     expect(request).not.toHaveBeenCalled();
@@ -427,12 +442,14 @@ describe('createLocodeAdminCommandBindings', () => {
 
     const result = await createLocalDatabase({
       applicationId: 'app 1',
+      expectedGeneration: '9007199254740993',
       topUnit: 'tenant-a',
       source: 'admin.myApplications',
     });
 
     expect(request).toHaveBeenCalledWith('/res/service/createH2/app%201', {
       method: 'POST',
+      headers: { 'X-Project-Generation': '9007199254740993' },
       body: {
         applicationId: 'app 1',
         topUnit: 'tenant-a',

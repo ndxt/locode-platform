@@ -1,3 +1,4 @@
+import { resourceWriteStateResponse, withResourceWriteState } from './resourceWriteState.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -89,7 +90,7 @@ function workspaceFixture(manifest = emptyFileTree()) {
     if (path.endsWith('/app/workspace/app1/snapshot'))
       return jsonResponse({
         code: 0,
-        data: { mode: 'v2', revision: String(revision), fileTree: manifest },
+        data: { mode: 'v2', generation: '7', revision: String(revision), fileTree: manifest },
       });
     if (path.endsWith('/app/workspace/app1/commit')) {
       for (const operation of readCommitOperations(body)) {
@@ -263,7 +264,7 @@ test('Locode database tools list resources, read metadata context, and sample ro
     if (parsed.pathname.endsWith('/app/info/app1')) {
       return jsonResponse({
         code: 0,
-        data: { applicationId: 'app1', appName: '测试应用', topUnit: 'UNIT1' },
+        data: { generation: '7', applicationId: 'app1', appName: '测试应用', topUnit: 'UNIT1' },
       });
     }
     if (parsed.pathname.endsWith('/app/info/resources/services/app1')) {
@@ -356,10 +357,11 @@ test('Locode database tools list resources, read metadata context, and sample ro
     return jsonResponse({ code: 0, data: [] });
   };
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
-    fetchImpl,
+    fetchImpl: withResourceWriteState('app1', fetchImpl),
   });
 
   const resources = (await executeLocodeArtifactTool(
@@ -499,7 +501,7 @@ test('dictionary tools and metadata-column updates preview, gate, merge, write, 
     if (parsed.pathname.endsWith('/app/info/app1')) {
       return jsonResponse({
         code: 0,
-        data: { applicationId: 'app1', appName: '测试应用', topUnit: 'UNIT1' },
+        data: { generation: '7', applicationId: 'app1', appName: '测试应用', topUnit: 'UNIT1' },
       });
     }
     if (parsed.pathname.endsWith('/app/info/resources/services/app1')) {
@@ -592,10 +594,11 @@ test('dictionary tools and metadata-column updates preview, gate, merge, write, 
     return jsonResponse({ code: 0, data: [] });
   };
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
-    fetchImpl,
+    fetchImpl: withResourceWriteState('app1', fetchImpl),
   });
 
   const catalogs = (await executeLocodeArtifactTool(service, LOCODE_DICTIONARY_LIST_TOOL_NAME, {
@@ -865,7 +868,7 @@ test('dictionary create/update preview, associate, retry safely, preserve entrie
     if (parsed.pathname.endsWith('/app/info/app1')) {
       return jsonResponse({
         code: 0,
-        data: { applicationId: 'app1', appName: '考勤应用', topUnit: 'UNIT1' },
+        data: { generation: '7', applicationId: 'app1', appName: '考勤应用', topUnit: 'UNIT1' },
       });
     }
     if (parsed.pathname.endsWith('/app/info/resources/dictionaries/app1') && method === 'GET') {
@@ -949,10 +952,11 @@ test('dictionary create/update preview, associate, retry safely, preserve entrie
     return jsonResponse({ code: 0, data: [] });
   };
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
-    fetchImpl,
+    fetchImpl: withResourceWriteState('app1', fetchImpl),
   });
   const skillProvider = {
     list: () => [],
@@ -1269,7 +1273,7 @@ test('Locode database data tools preview, write, and seed metadata-backed table 
     if (parsed.pathname.endsWith('/app/info/app1')) {
       return jsonResponse({
         code: 0,
-        data: { applicationId: 'app1', appName: '测试应用', topUnit: 'UNIT1' },
+        data: { generation: '7', applicationId: 'app1', appName: '测试应用', topUnit: 'UNIT1' },
       });
     }
     if (parsed.pathname.endsWith('/app/info/resources/services/app1')) {
@@ -1357,10 +1361,11 @@ test('Locode database data tools preview, write, and seed metadata-backed table 
     return jsonResponse({ code: 0, data: { success: true } });
   };
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
-    fetchImpl,
+    fetchImpl: withResourceWriteState('app1', fetchImpl),
   });
 
   const rows = (await executeLocodeArtifactTool(service, LOCODE_DB_READ_TABLE_DATA_TOOL_NAME, {
@@ -1490,7 +1495,7 @@ test('Locode database structure tools require confirmation before mutating table
     if (parsed.pathname.endsWith('/app/info/app1')) {
       return jsonResponse({
         code: 0,
-        data: { applicationId: 'app1', appName: '测试应用', topUnit: 'UNIT1' },
+        data: { generation: '7', applicationId: 'app1', appName: '测试应用', topUnit: 'UNIT1' },
       });
     }
     if (parsed.pathname.endsWith('/app/info/resources/services/app1')) {
@@ -1588,10 +1593,11 @@ test('Locode database structure tools require confirmation before mutating table
     return jsonResponse({ code: 0, data: [] });
   };
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
-    fetchImpl,
+    fetchImpl: withResourceWriteState('app1', fetchImpl),
   });
 
   const columns = [
@@ -1763,7 +1769,7 @@ test('Locode metadata sync rejects empty and incomplete backend results', async 
     const parsed = new URL(String(url));
     const method = init?.method ?? 'GET';
     if (parsed.pathname.endsWith('/app/info/app-sync')) {
-      return jsonResponse({ code: 0, data: { applicationId: 'app-sync' } });
+      return jsonResponse({ code: 0, data: { generation: '7', applicationId: 'app-sync' } });
     }
     if (parsed.pathname.endsWith('/app/info/resources/services/app-sync')) {
       return jsonResponse({
@@ -1778,10 +1784,11 @@ test('Locode metadata sync rejects empty and incomplete backend results', async 
     return jsonResponse({ code: 0, data: [] });
   };
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app-sync',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
-    fetchImpl,
+    fetchImpl: withResourceWriteState('app-sync', fetchImpl),
   });
   const sync = (tableNames: string[]) =>
     executeLocodeArtifactTool(service, LOCODE_DB_SYNC_METADATA_TOOL_NAME, {
@@ -1789,6 +1796,8 @@ test('Locode metadata sync rejects empty and incomplete backend results', async 
       tableNames,
       confirmWrite: true,
     });
+
+  await service.listDatabaseResources();
 
   await assert.rejects(sync([' ', '']), /tableNames 至少需要包含一个有效表名/);
   assert.equal(syncBodies.length, 0);
@@ -1930,13 +1939,15 @@ test('metadata sync clears cached contexts before rejecting a partially failed r
   const client = new LocodeBackendClient({
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
-    fetchImpl,
+    fetchImpl: withResourceWriteState('app-cache', fetchImpl),
   });
   const databaseService = new LocodeDatabaseService({
+    expectedGeneration: () => '7',
     applicationId: 'app-cache',
     client,
     getApplicationInfo: async () => ({ applicationId: 'app-cache', raw: {} }),
   });
+  await databaseService.listResources();
 
   assert.equal(
     await databaseService.findMetadataTableContext({
@@ -1971,7 +1982,7 @@ test('Locode database context keeps tables when metadata relation lookup fails',
     if (parsed.pathname.endsWith('/app/info/app1')) {
       return jsonResponse({
         code: 0,
-        data: { applicationId: 'app1', appName: '测试应用', topUnit: 'UNIT1' },
+        data: { generation: '7', applicationId: 'app1', appName: '测试应用', topUnit: 'UNIT1' },
       });
     }
     if (parsed.pathname.endsWith('/app/info/resources/services/app1')) {
@@ -1997,10 +2008,11 @@ test('Locode database context keeps tables when metadata relation lookup fails',
     return jsonResponse({ code: 0, data: [] });
   };
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
-    fetchImpl,
+    fetchImpl: withResourceWriteState('app1', fetchImpl),
   });
 
   const context = (await executeLocodeArtifactTool(
@@ -2041,7 +2053,10 @@ test('Locode file search, artifact diff, and Gateway run tools use backend draft
     if (workspaceResponse) return workspaceResponse;
 
     if (parsed.pathname.endsWith('/app/info/app1')) {
-      return jsonResponse({ code: 0, data: { applicationId: 'app1', appName: '测试应用' } });
+      return jsonResponse({
+        code: 0,
+        data: { generation: '7', applicationId: 'app1', appName: '测试应用' },
+      });
     }
     if (parsed.pathname.endsWith('/app/module/list/app1')) {
       return jsonResponse({
@@ -2087,10 +2102,11 @@ test('Locode file search, artifact diff, and Gateway run tools use backend draft
     return jsonResponse({ code: 0, data: [] });
   };
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
-    fetchImpl,
+    fetchImpl: withResourceWriteState('app1', fetchImpl),
   });
 
   const search = (await executeLocodeArtifactTool(service, LOCODE_FILE_SEARCH_TOOL_NAME, {
@@ -2138,10 +2154,13 @@ test('Locode file search, artifact diff, and Gateway run tools use backend draft
 test('Gateway run explicitly selects draft execution without publishing or changing the default', async () => {
   const requests: Array<{ path: string; method: string; body: unknown }> = [];
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis',
     fetchImpl: async (url, init) => {
+      const resourceState = resourceWriteStateResponse(url, 'app1');
+      if (resourceState) return resourceState;
       const path = new URL(String(url)).pathname;
       if (path.endsWith('/snapshot')) return workspaceFixture()(path)!;
       requests.push({
@@ -2228,10 +2247,11 @@ test('Locode flow runtime tools list instances, instance graph, and logs', async
     return jsonResponse({ code: 0, data: [] });
   };
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
-    fetchImpl,
+    fetchImpl: withResourceWriteState('app1', fetchImpl),
   });
 
   const instances = (await executeLocodeArtifactTool(
@@ -2288,7 +2308,10 @@ test('Locode menu list normalizes backend module tree', async () => {
     requests.push({ method, pathname: parsed.pathname, search: parsed.search });
 
     if (parsed.pathname.endsWith('/app/info/app1')) {
-      return jsonResponse({ code: 0, data: { applicationId: 'app1', topUnit: 'UNIT1' } });
+      return jsonResponse({
+        code: 0,
+        data: { generation: '7', applicationId: 'app1', topUnit: 'UNIT1' },
+      });
     }
     if (parsed.pathname.endsWith('/app/module/list/app1')) {
       return jsonResponse({
@@ -2318,10 +2341,11 @@ test('Locode menu list normalizes backend module tree', async () => {
   };
 
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
-    fetchImpl,
+    fetchImpl: withResourceWriteState('app1', fetchImpl),
   });
 
   const result = await executeLocodeArtifactTool(service, LOCODE_MENU_LIST_TOOL_NAME, {});
@@ -2352,7 +2376,7 @@ test('Locode menu create stages then commits module without placeholder API', as
     if (parsed.pathname.endsWith('/app/info/app1')) {
       return jsonResponse({
         code: 0,
-        data: { applicationId: 'app1', appName: '测试应用', topUnit: 'UNIT1' },
+        data: { generation: '7', applicationId: 'app1', appName: '测试应用', topUnit: 'UNIT1' },
       });
     }
     if (parsed.pathname.endsWith('/app/module/list/app1')) {
@@ -2376,10 +2400,11 @@ test('Locode menu create stages then commits module without placeholder API', as
   };
 
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
-    fetchImpl,
+    fetchImpl: withResourceWriteState('app1', fetchImpl),
   });
 
   const stage = (await executeLocodeArtifactTool(service, LOCODE_MENU_STAGE_TOOL_NAME, {
@@ -2422,7 +2447,10 @@ test('Locode menu update commits module changes without changing APIs', async ()
     requests.push({ method, pathname: parsed.pathname, body });
 
     if (parsed.pathname.endsWith('/app/info/app1')) {
-      return jsonResponse({ code: 0, data: { applicationId: 'app1', topUnit: 'UNIT1' } });
+      return jsonResponse({
+        code: 0,
+        data: { generation: '7', applicationId: 'app1', topUnit: 'UNIT1' },
+      });
     }
     if (parsed.pathname.endsWith('/app/module/list/app1')) {
       return jsonResponse({
@@ -2451,10 +2479,11 @@ test('Locode menu update commits module changes without changing APIs', async ()
   };
 
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
-    fetchImpl,
+    fetchImpl: withResourceWriteState('app1', fetchImpl),
   });
 
   const stage = await service.stageMenuOperations([
@@ -2484,7 +2513,10 @@ test('Locode menu delete deletes modules bottom-up without recycling artifacts',
     requests.push({ method, pathname: parsed.pathname, body });
 
     if (parsed.pathname.endsWith('/app/info/app1')) {
-      return jsonResponse({ code: 0, data: { applicationId: 'app1', topUnit: 'UNIT1' } });
+      return jsonResponse({
+        code: 0,
+        data: { generation: '7', applicationId: 'app1', topUnit: 'UNIT1' },
+      });
     }
     if (parsed.pathname.endsWith('/app/module/list/app1')) {
       return jsonResponse({
@@ -2538,10 +2570,11 @@ test('Locode menu delete deletes modules bottom-up without recycling artifacts',
   };
 
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
-    fetchImpl,
+    fetchImpl: withResourceWriteState('app1', fetchImpl),
   });
 
   const stage = await service.stageMenuOperations([{ action: 'delete', moduleId: 'root' }]);
@@ -2576,7 +2609,10 @@ test('Locode menu validation rejects invalid move and sibling sort batches', asy
   const fetchImpl: typeof fetch = async (url) => {
     const parsed = new URL(String(url));
     if (parsed.pathname.endsWith('/app/info/app1')) {
-      return jsonResponse({ code: 0, data: { applicationId: 'app1', topUnit: 'UNIT1' } });
+      return jsonResponse({
+        code: 0,
+        data: { generation: '7', applicationId: 'app1', topUnit: 'UNIT1' },
+      });
     }
     if (parsed.pathname.endsWith('/app/module/list/app1')) {
       return jsonResponse({
@@ -2596,10 +2632,11 @@ test('Locode menu validation rejects invalid move and sibling sort batches', asy
     return jsonResponse({ code: 0, data: [] });
   };
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
-    fetchImpl,
+    fetchImpl: withResourceWriteState('app1', fetchImpl),
   });
 
   const moveValidation = await service.validateMenuOperations([
@@ -2656,7 +2693,10 @@ test('Locode file tree tools list and commit staged rename operations', async ()
     requests.push({ method, pathname: parsed.pathname, body });
 
     if (parsed.pathname.endsWith('/app/info/app1')) {
-      return jsonResponse({ code: 0, data: { applicationId: 'app1', topUnit: 'UNIT1' } });
+      return jsonResponse({
+        code: 0,
+        data: { generation: '7', applicationId: 'app1', topUnit: 'UNIT1' },
+      });
     }
     if (parsed.pathname.endsWith('/app/module/list/app1')) {
       return jsonResponse({
@@ -2670,12 +2710,25 @@ test('Locode file tree tools list and commit staged rename operations', async ()
     if (method === 'GET' && parsed.pathname.endsWith('/app/workspace/app1/snapshot')) {
       return jsonResponse({
         code: 0,
-        data: { mode: 'v2', revision: '1', fileTree: readRecord(tableDesign.locodeIde).fileTree },
+        data: {
+          mode: 'v2',
+          generation: '7',
+          revision: '1',
+          fileTree: readRecord(tableDesign.locodeIde).fileTree,
+        },
       });
     }
     if (method === 'POST' && parsed.pathname.endsWith('/app/workspace/app1/commit')) {
       manifestPutAttempts += 1;
       if (manifestPutAttempts === 1) {
+        tableDesign = {
+          locodeIde: {
+            fileTree: applyWorkspaceOperations(
+              readRecord(tableDesign.locodeIde).fileTree,
+              body.operations,
+            ),
+          },
+        };
         return new Response(JSON.stringify({ code: 500, message: 'manifest unavailable' }), {
           status: 500,
           headers: { 'content-type': 'application/json' },
@@ -2690,6 +2743,28 @@ test('Locode file tree tools list and commit staged rename operations', async ()
         },
       };
       return jsonResponse({ code: 0, data: { status: 'committed', revision: '2' } });
+    }
+    if (method === 'GET' && parsed.pathname.includes('/operations/')) {
+      const frozen = requests.find((r) => r.pathname.endsWith('/commit'))!.body as Record<
+        string,
+        unknown
+      >;
+      return jsonResponse({
+        code: 0,
+        data: {
+          status: 'committed',
+          applicationId: 'app1',
+          operationId: frozen.operationId,
+          result: {
+            status: 'committed',
+            applicationId: 'app1',
+            operationId: frozen.operationId,
+            transactionId: frozen.transactionId,
+            generation: '7',
+            revision: '2',
+          },
+        },
+      });
     }
     if (method === 'GET' && parsed.pathname.endsWith('/page/info/draft/page1')) {
       return jsonResponse({
@@ -2711,10 +2786,11 @@ test('Locode file tree tools list and commit staged rename operations', async ()
   };
 
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
-    fetchImpl,
+    fetchImpl: withResourceWriteState('app1', fetchImpl),
   });
 
   const tree = (await executeLocodeArtifactTool(service, LOCODE_FILE_TREE_LIST_TOOL_NAME, {})) as {
@@ -2740,7 +2816,8 @@ test('Locode file tree tools list and commit staged rename operations', async ()
   assert.equal(pageWrites.length, 0);
   const commits = requests.filter((request) => request.pathname.endsWith('/commit'));
   assert.equal(readRecord(readCommitOperations(commits[0]!.body)[0]!.draft).pageName, '新首页');
-  assert.deepEqual(commits[0]!.body, commits[1]!.body);
+  assert.equal(commits.length, 1);
+  assert.equal(requests.filter((r) => r.pathname.includes('/operations/')).length, 1);
   assert.equal(
     requests.filter(
       (request) =>
@@ -2748,7 +2825,7 @@ test('Locode file tree tools list and commit staged rename operations', async ()
     ).length,
     0,
   );
-  assert.equal(manifestPutAttempts, 2);
+  assert.equal(manifestPutAttempts, 1);
   const locodeIde = tableDesign.locodeIde as { fileTree?: { nodes?: Array<{ name?: string }> } };
   assert.equal(committed.revision, '2');
   assert.equal(locodeIde.fileTree?.nodes?.find((node) => node.name === '新首页')?.name, '新首页');
@@ -2792,7 +2869,10 @@ test('Locode V2 staged copy retry does not duplicate an already committed copy',
     requests.push({ method, pathname: parsed.pathname, body });
 
     if (parsed.pathname.endsWith('/app/info/app1')) {
-      return jsonResponse({ code: 0, data: { applicationId: 'app1', topUnit: 'UNIT1' } });
+      return jsonResponse({
+        code: 0,
+        data: { generation: '7', applicationId: 'app1', topUnit: 'UNIT1' },
+      });
     }
     if (parsed.pathname.endsWith('/app/module/list/app1')) {
       return jsonResponse({
@@ -2809,6 +2889,7 @@ test('Locode V2 staged copy retry does not duplicate an already committed copy',
         data: {
           applicationId: 'app1',
           mode: 'v2',
+          generation: '7',
           revision: workspaceRevision,
           minRetainedRevision: '0',
           fileTree: workspaceManifest,
@@ -2828,6 +2909,28 @@ test('Locode V2 staged copy retry does not duplicate an already committed copy',
             children: [],
           },
           dataStructure: {},
+        },
+      });
+    }
+    if (method === 'GET' && parsed.pathname.includes('/operations/')) {
+      const frozen = requests.find((r) => r.pathname.endsWith('/commit'))!.body as Record<
+        string,
+        unknown
+      >;
+      return jsonResponse({
+        code: 0,
+        data: {
+          status: 'committed',
+          applicationId: 'app1',
+          operationId: frozen.operationId,
+          result: {
+            status: 'committed',
+            applicationId: 'app1',
+            operationId: frozen.operationId,
+            transactionId: frozen.transactionId,
+            generation: '7',
+            revision: workspaceRevision,
+          },
         },
       });
     }
@@ -2865,10 +2968,11 @@ test('Locode V2 staged copy retry does not duplicate an already committed copy',
   };
 
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
-    fetchImpl,
+    fetchImpl: withResourceWriteState('app1', fetchImpl),
   });
   const stage = await service.stageFileOperations([{ action: 'copy', nodeId: 'file1' }]);
   const copiedNodeId = stage.preview[0]?.createdNodeIds?.[0];
@@ -2883,7 +2987,7 @@ test('Locode V2 staged copy retry does not duplicate an already committed copy',
   const retried = await service.commitFileOperationStage(stage.stageId!);
 
   assert.equal(retried.status, 'completed');
-  assert.equal(workspaceCommitAttempts, 2);
+  assert.equal(workspaceCommitAttempts, 1);
   const manifestNodes = workspaceManifest.nodes as Array<{ id?: string }>;
   assert.equal(manifestNodes.filter((node) => node.id === copiedNodeId).length, 1);
   assert.equal(
@@ -2904,19 +3008,9 @@ test('Locode V2 staged copy retry does not duplicate an already committed copy',
     (request) =>
       request.method === 'POST' && request.pathname.endsWith('/app/workspace/app1/commit'),
   );
-  assert.equal(workspaceCommits.length, 2);
-  assert.equal(
-    (workspaceCommits[0]?.body as { operationId?: string }).operationId,
-    (workspaceCommits[1]?.body as { operationId?: string }).operationId,
-  );
-  assert.equal(
-    (workspaceCommits[0]?.body as { transactionId?: string }).transactionId,
-    (workspaceCommits[1]?.body as { transactionId?: string }).transactionId,
-  );
-  assert.deepEqual(
-    (workspaceCommits[0]?.body as { operations?: unknown }).operations,
-    (workspaceCommits[1]?.body as { operations?: unknown }).operations,
-  );
+  assert.equal(workspaceCommits.length, 1);
+  assert.equal(requests.filter((r) => r.pathname.includes('/operations/')).length, 1);
+  assert.equal(readRecord(workspaceCommits[0]?.body).expectedGeneration, '7');
 });
 
 test('Locode V2 artifact commit reports the backend workspace revision', async () => {
@@ -2939,7 +3033,10 @@ test('Locode V2 artifact commit reports the backend workspace revision', async (
     }
     requests.push({ method, pathname: parsed.pathname, body });
     if (parsed.pathname.endsWith('/app/info/app1')) {
-      return jsonResponse({ code: 0, data: { applicationId: 'app1', topUnit: 'UNIT1' } });
+      return jsonResponse({
+        code: 0,
+        data: { generation: '7', applicationId: 'app1', topUnit: 'UNIT1' },
+      });
     }
     if (parsed.pathname.endsWith('/app/module/list/app1')) {
       return jsonResponse({
@@ -2951,7 +3048,10 @@ test('Locode V2 artifact commit reports the backend workspace revision', async (
       });
     }
     if (method === 'GET' && parsed.pathname.endsWith('/app/workspace/app1/snapshot')) {
-      return jsonResponse({ code: 0, data: { mode: 'v2', revision: '7', fileTree: manifest } });
+      return jsonResponse({
+        code: 0,
+        data: { mode: 'v2', generation: '7', revision: '7', fileTree: manifest },
+      });
     }
     if (method === 'POST' && parsed.pathname.endsWith('/app/workspace/app1/commit')) {
       return jsonResponse({ code: 0, data: { status: 'committed', revision: '8' } });
@@ -2965,12 +3065,13 @@ test('Locode V2 artifact commit reports the backend workspace revision', async (
     return jsonResponse({ code: 0, data: [] });
   };
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
     mcpStatusUrl: 'https://status.example/api/agent/mcp/status',
     mcpStatusScope: 'scope-v2',
-    fetchImpl,
+    fetchImpl: withResourceWriteState('app1', fetchImpl),
   });
   const stage = await service.stageArtifacts([
     {
@@ -3174,13 +3275,16 @@ test('Locode file tree rejects unavailable Workspace endpoints without legacy fa
   let legacyReads = 0;
   const createService = (snapshotStatus: 404 | 403) =>
     new LocodeArtifactService({
+      projectGeneration: '7',
       applicationId: 'app1',
       baseUrl: 'https://locode.example',
       apiPrefix: '/apis/locode',
       fetchImpl: async (url) => {
+        const resourceState = resourceWriteStateResponse(url, 'app1');
+        if (resourceState) return resourceState;
         const path = new URL(String(url)).pathname;
         if (path.endsWith('/app/info/app1')) {
-          return jsonResponse({ code: 0, data: { applicationId: 'app1' } });
+          return jsonResponse({ code: 0, data: { generation: '7', applicationId: 'app1' } });
         }
         if (path.endsWith('/app/workspace/app1/snapshot')) {
           return new Response(JSON.stringify({ error: 'workspace unavailable' }), {
@@ -3243,11 +3347,12 @@ test('LocodeArtifactService no longer stores MCP heartbeat in tableDesign', asyn
   };
 
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
     mcpClientName: 'Codex Desktop',
-    fetchImpl,
+    fetchImpl: withResourceWriteState('app1', fetchImpl),
   });
 
   await service.recordMcpHeartbeat({
@@ -3281,6 +3386,7 @@ test('LocodeArtifactService posts realtime MCP status when configured', async ()
   };
 
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
@@ -3288,7 +3394,7 @@ test('LocodeArtifactService posts realtime MCP status when configured', async ()
     mcpStatusUrl: 'https://status.example/api/agent/mcp/status',
     mcpStatusScope: 'scope-user-app',
     auth: { kind: 'bearer', token: 'loc_pat_status-must-not-see.secret' },
-    fetchImpl,
+    fetchImpl: withResourceWriteState('app1', fetchImpl),
   });
 
   await service.recordMcpHeartbeat({
@@ -3315,6 +3421,7 @@ test('LocodeArtifactService posts realtime MCP status when configured', async ()
 test('LocodeArtifactService does not report status without an isolated status scope', async () => {
   let statusPosts = 0;
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
@@ -3342,13 +3449,14 @@ test('LocodeArtifactService reports plain heartbeat only through realtime status
   };
 
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
     mcpClientName: 'Codex Desktop',
     mcpStatusUrl: 'https://status.example/api/agent/mcp/status',
     mcpStatusScope: 'scope-user-app',
-    fetchImpl,
+    fetchImpl: withResourceWriteState('app1', fetchImpl),
   });
 
   await service.recordMcpHeartbeat({
@@ -3365,6 +3473,7 @@ test('LocodeArtifactService reports plain heartbeat only through realtime status
 
 test('LocodeArtifactService ignores MCP heartbeat write failures', async () => {
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
@@ -3388,7 +3497,7 @@ test('LocodeArtifactService validates, stages, and commits page/api/flow drafts'
     if (parsed.pathname.endsWith('/app/info/app1')) {
       return jsonResponse({
         code: 0,
-        data: { applicationId: 'app1', appName: '测试应用', topUnit: 'UNIT1' },
+        data: { generation: '7', applicationId: 'app1', appName: '测试应用', topUnit: 'UNIT1' },
       });
     }
     if (parsed.pathname.endsWith('/app/module/list/app1')) {
@@ -3414,10 +3523,11 @@ test('LocodeArtifactService validates, stages, and commits page/api/flow drafts'
   };
 
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
-    fetchImpl,
+    fetchImpl: withResourceWriteState('app1', fetchImpl),
   });
   const validation = service.validateArtifacts([
     { fileType: 'page', content: pageDoc },
@@ -3542,16 +3652,19 @@ test('LocodeArtifactService submits unindexed flow drafts through workspace upse
   const workspaceBackend = workspaceFixture();
   const requests: Array<{ path: string; body: unknown }> = [];
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     fetchImpl: async (url, init) => {
+      const resourceState = resourceWriteStateResponse(url, 'app1');
+      if (resourceState) return resourceState;
       const path = new URL(String(url)).pathname;
       const body = init?.body ? JSON.parse(String(init.body)) : undefined;
       requests.push({ path, body });
       const response = workspaceBackend(path, body);
       if (response) return response;
       if (path.endsWith('/app/info/app1'))
-        return jsonResponse({ code: 0, data: { applicationId: 'app1' } });
+        return jsonResponse({ code: 0, data: { generation: '7', applicationId: 'app1' } });
       return jsonResponse({ code: 0, data: [] });
     },
   });
@@ -3569,16 +3682,19 @@ test('LocodeArtifactService submits unindexed api drafts through workspace upser
   const workspaceBackend = workspaceFixture();
   const requests: Array<{ path: string; body: unknown }> = [];
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     fetchImpl: async (url, init) => {
+      const resourceState = resourceWriteStateResponse(url, 'app1');
+      if (resourceState) return resourceState;
       const path = new URL(String(url)).pathname;
       const body = init?.body ? JSON.parse(String(init.body)) : undefined;
       requests.push({ path, body });
       const response = workspaceBackend(path, body);
       if (response) return response;
       if (path.endsWith('/app/info/app1'))
-        return jsonResponse({ code: 0, data: { applicationId: 'app1' } });
+        return jsonResponse({ code: 0, data: { generation: '7', applicationId: 'app1' } });
       return jsonResponse({ code: 0, data: [] });
     },
   });
@@ -3608,7 +3724,7 @@ test('LocodeArtifactService stages and saves explicitly confirmed react-page dra
     if (parsed.pathname.endsWith('/app/info/app1')) {
       return jsonResponse({
         code: 0,
-        data: { applicationId: 'app1', appName: '测试应用', topUnit: 'UNIT1' },
+        data: { generation: '7', applicationId: 'app1', appName: '测试应用', topUnit: 'UNIT1' },
       });
     }
     if (parsed.pathname.endsWith('/app/module/list/app1')) {
@@ -3657,10 +3773,11 @@ test('LocodeArtifactService stages and saves explicitly confirmed react-page dra
     return jsonResponse({ code: 0, data: [] });
   };
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
-    fetchImpl,
+    fetchImpl: withResourceWriteState('app1', fetchImpl),
   });
 
   const stage = await service.stageArtifacts([
@@ -3776,6 +3893,7 @@ test('LocodeArtifactService stages and saves explicitly confirmed react-page dra
 
 test('LocodeArtifactService rejects react-page drafts without explicit code opt-in', () => {
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
@@ -3825,7 +3943,7 @@ test('LocodeArtifactService creates missing fileId drafts and updates shared fil
     if (parsed.pathname.endsWith('/app/info/app1')) {
       return jsonResponse({
         code: 0,
-        data: { applicationId: 'app1', appName: '测试应用', topUnit: 'UNIT1' },
+        data: { generation: '7', applicationId: 'app1', appName: '测试应用', topUnit: 'UNIT1' },
       });
     }
     if (parsed.pathname.endsWith('/app/module/list/app1')) {
@@ -3891,12 +4009,13 @@ test('LocodeArtifactService creates missing fileId drafts and updates shared fil
   };
 
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
     mcpStatusUrl: 'https://status.example/api/agent/mcp/status',
     mcpStatusScope: 'scope-user-app',
-    fetchImpl,
+    fetchImpl: withResourceWriteState('app1', fetchImpl),
   });
 
   const stage = await service.stageArtifacts([
@@ -3933,14 +4052,17 @@ test('LocodeArtifactService creates missing fileId drafts and updates shared fil
 test('LocodeArtifactService keeps module grouping independent from workspace display paths', async () => {
   const workspaceBackend = workspaceFixture();
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     fetchImpl: async (url) => {
+      const resourceState = resourceWriteStateResponse(url, 'app1');
+      if (resourceState) return resourceState;
       const path = new URL(String(url)).pathname;
       const response = workspaceBackend(path);
       if (response) return response;
       if (path.endsWith('/app/info/app1'))
-        return jsonResponse({ code: 0, data: { applicationId: 'app1' } });
+        return jsonResponse({ code: 0, data: { generation: '7', applicationId: 'app1' } });
       if (path.endsWith('/app/module/list/app1'))
         return jsonResponse({
           code: 0,
@@ -3992,7 +4114,7 @@ test('LocodeArtifactService keeps staged artifacts when workspace commit fails',
     if (parsed.pathname.endsWith('/app/info/app1')) {
       return jsonResponse({
         code: 0,
-        data: { applicationId: 'app1', appName: '测试应用', topUnit: 'UNIT1' },
+        data: { generation: '7', applicationId: 'app1', appName: '测试应用', topUnit: 'UNIT1' },
       });
     }
     if (parsed.pathname.endsWith('/app/module/list/app1')) {
@@ -4038,10 +4160,11 @@ test('LocodeArtifactService keeps staged artifacts when workspace commit fails',
   };
 
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
-    fetchImpl,
+    fetchImpl: withResourceWriteState('app1', fetchImpl),
   });
 
   const stage = await service.stageArtifacts([{ fileType: 'page', content: pageDoc }]);
@@ -4065,6 +4188,7 @@ test('LocodeArtifactService keeps staged artifacts when workspace commit fails',
 
 test('LocodeArtifactService rejects invalid api artifacts before stage', async () => {
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     fetchImpl: async () => jsonResponse({ code: 0, data: {} }),
   });
@@ -4078,6 +4202,7 @@ test('LocodeArtifactService rejects invalid api artifacts before stage', async (
 
 test('LocodeArtifactService validates cross-artifact page and Gateway references', () => {
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     fetchImpl: async () => jsonResponse({ code: 0, data: {} }),
   });
@@ -4153,7 +4278,10 @@ test('LocodeArtifactService stages one page that references an existing Gateway 
     const response = workspaceBackend(parsed.pathname);
     if (response) return response;
     if (parsed.pathname.endsWith('/app/info/app1')) {
-      return jsonResponse({ code: 0, data: { applicationId: 'app1', appName: '测试应用' } });
+      return jsonResponse({
+        code: 0,
+        data: { generation: '7', applicationId: 'app1', appName: '测试应用' },
+      });
     }
     if (parsed.pathname.endsWith('/app/module/list/app1')) {
       return jsonResponse({
@@ -4183,10 +4311,11 @@ test('LocodeArtifactService stages one page that references an existing Gateway 
     return jsonResponse({ code: 0, data: {} });
   };
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
-    fetchImpl,
+    fetchImpl: withResourceWriteState('app1', fetchImpl),
   });
 
   const stage = await service.stageArtifacts([
@@ -4218,6 +4347,7 @@ test('LocodeArtifactService stages one page that references an existing Gateway 
 
 test('LocodeArtifactService does not invent missing references when shape errors skip reference reads', async () => {
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     fetchImpl: async () => {
@@ -4257,7 +4387,10 @@ test('LocodeArtifactService validates one page against existing application arti
     const parsed = new URL(String(url));
     if (parsed.pathname.endsWith('/snapshot')) return workspaceFixture()(parsed.pathname)!;
     if (parsed.pathname.endsWith('/app/info/app1')) {
-      return jsonResponse({ code: 0, data: { applicationId: 'app1', appName: '测试应用' } });
+      return jsonResponse({
+        code: 0,
+        data: { generation: '7', applicationId: 'app1', appName: '测试应用' },
+      });
     }
     if (parsed.pathname.endsWith('/app/module/list/app1')) {
       return jsonResponse({
@@ -4280,10 +4413,11 @@ test('LocodeArtifactService validates one page against existing application arti
     return jsonResponse({ code: 0, data: {} });
   };
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
-    fetchImpl,
+    fetchImpl: withResourceWriteState('app1', fetchImpl),
   });
 
   const validation = await service.validateArtifactsWithContext([
@@ -4349,7 +4483,10 @@ test('Locode API test tools read node context and save AI test cases', async () 
     if (workspaceResponse) return workspaceResponse;
 
     if (parsed.pathname.endsWith('/app/info/app1')) {
-      return jsonResponse({ code: 0, data: { applicationId: 'app1', appName: '测试应用' } });
+      return jsonResponse({
+        code: 0,
+        data: { generation: '7', applicationId: 'app1', appName: '测试应用' },
+      });
     }
     if (parsed.pathname.endsWith('/app/module/list/app1')) {
       return jsonResponse({
@@ -4408,10 +4545,11 @@ test('Locode API test tools read node context and save AI test cases', async () 
     return jsonResponse({ code: 0, data: [] });
   };
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
-    fetchImpl,
+    fetchImpl: withResourceWriteState('app1', fetchImpl),
   });
 
   const context = (await executeLocodeArtifactTool(
@@ -4505,9 +4643,12 @@ test('Locode API test tools read node context and save AI test cases', async () 
 test('LocodeArtifactService propagates target statistics write failure without touching tableDesign', async () => {
   const paths: string[] = [];
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     fetchImpl: async (url) => {
+      const resourceState = resourceWriteStateResponse(url, 'app1');
+      if (resourceState) return resourceState;
       paths.push(new URL(String(url)).pathname);
       throw new Error('statistics unavailable');
     },
@@ -4550,7 +4691,10 @@ test('Locode API test tools save safe mutation lifecycle cases and reject raw wr
     if (workspaceResponse) return workspaceResponse;
 
     if (parsed.pathname.endsWith('/app/info/app1')) {
-      return jsonResponse({ code: 0, data: { applicationId: 'app1', appName: '测试应用' } });
+      return jsonResponse({
+        code: 0,
+        data: { generation: '7', applicationId: 'app1', appName: '测试应用' },
+      });
     }
     if (parsed.pathname.endsWith('/app/module/list/app1')) {
       return jsonResponse({
@@ -4604,10 +4748,11 @@ test('Locode API test tools save safe mutation lifecycle cases and reject raw wr
     return jsonResponse({ code: 0, data: [] });
   };
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
-    fetchImpl,
+    fetchImpl: withResourceWriteState('app1', fetchImpl),
   });
 
   const saved = (await executeLocodeArtifactTool(
@@ -4738,7 +4883,10 @@ test('Locode API test tools save static cases without replacing dynamic AI cases
     if (workspaceResponse) return workspaceResponse;
 
     if (parsed.pathname.endsWith('/app/info/app1')) {
-      return jsonResponse({ code: 0, data: { applicationId: 'app1', appName: '测试应用' } });
+      return jsonResponse({
+        code: 0,
+        data: { generation: '7', applicationId: 'app1', appName: '测试应用' },
+      });
     }
     if (parsed.pathname.endsWith('/app/module/list/app1')) {
       return jsonResponse({
@@ -4786,10 +4934,11 @@ test('Locode API test tools save static cases without replacing dynamic AI cases
     return jsonResponse({ code: 0, data: [] });
   };
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
-    fetchImpl,
+    fetchImpl: withResourceWriteState('app1', fetchImpl),
   });
 
   const validation = (await executeLocodeArtifactTool(
@@ -4894,7 +5043,10 @@ test('Locode API test tools keep meaningful negative cases, drop disabled AI cas
     if (workspaceResponse) return workspaceResponse;
 
     if (parsed.pathname.endsWith('/app/info/app1')) {
-      return jsonResponse({ code: 0, data: { applicationId: 'app1', appName: '测试应用' } });
+      return jsonResponse({
+        code: 0,
+        data: { generation: '7', applicationId: 'app1', appName: '测试应用' },
+      });
     }
     if (method === 'GET' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
       return jsonResponse({
@@ -4924,10 +5076,11 @@ test('Locode API test tools keep meaningful negative cases, drop disabled AI cas
     return jsonResponse({ code: 0, data: [] });
   };
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
-    fetchImpl,
+    fetchImpl: withResourceWriteState('app1', fetchImpl),
   });
 
   const saved = await service.saveApiTestCases({
@@ -5085,7 +5238,10 @@ test('Locode MCP run_saved_test_cases executes saved API cases and persists last
     requests.push({ method, pathname: parsed.pathname, body });
 
     if (parsed.pathname.endsWith('/app/info/app1')) {
-      return jsonResponse({ code: 0, data: { applicationId: 'app1', appName: '测试应用' } });
+      return jsonResponse({
+        code: 0,
+        data: { generation: '7', applicationId: 'app1', appName: '测试应用' },
+      });
     }
     if (method === 'GET' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
       return jsonResponse({
@@ -5121,10 +5277,11 @@ test('Locode MCP run_saved_test_cases executes saved API cases and persists last
     return jsonResponse({ code: 0, data: [] });
   };
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
-    fetchImpl,
+    fetchImpl: withResourceWriteState('app1', fetchImpl),
   });
 
   const result = (await executeLocodeArtifactTool(
@@ -5251,7 +5408,10 @@ for (const acceptancePassed of [true, false]) {
       requests.push({ method, pathname: parsed.pathname, search: parsed.search, body });
 
       if (parsed.pathname.endsWith('/app/info/app1')) {
-        return jsonResponse({ code: 0, data: { applicationId: 'app1', appName: '测试应用' } });
+        return jsonResponse({
+          code: 0,
+          data: { generation: '7', applicationId: 'app1', appName: '测试应用' },
+        });
       }
       if (method === 'GET' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
         return jsonResponse({ code: 0, data: { locodeIde: { testCenterStats: {} } } });
@@ -5290,10 +5450,11 @@ for (const acceptancePassed of [true, false]) {
       return jsonResponse({ code: 0, data: [] });
     };
     const service = new LocodeArtifactService({
+      projectGeneration: '7',
       applicationId: 'app1',
       baseUrl: 'https://locode.example',
       apiPrefix: '/apis/locode',
-      fetchImpl,
+      fetchImpl: withResourceWriteState('app1', fetchImpl),
     });
 
     const result = (await executeLocodeArtifactTool(
@@ -5333,9 +5494,12 @@ test('saved negative API cases cannot pass on a contract-read failure without ex
     ],
   };
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     fetchImpl: async (url, init) => {
+      const resourceState = resourceWriteStateResponse(url, 'app1');
+      if (resourceState) return resourceState;
       const path = new URL(String(url)).pathname;
       if (path.endsWith('/snapshot')) return workspaceFixture()(path)!;
       if (path.endsWith('/dde/info/draft/api1'))
@@ -5355,7 +5519,7 @@ test('saved negative API cases cannot pass on a contract-read failure without ex
         return jsonResponse({ code: 403 });
       }
       if (path.endsWith('/app/info/app1'))
-        return jsonResponse({ code: 0, data: { applicationId: 'app1' } });
+        return jsonResponse({ code: 0, data: { generation: '7', applicationId: 'app1' } });
       if (path.endsWith('/dde/info/draft'))
         return jsonResponse({ code: 0, data: JSON.parse(String(init?.body)) });
       return jsonResponse({ code: 0, data: [] });
@@ -5487,9 +5651,12 @@ for (const scenario of [
       : { kind: 'api', executionMode: 'remoteDebug', method: 'GET', assertions };
     let document: Record<string, unknown> = { ...apiDoc, id: 'api1', tests: [] };
     const service = new LocodeArtifactService({
+      projectGeneration: '7',
       applicationId: 'app1',
       baseUrl: 'https://fixture.example',
       fetchImpl: async (url, init) => {
+        const resourceState = resourceWriteStateResponse(url, 'app1');
+        if (resourceState) return resourceState;
         const path = new URL(String(url)).pathname;
         const workspaceResponse = workspaceBackend(
           path,
@@ -5511,7 +5678,7 @@ for (const scenario of [
           return jsonResponse(scenario.payload, scenario.status);
         }
         if (path.endsWith('/app/info/app1'))
-          return jsonResponse({ code: 0, data: { applicationId: 'app1' } });
+          return jsonResponse({ code: 0, data: { generation: '7', applicationId: 'app1' } });
         if (path.endsWith('/dde/info/draft')) {
           const body = JSON.parse(String(init?.body));
           document = body.schemaProps.gatewayEditorDocument;
@@ -5674,7 +5841,10 @@ test('Locode page test tools read context, validate static checks, and save page
     if (workspaceResponse) return workspaceResponse;
 
     if (parsed.pathname.endsWith('/app/info/app1')) {
-      return jsonResponse({ code: 0, data: { applicationId: 'app1', appName: '测试应用' } });
+      return jsonResponse({
+        code: 0,
+        data: { generation: '7', applicationId: 'app1', appName: '测试应用' },
+      });
     }
     if (parsed.pathname.endsWith('/app/module/list/app1')) {
       return jsonResponse({
@@ -5725,10 +5895,11 @@ test('Locode page test tools read context, validate static checks, and save page
     return jsonResponse({ code: 0, data: [] });
   };
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
-    fetchImpl,
+    fetchImpl: withResourceWriteState('app1', fetchImpl),
   });
 
   const context = (await executeLocodeArtifactTool(
@@ -5950,7 +6121,10 @@ test('LocodeArtifactService reads page/api/flow backend drafts as editor JSON', 
         })),
       })(parsed.pathname)!;
     if (parsed.pathname.endsWith('/app/info/app1')) {
-      return jsonResponse({ code: 0, data: { applicationId: 'app1', appName: '测试应用' } });
+      return jsonResponse({
+        code: 0,
+        data: { generation: '7', applicationId: 'app1', appName: '测试应用' },
+      });
     }
     if (parsed.pathname.endsWith('/app/module/list/app1')) {
       return jsonResponse({
@@ -6017,10 +6191,11 @@ test('LocodeArtifactService reads page/api/flow backend drafts as editor JSON', 
   };
 
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
-    fetchImpl,
+    fetchImpl: withResourceWriteState('app1', fetchImpl),
   });
 
   const page = await service.readFile({ fileId: 'page-node', fileType: 'page' });
@@ -6179,7 +6354,10 @@ function createV2FileOperationHarness(initialNodes: TestManifestNode[]) {
     requests.push({ method, pathname: parsed.pathname, body });
 
     if (parsed.pathname.endsWith('/app/info/app1')) {
-      return jsonResponse({ code: 0, data: { applicationId: 'app1', topUnit: 'UNIT1' } });
+      return jsonResponse({
+        code: 0,
+        data: { generation: '7', applicationId: 'app1', topUnit: 'UNIT1' },
+      });
     }
     if (parsed.pathname.endsWith('/app/module/list/app1')) {
       return jsonResponse({
@@ -6196,6 +6374,7 @@ function createV2FileOperationHarness(initialNodes: TestManifestNode[]) {
         data: {
           applicationId: 'app1',
           mode: 'v2',
+          generation: '7',
           revision,
           minRetainedRevision: '0',
           fileTree: manifest,
@@ -6247,10 +6426,11 @@ function createV2FileOperationHarness(initialNodes: TestManifestNode[]) {
   };
 
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
-    fetchImpl,
+    fetchImpl: withResourceWriteState('app1', fetchImpl),
   });
   return {
     service,
@@ -6380,6 +6560,21 @@ function emptyFileTree(): Record<string, unknown> {
 }
 
 function jsonResponse(payload: unknown, status = 200): Response {
+  const fixtureEnvelope = payload as { data?: Record<string, unknown> };
+  const fixtureData = fixtureEnvelope?.data ?? (payload as Record<string, unknown>);
+  if (fixtureData && typeof fixtureData === 'object' && !Array.isArray(fixtureData)) {
+    const data = fixtureData;
+    if (
+      data.mode === 'v2' ||
+      (data.applicationId &&
+        !data.moduleId &&
+        !data.pageId &&
+        !data.optApiId &&
+        !data.flowCode &&
+        !data.docId)
+    )
+      data.generation = '7';
+  }
   return new Response(JSON.stringify(payload), {
     status,
     headers: { 'content-type': 'application/json' },

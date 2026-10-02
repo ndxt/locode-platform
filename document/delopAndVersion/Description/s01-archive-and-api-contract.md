@@ -2,7 +2,7 @@
 
 2026-10-02 用户确认按计划推进，本文件冻结一期合同。它与 [数据与引用矩阵](s01-domain-and-reference-matrix.md)、[持久化与操作合同](s01-persistence-and-operation-contract.md)、[活动调用与写入门禁](s01-active-callers-and-write-gates.md) 共同构成 S01 交付。后续实现以这四份合同为准；发现真实领域规则与假设不符时修订相应合同和 fixtures，不另起第二套归档或导入算法。
 
-S01 不执行数据库迁移，不切换现有 API，不设置 Git/Token，不创建 TestDB 对象。领域正文继续由已有 codecs 维护；本步的 schema 与规范化 fixtures 用于冻结新格式，不能宣称现有 formatVersion 1 读取器已经支持它们。
+S01 不执行数据库迁移，不切换现有 API，不设置 Git/Token，不创建 TestDB 对象。当前唯一合同按用户最终确认使用数据库原生 JSON 正文；Git 路径不做业务格式转换，测试样例只用于验证当前合同，不维护历史格式 reader。
 
 ## 固定业务边界
 
@@ -19,9 +19,9 @@ S01 不执行数据库迁移，不切换现有 API，不设置 Git/Token，不�
 
 ## 包与身份
 
-包根只包含 `project-manifest.json`、IDE 对应的 `workspace/` 以及 `.locode/` 系统文件。正文路径按真实 parentId/name/fileType 计算，不按类型重排；必要祖先保留结构而不带未选兄弟正文。空目录保留，React 模块源码单独受控。无节点对象放固定补充位置并报告，不能据此新增在线“未分类”目录。
+包根只包含 `project-manifest.json`、IDE 对应的 `workspace/` 以及 `.locode/` 系统文件。正文路径按真实 parentId/name/fileType 计算，不按类型重排；必要祖先保留结构而不带未选兄弟正文。空目录保留，React 模块源码保留在原生字段中。无节点对象放固定补充位置并报告，不能据此新增在线“未分类”目录。
 
-机器格式见 [manifest schema](contracts/project-manifest-v2.schema.json)。`formatVersion` 固定 2，不设 format 1 自动兼容。schema 只检查封套结构；文件 SHA、领域正文、引用闭合、真实归属和选择语义必须由读取器另行检查。
+机器格式见 [manifest schema](contracts/project-manifest-v2.schema.json)。`formatVersion` 固定 2，不设 format 1 自动兼容。Git 层只检查清单结构、文件路径、限额、bytes/SHA 和摘要，按原字节保存/取得正文。导入层才解析原生 JSON、核对声明引用、真实归属及选择，并执行主键替换。
 
 | 字段 | 冻结规则 |
 | --- | --- |
@@ -32,7 +32,7 @@ S01 不执行数据库迁移，不切换现有 API，不设置 Git/Token，不�
 | captureRevision | 一致性读的项目修订号，非负十进制字符串；与已有 workspace revision/baseRevision 字符串独立 |
 | files | 每文件 path、bytes、mediaType、sha256；manifest 本身不进入文件 SHA 循环 |
 | objects | 每个稳定 typed objectKey 仅一项，附 scope、sourceKey 和 definitions |
-| definitions | 同对象可有 DRAFT/PUBLISHED/CURRENT/FORMAL_BASELINE，以及必要精确 version；locations 用 path、可选 pointer、role 定位正文/metadata/源码 |
+| definitions | 同对象可有 DRAFT/PUBLISHED/CURRENT/FORMAL_BASELINE，以及必要精确 version；locations 仅定位单个原生 JSON BODY，聚合节点数组允许可选 pointer，不拆出独立 metadata 或源码文件 |
 | dependencies | fromObjectKey、toObjectKey、referencePath、dependencyType、required、可选 version；流程的精确历史版本必须命中相应定义；表 ER 摘要、API 发布时间等非流程 native receipt 原样保留，由目标适配器证明，不能当作 definitions.version |
 | coverage | included/excluded/diagnostics；遗漏必须有原因。PARTIAL 排除是范围事实，不是目标删除指令 |
 | contentDigest | 规范化业务封套 SHA256；不覆盖 createdAt/createdBy/captureRevision/contentDigest，自身不自引用 |
@@ -41,9 +41,9 @@ S01 不执行数据库迁移，不切换现有 API，不设置 Git/Token，不�
 
 同对象的草稿/正式定义不建立两个可变身份。表只有在真实 draft↔metadata 对应关系可证明时配对；否则独立身份并报告未配对，不按物理表名称猜测。正式定义或 metadata 作为导入来源说明，不伪造目标正式索引/物理数据库事实。
 
-按对象 kind/portableKey、文件路径、定义 state/version 和引用键排序；JSON 对象键固定排序，业务数组顺序保持。正文使用 UTF-8；生成的规范 JSON 使用 LF，原始源码、Markdown 和原生正文按原字节保留 CRLF；捕获时间/审计值不写入业务正文。摘要封套采用紧凑规范 JSON（无多余空格、UTF-8、键排序）计算；实际文件 SHA 与 bytes 取保存字节，换行变化属于内容变化。FULL 与 PARTIAL 的范围/selection 纳入摘要，不复用原全包摘要。
+按对象 kind/portableKey、文件路径、定义 state/version 和引用键排序；业务数组顺序保持。归档产生的原生对象正文和 project-manifest.json 统一使用 `JSON.toJSONString(..., JSONWriter.Feature.PrettyFormat, JSONWriter.Feature.WriteMapNullValue)`，UTF-8 多行文本便于逐行比较，保留普通 null 与原字符串内容。源码、Markdown 等保留在原生字段中，字段内 CRLF 不归一化。Git/ZIP 层对已经形成的 BODY byte[] 原样保存与读取，不再次解析或格式化。此次捕获时间/操作者只进入清单封套，来源已有审计列仍按原生属性保留。摘要封套继续采用紧凑规范 JSON（UTF-8、键排序），`canonicalBytes` 只用于摘要/键/指纹，不作为归档对象文件的格式；实际文件 SHA 与 bytes 取 PrettyFormat 后保存字节，换行或缩进变化属于内容变化。FULL 与 PARTIAL 的范围/selection 纳入摘要，不复用原全包摘要。
 
-路径拒绝绝对地址、盘符、反斜杠、空段、`.`/`..`、符号链接、重复 entry、Windows 大小写折叠碰撞及保留名称冲突。只允许清单里的文件；全部侧文件必须校验。未知 kind/版本/codec、领域非法内容和未解析必需引用阻断，不跳过对象后报告成功。
+路径拒绝绝对地址、盘符、反斜杠、空段、`.`/`..`、符号链接、重复 entry、Windows 大小写折叠碰撞及保留名称冲突。只允许清单里的文件；全部侧文件必须校验。未知清单 kind/版本或文件完整性错误阻断 Git 操作。导入时另行验证原生字段与必需引用，不能跳过对象后报告成功；不增加业务格式转换封套。
 
 ## 选择、依赖与追加
 
@@ -62,20 +62,20 @@ DTO 使用专用字段白名单；不接受 ApplicationVersion/ApplicationInfo P
 | 命令 | 必需字段 | 约束 |
 | --- | --- | --- |
 | Selection | mode、nodeIds、objectKeys | ALL 两数组为空；SELECTED 非空，拒绝未知/重复 key |
-| SnapshotPlan | 当前目标路径 | FULL，不提供 selection；返回 expectedRevision/generation/expectedHead/digest |
-| SnapshotCommand | planId、fingerprint、expectedRevision、expectedGeneration、expectedHead、idempotencyKey、note | expectedHead 是完整 commit 或明确的空分支状态，不能省略后盲写 |
-| RestorePlan | commitId | SHA 固定、同来源/FULL、完整新增修改移除、资源与运行引用冲突 |
-| RestoreCommand | planId、fingerprint、expectedRevision、expectedGeneration、idempotencyKey | 原计划全量开发态，无局部 scope，无正式发布或 DDL 开关 |
-| ReleasePlan | versionLabel、note | 全量正式来源，标签项目内唯一，Git ref 合法；不批量发布草稿 |
-| ReleaseCommand | planId、fingerprint、expectedRevision、expectedGeneration、idempotencyKey | 版本标签来自原计划，不允许执行时换标签/commit |
+| SnapshotPlan | 当前目标路径；无请求 body | FULL，不提供 selection；返回 expectedRevision/expectedGeneration/expectedHead/contentDigest |
+| SnapshotCommand | planId、fingerprint、expectedRevision、expectedGeneration、expectedHead、idempotencyKey | note、configRevision 可选；expectedHead 必需，完整 40 位 SHA 或明确 null 空分支，不能省略后盲写 |
+| RestorePlan（待实现） | commitId | SHA 固定、同来源/FULL、完整新增修改移除、资源与运行引用冲突；当前没有公开 endpoint 或可执行 schema |
+| RestoreCommand（待实现） | 后续原计划全量开发态 | 真实 FULL restore apply 与所有写门禁完成后冻结请求字段；当前不能提交恢复命令 |
+| ReleasePlan | versionLabel | note 可选；全量正式来源，版本及物理仓库标签唯一；不批量发布草稿 |
+| ReleaseCommand | planId、fingerprint、expectedRevision、expectedGeneration、idempotencyKey | expectedHead、configRevision 可选 echo，若给出必须等原事实；版本标签/说明来自原计划，执行不能换标签/说明/commit |
 | ExportSourceQuery | sourceType，RELEASE 时 versionId | CURRENT 从服务器，RELEASE 从固定合法版本；返回可信树、补充对象、来源 revision/commit |
 | ExportPlanCommand | sourceType、selection；CURRENT 的 sourceRevision / RELEASE 的 versionId | 冻结来源、真实范围与摘要；不创建 ApplicationVersion |
 | Upload | multipart ZIP | user/tenant/current target/digest/TTL 绑定；仅暂存，返回树与基础诊断 |
 | ImportPlanCommand | uploadId、selection、targetDirectoryId（根用 null）、moduleBindings、resourceBindings、confirmedUpdateKeys、expectedRevision、expectedGeneration | APPEND 固定，no delete/replaceApplication/createResource/copyNamespace |
 | ImportCommand | planId、fingerprint、expectedRevision、expectedGeneration、idempotencyKey | 不再接受正文/新选择/新绑定，只有固定计划 |
-| RetryCommand | operationId、idempotencyKey | 先核对原操作，只补确切缺项；不能重采样、重复落库或复用键改输入 |
+| Retry | 路径中的 operationId；无请求 body | 仅 SNAPSHOT、RELEASE、IMPORT；原 creator 核对原操作，只补确切缺项，不接收重复幂等键或新输入 |
 
-命令封套可机器校验的最小规则见 [command schema](contracts/version-command.schema.json)。plan/upload 默认有效期 30 分钟，来源/目标、权限、绑定或内容变化立即失效；本期不开发 TTL 配置面板。下载只读有效 ExportPlan 冻结产物，重复下载不重采样。未决写操作的冻结产物保留直到结果可核对，不能按普通 upload 到期清理。
+各独立 endpoint 请求 body 可机器校验的最小规则见 [command schema](contracts/version-command.schema.json)。请求路由选择 schema 中对应 definitions；没有 commandType/operationType 请求字段或泛 EXECUTE 接口。commands.json 的 requestSchema/endpoint 仅测试脚手架，实际 HTTP 只发送 body，null 表示不发送 body。模块/资源绑定采用 {source: objectKey, target: 原生目标 PK 元组, exactVersions?: 来源版本到目标版本的字符串映射}，具体 PK 字段/容量/授权由领域预检核实。plan/upload 默认有效期 30 分钟，来源/目标、权限、绑定或内容变化立即失效；本期不开发 TTL 配置面板。下载只读有效 ExportPlan 冻结产物，重复下载不重采样。未决写操作的冻结产物保留直到结果可核对，不能按普通 upload 到期清理。
 
 客户端写请求前持久保存 idempotencyKey。同项目同键输入摘要必须一致；超时未收到 operationId 时按原键查询，不能盲目重发找到 ID。结果未知时保持编辑冻结，成功重载，确认未落库/完整回滚才解除；重回项目先核对未决操作。幂等记录与 DB_APPLIED 的事务边界详见持久化合同。
 
@@ -83,16 +83,16 @@ DTO 使用专用字段白名单；不接受 ApplicationVersion/ApplicationInfo P
 
 保留 `GitVersionController` 与 `ApplicationVersionController`，没有第三套交换控制器。详细路径采用主方案 API 表；本文件固定如下不可变规则，后续 DTO 命名可依仓库习惯调整。
 
-用户已确认旧公开接口未实际使用且无其他调用。以上仅保留控制器分工，不承诺保留旧 endpoint、DTO 或方法；不符合本合同的直接改造或删除，内部依赖、测试、文档同步替换，不增加兼容别名。可满足新目标的 codecs、Git 操作和领域转换能力优先复用。
+用户已确认旧公开接口未实际使用且无其他调用。以上仅保留控制器分工，不承诺保留旧 endpoint、DTO 或方法；不符合本合同的直接改造或删除，内部依赖、测试、文档同步替换，不增加兼容别名。可满足新目标的 Git 操作、原生数据读取和导入主键转换能力优先复用。
 
 - `/app/git/{applicationId}/config` GET/PUT、`connection-tests` POST：仅 HTTP/HTTPS Token；读取只给 hasCredential/脱敏配置，秘密仅受保护写入。
-- Git 的 `snapshot-plans/snapshots/restore-plans/restores/syncs` POST；`status/commits/commits/{commitId}/diffs` GET：全量项目合同，读取不 checkout 共享分支。
-- `/app/version/{applicationId}/release-plans/releases` POST，`releases`/`releases/{versionId}`/`releases/{versionId}/archive` GET：最后一项为固定版本整体 ZIP。
+- Git 的 `snapshot-plans/snapshots` POST；`status/commits/commits/{commitId}/commits/{commitId}/files/diffs` GET：全量项目合同，读取固定 SHA 原始文本，不 checkout 共享分支；恢复 endpoint 当前未实现，同步续用原 operation retries。
+- `/app/version/{applicationId}/release-plans`、`releases` POST；`releases`/`releases/{versionId}`/`releases/{versionId}/archive` GET：最后一项为固定版本整体 ZIP。
 - `export-sources` GET、`export-plans` POST、`exports/{planId}/archive` GET：CURRENT/RELEASE 共用，开发交换无 Git 配置门禁。
 - `uploads/import-plans/imports` POST：可整包/子集，固定当前目标追加。
 - `operations?idempotencyKey=...` 和 `operations/{operationId}` GET，`operations/{operationId}/retries` POST：所有版本/Git/导入操作共用状态查询，仍授权原用户/目标。
 
-JSON 沿用 `{code,message,data}`；分页沿用 PageQueryResult，不设计另一种游标协议。预检 data 至少有 planId、fingerprint、expiresAt、来源/目标修订、范围、diagnostics、canExecute、changeCounts；诊断包含 code、objectKey/路径、severity 和可处理原因。计划有 ERROR 不可执行。操作结果包含 operationId、operationType、state、phase、dbApplied、commit/tag（适用时）、counts、error、canRetry；发布 state 与 operation state 分开。
+JSON 沿用 `{code,message,data}`；历史和发布列表当前是 limit 限制的数组，不提供分页游标或时间过滤。预检返回 planId、fingerprint、expiresAt、来源/目标事实；snapshot/release/import 计划另按真实服务返回 diagnostics、canExecute 与 counts 等对应字段，导出只读冻结包不声明写入 canExecute；诊断包含 code、objectKey/路径、severity 和可处理原因。计划有 ERROR 不可执行。操作结果包含 operationId、operationType、state、phase、dbApplied、commit/tag（适用时）、counts、error、canRetry；发布 state 与 operation state 分开。
 
 文件下载直接返回授权 ZIP 与安全文件名/内容摘要，不包装服务器路径，不含 Token，也不需要新短期凭证系统。失败沿用 ObjectException 与 zh_CN/en i18n，S02 起按领域添加具体键，不把新中文硬编码到控制器。
 
@@ -100,4 +100,20 @@ JSON 沿用 `{code,message,data}`；分页沿用 PageQueryResult，不设计另�
 
 [测试资源](../../../locode-platform-core/src/test/resources/project-version-v2/README.md) 包含规范化全包、类别子集包、同来源/跨来源身份、草稿/正式、无节点、表、角色 A/M、scope、字典树、本体与精确版本依赖、普通正文保留及 5/6 排除案例。它们是合成契约 fixtures，不是已创建的 TestDB OA，也不是实际运行的页面/API/流程。
 
-执行 [契约校验脚本](../process/scripts/validate-s01-contracts.mjs) 检查 schema、全部文件 SHA/bytes、封套 digest、typed keys/引用闭合、选择语义、反向依赖不扩张、A/M 类型、普通正文以及 B/C 映射独立的预期向量。schema/fixture 校验通过只证明 S01 合同自洽；S03/S04/S07/S11 要用实际采集器/codec/读取器/映射事务实现同一向量，不能沿用 S01 脚本结果冒充功能测试通过。
+执行 [契约校验脚本](../process/scripts/validate-s01-contracts.mjs) 检查 schema、全部文件 SHA/bytes、封套 digest、typed keys/引用闭合、选择语义、反向依赖不扩张、A/M 类型、普通正文以及 B/C 映射独立的预期向量。schema/fixture 校验通过只证明 S01 合同自洽；S03/S04/S07/S11 要用实际原生采集器/读取器/映射事务实现同一向量，不能沿用 S01 脚本结果冒充功能测试通过。
+
+Git payload 统一为原生 JSON BODY：设计、文档、工作区、配置和非秘密资源描述保持真实属性，不拆源码或 modules，不创建 artifact-index。`.locode/workspace.json` 是原生 ApplicationDocument，docContent 形态原样保留；目录定位读取其文件树。恢复/导入负责目标同步控制元数据，不能重放来源 outbox。
+
+独立请求的当前可执行例子（planId/fingerprint 必须替换为预检原值，下面只说明形状）：
+
+```json
+{
+  "planId": "ABCDEFGHIJKLMNOPQRSTUV",
+  "fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "idempotencyKey": "original-import-request",
+  "expectedRevision": "9",
+  "expectedGeneration": "3"
+}
+```
+
+这五个字段是 POST `/app/version/{applicationId}/imports` 的完整白名单。发布执行也必需这五项，可选原 expectedHead/configRevision；研发快照执行额外必需 expectedHead（40 位 SHA 或 null），可选 note/configRevision。说明不放在发布执行 body，而在 release-plans 中固定。`snapshot-plans`、`connection-tests` 和 `operations/{operationId}/retries` 不接受 body；按幂等键查询是 GET operations 的 query 参数，不另设写入命令。FULL RESTORE 的业务方案仍保留为后续目标，不加入当前可执行命令示例。

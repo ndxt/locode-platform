@@ -41,7 +41,7 @@ class MetadataLayersMysqlTest {
             assertTrue(preview.getJSONArray("sql").get(0).toString().toLowerCase().contains("ix_title_new"),
                     preview.toJSONString());
             UserInfo user = new UserInfo(); user.setUserCode("tester");
-            var result = f.design.publishReviewed(draft.getTableId(), preview.getString("fingerprint"), user);
+            var result = f.design.publishReviewed(draft.getTableId(), preview.getString("fingerprint"), java.util.Map.of(), user);
             assertEquals(0, result.getCode(), JSONObject.toJSONString(result));
             assertEquals("S", f.batch.status(f.drafts.getObjectById(draft.getTableId())));
             // 只增不删：发布后新旧索引并存，按名断言存在，不依赖采集顺序。
@@ -52,7 +52,7 @@ class MetadataLayersMysqlTest {
             f.drafts.updateObject(draft);
             preview = f.design.previewPublish(draft.getTableId());
             assertTrue(preview.getJSONArray("sql").isEmpty(), preview.toJSONString());
-            result = f.design.publishReviewed(draft.getTableId(), preview.getString("fingerprint"), user);
+            result = f.design.publishReviewed(draft.getTableId(), preview.getString("fingerprint"), java.util.Map.of(), user);
             assertEquals(0, result.getCode(), JSONObject.toJSONString(result));
             assertEquals("TITLE", f.meta.getObjectById(metadata.getTableId()).getObjectTitle());
             f.ddl("create view ORDER_VIEW as select ID from ORDERS");
@@ -63,7 +63,7 @@ class MetadataLayersMysqlTest {
             assertEquals("W", f.batch.status(view));
             preview = f.design.previewPublish(view.getTableId());
             assertEquals(1, preview.getJSONArray("sql").size());
-            result = f.design.publishReviewed(view.getTableId(), preview.getString("fingerprint"), user);
+            result = f.design.publishReviewed(view.getTableId(), preview.getString("fingerprint"), java.util.Map.of(), user);
             assertEquals(0, result.getCode(), JSONObject.toJSONString(result));
             view = f.drafts.getObjectById(view.getTableId());
             assertEquals("S", f.batch.status(view));
@@ -83,7 +83,7 @@ class MetadataLayersMysqlTest {
             assertEquals("N", f.batch.status(f.drafts.getObjectById(published.getTableId())));
             preview = f.design.previewPublish(published.getTableId());
             assertTrue(preview.getJSONArray("sql").get(0).toString().toLowerCase().contains("create table"), preview.toJSONString());
-            result = f.design.publishReviewed(published.getTableId(), preview.getString("fingerprint"), user);
+            result = f.design.publishReviewed(published.getTableId(), preview.getString("fingerprint"), java.util.Map.of(), user);
             assertEquals(0, result.getCode(), JSONObject.toJSONString(result));
             assertEquals("S", f.meta.getMetaTableByName(f.resource.getServiceId(), "ORDERS").getTableState());
             assertEquals("S", f.batch.status(f.drafts.getObjectById(published.getTableId())));

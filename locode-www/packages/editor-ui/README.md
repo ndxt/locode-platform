@@ -31,6 +31,8 @@ JSON renderer 跨文件历史通过 AppShell 的 `getRendererHistory` / `setRend
 
 ## 当前稳定宿主边界
 
+`useWorkspaceHost.withProjectReplacement` 兑现原生 VFS 的干净项目替换能力：检查所有 dirty 标签及会话、加载和保存状态，冻结画布操作；VFS以原代数冻结并执行版本请求、原子重建缓存后，宿主关闭旧资源标签与历史并保留工作台。实际存储、outbox 及回执核对由 VFS 实现；缺此能力的宿主明确拒绝导入。
+
 `editor-ui` 当前只承接三类职责：
 
 1. 壳层 UI 与扩展点容器

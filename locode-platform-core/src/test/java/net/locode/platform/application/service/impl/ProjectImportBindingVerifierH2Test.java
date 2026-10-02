@@ -44,6 +44,7 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -53,6 +54,7 @@ class ProjectImportBindingVerifierH2Test {
     private CountingDataSource platform;
     private JdbcTemplate jdbc;
     private ProjectImportBindingVerifierImpl verifier;
+    private ProjectImportNativeTargetLoader nativeTargets;
     private static final String DIGEST = "a".repeat(64);
 
     @BeforeEach
@@ -66,8 +68,14 @@ class ProjectImportBindingVerifierH2Test {
         createEntityTable(DataCatalog.class, "F_DATA_CATALOG", null);
         createEntityTable(DataDictionary.class, "F_DATA_DICTIONARY", null);
         createEntityTable(RoleFormula.class, "F_ROLE_FORMULA", null);
+        createEntityTable(net.locode.platform.page.po.PageDraft.class, "F_PAGE_DRAFT", null);
+        createEntityTable(net.locode.platform.page.po.PageDefine.class, "F_PAGE_DEFINE", null);
         jdbc.update("insert into F_APPLICATION_INFO (APPLICATION_ID,TOP_UNIT,APP_STATUS,PROJECT_IDENTITY) values ('B','tenant','T',?)", "B".repeat(22));
         verifier = new ProjectImportBindingVerifierImpl();
+        nativeTargets = new ProjectImportNativeTargetLoader(); ReflectionTestUtils.setField(verifier, "nativeTargets", nativeTargets);
+        ReflectionTestUtils.setField(verifier, "nativeReceipts", new ProjectImportNativeReceiptVerifier());
+        net.locode.platform.page.dao.PageDraftDao pageDrafts = new net.locode.platform.page.dao.PageDraftDao(); pageDrafts.setDataSource(platform); ReflectionTestUtils.setField(nativeTargets, "pageDrafts", pageDrafts);
+        net.locode.platform.page.dao.PageDefineDao pages = new net.locode.platform.page.dao.PageDefineDao(); pages.setDataSource(platform); ReflectionTestUtils.setField(nativeTargets, "pages", pages);
         inject("applications", new ApplicationInfoDao()); inject("modules", new ModuleInfoDao()); inject("resources", new ApplicationResourcesDao());
         inject("services", new DataServiceDao()); inject("formulas", new RoleFormulaDao());
         inject("catalogs", new DataCatalogDao()); inject("dictionaries", new DataDictionaryDao());
@@ -142,7 +150,7 @@ class ProjectImportBindingVerifierH2Test {
         Binding page = new Binding(TypedKey.of("page", JSONObject.of("pageId", "source-page")), TypedKey.of("page", JSONObject.of("pageId", "target-page")), "NEW", "W", null, Map.of());
         Map<TypedKey, BindingProof> proofs = verifier.proveAuthorized(application(), List.of(source), List.of(formula, page));
         Assertions.assertTrue(proofs.get(formula.source()).authorized()); Assertions.assertTrue(proofs.get(formula.source()).compatible()); Assertions.assertEquals("R", proofs.get(formula.source()).allowedAccess());
-        Assertions.assertFalse(proofs.containsKey(page.source()));
+        Assertions.assertFalse(proofs.get(page.source()).compatible(), "No source native page definition means there is no compatible page binding");
         jdbc.update("update F_ROLE_FORMULA set ROLE_FORMULA='U(F)' where FORMULA_CODE='target-formula'");
         Assertions.assertFalse(verifier.proveAuthorized(application(), List.of(source), List.of(formula)).get(formula.source()).compatible());
         jdbc.update("update F_ROLE_FORMULA set TOP_UNIT='system' where FORMULA_CODE='target-formula'");
@@ -180,7 +188,7 @@ class ProjectImportBindingVerifierH2Test {
         Assertions.assertFalse(verifier.proveAuthorized(application(), List.of(definition), List.of(binding)).get(binding.source()).compatible());
     }
 
-    private void inject(String field, BaseDaoImpl<?, ?> dao) { dao.setDataSource(platform); ReflectionTestUtils.setField(verifier, field, dao); }
+    private void inject(String field, BaseDaoImpl<?, ?> dao) { dao.setDataSource(platform); if (!"modules".equals(field)) ReflectionTestUtils.setField(verifier, field, dao); if (Set.of("applications", "modules", "resources").contains(field)) ReflectionTestUtils.setField(nativeTargets, field, dao); }
     private static ApplicationInfo application() { ApplicationInfo value = new ApplicationInfo(); value.setApplicationId("B"); value.setTopUnit("tenant"); value.setProjectIdentity("B".repeat(22)); return value; }
     private static ProjectImportDefinition module(String id, String type) { return ProjectImportDefinition.of("module", JSONObject.of("moduleId", id), "CURRENT", null, "PROJECT", null, JSONObject.of("moduleId", id, "moduleType", type)); }
     private static Binding fresh(String source, String target) { return new Binding(TypedKey.of("module", JSONObject.of("moduleId", source)), TypedKey.of("module", JSONObject.of("moduleId", target)), "NEW", "W", null, Map.of()); }
@@ -207,7 +215,7 @@ class ProjectImportBindingVerifierH2Test {
             return (Connection) Proxy.newProxyInstance(Connection.class.getClassLoader(), new Class<?>[]{Connection.class}, (proxy, method, args) -> {
                 if ("prepareStatement".equals(method.getName()) && args != null && args[0] instanceof String sql
                         && sql.toLowerCase(java.util.Locale.ROOT).startsWith("select") && (sql.toLowerCase(java.util.Locale.ROOT).contains("f_module_info")
-                        || sql.toLowerCase(java.util.Locale.ROOT).contains("planned_collision"))) domainQueries.incrementAndGet();
+                        || sql.toLowerCase(java.util.Locale.ROOT).contains("planned_collision") || sql.toLowerCase(java.util.Locale.ROOT).contains("having count(*)>1"))) domainQueries.incrementAndGet();
                 try { return method.invoke(connection, args); }
                 catch (InvocationTargetException error) { throw error.getCause(); }
             });

@@ -5,6 +5,7 @@
  */
 import {
   getPluginBackendAccess,
+  projectWriteHeaders,
   type PluginBackendRequestOptions,
   type PluginContext,
 } from '@shenbi/editor-plugin-api';
@@ -15,7 +16,19 @@ async function requestBackend<T>(
   path: string,
   options?: PluginBackendRequestOptions,
 ): Promise<T> {
-  const result = getPluginBackendAccess(context).request<T>(path, options);
+  const backend = getPluginBackendAccess(context);
+  const result = backend.request<T>(
+    path,
+    options?.method && options.method !== 'GET'
+      ? {
+          ...options,
+          headers: {
+            ...options.headers,
+            ...projectWriteHeaders(backend.captureProjectGeneration()),
+          },
+        }
+      : options,
+  );
   if (!result) {
     throw new Error('当前环境不支持后台接口请求。');
   }

@@ -22,6 +22,7 @@ const cases = JSON.parse(
 
 test('embedded agent hydrates workspace flows and rejects invalid topology before staging', async () => {
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     fetchImpl: async () =>
@@ -59,6 +60,7 @@ test('embedded agent hydrates workspace flows and rejects invalid topology befor
 for (const { name, document, codes } of cases) {
   test(`MCP topology: ${name}`, () => {
     const service = new LocodeArtifactService({
+      projectGeneration: '7',
       applicationId: 'app1',
       baseUrl: 'https://locode.example',
     });
@@ -99,6 +101,7 @@ for (const frozenOnly of [false, true]) {
       ],
     });
     record.preparedRequest = {
+      expectedGeneration: '7',
       operations: [
         {
           kind: 'upsert',
@@ -110,13 +113,17 @@ for (const frozenOnly of [false, true]) {
     await repository.put(record);
     let writes = 0;
     const service = new LocodeArtifactService({
+      projectGeneration: '7',
       applicationId: 'app1',
       baseUrl: 'https://locode.example',
       stageRepository: repository,
       fetchImpl: async (_url, init) => {
         if (init?.method && init.method !== 'GET') writes++;
         return new Response(
-          JSON.stringify({ code: 0, data: { applicationId: 'app1', topUnit: 'tenant' } }),
+          JSON.stringify({
+            code: 0,
+            data: { generation: '7', applicationId: 'app1', topUnit: 'tenant' },
+          }),
           { headers: { 'Content-Type': 'application/json' } },
         );
       },

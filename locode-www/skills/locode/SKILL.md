@@ -86,6 +86,11 @@ creation has standing authorization; do not repeatedly ask for the same permissi
 replacement, deletion, scope expansion and DB publication require their applicable explicit
 authorization. Failed dependencies block their consumers, not independent work or earlier successes.
 Read uncertain outcomes before retrying; preserve original ids and never blindly replay creation.
+Project reads establish the session's original generation; stages and confirmed writes retain it.
+Never fetch a newer generation merely to resend older content. `PROJECT_GENERATION_CHANGED` requires
+preserving that content and reviewing in a new project session. An uncertain workspace stage reads
+only its original operation receipt; application, operation, transaction and original generation must
+match. Unknown, denied or mismatched receipts remain unfinished and do not authorize another POST.
 Use multi-artifact batches only for explicitly requested batch/migration work.
 
 ## Conditional References

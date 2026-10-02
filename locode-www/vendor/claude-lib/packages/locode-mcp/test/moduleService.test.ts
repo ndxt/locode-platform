@@ -45,19 +45,29 @@ function fixture(mode: 'normal' | 'lost' | 'failed' | 'forbidden' | 'wrong-id' =
 
 test('module creation previews without writes then independently reads and safely resumes the same ID', async () => {
   const f = fixture();
-  const preview = await createBusinessModule(f.client, 'app1', input);
+  const preview = await createBusinessModule(f.client, 'app1', input, '7');
   assert.equal(preview.outcome, 'preview');
   assert.equal(f.posts().length, 0);
-  const saved = await createBusinessModule(f.client, 'app1', { ...input, confirmWrite: true });
+  const saved = await createBusinessModule(f.client, 'app1', { ...input, confirmWrite: true }, '7');
   assert.equal(saved.outcome, 'created');
   assert.equal(saved.readback, true);
   assert.equal(f.requests.at(-1)?.method, 'GET');
-  const replay = await createBusinessModule(f.client, 'app1', { ...input, confirmWrite: true });
+  const replay = await createBusinessModule(
+    f.client,
+    'app1',
+    { ...input, confirmWrite: true },
+    '7',
+  );
   assert.equal(replay.outcome, 'existing');
   assert.equal(replay.writeAttempted, false);
   assert.equal(f.posts().length, 1);
   await assert.rejects(
-    createBusinessModule(f.client, 'app1', { ...input, moduleName: 'Changed', confirmWrite: true }),
+    createBusinessModule(
+      f.client,
+      'app1',
+      { ...input, moduleName: 'Changed', confirmWrite: true },
+      '7',
+    ),
     /MODULE_ID_CONFLICT/,
   );
   assert.equal(f.posts().length, 1);
@@ -65,7 +75,12 @@ test('module creation previews without writes then independently reads and safel
 
 test('lost module receipt is recovered by stable ID without another POST', async () => {
   const f = fixture('lost');
-  const result = await createBusinessModule(f.client, 'app1', { ...input, confirmWrite: true });
+  const result = await createBusinessModule(
+    f.client,
+    'app1',
+    { ...input, confirmWrite: true },
+    '7',
+  );
   assert.equal(result.outcome, 'recovered');
   assert.equal(f.posts().length, 1);
 });
@@ -74,7 +89,7 @@ for (const mode of ['failed', 'wrong-id', 'forbidden'] as const) {
   test(`module ${mode} does not invent success or replay creation`, async () => {
     const f = fixture(mode);
     await assert.rejects(
-      createBusinessModule(f.client, 'app1', { ...input, confirmWrite: true }),
+      createBusinessModule(f.client, 'app1', { ...input, confirmWrite: true }, '7'),
       mode === 'forbidden' ? /Developer access required/ : /MODULE_CREATE_UNCONFIRMED/,
     );
     assert.equal(f.posts().length, 1);
@@ -84,20 +99,25 @@ for (const mode of ['failed', 'wrong-id', 'forbidden'] as const) {
 test('foreign inventory, unknown parent and invalid identity prevent writes', async () => {
   const f = fixture();
   await assert.rejects(
-    createBusinessModule(f.client, 'app1', { ...input, moduleId: 'bad', confirmWrite: true }),
+    createBusinessModule(f.client, 'app1', { ...input, moduleId: 'bad', confirmWrite: true }, '7'),
   );
   assert.equal(f.requests.length, 0);
   await assert.rejects(
-    createBusinessModule(f.client, 'app1', {
-      ...input,
-      preModuleId: 'missing',
-      confirmWrite: true,
-    }),
+    createBusinessModule(
+      f.client,
+      'app1',
+      {
+        ...input,
+        preModuleId: 'missing',
+        confirmWrite: true,
+      },
+      '7',
+    ),
     /Parent/,
   );
   f.seed([{ moduleId: input.moduleId, applicationId: 'other' }]);
   await assert.rejects(
-    createBusinessModule(f.client, 'app1', { ...input, confirmWrite: true }),
+    createBusinessModule(f.client, 'app1', { ...input, confirmWrite: true }, '7'),
     /same-application/,
   );
   assert.equal(f.posts().length, 0);

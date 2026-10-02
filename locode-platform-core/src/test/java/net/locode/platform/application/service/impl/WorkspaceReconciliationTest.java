@@ -32,6 +32,7 @@ class WorkspaceReconciliationTest {
     @BeforeEach
     void setUp() {
         manager = new WorkspaceSyncManagerImpl();
+        WorkspaceGateTestFixture.attach(manager);
         documents = mock(ApplicationDocumentManager.class);
         inventory = mock(WorkspaceReconciliationDao.class);
         workspace = new ApplicationDocument();
@@ -69,7 +70,7 @@ class WorkspaceReconciliationTest {
             JSONObject item = (JSONObject) value;
             if (!"blocked".equals(item.getString("status"))) selected.add(JSONObject.of("identity", item.get("identity"), "fingerprint", item.get("fingerprint")));
         }
-        return JSONObject.of("operationId", operationId, "clientId", "client", "baseRevision", preview.get("revision"),
+        return JSONObject.of("operationId", operationId, "clientId", "client", "expectedGeneration", "0", "baseRevision", preview.get("revision"),
             "parentId", preview.get("parentId"), "items", selected);
     }
 
@@ -147,7 +148,7 @@ class WorkspaceReconciliationTest {
         JSONObject response = preview();
         assertTrue(response.getJSONArray("items").stream().allMatch(value -> "blocked".equals(((JSONObject)value).getString("status"))));
         JSONObject item = response.getJSONArray("items").getJSONObject(0);
-        JSONObject command = JSONObject.of("operationId", "op", "clientId", "client", "baseRevision", "0", "items", JSONArray.of(item));
+        JSONObject command = JSONObject.of("expectedGeneration", "0", "operationId", "op", "clientId", "client", "baseRevision", "0", "items", JSONArray.of(item));
         assertEquals(409, assertThrows(ObjectException.class, () -> manager.reconcile("app", command, user)).getExceptionCode());
         verify(documents, never()).updateLockedDocument(any(), any(), any(), any());
     }
@@ -196,7 +197,7 @@ class WorkspaceReconciliationTest {
         JSONObject item = preview().getJSONArray("items").getJSONObject(0);
         assertEquals("blocked", item.getString("status"));
         assertEquals(WorkspaceReconciliation.message(reason), item.getString("reason"));
-        JSONObject command = JSONObject.of("operationId", "blocked-op", "clientId", "client", "baseRevision", "0",
+        JSONObject command = JSONObject.of("expectedGeneration", "0", "operationId", "blocked-op", "clientId", "client", "baseRevision", "0",
             "items", JSONArray.of(JSONObject.of("identity", item.get("identity"), "fingerprint", item.get("fingerprint"))));
         assertEquals(409, assertThrows(ObjectException.class, () -> manager.reconcile("app", command, user)).getExceptionCode());
         assertEquals(before, workspace.getDocContent());

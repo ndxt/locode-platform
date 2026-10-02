@@ -21,6 +21,8 @@ export {
   getPluginWorkspaceAccess,
   getPluginStorageAccess,
   getPluginBackendAccess,
+  projectWriteHeaders,
+  projectSharedWriteHeaders,
 } from './context';
 export * from './contributions';
 export * from './plugin';

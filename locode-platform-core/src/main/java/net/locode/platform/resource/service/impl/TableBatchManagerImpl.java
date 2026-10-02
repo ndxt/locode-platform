@@ -212,7 +212,16 @@ public class TableBatchManagerImpl implements TableBatchManager {
             sqlList = new ArrayList<>();
             sqlList.add(ddlOpt.makeCreateTableSql(pendingDdl, true));
         } else {
-            sqlList = DDLUtils.makeAlterTableSqlList(pendingDdl, existingDdl, dbType, ddlOpt);
+            MetaTable columnPlan = pendingDdl;
+            if (existingDdl != null && existingDdl.getColumns().stream().noneMatch(MetaColumn::isPrimaryKey)
+                    && pendingDdl.getColumns().stream().anyMatch(MetaColumn::isPrimaryKey)) {
+                // The field planner rejects primary-key differences. A missing key is planned by
+                // the existing explicit primary-key step after field changes, using a detached
+                // field-only projection. Existing-key changes still retain the planner's rejection.
+                columnPlan = TableStructureState.ddlProjection(pendingDdl, dbType);
+                columnPlan.getColumns().forEach(column -> column.setPrimaryKey(false));
+            }
+            sqlList = DDLUtils.makeAlterTableSqlList(columnPlan, existingDdl, dbType, ddlOpt);
             TableDdlDefaults.appendChangeSqls(sqlList, pendingDdl, existingDdl, ddlOpt, dbType);
         }
         if (struct.fetchIndexes() != null && !struct.fetchIndexes().isEmpty()) {

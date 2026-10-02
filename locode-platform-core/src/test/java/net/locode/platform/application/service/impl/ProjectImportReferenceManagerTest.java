@@ -296,6 +296,18 @@ class ProjectImportReferenceManagerTest {
     }
 
     @Test
+    void sourceResourceAssociationIsContextWithoutTargetMappingOrPermissionWrite() {
+        JSONObject key = JSONObject.of("applicationId", "A", "resourceId", "db");
+        JSONObject source = JSONObject.of("applicationId", "A", "topUnit", "source-tenant", "resourceId", "db", "resourceType", "1", "associationType", "W");
+        ProjectImportDefinition definition = ProjectImportDefinition.of("resource-binding", key, "CURRENT", null, "PROJECT", null, source);
+        Preflight result = convert(List.of(definition), List.of());
+        Assertions.assertTrue(result.canExecute(), result.diagnostics().toString());
+        Assertions.assertTrue(result.definitions().isEmpty(), "Source authorization cannot become a target write instruction");
+        Assertions.assertTrue(result.diagnostics().stream().anyMatch(value -> value.code().endsWith("resource_binding_preserved") && "INFO".equals(value.severity())));
+        Assertions.assertEquals("W", definition.body().getString("associationType"), "Raw source archive evidence remains unchanged");
+    }
+
+    @Test
     void declaredWriteOperatorCannotUseReadOnlyResourceProofEvenWhenBindingRequestsOnlyRead() {
         JSONObject node = JSONObject.of("kind", "sql-run", "config", JSONObject.of("databaseId", "db", "sql", "update demo set v=1"));
         JSONObject api = JSONObject.of("optApiId", "api", "dataOptDescJson", JSONObject.of("type", "api-gateway", "nodes", JSONArray.of(node)));
@@ -304,10 +316,13 @@ class ProjectImportReferenceManagerTest {
             Map<TypedKey, BindingProof> result = proven(values); Binding resource = values.stream().filter(value -> "service".equals(value.source().kind())).findFirst().orElseThrow();
             result.put(resource.source(), new BindingProof(resource.target(), "tenant", "B", "B".repeat(22), true, true, true, true, false, DIGEST, "R", Map.of())); return result;
         };
-        Preflight rejected = manager.convert(targetApplication(), List.of(def("api", "optApiId", "api", api)), new ProjectImportBindingIndex(bindings), readOnly, null);
+        ProjectImportDefinition sourceAssociation = ProjectImportDefinition.of("resource-binding", JSONObject.of("applicationId", "A", "resourceId", "db"), "CURRENT", null, "PROJECT", null,
+                JSONObject.of("applicationId", "A", "resourceId", "db", "resourceType", "1", "associationType", "W"));
+        List<ProjectImportDefinition> definitions = List.of(def("api", "optApiId", "api", api), sourceAssociation);
+        Preflight rejected = manager.convert(targetApplication(), definitions, new ProjectImportBindingIndex(bindings), readOnly, null);
         Assertions.assertFalse(rejected.canExecute()); Assertions.assertTrue(rejected.diagnostics().stream().anyMatch(value -> value.code().endsWith("binding_unverified")));
         node.put("kind", "sql-query");
-        Assertions.assertTrue(manager.convert(targetApplication(), List.of(def("api", "optApiId", "api", api)), new ProjectImportBindingIndex(bindings), readOnly, null).canExecute());
+        Assertions.assertTrue(manager.convert(targetApplication(), List.of(def("api", "optApiId", "api", api), sourceAssociation), new ProjectImportBindingIndex(bindings), readOnly, null).canExecute(), "An unused source W association cannot enlarge or override the real target R capability");
     }
 
     @Test
@@ -339,6 +354,15 @@ class ProjectImportReferenceManagerTest {
         Preflight deleted = convert(List.of(def("page", "pageId", "deleted-page", page)), List.of(newBinding("page", "pageId", "deleted-page", "target-page")));
         Assertions.assertFalse(deleted.canExecute()); Assertions.assertTrue(deleted.definitions().isEmpty());
         Assertions.assertTrue(deleted.diagnostics().stream().anyMatch(value -> value.code().endsWith("source_deleted")));
+    }
+
+    @Test
+    void legalDynamicReferenceWarnsOnCaptureButCrossProjectConversionRequiresManualResolution() {
+        JSONObject api = JSONObject.of("optApiId", "api", "dataOptDescJson", JSONObject.of("nodes", JSONArray.of(JSONObject.of("type", "sqlQuery", "callParams", JSONObject.of("databaseId", JSONObject.of("__type__", "variable", "value", "databaseId"), "querySql", "select 1")))));
+        Preflight result = convert(List.of(def("api", "optApiId", "api", api)), List.of(newBinding("api", "optApiId", "api", "target-api")));
+        Assertions.assertFalse(result.canExecute()); Assertions.assertTrue(result.definitions().isEmpty());
+        Assertions.assertTrue(result.diagnostics().stream().anyMatch(value -> "snapshot.dynamic_reference".equals(value.code()) && "ERROR".equals(value.severity())));
+        Assertions.assertEquals("variable", api.getJSONObject("dataOptDescJson").getJSONArray("nodes").getJSONObject(0).getJSONObject("callParams").getJSONObject("databaseId").getString("__type__"));
     }
 
     private Preflight convert(List<ProjectImportDefinition> definitions, List<Binding> bindings) {

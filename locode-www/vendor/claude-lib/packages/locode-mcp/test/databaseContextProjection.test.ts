@@ -6,6 +6,7 @@ import { LOCODE_DB_READ_CONTEXT_TOOL_NAME } from '../src/toolDefinitions.js';
 
 function fixture(draftOnly = false) {
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     baseUrl: 'https://example.test',
     applicationId: 'app',
   });

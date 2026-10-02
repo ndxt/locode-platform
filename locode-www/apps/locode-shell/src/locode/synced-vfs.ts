@@ -119,6 +119,9 @@ import {
 import {
   LocodeWorkspaceSyncClient,
   fsNodeToWorkspaceManifestNode,
+  isProjectCounter,
+  requireProjectVersion,
+  type WorkspaceProjectVersion,
   type WorkspaceSyncChange,
   type WorkspaceSyncCommitCommand,
   type WorkspaceSyncCommitResponse,
@@ -126,6 +129,7 @@ import {
   type WorkspaceSyncOperation,
   type WorkspaceSyncSnapshotResponse,
   type WorkspaceReconciliationCommand,
+  type WorkspaceReconciliationPreview,
   type WorkspaceReconciliationResult,
 } from './workspace-sync-protocol';
 interface LocodeSyncedVfsOptions {
@@ -1236,6 +1240,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   private readonly workspaceSyncBootstrapByProject = new Map<string, Promise<void>>();
   private readonly workspaceSyncInitializedProjects = new Set<string>();
   private readonly workspaceSyncReadyProjects = new Set<string>();
+  private readonly workspaceProjectGenerationByProject = new Map<string, string>();
+  private readonly workspaceGenerationSnapshotRequiredProjects = new Set<string>();
+  private readonly workspaceStoredGenerationByProject = new Map<string, string | undefined>();
   private readonly workspaceSyncRetryAfterByProject = new Map<string, number>();
   private readonly workspaceSyncBootstrapRetryTimerByProject = new Map<
     string,
@@ -1466,6 +1473,79 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       });
     }
   }
+  private async observeWorkspaceProjectVersion(
+    projectId: string,
+    version: WorkspaceProjectVersion,
+  ): Promise<boolean> {
+    requireProjectVersion(version);
+    const outbox = await this.ensureWorkspaceSyncOutbox(projectId);
+    const established = this.workspaceProjectGenerationByProject.get(projectId);
+    if (established !== undefined) {
+      outbox.configureGeneration(version.generation);
+      outbox.getGeneration(); // Different generations freeze this editor, including newly created jobs.
+    } else {
+      const [stored, records, states, conflicts] = await Promise.all([
+        this.syncPersistence.getWorkspaceMeta<string>(projectId, 'workspace-sync:generation'),
+        readOutboxMetadata(this.syncPersistence, projectId),
+        this.syncPersistence.listFileSyncStates(projectId),
+        readConflictMetadata(this.syncPersistence, projectId),
+      ]);
+      const pending =
+        records.length > 0 ||
+        conflicts.length > 0 ||
+        states.some((state) =>
+          ['local-only', 'pending', 'syncing', 'conflict', 'error', 'recovery'].includes(
+            state.status,
+          ),
+        );
+      if (pending) {
+        if (!isProjectCounter(stored)) outbox.rejectGeneration('PROJECT_GENERATION_REQUIRED');
+        if (stored !== version.generation) outbox.rejectGeneration('PROJECT_GENERATION_CHANGED');
+        if (records.some((record) => !isProjectCounter(record.expectedGeneration)))
+          outbox.rejectGeneration('PROJECT_GENERATION_REQUIRED');
+        if (records.some((record) => record.expectedGeneration !== version.generation))
+          outbox.rejectGeneration('PROJECT_GENERATION_CHANGED');
+      }
+      outbox.configureGeneration(version.generation);
+      this.workspaceProjectGenerationByProject.set(projectId, version.generation);
+      if (stored !== version.generation) {
+        this.workspaceGenerationSnapshotRequiredProjects.add(projectId);
+        this.workspaceStoredGenerationByProject.set(projectId, stored);
+      }
+      await this.syncPersistence.putWorkspaceMeta(projectId, {
+        key: 'workspace-sync:project-revision',
+        value: version.projectRevision,
+        updatedAt: Date.now(),
+      });
+      return stored !== version.generation; // A clean new editor requires a full snapshot of the new epoch.
+    }
+    await this.syncPersistence.putWorkspaceMeta(projectId, {
+      key: 'workspace-sync:project-revision',
+      value: version.projectRevision,
+      updatedAt: Date.now(),
+    });
+    return this.workspaceGenerationSnapshotRequiredProjects.has(projectId);
+  }
+
+  private async getWorkspaceSyncSnapshot(
+    projectId: string,
+    signal?: AbortSignal,
+  ): Promise<WorkspaceSyncSnapshotResponse> {
+    const snapshot = await this.workspaceSyncClient.getSnapshot(signal);
+    await this.observeWorkspaceProjectVersion(projectId, snapshot);
+    return snapshot;
+  }
+
+  private async getWorkspaceSyncChanges(
+    projectId: string,
+    sinceRevision: string,
+    signal?: AbortSignal,
+  ) {
+    const changes = await this.workspaceSyncClient.getChanges(sinceRevision, signal);
+    const fullSnapshotRequired = await this.observeWorkspaceProjectVersion(projectId, changes);
+    return fullSnapshotRequired ? { ...changes, resetRequired: true } : changes;
+  }
+
   private async ensureWorkspaceSyncReady(projectId: string): Promise<void> {
     if (this.workspaceSyncReadyProjects.has(projectId)) return;
     const inflight = this.workspaceSyncBootstrapByProject.get(projectId);
@@ -1481,6 +1561,17 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         this.workspaceSyncBootstrapErrorByProject.delete(projectId);
       })
       .catch(async (error) => {
+        const storedGeneration = await this.syncPersistence.getWorkspaceMeta<string>(
+          projectId,
+          'workspace-sync:generation',
+        );
+        if (
+          isProjectCounter(storedGeneration) &&
+          !this.workspaceProjectGenerationByProject.has(projectId)
+        ) {
+          this.workspaceProjectGenerationByProject.set(projectId, storedGeneration);
+          (await this.ensureWorkspaceSyncOutbox(projectId)).configureGeneration(storedGeneration);
+        }
         this.workspaceSyncBootstrapErrorByProject.set(projectId, errorMessage(error));
         const storedRevision =
           (await this.syncPersistence!.getWorkspaceMeta<string>(
@@ -1550,7 +1641,6 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       persistence.getWorkspaceMeta<number>(projectId, 'workspace-sync:api-metadata-version'),
     ]);
     const outbox = await this.ensureWorkspaceSyncOutbox(projectId);
-    await this.recoverPreparingWorkspaceOperations(projectId, outbox);
     if (storedMode === 'v2') {
       this.workspaceSyncInitializedProjects.add(projectId);
       outbox.configure(storedRevision ?? '0', Date.now(), true);
@@ -1566,8 +1656,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       void outbox.flush();
       return;
     }
-    const snapshot = await this.workspaceSyncClient.getSnapshot();
+    const snapshot = await this.getWorkspaceSyncSnapshot(projectId);
     if (snapshot.mode !== 'v2') throw new Error('工作区仅支持当前同步协议，请修复开发库后重试');
+    await this.recoverPreparingWorkspaceOperations(projectId, outbox);
     this.workspaceSyncInitializedProjects.add(projectId);
     await this.applyWorkspaceSyncSnapshot(projectId, snapshot);
     outbox.configure(snapshot.revision, Date.now());
@@ -1585,8 +1676,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       const sinceRevision =
         (await persistence.getWorkspaceMeta<string>(projectId, 'workspace-sync:revision')) ??
         outbox.getRevision();
-      const changes = await this.workspaceSyncClient.getChanges(sinceRevision);
+      const changes = await this.getWorkspaceSyncChanges(projectId, sinceRevision);
       if (changes.mode !== 'v2' || changes.resetRequired) return false;
+      await this.recoverPreparingWorkspaceOperations(projectId, outbox);
       if (
         changes.changes.some(
           (change) =>
@@ -1652,6 +1744,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     snapshot: WorkspaceSyncSnapshotResponse,
     options: {
       expectedRevision?: string | undefined;
+      replaceGeneration?: { expectedGeneration: string } | undefined;
+      notify?: boolean | undefined;
     } = {},
   ): Promise<boolean> {
     return await runSharedFileTreeExclusive(this.options.applicationId, () =>
@@ -1663,6 +1757,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     snapshot: WorkspaceSyncSnapshotResponse,
     options: {
       expectedRevision?: string | undefined;
+      replaceGeneration?: { expectedGeneration: string } | undefined;
+      notify?: boolean | undefined;
     },
   ): Promise<boolean> {
     if (this.disposed) throw new DOMException('Workspace adapter disposed', 'AbortError');
@@ -1770,13 +1866,31 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         mode: 'replace',
         recordConflicts: true,
         revision: snapshot.revision,
+        projectVersion: {
+          generation: snapshot.generation,
+          projectRevision: snapshot.projectRevision,
+        },
+        ...(options.replaceGeneration
+          ? { replaceGeneration: options.replaceGeneration }
+          : this.workspaceGenerationSnapshotRequiredProjects.has(projectId)
+            ? {
+                replaceGeneration: {
+                  expectedGeneration: this.workspaceStoredGenerationByProject.get(projectId),
+                },
+              }
+            : {}),
         ...(options.expectedRevision !== undefined
           ? { expectedRevision: options.expectedRevision }
           : {}),
-        invalidateUntrackedContent: firstV2Bootstrap,
+        invalidateUntrackedContent:
+          firstV2Bootstrap ||
+          Boolean(options.replaceGeneration) ||
+          this.workspaceGenerationSnapshotRequiredProjects.has(projectId),
       },
     );
     if (!result.applied) return false;
+    this.workspaceGenerationSnapshotRequiredProjects.delete(projectId);
+    this.workspaceStoredGenerationByProject.delete(projectId);
     await this.releaseRestoredFiles(
       projectId,
       entries.map((entry) => entry.node.id),
@@ -1853,12 +1967,13 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const changedFileIds = Array.from(
       new Set([...manifest.nodes.map((node) => node.id), ...result.removedFileIds]),
     );
-    this.notifyWorkspace(projectId, {
-      ...(result.removedFileIds.length > 0 || manifest.tombstones.length > 0
-        ? { recycleChanged: true }
-        : {}),
-      ...(changedFileIds.length > 0 ? { changedFileIds } : {}),
-    });
+    if (options.notify !== false)
+      this.notifyWorkspace(projectId, {
+        ...(result.removedFileIds.length > 0 || manifest.tombstones.length > 0
+          ? { recycleChanged: true }
+          : {}),
+        ...(changedFileIds.length > 0 ? { changedFileIds } : {}),
+      });
     return true;
   }
   private async handleWorkspaceCommit(
@@ -1878,6 +1993,19 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const persistence = this.syncPersistence!;
     const responseNodeById = new Map((response.nodes ?? []).map((node) => [node.id, node]));
     const command = record.payload as WorkspaceSyncCommitCommand;
+    requireProjectVersion(response);
+    const outbox = await this.ensureWorkspaceSyncOutbox(projectId);
+    if (
+      !isProjectCounter(record.expectedGeneration) ||
+      !isProjectCounter(command.expectedGeneration)
+    )
+      outbox.rejectGeneration('PROJECT_GENERATION_REQUIRED');
+    if (
+      record.expectedGeneration !== command.expectedGeneration ||
+      response.generation !== command.expectedGeneration ||
+      response.generation !== outbox.getGeneration()
+    )
+      outbox.rejectGeneration('PROJECT_GENERATION_CHANGED');
     const acknowledgedBases: Record<string, FileContent> = {};
     for (const operation of command.operations) {
       if (operation.kind !== 'upsert' || !operation.draft || !operation.fileType) continue;
@@ -2303,13 +2431,14 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
             }
           : {}),
     };
-    const summary = bootstrapError
-      ? {
-          ...reconciledSummary,
-          lastError: bootstrapError,
-          blocked: { code: 'WORKSPACE_BOOTSTRAP_FAILED', message: bootstrapError },
-        }
-      : reconciledSummary;
+    const summary =
+      bootstrapError && !outboxSummary.blocked?.code.startsWith('PROJECT_')
+        ? {
+            ...reconciledSummary,
+            lastError: bootstrapError,
+            blocked: { code: 'WORKSPACE_BOOTSTRAP_FAILED', message: bootstrapError },
+          }
+        : reconciledSummary;
     return {
       summary,
       copyConfirmation: await this.syncPersistence.getWorkspaceMeta<
@@ -2553,6 +2682,16 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     }
     return protectedFiles;
   }
+  private async getWorkspaceReconciliationPreview(
+    projectId: string,
+    parentId: string | null,
+    signal?: AbortSignal,
+    scope?: 'consistency',
+  ): Promise<WorkspaceReconciliationPreview> {
+    const preview = await this.workspaceSyncClient.inspectReconciliation(parentId, signal, scope);
+    await this.observeWorkspaceProjectVersion(projectId, preview);
+    return preview;
+  }
   async inspectRemoteFileRecovery(
     projectId: string,
     options?: { parentId?: string | null; signal?: AbortSignal; scope?: 'consistency' },
@@ -2560,7 +2699,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const request = this.beginRecoveryRequest(options?.signal);
     try {
       request.check();
-      const preview = await this.workspaceSyncClient.inspectReconciliation(
+      const preview = await this.getWorkspaceReconciliationPreview(
+        projectId,
         options?.parentId ?? null,
         request.signal,
         options?.scope,
@@ -2612,6 +2752,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const signature = JSON.stringify({
       scope: request.scope,
       previewRevision: request.previewRevision,
+      expectedGeneration: request.expectedGeneration,
       parentId: request.parentId,
       targets: request.targets,
     });
@@ -2623,6 +2764,12 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       return await existing.promise;
     }
     const run = async () => {
+      await this.ensureWorkspaceSyncReady(projectId);
+      const generationOutbox = await this.ensureWorkspaceSyncOutbox(projectId);
+      if (!isProjectCounter(request.expectedGeneration))
+        generationOutbox.rejectGeneration('PROJECT_GENERATION_REQUIRED');
+      if (request.expectedGeneration !== generationOutbox.getGeneration())
+        generationOutbox.rejectGeneration('PROJECT_GENERATION_CHANGED');
       if (!request.scope)
         return this.runRemoteFileRecovery(projectId, request, signature, options?.signal);
       // Bootstrap repairs orphan tasks under the outbox lock too. Complete it
@@ -2631,7 +2778,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       const bootstrapError = this.workspaceSyncBootstrapErrorByProject.get(projectId);
       if (bootstrapError)
         throw Object.assign(new Error(bootstrapError), { code: 'WORKSPACE_BOOTSTRAP_FAILED' });
-      const preview = await this.workspaceSyncClient.inspectReconciliation(
+      const preview = await this.getWorkspaceReconciliationPreview(
+        projectId,
         request.parentId,
         options?.signal,
         request.scope,
@@ -2688,7 +2836,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           const skipped: RemoteFileRecoveryResult['items'] = [];
           let safeTargets = batchTargets;
           if (input.scope) {
-            const preview = await this.workspaceSyncClient.inspectReconciliation(
+            const preview = await this.getWorkspaceReconciliationPreview(
+              projectId,
               input.parentId,
               request.signal,
               input.scope,
@@ -2714,6 +2863,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
               operationId: `${input.idempotencyKey}:${index}`,
               clientId,
               baseRevision: revision,
+              expectedGeneration: input.expectedGeneration!,
               parentId: input.parentId,
               ...(input.scope ? { scope: input.scope } : {}),
               items: safeTargets,
@@ -2729,6 +2879,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           });
         }
         try {
+          const generationOutbox = await this.ensureWorkspaceSyncOutbox(projectId);
+          if (!isProjectCounter(batch.command.expectedGeneration))
+            generationOutbox.rejectGeneration('PROJECT_GENERATION_REQUIRED');
+          if (batch.command.expectedGeneration !== generationOutbox.getGeneration())
+            generationOutbox.rejectGeneration('PROJECT_GENERATION_CHANGED');
           if (!batch.result) {
             request.check();
             let response: WorkspaceReconciliationResult | undefined;
@@ -2739,7 +2894,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
               request.check();
               if (receipt.status === 'committed') response = receipt.result;
               if (!response) {
-                const preview = await this.workspaceSyncClient.inspectReconciliation(
+                const preview = await this.getWorkspaceReconciliationPreview(
+                  projectId,
                   input.parentId,
                   request.signal,
                   input.scope,
@@ -2784,6 +2940,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
             ) {
               throw new Error('后台返回的找回结果与本次请求不匹配，请使用原请求重试');
             }
+            requireProjectVersion(response);
+            if (response.generation !== batch.command.expectedGeneration)
+              generationOutbox.rejectGeneration('PROJECT_GENERATION_CHANGED');
             batch.result = response;
             await this.syncPersistence.putWorkspaceMeta(projectId, {
               key: journalKey,
@@ -2791,6 +2950,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
               updatedAt: Date.now(),
             });
           }
+          requireProjectVersion(batch.result);
+          if (batch.result.generation !== batch.command.expectedGeneration)
+            generationOutbox.rejectGeneration('PROJECT_GENERATION_CHANGED');
           revision = batch.result.revision;
           items.push(
             ...batch.result.items.map(({ identity, status, nodeId, action }) => ({
@@ -2930,7 +3092,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         outbox.getRevision();
       outbox.configure(sinceRevision, Date.now(), false, !fullSnapshot);
       if (fullSnapshot) {
-        const snapshot = await this.workspaceSyncClient.getSnapshot(signal);
+        const snapshot = await this.getWorkspaceSyncSnapshot(projectId, signal);
         if (
           this.disposed ||
           signal.aborted ||
@@ -2946,7 +3108,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         snapshotApplied = true;
         break;
       }
-      const changes = await this.workspaceSyncClient.getChanges(sinceRevision, signal);
+      const changes = await this.getWorkspaceSyncChanges(projectId, sinceRevision, signal);
       if (
         this.disposed ||
         signal.aborted ||
@@ -2968,7 +3130,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         );
       let applied = true;
       if (requiresSnapshot) {
-        const snapshot = await this.workspaceSyncClient.getSnapshot(signal);
+        const snapshot = await this.getWorkspaceSyncSnapshot(projectId, signal);
         applied = await this.applyWorkspaceSyncSnapshot(projectId, snapshot, {
           expectedRevision: sinceRevision,
         });
@@ -2983,7 +3145,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         if (applied) {
           outbox.configure(changes.revision, Date.now());
         } else {
-          const snapshot = await this.workspaceSyncClient.getSnapshot(signal);
+          const snapshot = await this.getWorkspaceSyncSnapshot(projectId, signal);
           applied = await this.applyWorkspaceSyncSnapshot(projectId, snapshot, {
             expectedRevision: sinceRevision,
           });
@@ -3247,7 +3409,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       if (!this.syncPersistence.archiveEmptyMetadataAlias) {
         throw new Error('当前缓存不支持安全清理旧文件提示，请刷新编辑器后重试。');
       }
-      const snapshot = await this.workspaceSyncClient.getSnapshot();
+      const snapshot = await this.getWorkspaceSyncSnapshot(projectId);
       if (this.disposed) throw new DOMException('Workspace adapter disposed', 'AbortError');
       const manifest = normalizeSharedFileTreeManifest(
         snapshot.fileTree,
@@ -3357,7 +3519,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     for (const id of affected)
       expectedLocalRevisions[id] =
         (await this.syncPersistence.getFileSyncState(projectId, id))?.localRevision ?? -1;
-    const remote = await this.workspaceSyncClient.getSnapshot();
+    const remote = await this.getWorkspaceSyncSnapshot(projectId);
     const fileNames = Object.fromEntries(
       nodes
         .filter((node) => affected.has(node.id))
@@ -3555,11 +3717,13 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       transactionId,
       aggregateIds: plan.affectedFileIds,
       state: 'pending',
+      expectedGeneration: this.writableWorkspaceGeneration(projectId, outbox),
       payload: {
         operationId,
         transactionId,
         clientId: await this.getWorkspaceSyncClientId(projectId),
         baseRevision: outbox.getRevision(),
+        expectedGeneration: this.writableWorkspaceGeneration(projectId, outbox),
         operations: [operation],
       } satisfies WorkspaceSyncCommitCommand,
       localRevisions,
@@ -3617,7 +3781,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           persistence.listFileSyncStates(projectId),
           persistence.listOutboxRecords(projectId),
           persistence.listWorkspaceConflicts(projectId),
-          this.workspaceSyncClient.getSnapshot(request.signal),
+          this.getWorkspaceSyncSnapshot(projectId, request.signal),
         ]);
         const manifest = normalizeSharedFileTreeManifest(
           snapshot.fileTree,
@@ -3835,7 +3999,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         }
         files.splice(0, files.length, ...uniqueFiles.values());
         // Reject remote changes during the readback, and local/queue changes in the atomic transaction.
-        const latest = await this.workspaceSyncClient.getSnapshot(request.signal);
+        const latest = await this.getWorkspaceSyncSnapshot(projectId, request.signal);
         if (
           files.some(
             (file) =>
@@ -3981,7 +4145,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           projectId,
           'workspace-sync:revision',
         )) ?? '0';
-      const snapshot = await this.workspaceSyncClient.getSnapshot(options.signal);
+      const snapshot = await this.getWorkspaceSyncSnapshot(projectId, options.signal);
       if (resolution === 'accept-deletion') {
         const deletion = await this.inspectRecoveryDeletion(
           projectId,
@@ -4059,7 +4223,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       // Compatibility with older servers: confirm the requested versions did not move
       // while loading bodies. New servers bind body and revisions under one lock.
       if (contents.items.some((item) => !item.contentRevision)) {
-        const verified = await this.workspaceSyncClient.getSnapshot(options.signal);
+        const verified = await this.getWorkspaceSyncSnapshot(projectId, options.signal);
         if (
           preview.affectedFileIds.some((id) => {
             const before = remoteNodes.get(id);
@@ -4455,11 +4619,13 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           transactionId,
           aggregateIds: Object.keys(localRevisions),
           state: 'pending',
+          expectedGeneration: snapshot.generation,
           payload: {
             operationId,
             transactionId,
             clientId: await this.getWorkspaceSyncClientId(projectId),
             baseRevision: snapshot.revision,
+            expectedGeneration: snapshot.generation,
             operations,
           } satisfies WorkspaceSyncCommitCommand,
           localRevisions,
@@ -4472,7 +4638,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       let removedAtRevision: string | undefined;
       if (resolution === 'accept-deletion') {
         // A remote restore during comparison/backup must not be treated as the old deletion.
-        const latest = await this.workspaceSyncClient.getSnapshot(options.signal);
+        const latest = await this.getWorkspaceSyncSnapshot(projectId, options.signal);
         const deletion = await this.inspectRecoveryDeletion(
           projectId,
           preview.affectedFileIds,
@@ -5036,7 +5202,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const node = await this.baseVfs.getNode(projectId, fileId);
     const snapshotNode =
       options && !node
-        ? (await this.workspaceSyncClient.getSnapshot()).fileTree.nodes.find(
+        ? (await this.getWorkspaceSyncSnapshot(projectId)).fileTree.nodes.find(
             (entry) => entry.id === fileId,
           )
         : undefined;
@@ -5099,7 +5265,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           code: 'WORKSPACE_RECOVERY_REMOTE_CHANGED',
         });
       if (!item.contentRevision) {
-        const snapshot = await this.workspaceSyncClient.getSnapshot();
+        const snapshot = await this.getWorkspaceSyncSnapshot(projectId);
         const current = snapshot.fileTree.nodes.find((node) => node.id === fileId);
         if (
           current?.nodeRevision !== options.expectedNodeRevision ||
@@ -5983,7 +6149,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   async restoreRecycleFiles(projectId: string, targets: RecycleFileTarget[]): Promise<void> {
     if (!targets.length) return;
     await this.ensureWorkspaceSyncReady(projectId);
-    const snapshot = await this.workspaceSyncClient.getSnapshot();
+    const snapshot = await this.getWorkspaceSyncSnapshot(projectId);
     const directoryIds = new Set(
       snapshot.fileTree.nodes.filter((node) => node.type === 'directory').map((node) => node.id),
     );
@@ -6019,6 +6185,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       transactionId: this.createWorkspaceOperationId(),
       clientId: await this.getWorkspaceSyncClientId(projectId),
       baseRevision: snapshot.revision,
+      expectedGeneration: snapshot.generation,
       operations,
     });
     if (response.status !== 'committed')
@@ -6029,6 +6196,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     this.notifyWorkspace(projectId, { recycleChanged: true });
   }
   async deleteRecycleFiles(_projectId: string, targets: RecycleFileTarget[]): Promise<void> {
+    const headers = { 'X-Project-Generation': this.captureProjectGeneration(_projectId) };
     const pageIds = targets
       .filter((target) => target.fileType === 'page')
       .map((target) => target.id);
@@ -6042,16 +6210,21 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         .map((target) =>
           this.client.request(`/app/document/recycle/${encodeURIComponent(target.id)}`, {
             method: 'DELETE',
+            headers,
           }),
         ),
       pageIds.length
-        ? this.client.request('/page/info/clearRecycle', { method: 'POST', body: pageIds })
+        ? this.client.request('/page/info/clearRecycle', { method: 'POST', body: pageIds, headers })
         : Promise.resolve(),
       apiIds.length
-        ? this.client.request('/dde/info/clearRecycle', { method: 'POST', body: apiIds })
+        ? this.client.request('/dde/info/clearRecycle', { method: 'POST', body: apiIds, headers })
         : Promise.resolve(),
       flowCodes.length
-        ? this.client.request('/flow/define/clearRecycle', { method: 'POST', body: flowCodes })
+        ? this.client.request('/flow/define/clearRecycle', {
+            method: 'POST',
+            body: flowCodes,
+            headers,
+          })
         : Promise.resolve(),
     ]);
     this.invalidateSharedRecycleRemoteIdsCache();
@@ -6180,7 +6353,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     if (!this.workspaceSyncInitializedProjects.has(projectId))
       await this.ensureWorkspaceSyncReady(projectId);
     {
-      const snapshot = await this.workspaceSyncClient.getSnapshot();
+      const snapshot = await this.getWorkspaceSyncSnapshot(projectId);
       if (snapshot.mode !== 'v2') {
         throw new Error('工作区同步模式已变化，请刷新后重试');
       }
@@ -7247,6 +7420,88 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       publish,
     };
   }
+  private writableWorkspaceGeneration(projectId: string, outbox: WorkspaceSyncOutbox): string {
+    if (this.workspaceGenerationSnapshotRequiredProjects.has(projectId))
+      throw Object.assign(new Error('项目目录尚未完成当前代数初始化，请完成刷新后保存'), {
+        code: 'PROJECT_GENERATION_NOT_READY',
+      });
+    return outbox.getGeneration();
+  }
+
+  captureProjectGeneration(projectId: string): string {
+    assertWorkspaceWritable(this.maintenanceScope(projectId), '*');
+    const outbox = this.workspaceSyncOutboxByProject.get(projectId);
+    if (!outbox)
+      throw Object.assign(new Error('项目版本上下文尚未加载，请重新打开工作区后操作'), {
+        code: 'PROJECT_GENERATION_REQUIRED',
+      });
+    return this.writableWorkspaceGeneration(projectId, outbox);
+  }
+
+  async withProjectReplacement<T>(
+    projectId: string,
+    expectedGeneration: string,
+    action: () => Promise<T>,
+    onReplaced: () => Promise<void>,
+  ): Promise<T> {
+    if (this.captureProjectGeneration(projectId) !== expectedGeneration)
+      throw new Error('项目代数与冻结计划不一致，请重新预检');
+    await this.workspacePullByProject.get(projectId)?.catch(() => undefined);
+    const outbox = await this.ensureWorkspaceSyncOutbox(projectId);
+    // Existing sends finish before taking the maintenance lock (the same lock
+    // order as recovery); new saves and edits are frozen by the wildcard marker.
+    return outbox.recover(() =>
+      withWorkspaceMaintenance(this.maintenanceScope(projectId), ['*'], async () => {
+        if (outbox.getGeneration() !== expectedGeneration)
+          throw new Error('项目代数与冻结计划不一致，请重新预检');
+        const protectedFiles = await this.reconciliationProtection(projectId);
+        const records = await readOutboxMetadata(this.syncPersistence, projectId);
+        if (records.length || Object.keys(protectedFiles).length)
+          throw new Error(
+            `工作区尚未干净：${Object.values(protectedFiles)[0] ?? '存在未结束的同步操作'}`,
+          );
+        let started = false;
+        try {
+          started = true;
+          const result = await action();
+          if (!isRecord(result)) throw new Error('项目操作回执无效，请核对原操作');
+          if (result.dbApplied !== true) {
+            if (result.state === 'FAILED' && result.dbApplied === false) return result;
+            throw new Error('项目操作尚未确认是否落库，请核对原操作');
+          }
+          const generation = result.generation;
+          if (!isProjectCounter(generation) || BigInt(generation) <= BigInt(expectedGeneration))
+            throw new Error('项目操作缺少已提交代数，请核对原操作');
+          // This read follows the original committed receipt. It never changes
+          // the generation used by the POST or adopts an unrelated later epoch.
+          const snapshot = await this.workspaceSyncClient.getSnapshot();
+          if (snapshot.generation !== generation)
+            throw new Error('项目在操作完成后再次变化，请重新载入工作区');
+          const applied = await this.applyWorkspaceSyncSnapshot(projectId, snapshot, {
+            replaceGeneration: { expectedGeneration },
+            notify: false,
+          });
+          if (!applied) throw new Error('项目目录替换失败，请重新载入工作区');
+          await onReplaced();
+          outbox.adoptReplacementGeneration(expectedGeneration, generation, snapshot.revision);
+          this.workspaceProjectGenerationByProject.set(projectId, generation);
+          this.notifyWorkspace(projectId, { recycleChanged: true });
+          return result;
+        } catch (error) {
+          if (started) {
+            // A lost response can hide a committed import. Preserve the original
+            // pending operation and freeze this editor until its receipt is checked.
+            try {
+              outbox.rejectGeneration('PROJECT_GENERATION_CHANGED');
+            } catch {
+              /* report original error */
+            }
+          }
+          throw error;
+        }
+      }),
+    );
+  }
   private async queueWorkspaceOperations(
     projectId: string,
     operations: WorkspaceSyncOperation[],
@@ -7268,6 +7523,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       transactionId,
       clientId,
       baseRevision: outbox.getRevision(),
+      expectedGeneration: this.writableWorkspaceGeneration(projectId, outbox),
       operations,
     };
     const now = this.nextWorkspaceOperationTimestamp();
@@ -7277,6 +7533,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       transactionId,
       aggregateIds,
       state: 'pending',
+      expectedGeneration: command.expectedGeneration,
       payload: command,
       localRevisions,
       attempts: 0,
@@ -7303,6 +7560,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       transactionId,
       clientId: await this.getWorkspaceSyncClientId(projectId),
       baseRevision: outbox.getRevision(),
+      expectedGeneration: this.writableWorkspaceGeneration(projectId, outbox),
       operations,
     };
     const now = this.nextWorkspaceOperationTimestamp();
@@ -7312,6 +7570,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       transactionId,
       aggregateIds: [...new Set(Object.keys(localRevisions))],
       state: 'preparing',
+      expectedGeneration: command.expectedGeneration,
       payload: command,
       localRevisions,
       attempts: 0,
@@ -7341,37 +7600,20 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     outbox: WorkspaceSyncOutbox,
   ): Promise<void> {
     const records = await readOutboxMetadata(this.syncPersistence!, projectId);
-    // Older clients queued generated DB snapshots as ordinary documents. Preserve
-    // the local cache and discard only commands consisting entirely of these upserts.
-    for (const metadata of records) {
-      if (
-        !metadata.aggregateIds.length ||
-        !metadata.aggregateIds.every(isLocodeDatabaseSnapshotFileName)
-      )
-        continue;
-      const record = await readOutboxRecord(this.syncPersistence!, projectId, metadata.id);
-      const command = record?.payload as WorkspaceSyncCommitCommand | undefined;
-      if (
-        !command?.operations.length ||
-        !command.operations.every(
-          (operation) =>
-            operation.kind === 'upsert' &&
-            operation.fileType === 'db' &&
-            typeof operation.node?.name === 'string' &&
-            isLocodeDatabaseSnapshotFileName(operation.node.name) &&
-            isLocodeDatabaseSnapshotFileName(operation.nodeId),
-        )
-      )
-        continue;
-      await this.syncPersistence!.deleteOutboxRecord(projectId, metadata.id);
-      for (const id of metadata.aggregateIds)
-        await this.syncPersistence!.deleteFileSyncState(projectId, id);
-      await this.removeDraftLinks(projectId, metadata.aggregateIds);
-    }
     for (const metadata of records.filter((candidate) => candidate.state === 'preparing')) {
       const record = await readOutboxRecord(this.syncPersistence!, projectId, metadata.id);
       if (!record || record.state !== 'preparing') continue;
       const command = record.payload as WorkspaceSyncCommitCommand;
+      if (
+        !isProjectCounter(record.expectedGeneration) ||
+        !isProjectCounter(command.expectedGeneration)
+      )
+        outbox.rejectGeneration('PROJECT_GENERATION_REQUIRED');
+      if (
+        record.expectedGeneration !== command.expectedGeneration ||
+        command.expectedGeneration !== outbox.getGeneration()
+      )
+        outbox.rejectGeneration('PROJECT_GENERATION_CHANGED');
       const deleteOnly = command.operations.every((operation) => operation.kind === 'delete');
       const localNodes = await Promise.all(
         (deleteOnly

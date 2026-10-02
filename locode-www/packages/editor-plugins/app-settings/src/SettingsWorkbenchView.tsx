@@ -67,6 +67,7 @@ type SettingsFormValues = {
 type SettingsViewState = SettingsFormValues & {
   configuration?: SettingsConfiguration;
   projectRevision: string;
+  generation: string;
   topUnit: string;
   logoPreviewUrl: string;
 };
@@ -303,6 +304,7 @@ function normalizeSettingsState(
     imPlacement: readApplicationImConfig(baseData).placement,
     configuration: { appSetUp: baseData },
     projectRevision: typeof record.projectRevision === 'string' ? record.projectRevision : '',
+    generation: typeof record.generation === 'string' ? record.generation : '',
     logLevel: normalizeLogLevel(setup.logLevel),
     loginPage: pickString(setup, 'loginPage'),
     powerLimit: parseBoolean(setup.powerLimit),
@@ -321,6 +323,7 @@ function buildSavePayload(
   values: SettingsFormValues,
   topUnit: string,
   projectRevision: string,
+  generation: string,
   original?: SettingsConfiguration,
 ): Record<string, unknown> {
   if (!/^\d+$/.test(projectRevision)) {
@@ -336,6 +339,7 @@ function buildSavePayload(
   return {
     ...baseData,
     projectRevision,
+    generation,
     ...mergeSettingsConfiguration(
       original,
       baseData,
@@ -763,6 +767,7 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
           nextValues,
           topUnit,
           settingsState?.projectRevision ?? '',
+          settingsState?.generation ?? '',
           settingsState?.configuration,
         ),
       );

@@ -1,0 +1,7 @@
+{
+  "docId": "doc-plan",
+  "docName": "计划",
+  "applicationId": "SourceA",
+  "docType": "plan",
+  "docContent": "测试计划：api-query 出现在普通 Markdown 正文。\n"
+}

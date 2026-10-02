@@ -1,6 +1,7 @@
 package net.locode.platform.application.controller;
 
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONArray;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -8,6 +9,7 @@ import net.locode.platform.application.dto.GitConfigUpdateRequest;
 import net.locode.platform.application.dto.GitConfigView;
 import net.locode.platform.application.dto.GitConnectionTestResult;
 import net.locode.platform.application.service.GitConfigManager;
+import net.locode.platform.application.service.ProjectGitManager;
 import net.locode.platform.application.utils.GitConfigValidator;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
@@ -16,12 +18,70 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
 
-@Tag(name = "项目Git版本管理", description = "HTTP Token配置与只读连接诊断")
+@Tag(name = "项目Git版本管理", description = "HTTP Token配置、全量研发快照与固定提交读取")
 @Controller
 @RequestMapping("/app/git")
 public class GitVersionController extends BaseController {
     @Autowired
     private GitConfigManager gitConfigManager;
+    @Autowired
+    private ProjectGitManager projectGitManager;
+
+    @Operation(summary = "读取当前项目Git状态")
+    @GetMapping("/{applicationId}/status")
+    @WrapUpResponseBody
+    public JSONObject getStatus(@PathVariable String applicationId, HttpServletRequest request) throws Exception {
+        return projectGitManager.status(applicationId, SessionDataUtils.assertGetSessionUser(request));
+    }
+
+    @Operation(summary = "读取研发分支历史", description = "只读完整提交，不改变HEAD或工作区")
+    @GetMapping("/{applicationId}/commits")
+    @WrapUpResponseBody
+    public JSONArray getCommits(@PathVariable String applicationId, @RequestParam(defaultValue = "30") int limit,
+                               HttpServletRequest request) throws Exception {
+        return projectGitManager.commits(applicationId, limit, SessionDataUtils.assertGetSessionUser(request));
+    }
+
+    @Operation(summary = "读取固定完整提交的归档清单")
+    @GetMapping("/{applicationId}/commits/{commitId}")
+    @WrapUpResponseBody
+    public JSONObject getCommit(@PathVariable String applicationId, @PathVariable String commitId,
+                                HttpServletRequest request) throws Exception {
+        return projectGitManager.commit(applicationId, commitId, SessionDataUtils.assertGetSessionUser(request));
+    }
+
+    @Operation(summary = "读取固定提交中的原始文件文本", description = "只允许清单中的相对文件路径，不解析或转换业务正文")
+    @GetMapping("/{applicationId}/commits/{commitId}/files")
+    @WrapUpResponseBody
+    public JSONObject getFile(@PathVariable String applicationId, @PathVariable String commitId, @RequestParam String path,
+                          HttpServletRequest request) throws Exception {
+        return JSONObject.of("path", path, "text", projectGitManager.file(applicationId, commitId, path, SessionDataUtils.assertGetSessionUser(request)));
+    }
+
+    @Operation(summary = "比较两个完整提交的文件差异")
+    @GetMapping("/{applicationId}/diffs")
+    @WrapUpResponseBody
+    public JSONArray getDiff(@PathVariable String applicationId, @RequestParam String oldCommit,
+                            @RequestParam String newCommit, HttpServletRequest request) throws Exception {
+        return projectGitManager.diff(applicationId, oldCommit, newCommit, SessionDataUtils.assertGetSessionUser(request));
+    }
+
+    @Operation(summary = "预览全量研发快照", description = "只读冻结计划，不写Git或持久操作")
+    @PostMapping("/{applicationId}/snapshot-plans")
+    @WrapUpResponseBody
+    public JSONObject snapshotPlan(@PathVariable String applicationId, @RequestBody(required = false) JSONObject unexpectedBody,
+                                   HttpServletRequest request) throws Exception {
+        if (unexpectedBody != null) throw GitConfigValidator.error("invalid_request");
+        return projectGitManager.snapshotPlan(applicationId, SessionDataUtils.assertGetSessionUser(request));
+    }
+
+    @Operation(summary = "保存原计划的全量研发快照", description = "固定内容、父提交与幂等键，返回持久操作回执")
+    @PostMapping("/{applicationId}/snapshots")
+    @WrapUpResponseBody
+    public JSONObject snapshot(@PathVariable String applicationId, @RequestBody JSONObject command,
+                               HttpServletRequest request) throws Exception {
+        return projectGitManager.snapshot(applicationId, command, SessionDataUtils.assertGetSessionUser(request));
+    }
 
     @Operation(summary = "读取项目Git配置", description = "只返回公开配置与凭据状态")
     @GetMapping("/{applicationId}/config")

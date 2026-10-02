@@ -14,6 +14,7 @@ import net.locode.platform.application.dao.ModuleInfoDao;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.application.service.ApplicationManager;
+import net.locode.platform.application.service.ProjectWriteGateManager;
 import net.locode.platform.application.utils.ApplicationConfigurationFields;
 import net.locode.platform.dde.dao.RolePowerDao;
 import net.locode.platform.dde.po.RolePower;
@@ -60,6 +61,9 @@ public class ApplicationManagerImpl implements ApplicationManager {
 
     @Autowired
     private ApplicationInfoDao applicationInfoDao;
+
+    @Autowired
+    private ProjectWriteGateManager projectWriteGateManager;
 
     @Autowired
     private ModuleInfoDao moduleInfoDao;
@@ -241,7 +245,16 @@ public class ApplicationManagerImpl implements ApplicationManager {
     }
 
     @Override
-    public void updateApplicationInfo(ApplicationInfo applicationInfo, UserInfo currentUser) {
+    public void updateApplicationInfo(ApplicationInfo applicationInfo, String expectedGeneration, UserInfo currentUser) {
+        projectWriteGateManager.execute(applicationInfo.getApplicationId(), expectedGeneration, currentUser,
+                ProjectWriteGateManager.WriteMode.CONTENT, () -> {
+                    updateLockedApplicationInfo(applicationInfo, currentUser);
+                    return null;
+                });
+        applicationInfo.setProjectRevision(Long.parseLong(projectWriteGateManager.projectState(applicationInfo.getApplicationId()).getString("projectRevision")));
+    }
+
+    private void updateLockedApplicationInfo(ApplicationInfo applicationInfo, UserInfo currentUser) {
         ApplicationInfo existing = applicationInfoDao.getApplicationForUpdate(applicationInfo.getApplicationId());
         if (existing == null) {
             throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.application_not_found"));
@@ -280,13 +293,12 @@ public class ApplicationManagerImpl implements ApplicationManager {
             }
         }
         if (fields.isEmpty()) return;
-        long next = ApplicationConfigurationFields.nextRevision(expected);
         existing.setLastUpdator(currentUser.getUserCode()); existing.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         if (applicationInfoDao.updateApplicationInfoFields(existing, fields, expected) != 1) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.application_config.revision_conflict"));
         }
-        applicationInfo.setProjectRevision(next);
+        projectWriteGateManager.markChanged(existing.getApplicationId());
     }
 
     @Override
@@ -351,11 +363,11 @@ public class ApplicationManagerImpl implements ApplicationManager {
 
     @Override
     public void updateApplicationFrontendConfig(String applicationId, JSONObject appSetUp,
-                                                 Long expectedProjectRevision, UserInfo currentUser) {
+                                                 Long expectedProjectRevision, String expectedGeneration, UserInfo currentUser) {
         ApplicationInfo patch = new ApplicationInfo();
         patch.setApplicationId(applicationId); patch.setAppSetUp(appSetUp);
         patch.setProjectRevision(expectedProjectRevision);
-        updateApplicationInfo(patch, currentUser);
+        updateApplicationInfo(patch, expectedGeneration, currentUser);
     }
 
     @Override

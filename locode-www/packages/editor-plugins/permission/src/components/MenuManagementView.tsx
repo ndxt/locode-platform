@@ -17,6 +17,8 @@ import type { InputRef } from 'antd';
 import {
   getFileOptionRuntimeId,
   getPluginStorageAccess,
+  projectWriteHeaders,
+  type PluginBackendRequestOptions,
   type PluginContext,
   type PluginFileOption,
   type PluginFileSystemService,
@@ -108,16 +110,14 @@ interface MenuDropTarget {
   depth: number;
 }
 
-export interface BackendRequestOptions {
-  method?: string;
-  query?: Record<string, unknown>;
-  body?: unknown;
-}
+export type BackendRequestOptions = PluginBackendRequestOptions;
 
 export interface BackendAccess {
   applicationId?: string | undefined;
   topUnit?: string | undefined;
   userCode?: string | undefined;
+  captureProjectGeneration?: (() => string | undefined) | undefined;
+  expectedGeneration?: string | undefined;
   canRequest: () => boolean;
   request: <T>(path: string, options?: BackendRequestOptions) => Promise<T> | undefined;
 }
@@ -978,12 +978,21 @@ function createDraftMenuItem(parentId: string | null, order: number): Permission
   };
 }
 
-export function setPermissionMenuSubtreeVisibility(item: PermissionMenuItem, visible: boolean): PermissionMenuItem {
+export function setPermissionMenuSubtreeVisibility(
+  item: PermissionMenuItem,
+  visible: boolean,
+): PermissionMenuItem {
   return {
     ...item,
     visible,
     status: visible ? 'enabled' : 'hidden',
-    ...(item.children ? { children: item.children.map((child) => setPermissionMenuSubtreeVisibility(child, visible)) } : {}),
+    ...(item.children
+      ? {
+          children: item.children.map((child) =>
+            setPermissionMenuSubtreeVisibility(child, visible),
+          ),
+        }
+      : {}),
   };
 }
 
@@ -1008,7 +1017,9 @@ function itemFromDraft(base: PermissionMenuItem, draft: MenuFormValues): Permiss
     remark: draft.remark.trim(),
   };
 
-  return base.visible === visible ? nextItem : setPermissionMenuSubtreeVisibility(nextItem, visible);
+  return base.visible === visible
+    ? nextItem
+    : setPermissionMenuSubtreeVisibility(nextItem, visible);
 }
 
 function getBackendApplicationId(backendAccess: BackendAccess): string | undefined {
@@ -1078,7 +1089,20 @@ async function requestBackend<T>(
   path: string,
   options?: BackendRequestOptions,
 ): Promise<T> {
-  const result = backendAccess.request<T>(path, options);
+  const result = backendAccess.request<T>(
+    path,
+    options?.method && options.method !== 'GET'
+      ? {
+          ...options,
+          headers: {
+            ...options.headers,
+            ...projectWriteHeaders(
+              backendAccess.expectedGeneration ?? backendAccess.captureProjectGeneration?.(),
+            ),
+          },
+        }
+      : options,
+  );
   if (!result) {
     throw new Error('当前环境不支持后台接口请求。');
   }
@@ -1464,7 +1488,10 @@ export function buildPageFileOptions(rawOptions: unknown[]): PageFileOption[] {
         value,
         nodeId: rawValue || undefined,
         filePath: filePath || path || rawValue || value,
-        searchText: [label, filePath, rawValue, path, value].filter(Boolean).join(' ').toLowerCase(),
+        searchText: [label, filePath, rawValue, path, value]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase(),
       };
     })
     .filter((option): option is PageFileOption => Boolean(option));
@@ -1556,6 +1583,7 @@ export function MenuManagementView({
       applicationId: backendApplicationId,
       topUnit: backendTopUnit,
       userCode: backendUserCode,
+      captureProjectGeneration: () => context.backend?.captureProjectGeneration?.(),
       canRequest: () => backendCanRequest,
       request: <T,>(path: string, options?: BackendRequestOptions) => {
         const request = backendRequestRef.current;
@@ -1618,10 +1646,13 @@ export function MenuManagementView({
     pageOptionsError = `页面列表读取失败：${error instanceof Error ? error.message : String(error)}`;
   }
   const pageFileOptionMap = useMemo(
-    () => new Map(pageFileOptions.flatMap((option) => [
-      [option.value, option] as const,
-      ...(option.nodeId ? [[option.nodeId, option] as const] : []),
-    ])),
+    () =>
+      new Map(
+        pageFileOptions.flatMap((option) => [
+          [option.value, option] as const,
+          ...(option.nodeId ? [[option.nodeId, option] as const] : []),
+        ]),
+      ),
     [pageFileOptions],
   );
   const componentFileOptions = useMemo(() => {
@@ -2153,42 +2184,43 @@ export function MenuManagementView({
     savingMenuRef.current = true;
     setSavingMenu(true);
     try {
-    const nextItem = itemFromDraft(selectedMenu, draft);
-    const nextMenus = saveMenuItem(menus, nextItem, nextItem.parentId);
-    if (menuDataSource === 'backend') {
-      if (!backendApplicationId) {
-        notifyWarning('当前环境缺少应用 ID，无法保存业务模块。');
-        return false;
-      }
-      try {
-        const itemsToSave = selectedMenu.visible === nextItem.visible
-          ? [nextItem]
-          : flattenPermissionMenus([nextItem]);
-        for (const item of itemsToSave) {
-          const error = getMenuPageBindingError(item.component, pageFileOptions);
-          if (error) throw new Error(`${item.name}：${error}`);
+      const nextItem = itemFromDraft(selectedMenu, draft);
+      const nextMenus = saveMenuItem(menus, nextItem, nextItem.parentId);
+      if (menuDataSource === 'backend') {
+        if (!backendApplicationId) {
+          notifyWarning('当前环境缺少应用 ID，无法保存业务模块。');
+          return false;
         }
-        for (const item of itemsToSave) {
-          await updateBackendMenuModule(backendAccess, backendApplicationId, item);
+        try {
+          const itemsToSave =
+            selectedMenu.visible === nextItem.visible
+              ? [nextItem]
+              : flattenPermissionMenus([nextItem]);
+          for (const item of itemsToSave) {
+            const error = getMenuPageBindingError(item.component, pageFileOptions);
+            if (error) throw new Error(`${item.name}：${error}`);
+          }
+          for (const item of itemsToSave) {
+            await updateBackendMenuModule(backendAccess, backendApplicationId, item);
+          }
+        } catch (error) {
+          notifyWarning(
+            error instanceof Error && error.message
+              ? `保存业务失败：${error.message}`
+              : '保存业务失败。',
+          );
+          return false;
         }
-      } catch (error) {
-        notifyWarning(
-          error instanceof Error && error.message
-            ? `保存业务失败：${error.message}`
-            : '保存业务失败。',
-        );
-        return false;
       }
-    }
 
-    setMenus(nextMenus);
-    setSelectedId(nextItem.id);
-    if (nextItem.parentId) {
-      setExpandedIds((previous) => new Set(previous).add(nextItem.parentId ?? ''));
-    }
-    await persistMenuFile(nextMenus, menuRoleGrants);
-    notifySuccess(`已保存「${nextItem.name}」配置。`);
-    return true;
+      setMenus(nextMenus);
+      setSelectedId(nextItem.id);
+      if (nextItem.parentId) {
+        setExpandedIds((previous) => new Set(previous).add(nextItem.parentId ?? ''));
+      }
+      await persistMenuFile(nextMenus, menuRoleGrants);
+      notifySuccess(`已保存「${nextItem.name}」配置。`);
+      return true;
     } finally {
       savingMenuRef.current = false;
       setSavingMenu(false);
@@ -2217,519 +2249,569 @@ export function MenuManagementView({
   }, [selectedMenu]);
 
   return (
-    <section className="permission-page permission-menu-page" aria-busy={savingMenu} style={{ position: 'relative' }}>
+    <section
+      className="permission-page permission-menu-page"
+      aria-busy={savingMenu}
+      style={{ position: 'relative' }}
+    >
       {savingMenu && (
-        <div role="status" style={{ position: 'absolute', inset: 0, zIndex: 100, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, background: 'rgba(255, 255, 255, 0.65)' }}>
+        <div
+          role="status"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            zIndex: 100,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 12,
+            background: 'rgba(255, 255, 255, 0.65)',
+          }}
+        >
           <Spin />
           <span>正在保存菜单及下级配置，请稍候…</span>
         </div>
       )}
       <div inert={savingMenu} style={{ display: 'contents' }}>
-      <ResizableSplitPane
-        className="permission-menu-workspace"
-        defaultLeftWidth={640}
-        minLeftWidth={360}
-        minRightWidth={500}
-        resizerLabel="调整业务列表宽度"
-        left={
-          <div className="permission-menu-list">
-            <div className="permission-section-title">
-              <span>业务列表</span>
-              <div className="permission-menu-list__tools">
-                <Input
-                  size="small"
-                  allowClear
-                  className="permission-menu-list__search"
-                  placeholder="搜索业务、路由或文件"
-                  prefix={<Search size={13} />}
-                  value={menuKeyword}
-                  onChange={(event) => setMenuKeyword(event.target.value)}
-                />
-                <Tooltip title="新增业务">
-                  <Button
+        <ResizableSplitPane
+          className="permission-menu-workspace"
+          defaultLeftWidth={640}
+          minLeftWidth={360}
+          minRightWidth={500}
+          resizerLabel="调整业务列表宽度"
+          left={
+            <div className="permission-menu-list">
+              <div className="permission-section-title">
+                <span>业务列表</span>
+                <div className="permission-menu-list__tools">
+                  <Input
                     size="small"
-                    className="permission-role-list__create permission-action--primary"
-                    icon={<Plus size={14} />}
-                    aria-label="新增业务"
-                    onClick={() => {
-                      void handleCreateRoot();
-                    }}
+                    allowClear
+                    className="permission-menu-list__search"
+                    placeholder="搜索业务、路由或文件"
+                    prefix={<Search size={13} />}
+                    value={menuKeyword}
+                    onChange={(event) => setMenuKeyword(event.target.value)}
                   />
-                </Tooltip>
+                  <Tooltip title="新增业务">
+                    <Button
+                      size="small"
+                      className="permission-role-list__create permission-action--primary"
+                      icon={<Plus size={14} />}
+                      aria-label="新增业务"
+                      onClick={() => {
+                        void handleCreateRoot();
+                      }}
+                    />
+                  </Tooltip>
+                </div>
               </div>
-            </div>
-            <div className="permission-menu-table">
-              <div className="permission-menu-table__head">
-                <span>业务名称</span>
-                <span>状态</span>
-                <span>路由</span>
-                <span>业务页面</span>
-                <span>操作</span>
-              </div>
-              <div ref={menuTableBodyRef} className="permission-menu-table__body">
-                {menuListLoading ? (
-                  <div className="permission-menu-table__empty">
-                    <Spin size="small" />
-                    <span>业务加载中...</span>
-                  </div>
-                ) : visibleRows.length === 0 ? (
-                  <div className="permission-menu-table__empty">
-                    <span>{menuKeyword.trim() ? '未找到匹配业务。' : '暂无业务。'}</span>
-                    <Tooltip title="新增根业务">
-                      <Button
-                        size="small"
-                        type="primary"
-                        icon={<Plus size={13} />}
-                        onClick={() => {
-                          void handleCreateRoot();
-                        }}
-                      >
-                        新增根业务
-                      </Button>
-                    </Tooltip>
-                  </div>
-                ) : null}
-                {visibleRows.map(({ item, depth }, rowIndex) => {
-                  const row = { item, depth };
-                  const Icon = getMenuIcon(item);
-                  const isExpanded = expandedIds.has(item.id);
-                  const hasChildren = Boolean(item.children?.length);
-                  const isSelected = selectedMenu?.id === item.id;
-                  const isPendingCreateRow = pendingCreateId === item.id;
-                  const activeDropPosition =
-                    !isPendingCreateRow && dropTarget?.targetId === item.id
-                      ? dropTarget.position
-                      : null;
-                  const rowStyle =
-                    activeDropPosition && dropTarget
-                      ? ({
-                          '--permission-drop-indent': `${dropTarget.depth * 18 + 10}px`,
-                        } as CSSProperties)
-                      : undefined;
-
-                  return (
-                    <div
-                      key={`${item.id}-${rowIndex}`}
-                      data-menu-id={item.id}
-                      className={`permission-menu-table__row ${
-                        isSelected ? 'permission-menu-table__row--selected' : ''
-                      } ${
-                        activeDropPosition
-                          ? `permission-menu-table__row--drop-${activeDropPosition}`
-                          : ''
-                      } ${draggedMenuId === item.id ? 'permission-menu-table__row--dragging' : ''} ${
-                        isPendingCreateRow ? 'permission-menu-table__row--pending-create' : ''
-                      }`}
-                      style={rowStyle}
-                      draggable={!isPendingCreateRow}
-                      onDragStart={(event) => {
-                        if (isPendingCreateRow) {
-                          event.preventDefault();
-                          return;
-                        }
-                        if (pendingCreateId) {
-                          event.preventDefault();
-                          notifyWarning('请先完成或取消当前新增业务，再调整业务顺序。');
-                          return;
-                        }
-                        if (menuKeyword.trim()) {
-                          event.preventDefault();
-                          notifyWarning('请清空搜索后再拖拽调整业务位置。');
-                          return;
-                        }
-                        event.dataTransfer.effectAllowed = 'move';
-                        event.dataTransfer.setData('text/plain', item.id);
-                        setDraggedMenuId(item.id);
-                      }}
-                      onDragOver={(event) => {
-                        if (!draggedMenuId || draggedMenuId === item.id || isPendingCreateRow) {
-                          return;
-                        }
-                        event.preventDefault();
-                        event.dataTransfer.dropEffect = 'move';
-                        setDropTarget(resolveMenuDropTarget(event, row));
-                      }}
-                      onDragLeave={() => {
-                        setDropTarget((previous) =>
-                          previous?.targetId === item.id ? null : previous,
-                        );
-                      }}
-                      onDrop={(event) => {
-                        event.preventDefault();
-                        void handleDropMove(resolveMenuDropTarget(event, row));
-                      }}
-                      onDragEnd={() => {
-                        setDraggedMenuId(null);
-                        setDropTarget(null);
-                      }}
-                      onClick={() => setSelectedId(item.id)}
-                    >
-                      <div className="permission-menu-table__name">
-                        <span style={{ width: depth * 18, flexShrink: 0 }} />
-                        <span className="permission-menu-table__drag-handle" title="拖拽排序">
-                          <GripVertical size={13} />
-                        </span>
-                        <Icon
-                          size={15}
-                          className={
-                            item.children?.length
-                              ? 'permission-menu-table__folder-icon'
-                              : 'permission-menu-table__item-icon'
-                          }
-                        />
-                        {isPendingCreateRow ? (
-                          <Input
-                            ref={pendingCreateInputRef}
-                            size="small"
-                            className="permission-menu-table__create-input"
-                            value={pendingCreateName}
-                            placeholder="输入业务名称，回车保存"
-                            onClick={(event) => event.stopPropagation()}
-                            onChange={(event) => setPendingCreateName(event.target.value)}
-                            onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
-                              if (event.key === 'Enter') {
-                                event.preventDefault();
-                                event.stopPropagation();
-                                void handleCommitPendingCreate();
-                                return;
-                              }
-                              if (event.key === 'Escape') {
-                                event.preventDefault();
-                                event.stopPropagation();
-                                handleCancelPendingCreate();
-                              }
-                            }}
-                          />
-                        ) : (
-                          <span className="permission-menu-table__text">{item.name}</span>
-                        )}
-                        <Tooltip
-                          title={hasChildren ? (isExpanded ? '收起子业务' : '展开子业务') : ''}
+              <div className="permission-menu-table">
+                <div className="permission-menu-table__head">
+                  <span>业务名称</span>
+                  <span>状态</span>
+                  <span>路由</span>
+                  <span>业务页面</span>
+                  <span>操作</span>
+                </div>
+                <div ref={menuTableBodyRef} className="permission-menu-table__body">
+                  {menuListLoading ? (
+                    <div className="permission-menu-table__empty">
+                      <Spin size="small" />
+                      <span>业务加载中...</span>
+                    </div>
+                  ) : visibleRows.length === 0 ? (
+                    <div className="permission-menu-table__empty">
+                      <span>{menuKeyword.trim() ? '未找到匹配业务。' : '暂无业务。'}</span>
+                      <Tooltip title="新增根业务">
+                        <Button
+                          size="small"
+                          type="primary"
+                          icon={<Plus size={13} />}
+                          onClick={() => {
+                            void handleCreateRoot();
+                          }}
                         >
-                          <Button
-                            size="small"
-                            className="permission-menu-table__expand"
-                            disabled={!hasChildren}
-                            icon={
-                              hasChildren ? (
-                                isExpanded ? (
-                                  <ChevronDown size={13} />
-                                ) : (
-                                  <ChevronRight size={13} />
-                                )
-                              ) : null
+                          新增根业务
+                        </Button>
+                      </Tooltip>
+                    </div>
+                  ) : null}
+                  {visibleRows.map(({ item, depth }, rowIndex) => {
+                    const row = { item, depth };
+                    const Icon = getMenuIcon(item);
+                    const isExpanded = expandedIds.has(item.id);
+                    const hasChildren = Boolean(item.children?.length);
+                    const isSelected = selectedMenu?.id === item.id;
+                    const isPendingCreateRow = pendingCreateId === item.id;
+                    const activeDropPosition =
+                      !isPendingCreateRow && dropTarget?.targetId === item.id
+                        ? dropTarget.position
+                        : null;
+                    const rowStyle =
+                      activeDropPosition && dropTarget
+                        ? ({
+                            '--permission-drop-indent': `${dropTarget.depth * 18 + 10}px`,
+                          } as CSSProperties)
+                        : undefined;
+
+                    return (
+                      <div
+                        key={`${item.id}-${rowIndex}`}
+                        data-menu-id={item.id}
+                        className={`permission-menu-table__row ${
+                          isSelected ? 'permission-menu-table__row--selected' : ''
+                        } ${
+                          activeDropPosition
+                            ? `permission-menu-table__row--drop-${activeDropPosition}`
+                            : ''
+                        } ${draggedMenuId === item.id ? 'permission-menu-table__row--dragging' : ''} ${
+                          isPendingCreateRow ? 'permission-menu-table__row--pending-create' : ''
+                        }`}
+                        style={rowStyle}
+                        draggable={!isPendingCreateRow}
+                        onDragStart={(event) => {
+                          if (isPendingCreateRow) {
+                            event.preventDefault();
+                            return;
+                          }
+                          if (pendingCreateId) {
+                            event.preventDefault();
+                            notifyWarning('请先完成或取消当前新增业务，再调整业务顺序。');
+                            return;
+                          }
+                          if (menuKeyword.trim()) {
+                            event.preventDefault();
+                            notifyWarning('请清空搜索后再拖拽调整业务位置。');
+                            return;
+                          }
+                          event.dataTransfer.effectAllowed = 'move';
+                          event.dataTransfer.setData('text/plain', item.id);
+                          setDraggedMenuId(item.id);
+                        }}
+                        onDragOver={(event) => {
+                          if (!draggedMenuId || draggedMenuId === item.id || isPendingCreateRow) {
+                            return;
+                          }
+                          event.preventDefault();
+                          event.dataTransfer.dropEffect = 'move';
+                          setDropTarget(resolveMenuDropTarget(event, row));
+                        }}
+                        onDragLeave={() => {
+                          setDropTarget((previous) =>
+                            previous?.targetId === item.id ? null : previous,
+                          );
+                        }}
+                        onDrop={(event) => {
+                          event.preventDefault();
+                          void handleDropMove(resolveMenuDropTarget(event, row));
+                        }}
+                        onDragEnd={() => {
+                          setDraggedMenuId(null);
+                          setDropTarget(null);
+                        }}
+                        onClick={() => setSelectedId(item.id)}
+                      >
+                        <div className="permission-menu-table__name">
+                          <span style={{ width: depth * 18, flexShrink: 0 }} />
+                          <span className="permission-menu-table__drag-handle" title="拖拽排序">
+                            <GripVertical size={13} />
+                          </span>
+                          <Icon
+                            size={15}
+                            className={
+                              item.children?.length
+                                ? 'permission-menu-table__folder-icon'
+                                : 'permission-menu-table__item-icon'
                             }
-                            aria-label={
-                              hasChildren ? (isExpanded ? '收起子业务' : '展开子业务') : '无子业务'
-                            }
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              handleToggleExpand(item.id);
-                            }}
                           />
-                        </Tooltip>
-                      </div>
-                      <span>
-                        {isPendingCreateRow ? (
-                          <span className="permission-status permission-status--pending">
-                            待保存
-                          </span>
-                        ) : (
-                          <span className={`permission-status permission-status--${item.status}`}>
-                            {STATUS_LABELS[item.status]}
-                          </span>
-                        )}
-                      </span>
-                      <span className="permission-menu-table__route">
-                        {isPendingCreateRow ? '-' : item.route || '-'}
-                      </span>
-                      <span className="permission-menu-table__file" title={item.component || '-'}>
-                        {isPendingCreateRow
-                          ? '-'
-                          : (pageFileOptionMap.get(item.component)?.label ??
-                            getMenuFileName(item.component))}
-                      </span>
-                      <span className="permission-menu-table__row-actions">
-                        {isPendingCreateRow ? (
-                          <>
-                            <Tooltip title="保存新增业务">
-                              <Button
-                                size="small"
-                                className="permission-action--primary"
-                                icon={<Check size={13} />}
-                                aria-label="保存新增业务"
-                                onClick={(event) => {
+                          {isPendingCreateRow ? (
+                            <Input
+                              ref={pendingCreateInputRef}
+                              size="small"
+                              className="permission-menu-table__create-input"
+                              value={pendingCreateName}
+                              placeholder="输入业务名称，回车保存"
+                              onClick={(event) => event.stopPropagation()}
+                              onChange={(event) => setPendingCreateName(event.target.value)}
+                              onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
+                                if (event.key === 'Enter') {
+                                  event.preventDefault();
                                   event.stopPropagation();
                                   void handleCommitPendingCreate();
-                                }}
-                              />
-                            </Tooltip>
-                            <Tooltip title="取消新增">
-                              <Button
-                                size="small"
-                                className="permission-action--danger"
-                                icon={<X size={13} />}
-                                aria-label="取消新增"
-                                onClick={(event) => {
+                                  return;
+                                }
+                                if (event.key === 'Escape') {
+                                  event.preventDefault();
                                   event.stopPropagation();
                                   handleCancelPendingCreate();
-                                }}
-                              />
-                            </Tooltip>
-                          </>
-                        ) : (
-                          <>
-                            <Tooltip title="新增同级业务">
-                              <Button
-                                size="small"
-                                className="permission-action--primary"
-                                icon={<Plus size={13} />}
-                                aria-label="新增同级业务"
-                                onClick={(event) => {
-                                  event.stopPropagation();
-                                  void handleCreateSibling(item);
-                                }}
-                              />
-                            </Tooltip>
-                            <Tooltip title="新增子业务">
-                              <Button
-                                size="small"
-                                className="permission-action--primary"
-                                icon={<CirclePlus size={13} />}
-                                aria-label="新增子业务"
-                                onClick={(event) => {
-                                  event.stopPropagation();
-                                  void handleCreateChild(item);
-                                }}
-                              />
-                            </Tooltip>
-                            <Tooltip title="删除">
-                              <Popconfirm
-                                title={`确认删除业务“${item.name}”吗？`}
-                                okText="删除"
-                                cancelText="取消"
-                                onConfirm={(event) => {
-                                  event?.stopPropagation();
-                                  return handleDelete(item);
-                                }}
-                                onPopupClick={(event) => event.stopPropagation()}
-                              >
+                                }
+                              }}
+                            />
+                          ) : (
+                            <span className="permission-menu-table__text">{item.name}</span>
+                          )}
+                          <Tooltip
+                            title={hasChildren ? (isExpanded ? '收起子业务' : '展开子业务') : ''}
+                          >
+                            <Button
+                              size="small"
+                              className="permission-menu-table__expand"
+                              disabled={!hasChildren}
+                              icon={
+                                hasChildren ? (
+                                  isExpanded ? (
+                                    <ChevronDown size={13} />
+                                  ) : (
+                                    <ChevronRight size={13} />
+                                  )
+                                ) : null
+                              }
+                              aria-label={
+                                hasChildren
+                                  ? isExpanded
+                                    ? '收起子业务'
+                                    : '展开子业务'
+                                  : '无子业务'
+                              }
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                handleToggleExpand(item.id);
+                              }}
+                            />
+                          </Tooltip>
+                        </div>
+                        <span>
+                          {isPendingCreateRow ? (
+                            <span className="permission-status permission-status--pending">
+                              待保存
+                            </span>
+                          ) : (
+                            <span className={`permission-status permission-status--${item.status}`}>
+                              {STATUS_LABELS[item.status]}
+                            </span>
+                          )}
+                        </span>
+                        <span className="permission-menu-table__route">
+                          {isPendingCreateRow ? '-' : item.route || '-'}
+                        </span>
+                        <span className="permission-menu-table__file" title={item.component || '-'}>
+                          {isPendingCreateRow
+                            ? '-'
+                            : (pageFileOptionMap.get(item.component)?.label ??
+                              getMenuFileName(item.component))}
+                        </span>
+                        <span className="permission-menu-table__row-actions">
+                          {isPendingCreateRow ? (
+                            <>
+                              <Tooltip title="保存新增业务">
+                                <Button
+                                  size="small"
+                                  className="permission-action--primary"
+                                  icon={<Check size={13} />}
+                                  aria-label="保存新增业务"
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    void handleCommitPendingCreate();
+                                  }}
+                                />
+                              </Tooltip>
+                              <Tooltip title="取消新增">
                                 <Button
                                   size="small"
                                   className="permission-action--danger"
-                                  icon={<Trash2 size={13} />}
-                                  aria-label="删除"
-                                  onClick={(event) => event.stopPropagation()}
+                                  icon={<X size={13} />}
+                                  aria-label="取消新增"
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    handleCancelPendingCreate();
+                                  }}
                                 />
-                              </Popconfirm>
-                            </Tooltip>
-                          </>
-                        )}
-                      </span>
-                    </div>
-                  );
-                })}
+                              </Tooltip>
+                            </>
+                          ) : (
+                            <>
+                              <Tooltip title="新增同级业务">
+                                <Button
+                                  size="small"
+                                  className="permission-action--primary"
+                                  icon={<Plus size={13} />}
+                                  aria-label="新增同级业务"
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    void handleCreateSibling(item);
+                                  }}
+                                />
+                              </Tooltip>
+                              <Tooltip title="新增子业务">
+                                <Button
+                                  size="small"
+                                  className="permission-action--primary"
+                                  icon={<CirclePlus size={13} />}
+                                  aria-label="新增子业务"
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    void handleCreateChild(item);
+                                  }}
+                                />
+                              </Tooltip>
+                              <Tooltip title="删除">
+                                <Popconfirm
+                                  title={`确认删除业务“${item.name}”吗？`}
+                                  okText="删除"
+                                  cancelText="取消"
+                                  onConfirm={(event) => {
+                                    event?.stopPropagation();
+                                    return handleDelete(item);
+                                  }}
+                                  onPopupClick={(event) => event.stopPropagation()}
+                                >
+                                  <Button
+                                    size="small"
+                                    className="permission-action--danger"
+                                    icon={<Trash2 size={13} />}
+                                    aria-label="删除"
+                                    onClick={(event) => event.stopPropagation()}
+                                  />
+                                </Popconfirm>
+                              </Tooltip>
+                            </>
+                          )}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             </div>
-          </div>
-        }
-        right={
-          <div className="permission-menu-detail">
-            <div className="permission-menu-detail__summary">
-              {selectedMenu ? (
-                <div className="permission-menu-detail__summary-main">
-                  <div className="permission-menu-detail__summary-title">
-                    <span>{isPendingCreateSelected ? '新建业务' : selectedMenu.name}</span>
+          }
+          right={
+            <div className="permission-menu-detail">
+              <div className="permission-menu-detail__summary">
+                {selectedMenu ? (
+                  <div className="permission-menu-detail__summary-main">
+                    <div className="permission-menu-detail__summary-title">
+                      <span>{isPendingCreateSelected ? '新建业务' : selectedMenu.name}</span>
+                    </div>
                   </div>
+                ) : (
+                  <span className="permission-menu-detail__summary-empty">暂无选中业务</span>
+                )}
+              </div>
+              {isPendingCreateSelected ? (
+                <div className="permission-menu-detail__empty">
+                  请在左侧业务列表输入业务名称，按 Enter 保存，或按 Esc 取消。
                 </div>
               ) : (
-                <span className="permission-menu-detail__summary-empty">暂无选中业务</span>
+                <Tabs
+                  activeKey={activeDetailTab}
+                  onChange={(key) => setActiveDetailTab(key as DetailTabKey)}
+                  tabBarExtraContent={
+                    activeDetailTab === 'basic' && selectedMenu ? (
+                      <div className="permission-role-tabs__actions">
+                        <Tooltip title="保存">
+                          <Button
+                            size="small"
+                            className="permission-action--primary"
+                            icon={<Check size={14} />}
+                            aria-label="保存"
+                            loading={savingMenu}
+                            onClick={() => {
+                              void menuForm
+                                .validateFields()
+                                .then(handleSaveDraft)
+                                .catch(() => undefined);
+                            }}
+                          />
+                        </Tooltip>
+                        <Tooltip title="重置">
+                          <Button
+                            size="small"
+                            className="permission-action--danger"
+                            icon={<RotateCcw size={14} />}
+                            aria-label="重置"
+                            onClick={handleResetDraft}
+                          />
+                        </Tooltip>
+                      </div>
+                    ) : null
+                  }
+                  items={[
+                    {
+                      key: 'basic',
+                      label: '基础信息',
+                      children: selectedMenu ? (
+                        <Form<MenuFormValues>
+                          form={menuForm}
+                          className="permission-menu-form"
+                          layout="vertical"
+                          onValuesChange={(changedValues: Partial<MenuFormValues>) =>
+                            updateDraft(changedValues)
+                          }
+                        >
+                          <Form.Item
+                            className="permission-menu-form__field"
+                            label="上级业务"
+                            name="parentId"
+                          >
+                            <Select options={parentOptions} />
+                          </Form.Item>
+                          <Form.Item
+                            className="permission-menu-form__switch"
+                            label="是否显示"
+                            name="visible"
+                            valuePropName="checked"
+                          >
+                            <Switch />
+                          </Form.Item>
+                          <Form.Item
+                            className="permission-menu-form__field"
+                            label="业务名称"
+                            name="name"
+                            rules={[
+                              { required: true, whitespace: true, message: '请输入业务名称' },
+                            ]}
+                          >
+                            <Input />
+                          </Form.Item>
+                          <Form.Item
+                            className="permission-menu-form__field"
+                            label="路由地址"
+                            name="route"
+                          >
+                            <Input />
+                          </Form.Item>
+                          <Form.Item
+                            className="permission-menu-form__field"
+                            label="业务页面"
+                            name="component"
+                            normalize={(value) => value ?? ''}
+                            validateStatus={
+                              getMenuPageBindingError(draft.component, pageFileOptions)
+                                ? 'error'
+                                : ''
+                            }
+                            help={
+                              pageOptionsError ??
+                              getMenuPageBindingError(draft.component, pageFileOptions)
+                            }
+                            extra={
+                              <Button
+                                type="link"
+                                size="small"
+                                onClick={() => refreshPageOptions((value) => value + 1)}
+                              >
+                                刷新页面选项
+                              </Button>
+                            }
+                            rules={[
+                              {
+                                validator: async (_, value) => {
+                                  const error = getMenuPageBindingError(
+                                    value ?? '',
+                                    pageFileOptions,
+                                  );
+                                  if (error) throw new Error(error);
+                                },
+                              },
+                            ]}
+                          >
+                            <Select
+                              showSearch
+                              allowClear
+                              options={componentFileOptions}
+                              onOpenChange={(open) => {
+                                if (open) refreshPageOptions((value) => value + 1);
+                              }}
+                              optionRender={(option) => (
+                                <div>
+                                  <div>{option.label}</div>
+                                  <div
+                                    style={{
+                                      fontSize: 11,
+                                      color: 'var(--color-text-secondary)',
+                                      overflowWrap: 'anywhere',
+                                      whiteSpace: 'normal',
+                                    }}
+                                  >
+                                    {option.data.filePath}
+                                  </div>
+                                </div>
+                              )}
+                              optionFilterProp="searchText"
+                              placeholder="请选择页面文件"
+                              notFoundContent={
+                                pageOptionsError ??
+                                '暂无已同步页面，请先保存并同步页面，再点击刷新页面选项'
+                              }
+                            />
+                          </Form.Item>
+                          <Form.Item
+                            className="permission-menu-form__field"
+                            label="打开方式"
+                            name="openMode"
+                          >
+                            <Select
+                              options={[
+                                { label: '内嵌打开', value: 'internal' },
+                                { label: '新窗口打开', value: 'new-tab' },
+                              ]}
+                            />
+                          </Form.Item>
+                          <Form.Item
+                            className="permission-menu-form__field"
+                            label="权限标识"
+                            name="permission"
+                          >
+                            <Input />
+                          </Form.Item>
+                          <Form.Item
+                            className="permission-menu-form__field"
+                            label="图标"
+                            name="icon"
+                          >
+                            <Input
+                              prefix={<List size={14} />}
+                              suffix={<SquareArrowOutUpRight size={14} />}
+                            />
+                          </Form.Item>
+                          <Form.Item
+                            className="permission-menu-form__field"
+                            label="排序"
+                            name="order"
+                            normalize={(value) => Number(value ?? 1)}
+                          >
+                            <InputNumber min={1} />
+                          </Form.Item>
+                          <Form.Item
+                            className="permission-menu-form__field permission-menu-form__field--wide"
+                            label="备注"
+                            name="remark"
+                          >
+                            <Input.TextArea rows={3} />
+                          </Form.Item>
+                        </Form>
+                      ) : (
+                        <div className="permission-menu-detail__empty">暂无业务模块。</div>
+                      ),
+                    },
+                    {
+                      key: 'dataScope',
+                      label: '数据范围',
+                      children: (
+                        <ModuleDataScopePanel
+                          key={`${backendTopUnit}:${backendApplicationId}:${selectedMenu?.id ?? ''}`}
+                          context={context}
+                          moduleId={selectedMenu?.id ?? ''}
+                        />
+                      ),
+                    },
+                  ]}
+                />
               )}
             </div>
-            {isPendingCreateSelected ? (
-              <div className="permission-menu-detail__empty">
-                请在左侧业务列表输入业务名称，按 Enter 保存，或按 Esc 取消。
-              </div>
-            ) : (
-              <Tabs
-                activeKey={activeDetailTab}
-                onChange={(key) => setActiveDetailTab(key as DetailTabKey)}
-                tabBarExtraContent={
-                  activeDetailTab === 'basic' && selectedMenu ? (
-                    <div className="permission-role-tabs__actions">
-                      <Tooltip title="保存">
-                        <Button
-                          size="small"
-                          className="permission-action--primary"
-                          icon={<Check size={14} />}
-                          aria-label="保存"
-                          loading={savingMenu}
-                          onClick={() => {
-                            void menuForm
-                              .validateFields()
-                              .then(handleSaveDraft)
-                              .catch(() => undefined);
-                          }}
-                        />
-                      </Tooltip>
-                      <Tooltip title="重置">
-                        <Button
-                          size="small"
-                          className="permission-action--danger"
-                          icon={<RotateCcw size={14} />}
-                          aria-label="重置"
-                          onClick={handleResetDraft}
-                        />
-                      </Tooltip>
-                    </div>
-                  ) : null
-                }
-                items={[
-                  {
-                    key: 'basic',
-                    label: '基础信息',
-                    children: selectedMenu ? (
-                      <Form<MenuFormValues>
-                        form={menuForm}
-                        className="permission-menu-form"
-                        layout="vertical"
-                        onValuesChange={(changedValues: Partial<MenuFormValues>) =>
-                          updateDraft(changedValues)
-                        }
-                      >
-                        <Form.Item
-                          className="permission-menu-form__field"
-                          label="上级业务"
-                          name="parentId"
-                        >
-                          <Select options={parentOptions} />
-                        </Form.Item>
-                        <Form.Item
-                          className="permission-menu-form__switch"
-                          label="是否显示"
-                          name="visible"
-                          valuePropName="checked"
-                        >
-                          <Switch />
-                        </Form.Item>
-                        <Form.Item
-                          className="permission-menu-form__field"
-                          label="业务名称"
-                          name="name"
-                          rules={[{ required: true, whitespace: true, message: '请输入业务名称' }]}
-                        >
-                          <Input />
-                        </Form.Item>
-                        <Form.Item
-                          className="permission-menu-form__field"
-                          label="路由地址"
-                          name="route"
-                        >
-                          <Input />
-                        </Form.Item>
-                        <Form.Item
-                          className="permission-menu-form__field"
-                          label="业务页面"
-                          name="component"
-                          normalize={(value) => value ?? ''}
-                          validateStatus={
-                            getMenuPageBindingError(draft.component, pageFileOptions) ? 'error' : ''
-                          }
-                          help={pageOptionsError ?? getMenuPageBindingError(draft.component, pageFileOptions)}
-                          extra={
-                            <Button type="link" size="small" onClick={() => refreshPageOptions(value => value + 1)}>
-                              刷新页面选项
-                            </Button>
-                          }
-                          rules={[
-                            {
-                              validator: async (_, value) => {
-                                const error = getMenuPageBindingError(value ?? '', pageFileOptions);
-                                if (error) throw new Error(error);
-                              },
-                            },
-                          ]}
-                        >
-                          <Select
-                            showSearch
-                            allowClear
-                            options={componentFileOptions}
-                            onOpenChange={open => { if (open) refreshPageOptions(value => value + 1); }}
-                            optionRender={option => (
-                              <div>
-                                <div>{option.label}</div>
-                                <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', overflowWrap: 'anywhere', whiteSpace: 'normal' }}>
-                                  {option.data.filePath}
-                                </div>
-                              </div>
-                            )}
-                            optionFilterProp="searchText"
-                            placeholder="请选择页面文件"
-                            notFoundContent={pageOptionsError ?? "暂无已同步页面，请先保存并同步页面，再点击刷新页面选项"}
-                          />
-                        </Form.Item>
-                        <Form.Item
-                          className="permission-menu-form__field"
-                          label="打开方式"
-                          name="openMode"
-                        >
-                          <Select
-                            options={[
-                              { label: '内嵌打开', value: 'internal' },
-                              { label: '新窗口打开', value: 'new-tab' },
-                            ]}
-                          />
-                        </Form.Item>
-                        <Form.Item
-                          className="permission-menu-form__field"
-                          label="权限标识"
-                          name="permission"
-                        >
-                          <Input />
-                        </Form.Item>
-                        <Form.Item className="permission-menu-form__field" label="图标" name="icon">
-                          <Input
-                            prefix={<List size={14} />}
-                            suffix={<SquareArrowOutUpRight size={14} />}
-                          />
-                        </Form.Item>
-                        <Form.Item
-                          className="permission-menu-form__field"
-                          label="排序"
-                          name="order"
-                          normalize={(value) => Number(value ?? 1)}
-                        >
-                          <InputNumber min={1} />
-                        </Form.Item>
-                        <Form.Item
-                          className="permission-menu-form__field permission-menu-form__field--wide"
-                          label="备注"
-                          name="remark"
-                        >
-                          <Input.TextArea rows={3} />
-                        </Form.Item>
-                      </Form>
-                    ) : (
-                      <div className="permission-menu-detail__empty">暂无业务模块。</div>
-                    ),
-                  },
-                  {
-                    key: 'dataScope',
-                    label: '数据范围',
-                    children: (
-                      <ModuleDataScopePanel
-                        key={`${backendTopUnit}:${backendApplicationId}:${selectedMenu?.id ?? ''}`}
-                        context={context}
-                        moduleId={selectedMenu?.id ?? ''}
-                      />
-                    ),
-                  },
-                ]}
-              />
-            )}
-          </div>
-        }
-      />
+          }
+        />
       </div>
     </section>
   );

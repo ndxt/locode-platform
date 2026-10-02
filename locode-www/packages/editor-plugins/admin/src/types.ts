@@ -65,6 +65,7 @@ export interface AdminTreeNode extends Record<string, unknown> {
 }
 
 export type AdminHostAction =
+  | 'resourceState'
   | 'list'
   | 'listAll'
   | 'refresh'
@@ -829,6 +830,7 @@ export interface AdminAuthorizationFilters {
 export interface AdminAuthorizationAppOption {
   value: string;
   label: string;
+  generation?: string | undefined;
 }
 
 export interface AdminAuthorizationRoleRow extends Record<string, unknown> {
@@ -844,6 +846,8 @@ export interface AdminAuthorizationRoleRow extends Record<string, unknown> {
 }
 
 export interface AdminAuthorizationRoleDraftValues {
+  expectedGeneration?: unknown;
+  expectedGenerations?: unknown;
   roleCode: string;
   roleName: string;
   applicationId: string;
@@ -871,6 +875,7 @@ export interface AdminAuthorizationRoleUserDraftValues {
 }
 
 export interface AdminAuthorizationPowerNode extends AdminTreeNode {
+  expectedGeneration?: string | undefined;
   title: string;
   checkable?: boolean | undefined;
   optApiId?: string | undefined;

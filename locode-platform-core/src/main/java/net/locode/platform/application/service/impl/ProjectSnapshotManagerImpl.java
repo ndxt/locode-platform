@@ -11,8 +11,9 @@ import net.locode.platform.application.dto.ProjectSnapshotRequest;
 import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.service.ProjectSnapshotManager;
+import net.locode.platform.application.service.ProjectWriteGateManager;
+import net.locode.platform.application.utils.ProjectArchiveIO;
 import net.locode.platform.application.utils.ProjectArchiveSupport;
-import net.locode.platform.application.utils.WorkspaceArtifactCodec;
 import net.locode.platform.application.utils.WorkspaceFilePaths;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
@@ -33,13 +34,34 @@ import java.util.*;
 public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
     @Autowired private ApplicationInfoDao applicationInfoDao;
     @Autowired private ProjectSnapshotDatabaseLoader loader;
+    @Autowired private ProjectWriteGateManager writeGate;
 
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, propagation = Propagation.REQUIRES_NEW)
     public ProjectArchivePackage capture(String applicationId, ProjectSnapshotRequest request, UserInfo user) {
         ApplicationInfo application = applicationInfoDao.getObjectById(applicationId);
+        return capture(application, request, user);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public ProjectArchivePackage captureInVersionTransaction(String applicationId, UserInfo user) {
+        writeGate.requireScope(applicationId, ProjectWriteGateManager.WriteMode.VERSION);
+        ApplicationInfo application = applicationInfoDao.getApplicationForUpdate(applicationId);
+        JSONObject state = writeGate.projectState(applicationId);
+        if (application != null) {
+            // JDBC DAO returns a detached PO. The gate persists these projected counters when
+            // its mutation completes; setting this capture context does not update the row.
+            application.setProjectRevision(Long.valueOf(state.getString("projectRevision")));
+            application.setGeneration(Long.valueOf(state.getString("generation")));
+        }
+        return capture(application, new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT,
+                ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), user);
+    }
+
+    private ProjectArchivePackage capture(ApplicationInfo application, ProjectSnapshotRequest request, UserInfo user) {
         if (application == null || user == null) throw invalid("application_unavailable");
-        SecurityMetadata.assertAdminOrDeveloper(application.getTopUnit(), applicationId, user.getUserCode());
+        SecurityMetadata.assertAdminOrDeveloper(application.getTopUnit(), application.getApplicationId(), user.getUserCode());
         if (!ConstValueRepo.DATA_VALID_STATUS_TRUE.equals(application.getAppStatus())) throw invalid("application_unavailable");
         if (application.getProjectIdentity() == null || !application.getProjectIdentity().matches("[A-Za-z0-9_-]{22}")
                 || application.getProjectRevision() == null || application.getProjectRevision() < 0) throw invalid("migration_required");
@@ -47,15 +69,61 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
         return assemble(loader.load(application, request.snapshotType()), request, user.getUserCode());
     }
 
+    @Override
+    public ProjectArchivePackage selectArchive(ProjectArchivePackage source, ProjectSnapshotRequest selection, String userCode) {
+        if (source == null || selection == null) throw invalid("invalid_selection");
+        // 原生BODY只解码一次用于选取与依赖预检，不经过编辑器文件格式转换。
+        List<ProjectArchiveIO.DecodedDefinition> decoded = ProjectArchiveIO.decodeDefinitions(source);
+        JSONObject sourceManifest = source.manifest();
+        if (!selection.snapshotType().name().equals(sourceManifest.getString("snapshotType"))) throw invalid("invalid_selection");
+        if (selection.mode() == ProjectSnapshotRequest.SelectionMode.ALL) return source;
+        List<SnapshotDefinition> definitions = new ArrayList<>();
+        for (ProjectArchiveIO.DecodedDefinition definition : decoded) {
+            String kind = definition.objectKey().getString("kind");
+            if (Set.of("directory", "file-node").contains(kind)) continue;
+            definitions.add(new SnapshotDefinition(kind, definition.sourceKey(), definition.state(), definition.version(), null, definition.scope(), definition.body()));
+        }
+        Map<String, byte[]> sourceFiles = source.files();
+        JSONObject context = JSON.parseObject(sourceFiles.get(".locode/application.json"));
+        JSONArray nativeNodes = JSON.parseArray(new String(sourceFiles.get(".locode/workspace-nodes.json"), StandardCharsets.UTF_8));
+        ApplicationInfo application = new ApplicationInfo();
+        application.setApplicationId(sourceManifest.getString("sourceApplicationId")); application.setTopUnit(sourceManifest.getString("sourceTopUnit"));
+        application.setProjectIdentity(sourceManifest.getString("sourceProjectIdentity")); application.setProjectRevision(Long.valueOf(sourceManifest.getString("captureRevision")));
+        LoadedProject loaded = new LoadedProject(application, JSONObject.of("nodes", nativeNodes), definitions,
+                sourceManifest.getJSONObject("coverage").getJSONArray("diagnostics"));
+        ProjectArchivePackage selected = assemble(loaded, selection, userCode, true, context);
+        JSONObject manifest = selected.manifest();
+        manifest.put("createdAt", sourceManifest.get("createdAt")); manifest.put("createdBy", sourceManifest.get("createdBy"));
+        JSONArray excluded = manifest.getJSONObject("coverage").getJSONArray("excluded");
+        Set<String> identities = new HashSet<>();
+        for (Object value : manifest.getJSONArray("objects")) identities.add(keyToken(((JSONObject) value).getJSONObject("objectKey")));
+        for (Object value : excluded) identities.add(keyToken(((JSONObject) value).getJSONObject("objectKey")));
+        for (Object value : sourceManifest.getJSONObject("coverage").getJSONArray("excluded"))
+            if (identities.add(keyToken(((JSONObject) value).getJSONObject("objectKey")))) excluded.add(value);
+        manifest.put("contentDigest", ProjectArchiveSupport.contentDigest(manifest));
+        ProjectArchivePackage result = new ProjectArchivePackage(manifest, selected.files());
+        ProjectArchiveIO.validate(result);
+        return result;
+    }
+
     /** 同一采集与选择实现供真实loader和有明确领域数据的fixtures测试使用。 */
     ProjectArchivePackage assemble(LoadedProject loaded, ProjectSnapshotRequest request, String userCode) {
+        return assemble(loaded, request, userCode, false, null);
+    }
+
+    private ProjectArchivePackage assemble(LoadedProject loaded, ProjectSnapshotRequest request, String userCode,
+                                           boolean retainFrozenDefinitions, JSONObject applicationDescription) {
         JSONArray diagnostics = JSON.parseArray(loaded.diagnostics().toJSONString());
         Map<String, List<SnapshotDefinition>> candidates = new TreeMap<>();
         for (SnapshotDefinition definition : loaded.definitions()) candidates.computeIfAbsent(definition.token(), ignored -> new ArrayList<>()).add(definition);
         Map<String, List<SnapshotDefinition>> objects = new TreeMap<>();
         JSONArray excluded = new JSONArray();
         for (Map.Entry<String, List<SnapshotDefinition>> entry : candidates.entrySet()) {
-            List<SnapshotDefinition> defaults = defaultDefinitions(entry.getValue(), request.snapshotType());
+            List<SnapshotDefinition> defaults = retainFrozenDefinitions ? new ArrayList<>(entry.getValue()) : defaultDefinitions(entry.getValue(), request.snapshotType());
+            if (request.mode() == ProjectSnapshotRequest.SelectionMode.SELECTED && entry.getValue().stream().anyMatch(ProjectSnapshotManagerImpl::workspaceDocument)) {
+                excluded.add(JSONObject.of("objectKey", entry.getValue().get(0).objectKey(), "reason", "WORKSPACE_SINGLETON_NOT_INCLUDED"));
+                continue;
+            }
             if (defaults.isEmpty()) excluded.add(JSONObject.of("objectKey", entry.getValue().get(0).objectKey(), "reason", "UNAVAILABLE_IN_SOURCE_STATE"));
             else objects.put(entry.getKey(), defaults);
         }
@@ -65,7 +133,7 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
             JSONObject key = diagnostic.getJSONObject("objectKey");
             if (key != null && !objects.containsKey(keyToken(key))
                     && excluded.stream().noneMatch(item -> key.equals(((JSONObject) item).getJSONObject("objectKey"))))
-                excluded.add(JSONObject.of("objectKey", key, "reason", "UNAVAILABLE_IN_SOURCE_STATE"));
+                excluded.add(JSONObject.of("objectKey", key, "reason", StringUtils.defaultIfBlank(diagnostic.getString("exclusionReason"), "UNAVAILABLE_IN_SOURCE_STATE")));
         }
         JSONArray sourceNodes = loaded.workspace().getJSONArray("nodes");
         if (sourceNodes == null) sourceNodes = new JSONArray();
@@ -75,7 +143,7 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
         Map<String, String> nodeArtifact = new HashMap<>();
         Map<String, String> artifactNode = new HashMap<>();
         for (Object value : sourceNodes) {
-            JSONObject node = cleanNode((JSONObject) value);
+            JSONObject node = JSON.parseObject(JSON.toJSONString(value, JSONWriter.Feature.WriteMapNullValue));
             String nodeId = node.getString("id"); nodes.put(nodeId, node);
             children.computeIfAbsent(StringUtils.defaultString(node.getString("parentId")), ignored -> new ArrayList<>()).add(nodeId);
             String kind = "directory".equals(node.getString("type")) ? "directory" : "file-node";
@@ -212,19 +280,15 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
         for (Map.Entry<String, List<SnapshotDefinition>> entry : objects.entrySet()) if (!included.contains(entry.getKey()) && excludedTokens.add(entry.getKey()))
             excluded.add(JSONObject.of("objectKey", entry.getValue().get(0).objectKey(), "reason", "NOT_SELECTED"));
 
-        JSONObject workspace = JSON.parseObject(JSON.toJSONString(loaded.workspace(), JSONWriter.Feature.WriteMapNullValue));
-        for (String field : List.of("workspaceSync", "archiveSources", "outbox", "receipt", "recentOperations", "reconciliation", "nodeRevision", "contentRevision")) workspace.remove(field);
         JSONArray outputNodes = new JSONArray();
         for (JSONObject node : nodes.values()) if (selectedNodes.contains(node.getString("id"))) outputNodes.add(node);
-        workspace.put("nodes", outputNodes);
-        if (request.mode() == ProjectSnapshotRequest.SelectionMode.SELECTED || request.snapshotType() == ProjectSnapshotRequest.SnapshotType.RELEASE) {
-            workspace.put("tombstones", new JSONArray()); workspace.remove("archiveSources");
-        }
         Map<String, byte[]> files = new LinkedHashMap<>();
         Map<String, String> mediaTypes = new HashMap<>();
-        putJson(files, mediaTypes, ".locode/workspace.json", workspace);
-        JSONObject applicationContext = loaded.definitions().stream().filter(value -> "application".equals(value.kind())).findFirst()
-                .map(value -> JSON.parseObject(JSON.toJSONString(value.body(), JSONWriter.Feature.WriteMapNullValue))).orElseThrow(() -> invalid("application_unavailable"));
+        // 目录节点本身是原生虚拟对象；索引不是第二份转换后的工作区文档。
+        putJson(files, mediaTypes, ".locode/workspace-nodes.json", outputNodes);
+        JSONObject applicationContext = applicationDescription == null ? loaded.definitions().stream().filter(value -> "application".equals(value.kind())).findFirst()
+                .map(value -> JSON.parseObject(JSON.toJSONString(value.body(), JSONWriter.Feature.WriteMapNullValue))).orElseThrow(() -> invalid("application_unavailable"))
+                : JSON.parseObject(JSON.toJSONString(applicationDescription, JSONWriter.Feature.WriteMapNullValue));
         if (request.mode() == ProjectSnapshotRequest.SelectionMode.SELECTED) {
             applicationContext.remove("appSetUp");
             if (included.contains("application:" + ProjectArchiveSupport.portableKey("application", JSONObject.of("applicationId", loaded.application().getApplicationId())))) {
@@ -234,7 +298,6 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
         }
         if (request.mode() == ProjectSnapshotRequest.SelectionMode.SELECTED) diagnostics = partialDiagnostics(diagnostics, included, objects);
         putJson(files, mediaTypes, ".locode/application.json", applicationContext);
-        JSONArray artifactEntries = new JSONArray();
         JSONArray manifestObjects = new JSONArray();
         for (String token : included) {
             List<SnapshotDefinition> definitions = objects.get(token);
@@ -248,63 +311,26 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
                 String kind = definition.kind();
                 if ("directory".equals(kind) || "file-node".equals(kind)) {
                     int index = nodeIndex(outputNodes, definition.sourceKey().getString("id"));
-                    locations.add(JSONObject.of("path", ".locode/workspace.json", "pointer", "/nodes/" + index, "role", "BODY"));
-                } else if ("document".equals(kind) && ApplicationDocument.DOC_TYPE_WORKSPACE.equals(definition.body().getString("docType"))) {
+                    locations.add(JSONObject.of("path", ".locode/workspace-nodes.json", "pointer", "/" + index, "role", "BODY"));
+                } else if (workspaceDocument(definition)) {
+                    // 原生Document的docContent字符串逐字保留；Git读写不拆装或规范化其正文。
+                    putJson(files, mediaTypes, ".locode/workspace.json", definition.body());
                     locations.add(JSONObject.of("path", ".locode/workspace.json", "role", "BODY"));
-                    JSONObject metadata = JSON.parseObject(JSON.toJSONString(definition.body(), JSONWriter.Feature.WriteMapNullValue));
-                    metadata.remove("docContent");
-                    JSONObject entry = JSONObject.of("remoteId", definition.sourceKey().getString("docId"),
-                            "name", metadata.get("docName"), "docType", ApplicationDocument.DOC_TYPE_WORKSPACE, "metadata", metadata);
-                    int index = artifactEntries.size(); artifactEntries.add(entry);
-                    locations.add(JSONObject.of("path", ".locode/artifact-index.json", "pointer", "/entries/" + index, "role", "METADATA"));
                 } else {
-                    String fileType = fileType(definition, artifactNode.get(token), nodes);
-                    if (fileType != null) {
-                        try {
-                            var artifact = WorkspaceArtifactCodec.encode(fileType, definition.body());
-                            String nodeId = artifactNode.get(token);
-                            if (nodeId != null && definition == primary && !fileType.equals(nodes.get(nodeId).getString("fileType")))
-                                diagnostic(diagnostics, "file_type_mismatch", "ERROR", definition.objectKey(), "$.fileType");
-                            String path = definition == primary && nodeId != null ? "workspace/" + sourcePaths.get(nodeId)
-                                    : definition == primary ? ".locode/orphans/" + kind + "/" + safeKey(token) + "/definition" + WorkspaceFilePaths.extension(fileType)
-                                    : ".locode/design/published/" + kind + "/" + safeKey(token) + "-" + safeKey(definition.state() + ":" + definition.version()) + WorkspaceFilePaths.extension(fileType);
-                            if (nodeId == null && definition == primary) diagnostic(diagnostics, "object_without_node", "WARN", definition.objectKey(), path);
-                            put(files, mediaTypes, path, artifact.content().getBytes(StandardCharsets.UTF_8), "md".equals(fileType) ? "MARKDOWN" : "react-page".equals(fileType) ? "SOURCE" : "JSON");
-                            locations.add(JSONObject.of("path", path, "role", "BODY"));
-                            JSONObject metadata = JSON.parseObject(JSON.toJSONString(artifact.metadata(), JSONWriter.Feature.WriteMapNullValue));
-                            JSONObject entry = JSONObject.of("remoteId", artifact.remoteId(), "fileType", fileType, "name", artifact.name(), "docType", artifact.docType(), "metadata", metadata);
-                            if ("react-page".equals(fileType)) {
-                                JSONObject config = metadata.getJSONObject(metadata.getString("archiveDefinitionField")).getJSONObject("config");
-                                JSONObject modules = config.getJSONObject("modules");
-                                if (modules != null) {
-                                    JSONArray moduleKeys = new JSONArray();
-                                    for (String moduleKey : new TreeSet<>(modules.keySet())) {
-                                        moduleKeys.add(moduleKey);
-                                        String normalized = moduleKey.startsWith("./") ? moduleKey.substring(2) : moduleKey;
-                                        String modulePath = path.substring(0, path.length() - WorkspaceFilePaths.extension(fileType).length()) + ".modules/" + normalized;
-                                        put(files, mediaTypes, modulePath, modules.getString(moduleKey).getBytes(StandardCharsets.UTF_8), "SOURCE");
-                                        locations.add(JSONObject.of("path", modulePath, "role", "SOURCE"));
-                                    }
-                                    entry.put("moduleKeys", moduleKeys); config.remove("modules");
-                                }
-                            }
-                            int index = artifactEntries.size(); artifactEntries.add(entry);
-                            locations.add(JSONObject.of("path", ".locode/artifact-index.json", "pointer", "/entries/" + index, "role", "METADATA"));
-                        } catch (ObjectException error) {
-                            diagnostic(diagnostics, "codec_unsupported", "ERROR", definition.objectKey(), "$");
-                            String path = systemPath(definition); putJson(files, mediaTypes, path, definition.body());
-                            locations.add(JSONObject.of("path", path, "role", "BODY"));
-                        }
-                    } else {
-                        String path = systemPath(definition); if (!"application".equals(kind)) putJson(files, mediaTypes, path, definition.body());
-                        locations.add(JSONObject.of("path", path, "role", "BODY"));
-                    }
+                    String nodeId = artifactNode.get(token);
+                    boolean designArtifact = Set.of("page", "api", "flow", "document").contains(kind);
+                    String path = designArtifact && definition == primary && nodeId != null ? nativeWorkspacePath(sourcePaths.get(nodeId))
+                            : designArtifact && definition == primary ? ".locode/orphans/" + kind + "/" + safeKey(token) + "/definition.json"
+                            : designArtifact ? ".locode/design/published/" + kind + "/" + safeKey(token) + "-" + safeKey(definition.state() + ":" + definition.version()) + ".json"
+                            : systemPath(definition);
+                    if (designArtifact && nodeId == null && definition == primary) diagnostic(diagnostics, "object_without_node", "WARN", definition.objectKey(), path);
+                    if (!"application".equals(kind)) putJson(files, mediaTypes, path, definition.body());
+                    locations.add(JSONObject.of("path", path, "role", "BODY"));
                 }
                 versions.add(JSONObject.of("state", definition.state(), "version", definition.version(), "locations", locations));
             }
             manifestObjects.add(JSONObject.of("objectKey", identity.objectKey(), "scope", identity.scope(), "sourceKey", identity.sourceKey(), "definitions", versions));
         }
-        putJson(files, mediaTypes, ".locode/artifact-index.json", JSONObject.of("formatVersion", 2, "entries", artifactEntries));
         JSONArray fileIndex = new JSONArray();
         for (String path : new TreeSet<>(files.keySet())) fileIndex.add(JSONObject.of("path", path, "bytes", files.get(path).length,
                 "mediaType", mediaTypes.get(path), "sha256", ProjectArchiveSupport.sha256(files.get(path))));
@@ -340,36 +366,24 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
     }
     private static SnapshotDefinition primary(List<SnapshotDefinition> values, ProjectSnapshotRequest.SnapshotType type) {
         if (type == ProjectSnapshotRequest.SnapshotType.DRAFT) for (SnapshotDefinition value : values) if ("DRAFT".equals(value.state())) return value;
-        for (SnapshotDefinition value : values) if ("PUBLISHED".equals(value.state())) return value;
+        SnapshotDefinition published = values.stream().filter(value -> "PUBLISHED".equals(value.state()))
+                .max(Comparator.comparingLong(value -> numericVersion(value.version()))).orElse(null);
+        if (published != null) return published;
         return values.get(0);
     }
     private static long numericVersion(String value) { try { return Long.parseLong(value); } catch (NumberFormatException ignored) { return 0; } }
     private static boolean deleted(JSONObject body) { return Boolean.TRUE.equals(body.get("deleted")) || "T".equals(body.get("deleted")); }
-    private static JSONObject cleanNode(JSONObject source) {
-        JSONObject node = JSON.parseObject(JSON.toJSONString(source, JSONWriter.Feature.WriteMapNullValue));
-        for (String field : List.of("createdAt", "updatedAt", "outbox", "dirty", "syncStatus", "nodeRevision", "contentRevision", "receipt")) node.remove(field);
-        return node;
+    private static boolean workspaceDocument(SnapshotDefinition definition) {
+        return "document".equals(definition.kind()) && ApplicationDocument.DOC_TYPE_WORKSPACE.equals(definition.body().getString("docType"));
+    }
+    private static String nativeWorkspacePath(String idePath) {
+        return "workspace/" + idePath + (idePath.endsWith(".json") ? "" : ".json");
     }
     private static String family(String fileType) {
         if (Set.of("page", "mobile", "react-page").contains(StringUtils.defaultString(fileType))) return "page";
         if ("api".equals(fileType) || "flow".equals(fileType)) return fileType;
         if (Set.of("md", "db", "document", "ontology").contains(StringUtils.defaultString(fileType))) return "document";
         throw invalid("file_type_unknown");
-    }
-    private static String fileType(SnapshotDefinition definition, String nodeId, Map<String, JSONObject> nodes) {
-        if (definition.fileType() != null) return definition.fileType();
-        if ("page".equals(definition.kind())) {
-            Object raw = definition.body().get("pageDefinition");
-            JSONObject page = raw instanceof JSONObject object ? object : raw instanceof String text && JSON.isValidObject(text) ? JSON.parseObject(text) : null;
-            boolean mobileOnly = page == null || page.isEmpty();
-            if (mobileOnly) {
-                raw = definition.body().get("appPageDefinition");
-                page = raw instanceof JSONObject object ? object : raw instanceof String text && JSON.isValidObject(text) ? JSON.parseObject(text) : null;
-            }
-            if (page != null && page.getJSONObject("config") != null && "react-page".equals(page.getJSONObject("config").getString("type"))) return "react-page";
-            return mobileOnly || page != null && "mobile".equals(page.getString("surface")) ? "mobile" : "page";
-        }
-        return null;
     }
     private static String keyToken(JSONObject key) {
         if (key == null || key.size() != 2 || !ProjectArchiveSupport.KINDS.contains(key.getString("kind"))

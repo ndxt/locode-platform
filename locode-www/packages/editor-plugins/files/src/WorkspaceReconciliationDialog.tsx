@@ -121,6 +121,7 @@ function RecoverySession({
     const request = retry ?? {
       ...(preview.scope ? { scope: preview.scope } : {}),
       previewRevision: preview.revision,
+      ...(preview.generation !== undefined ? { expectedGeneration: preview.generation } : {}),
       parentId: preview.parentId ?? null,
       targets: preview.items
         .filter((item) => canRecover(item) && selected.has(item.identity))

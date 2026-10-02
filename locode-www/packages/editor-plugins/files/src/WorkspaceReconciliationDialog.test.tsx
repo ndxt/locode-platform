@@ -9,6 +9,8 @@ const preview: RemoteFileRecoveryPreview = {
   applicationName: '审批系统',
   tenantId: '江苏省商务厅',
   revision: '7',
+  generation: '9007199254740993',
+  projectRevision: '4',
   parentId: null,
   directories: [{ id: 'folder-a', name: '资料', path: '/资料' }],
   items: [
@@ -167,6 +169,7 @@ describe('WorkspaceReconciliationDialog', () => {
     await screen.findByText('成功 1 · 已存在 1 · 失败 0');
     expect(recover).toHaveBeenCalledExactlyOnceWith({
       previewRevision: '7',
+      expectedGeneration: '9007199254740993',
       parentId: null,
       targets: [
         { identity: 'doc:1', fingerprint: 'f1' },

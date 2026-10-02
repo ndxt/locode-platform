@@ -190,6 +190,7 @@ import type { LocodeFlowCommandContext } from '../../locode-shell/src/locode/flo
 import { LocodeFlowModuleApi } from '../../locode-shell/src/locode/flow-module-resources';
 import { LocodeFlowInstanceApi } from '../../locode-shell/src/locode/flow-instance-resources';
 import { createLocodeAdminCommandBindings } from '../../locode-shell/src/locode/admin-command-bindings';
+import { bindDatabaseProjectGeneration } from '../../locode-shell/src/locode/database-project-generations';
 import {
   buildApplicationDocumentsEntryUrl,
   buildApplicationRuntimeEntryUrl,
@@ -2007,10 +2008,17 @@ function PreviewShellAppContent({
       locodeHostUserCode,
     ],
   );
-  const locodeDatabaseApiClient = useMemo(
-    () => (stableLocodeDatabaseHost ? new LocodeApiClient() : undefined),
-    [stableLocodeDatabaseHost],
-  );
+  const [databaseClientEpoch, setDatabaseClientEpoch] = useState(0);
+  const locodeDatabaseApiClient = useMemo(() => {
+    if (!stableLocodeDatabaseHost) return undefined;
+    const client = new LocodeApiClient();
+    if (runtimeProjectId)
+      bindDatabaseProjectGeneration(client, runtimeProjectId, () => {
+        if (!vfs.captureProjectGeneration) throw new Error('项目版本上下文尚未加载');
+        return vfs.captureProjectGeneration(runtimeProjectId);
+      });
+    return client;
+  }, [stableLocodeDatabaseHost, runtimeProjectId, vfs, databaseClientEpoch]);
   const imBackendRequest = useMemo<BackendRequest | undefined>(
     () =>
       locodeDatabaseApiClient
@@ -2038,8 +2046,14 @@ function PreviewShellAppContent({
     [locodeDatabaseApiClient],
   );
   const locodeFlowApi = useMemo<LocodeFlowModuleApi | undefined>(
-    () => (locodeDatabaseApiClient ? new LocodeFlowModuleApi(locodeDatabaseApiClient) : undefined),
-    [locodeDatabaseApiClient],
+    () =>
+      locodeDatabaseApiClient
+        ? new LocodeFlowModuleApi(locodeDatabaseApiClient, () => {
+            if (!vfs.captureProjectGeneration) throw new Error('项目版本上下文尚未加载');
+            return vfs.captureProjectGeneration(runtimeProjectId);
+          })
+        : undefined,
+    [locodeDatabaseApiClient, vfs, runtimeProjectId],
   );
   const locodeFlowInstanceApi = useMemo<LocodeFlowInstanceApi | undefined>(
     () =>
@@ -2080,6 +2094,7 @@ function PreviewShellAppContent({
     locodeHostUserCode ?? '',
     locodeHostApplicationId ?? '',
     workspaceProjectId,
+    databaseClientEpoch,
   ]);
   const activeDatabaseWorkspaceScopeRef = useRef(databaseWorkspaceScope);
   activeDatabaseWorkspaceScopeRef.current = databaseWorkspaceScope;
@@ -2193,6 +2208,19 @@ function PreviewShellAppContent({
         locodeDatabaseHost: stableLocodeDatabaseHost,
         locodeDatabaseCommandContext,
         locodeFlowCommandContext,
+        withProjectReplacement: async (generation, action) => {
+          const receipt = await workspaceState.withProjectReplacement(generation, action);
+          if (
+            locodeDatabaseApiClient &&
+            receipt &&
+            typeof receipt === 'object' &&
+            (receipt as Record<string, unknown>).dbApplied === true
+          )
+            // Retire this client with its original map. Already-started tasks
+            // must never borrow the replacement client's new project baseline.
+            setDatabaseClientEpoch((epoch) => epoch + 1);
+          return receipt;
+        },
       }),
     [
       locodeDatabaseApiClient,
@@ -2202,6 +2230,7 @@ function PreviewShellAppContent({
       stableLocodeDatabaseHost,
       locodeDatabaseCommandContext,
       locodeFlowCommandContext,
+      workspaceState.withProjectReplacement,
     ],
   );
 
@@ -2573,9 +2602,18 @@ function PreviewShellAppContent({
             ...(locodeHostApplicationId ? { applicationId: locodeHostApplicationId } : {}),
             ...(locodeHostTopUnit ? { topUnit: locodeHostTopUnit } : {}),
             ...(locodeHostUserCode ? { userCode: locodeHostUserCode } : {}),
+            captureProjectGeneration: () => {
+              if (!vfs.captureProjectGeneration) throw new Error('项目版本上下文尚未加载');
+              return vfs.captureProjectGeneration(runtimeProjectId);
+            },
             request: <T,>(
               path: string,
-              requestOptions?: { method?: string; query?: Record<string, unknown>; body?: unknown },
+              requestOptions?: {
+                method?: string;
+                query?: Record<string, unknown>;
+                body?: unknown;
+                headers?: Record<string, string>;
+              },
             ) => locodeDatabaseApiClient.request<T>(path, requestOptions),
           },
         }

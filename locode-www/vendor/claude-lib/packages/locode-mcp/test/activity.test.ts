@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { resourceWriteStateResponse } from './resourceWriteState.js';
 
 import { LocodeArtifactService } from '../src/artifactService.js';
 import {
@@ -36,6 +37,7 @@ import type { McpActivityEventV1 } from '@shenbi/locode-mcp-activity';
 
 function createService() {
   return new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app-activity',
     fetchImpl: async () => new Response(JSON.stringify({ data: {} }), { status: 200 }),
   });
@@ -176,13 +178,19 @@ test('database structure producers emit resource and table focus targets', async
 
 test('metadata sync semantic failure emits failed activity without synced targets', async () => {
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app-sync-activity',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
     fetchImpl: async (url, init) => {
+      const resourceState = resourceWriteStateResponse(url, 'app-sync-activity');
+      if (resourceState) return resourceState;
       const pathname = new URL(String(url)).pathname;
       if (pathname.endsWith('/app/info/app-sync-activity')) {
-        return jsonResponse({ code: 0, data: { applicationId: 'app-sync-activity' } });
+        return jsonResponse({
+          code: 0,
+          data: { generation: '7', applicationId: 'app-sync-activity' },
+        });
       }
       if (pathname.endsWith('/app/info/resources/services/app-sync-activity')) {
         return jsonResponse({
@@ -210,6 +218,7 @@ test('metadata sync semantic failure emits failed activity without synced target
       return jsonResponse({ code: 0, data: [] });
     },
   });
+  await service.listDatabaseResources();
   const activities: McpActivityEventV1[] = [];
   const originalRecordActivity = service.recordMcpActivity.bind(service);
   service.recordMcpActivity = async (input) => {
@@ -415,13 +424,17 @@ test('artifact partial failure navigates only completed targets and then preserv
 test('database row partial failure reports only rows confirmed written', async () => {
   let writeAttempt = 0;
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app-db-partial',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
     fetchImpl: async (url, init) => {
       const pathname = new URL(String(url)).pathname;
       if (pathname.endsWith('/app/info/app-db-partial')) {
-        return jsonResponse({ code: 0, data: { applicationId: 'app-db-partial' } });
+        return jsonResponse({
+          code: 0,
+          data: { generation: '7', applicationId: 'app-db-partial' },
+        });
       }
       if (pathname.endsWith('/app/info/resources/services/app-db-partial')) {
         return jsonResponse({
@@ -492,14 +505,20 @@ test('draft column save preserves the write receipt but reports failed readback'
   let draftReadCount = 0;
   let writeCount = 0;
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app-db-columns-partial',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
     fetchImpl: async (url, init) => {
+      const resourceState = resourceWriteStateResponse(url, 'app-db-columns-partial');
+      if (resourceState) return resourceState;
       const pathname = new URL(String(url)).pathname;
       const method = init?.method ?? 'GET';
       if (pathname.endsWith('/app/info/app-db-columns-partial')) {
-        return jsonResponse({ code: 0, data: { applicationId: 'app-db-columns-partial' } });
+        return jsonResponse({
+          code: 0,
+          data: { generation: '7', applicationId: 'app-db-columns-partial' },
+        });
       }
       if (pathname.endsWith('/app/info/resources/services/app-db-columns-partial')) {
         return jsonResponse({
@@ -543,6 +562,7 @@ test('draft column save preserves the write receipt but reports failed readback'
     return activity;
   };
 
+  await service.listDatabaseResources();
   await assert.rejects(
     executeLocodeArtifactToolWithActivity(service, LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME, {
       resourceId: 'db-columns',
@@ -698,6 +718,7 @@ test('activity outbox retries without allowing succeeded to overtake started', a
     resolveDelivered = resolve;
   });
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app-outbox',
     mcpStatusUrl: 'http://status.invalid/api/agent/mcp/status',
     mcpStatusScope: 'scope-outbox',
@@ -747,6 +768,7 @@ test('activity outbox retries without allowing succeeded to overtake started', a
 test('activity is delivered before recordMcpActivity returns when the status hub is available', async () => {
   const attempts: string[] = [];
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app-immediate-activity',
     mcpStatusUrl: 'http://status.invalid/api/agent/mcp/status',
     mcpStatusScope: 'scope-immediate-activity',
@@ -779,6 +801,21 @@ test('activity is delivered before recordMcpActivity returns when the status hub
 });
 
 function jsonResponse(body: unknown, status = 200): Response {
+  const fixtureEnvelope = body as { data?: Record<string, unknown> };
+  const fixtureData = fixtureEnvelope?.data ?? (body as Record<string, unknown>);
+  if (fixtureData && typeof fixtureData === 'object' && !Array.isArray(fixtureData)) {
+    const data = fixtureData;
+    if (
+      data.mode === 'v2' ||
+      (data.applicationId &&
+        !data.moduleId &&
+        !data.pageId &&
+        !data.optApiId &&
+        !data.flowCode &&
+        !data.docId)
+    )
+      data.generation = '7';
+  }
   return new Response(JSON.stringify(body), {
     status,
     headers: { 'Content-Type': 'application/json' },

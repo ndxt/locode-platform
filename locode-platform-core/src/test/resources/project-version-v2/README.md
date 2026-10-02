@@ -1,55 +1,51 @@
-# S01 format 2 contract fixtures
+# Format 2 native archive contract fixtures
 
-These are synthetic, normalized contract vectors. They are not runnable pages, APIs or workflows,
-and must not be uploaded into TestDB or treated as production-codec output. S01 does not add a
-format 2 production reader. S04 now validates these envelopes through the production reader;
-the other normalized business bodies still do not constitute runnable codec output.
-Existing domain codec examples remain in `../workspace/`.
+These examples are synthetic, normalized vectors. They are not runnable pages, APIs or flows,
+and must not be uploaded into TestDB or presented as native database collector output.
 
-- `full-package/`: draft/formal definitions, a formal-only unreferenced page, an orphan API,
-  an empty directory, singleton workspace/testStats, table draft and metadata baseline,
-  role A/M permissions and scope, project i18n, non-sensitive resource snapshots and an
-  exact published ontology dependency, a second table and relation, normalized React source,
-  common module and four flow-definition composite identities. External file references carry
-  no file-record object or attachment bytes. A valid 160-character node ID stays intact.
-- `partial-package/`: the category page with necessary forward dependencies, including an API
-  cycle and resources. It excludes reverse callers, unrelated roles, documents and orphan objects;
-  its workspace is a subset with needed ancestors and no full-project tombstones.
-- `commands.json`: CURRENT and fixed RELEASE export, selected APPEND import, and fixed-plan
-  execution. Revisions are decimal strings, including a value above JavaScript's safe integer.
-- `expectations.json`: selected scope, ordinary text/local IDs to preserve, source and target
-  identity vectors, and runtime/business entity kinds that must stay outside version packages.
+- full-package: draft and formal definitions, a formal-only page, orphan API, native workspace
+  document and node registry, draft/formal tables, role permissions, project i18n, resource
+  references, composite identities, and a legal 160-character node ID.
+- partial-package: the selected category page and forward dependencies, including an API cycle.
+  It carries only selected native node records and necessary ancestors, plus application context.
+  It omits the complete workspace document and excludes reverse callers and unrelated objects.
+- commands.json: independent active endpoint request bodies; counters are decimal strings.
+  requestSchema/endpoint are test harness metadata, never HTTP fields. null means no request body.
+  There is no commandType, generic EXECUTE envelope or executable FULL RESTORE request.
+- expectations.json: scope, unchanged ordinary text, typed identity and mapping vectors.
 
-`normalizedReferences` and `normalizedBindings` explicitly model the dependency vectors here.
-They do not invent new fields in the active Gateway/page contracts. Actual reference extraction
-uses the typed paths in the S01 domain matrix and the real codecs. Ontology `sourceDraftId` is
-source provenance; target imported formal indexes and approval receipts are not reconstructed
-from it. Formal table data is provenance unless target physical metadata was independently bound.
+Every definition has one BODY containing an original native JSON object or an aggregate-array
+pointer. React source/modules and Markdown docContent remain in their native attributes.
+Workspace paths keep the IDE relative name; a non-JSON name gets a .json suffix.
+There is no artifact index, codec conversion, split source, alias or old-package fallback.
 
-The package manifest stores each stable typed object once, with multiple definitions. All file
-checksums and content digests are real. The partial workspace is a container/context file,
-not permission to replace the target workspace singleton. Body file schema validation and actual
-target ID allocation are required in later S03/S04/S07/S11 tests.
+The repository's `.gitattributes` disables text conversion for both package directories:
+their declared file hashes cover exact bytes, so a Windows checkout must not rewrite line endings.
 
-S04 corrected the synthetic scalar source-field names to the real domain primary-key whitelist
-(including workspace `id`), without changing their values. React now uses `react-page`, a
-`.page.tsx` BODY, SOURCE modules, and the real codec metadata shape under the fixed artifact index.
-The former `react` type and JSON source placeholder were incorrect, and are not supported aliases.
-The React example is still synthetic; its metadata is structurally reversible, not an application
-approved for TestDB. File hashes, the long-node identity digest and both package digests were
-recomputed after these corrections.
+.locode/workspace.json has the native ApplicationDocument shape: its docContent is a String
+containing the source fileTree envelope. It appears only for FULL when the source document exists.
+.locode/workspace-nodes.json is a flat array of native node records for directory/file-node BODY
+pointers; it is not a second reconstructed workspace tree. Empty directories remain native records.
 
-Composite keys, valid long scalar keys, and scalar keys occupying the reserved `sha256:` prefix
-use `sha256:` plus SHA256 of canonical `{kind, sourceKey}`. Complete source fields remain in
-`sourceKey`; the digest is an index identity, never the native target business primary key.
+Normalized reference fields model contract vectors, not active business adapters. Actual typed
+reference extraction and target authorization are checked separately against real domain fields.
+Only flow versions identify historical definitions; other binding version values remain native
+receipts requiring actual target proof. Complete source PKs are never truncated. Composite, long,
+or reserved-prefix keys use sha256 of canonical {kind, sourceKey} only as an index identity.
 
-From the repository root, using the existing frontend Ajv 8 dependency:
+Hashes and content digests are real. Git/ZIP envelope checks preserve payload bytes and validate
+the manifest, paths, sizes, hashes and declared references. Import decoding separately parses
+native JSON once, checks pointers/source PKs and returns defensive copies.
 
-```powershell
-node document/delopAndVersion/process/scripts/validate-s01-contracts.mjs
-```
+All fixture object/manifest files are readable multiline JSON. Production collectors and the
+shared Git/ZIP tree writer use Fastjson PrettyFormat plus WriteMapNullValue; already supplied
+BODY bytes are never parsed or reformatted by transport. The compact canonical representation
+is used only for identity/content/request digests. These are separate byte representations:
+file SHA/bytes describe the saved readable text, while contentDigest describes canonical facts.
 
-This checks the new JSON schemas and fixture invariants. It does not prove that the legacy reader,
-restoration, publishing, import transactions, remote Git or the OA sample work. Do not change
-expected vectors merely to make an implementation pass; repair the contract or implementation
-when a real domain rule requires it.
+Run from the repository root using the existing frontend Ajv 8 dependency:
+
+    node document/delopAndVersion/process/scripts/validate-s01-contracts.mjs
+
+This checks schemas and vectors only; it does not exercise DB, remote Git, restore/import
+transactions or prove that the examples are runnable application data.

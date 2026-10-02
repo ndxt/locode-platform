@@ -17,6 +17,7 @@ import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ApplicationResources;
 import net.locode.platform.application.service.ApplicationResourcesManager;
+import net.locode.platform.application.service.ProjectWriteGateManager;
 import net.locode.platform.application.service.WorkspaceSyncManager;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
@@ -57,6 +58,9 @@ public class ApplicationResourcesManagerImpl implements ApplicationResourcesMana
     @Autowired
     private WorkspaceSyncManager workspaceSyncManager;
 
+    @Autowired
+    private ProjectWriteGateManager projectWriteGateManager;
+
     @Override
     public void assertDataServicePower(String serviceId, String userCode) {
         if (StringUtils.isBlank(serviceId)) {
@@ -89,13 +93,24 @@ public class ApplicationResourcesManagerImpl implements ApplicationResourcesMana
 
 
     @Override
-    public void configureApplicationResources(ApplicationResources applicationResources, UserInfo currentUser) {
+    public void configureApplicationResources(ApplicationResources applicationResources, String expectedGeneration, UserInfo currentUser) {
+        if (applicationResources == null) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.project_write.target"));
+        }
+        projectWriteGateManager.executeResourceConfiguration(applicationResources.getApplicationId(), expectedGeneration, currentUser, () -> {
+            configureLockedResources(applicationResources, currentUser);
+            return null;
+        });
+    }
+
+    private void configureLockedResources(ApplicationResources applicationResources, UserInfo currentUser) {
         ApplicationInfo existingApp = applicationInfoDao.getObjectById(applicationResources.getApplicationId());
         if (existingApp == null) {
             throw new ObjectException(ResponseData.ERROR_NOT_FOUND,
                 I18nSupport.getMessage("error.604.application_not_found"));
         }
         SecurityMetadata.assertResourceAdmin(existingApp.getTopUnit(), currentUser.getUserCode());
+        lockDatabaseResource(applicationResources.getResourceId(), applicationResources.getResourceType(), true);
         applicationResources.setTopUnit(existingApp.getTopUnit());
         applicationResources.setAllotTime(DatetimeOpt.currentUtilDate());
         applicationResources.setAllotUser(currentUser.getUserCode());
@@ -105,10 +120,24 @@ public class ApplicationResourcesManagerImpl implements ApplicationResourcesMana
             applicationResources.setAsDefault(BooleanBaseOpt.ONE_CHAR_TRUE);
         }
         applicationResourcesDao.saveNewObject(applicationResources);
+        projectWriteGateManager.markChanged(applicationResources.getApplicationId());
         // 绑定数据库资源时确保应用级 tableDesign 文档存在（不再创建资源模块）
         if (ApplicationResources.RES_TYPE_DATA_SERVICE.equals(applicationResources.getResourceType())) {
             ensureApplicationTableDesignDocument(applicationResources, currentUser);
         }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public JSONObject getResourceConfigurationState(String applicationId, UserInfo currentUser) {
+        ApplicationInfo application = applicationInfoDao.getObjectById(applicationId);
+        if (application == null || !ConstValueRepo.DATA_VALID_STATUS_TRUE.equals(application.getAppStatus())) {
+            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.application_not_found"));
+        }
+        SecurityMetadata.assertResourceAdmin(application.getTopUnit(), currentUser.getUserCode());
+        JSONObject result = projectWriteGateManager.projectState(applicationId);
+        result.put("applicationId", applicationId);
+        return result;
     }
 
     @Override
@@ -119,15 +148,33 @@ public class ApplicationResourcesManagerImpl implements ApplicationResourcesMana
     }
 
     @Override
-    public void deleteApplicationResource(String applicationId, String resourceId, UserInfo currentUser){
+    public void deleteApplicationResource(String applicationId, String resourceId, String expectedGeneration, UserInfo currentUser){
+        projectWriteGateManager.execute(applicationId, expectedGeneration, currentUser, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
+            deleteLockedResource(applicationId, resourceId, currentUser);
+            return null;
+        });
+    }
+
+    private void deleteLockedResource(String applicationId, String resourceId, UserInfo currentUser) {
         List<ApplicationResources> existing = applicationResourcesDao.listObjectsByProperties(
                 CollectionsOpt.createHashMap("applicationId", applicationId, "resourceId", resourceId));
         ApplicationResources resources = (existing == null || existing.isEmpty()) ? null : existing.get(0);
+        if (resources != null) lockDatabaseResource(resources.getResourceId(), resources.getResourceType(), false);
         applicationResourcesDao.deleteObjectById(
                 CollectionsOpt.createHashMap("applicationId", applicationId, "resourceId", resourceId));
+        if (resources != null) projectWriteGateManager.markChanged(applicationId);
         if (resources != null
                 && ApplicationResources.RES_TYPE_DATA_SERVICE.equals(resources.getResourceType())) {
             deleteApplicationTableDesignDocument(applicationId, resourceId, currentUser);
+        }
+    }
+
+    private void lockDatabaseResource(String resourceId, String resourceType, boolean required) {
+        if (ApplicationResources.RES_TYPE_DATA_SERVICE.equals(resourceType)) {
+            List<DataService> rows = dataServiceDao.listObjectsBySql(
+                    "select * from F_DATA_SERVICE where SERVICE_ID=? for update", new Object[]{resourceId});
+            if (required && rows.size() != 1) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.604.resource_not_found"));
         }
     }
 

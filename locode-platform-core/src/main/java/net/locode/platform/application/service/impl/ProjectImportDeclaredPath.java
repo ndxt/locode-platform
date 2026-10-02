@@ -11,7 +11,7 @@ import java.util.regex.Pattern;
 
 /** 只沿extractor明确声明的路径转换；JSON字符串只在实际路径穿过的字段处解码/回装。 */
 final class ProjectImportDeclaredPath {
-    private static final Pattern SEGMENT = Pattern.compile("\\.([^.[\\]]+)|\\[([0-9]+)\\]|\\[(\"(?:[^\"\\\\]|\\\\.)*\")\\]");
+    private static final Pattern SEGMENT = Pattern.compile("\\.([^\\[\\].]+)|\\[([0-9]+)\\]|\\[(\"(?:[^\"\\\\]|\\\\.)*\")\\]");
     private ProjectImportDeclaredPath() { }
 
     static void replace(JSONObject body, String path, String original, String target) {

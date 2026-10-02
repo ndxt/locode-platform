@@ -66,10 +66,16 @@ function fixture(
   return {
     calls,
     run: (requested: LocodeArtifactPublicationInput = confirmed) =>
-      publishSavedArtifact(client, 'app-1', requested, async () => ({
-        ok: options.validationOk !== false,
-        issues: [],
-      })),
+      publishSavedArtifact(
+        client,
+        'app-1',
+        requested,
+        async () => ({
+          ok: options.validationOk !== false,
+          issues: [],
+        }),
+        '7',
+      ),
   };
 }
 
@@ -303,6 +309,7 @@ test('service reads exact saved identity and validates content; refuses mismatch
   // Use the real service with a native fetch fixture, rather than authoring business content.
   let reads = 0;
   const validating = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app-1',
     fetchImpl: async () => new Response(JSON.stringify({ code: 0, data: [draft] })),
   });
@@ -481,7 +488,12 @@ test('publication checks session skills before asking permission and rechecks af
   );
   assert.equal(permissions, 0);
   assert.equal(calls, 1);
-  const missingFlow = await executeRuntime(tool, { ...confirmed, fileType: 'flow' }, 'allow', count);
+  const missingFlow = await executeRuntime(
+    tool,
+    { ...confirmed, fileType: 'flow' },
+    'allow',
+    count,
+  );
   assert.equal(missingFlow.isError, true);
   assert.deepEqual(
     (missingFlow.data as { issues: Array<{ requiredSkills: string[] }> }).issues[0]!.requiredSkills,

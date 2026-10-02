@@ -14,6 +14,8 @@ import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.application.service.ModuleManager;
 import net.locode.platform.application.service.ResourceIdentityManager;
 import net.locode.platform.application.service.WorkspaceSyncManager;
+import net.locode.platform.application.service.ProjectWriteGateManager;
+import net.locode.platform.application.service.ProjectWriteTargetResolver;
 import net.locode.platform.dde.dto.ApiPublicationStatus;
 import net.locode.platform.dde.po.OptApiDraft;
 import net.locode.platform.dde.po.OptApiInfo;
@@ -49,6 +51,12 @@ public class OptApiInfoController extends ResourceBaseController {
 
     @Autowired
     private WorkspaceSyncManager workspaceSyncManager;
+
+    @Autowired
+    private ProjectWriteGateManager projectWriteGateManager;
+
+    @Autowired
+    private ProjectWriteTargetResolver projectWriteTargetResolver;
 
     @Autowired
     private OptApiInfoManager optApiInfoManager;
@@ -131,17 +139,26 @@ public class OptApiInfoController extends ResourceBaseController {
     @CertificateFilter(topUnit = "optApiDraft.topUnit", projectId = "optApiDraft.applicationId",
         groupRole = ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP)
     @RecordOperationLog(content = "创建API：{optApiDraft.optName}", module = "optApi", method = "create", topUnit = "optApiDraft.topUnit")
+    @Transactional
     public OptApiDraft createOptApiDraft(
             @Parameter(description = "API草稿信息", required = true) @RequestBody OptApiDraft optApiDraft,
             @RequestParam(required = false) String parentId,
             HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        optApiDraft.setCreator(currentUser.getUserCode());
-        optApiDraft.setLastUpdator(currentUser.getUserCode());
-        WorkspaceSyncOperation operation = WorkspaceSyncOperation.artifact("create", "api",
-                optApiDraft.getOptApiId(), optApiDraft.getOptName(), optApiDraft);
-        operation.getNode().put("parentId", parentId);
-        return (OptApiDraft) workspaceSyncManager.commitArtifact(optApiDraft.getApplicationId(), operation, currentUser);
+        String writeExpectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
+        UserInfo writeUser = SessionDataUtils.assertGetSessionUser(request);
+        String writeApplicationId = projectWriteTargetResolver.creationApplication(optApiDraft == null ? null : optApiDraft.getApplicationId(), optApiDraft == null ? null : optApiDraft.getModuleId());
+        return projectWriteGateManager.execute(writeApplicationId, writeExpectedGeneration, writeUser, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
+            projectWriteTargetResolver.assertCreationScope(writeApplicationId, optApiDraft == null ? null : optApiDraft.getApplicationId(), optApiDraft == null ? null : optApiDraft.getModuleId());
+            optApiDraft.setApplicationId(writeApplicationId);
+
+            UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+            optApiDraft.setCreator(currentUser.getUserCode());
+            optApiDraft.setLastUpdator(currentUser.getUserCode());
+            WorkspaceSyncOperation operation = WorkspaceSyncOperation.artifact("create", "api",
+                    optApiDraft.getOptApiId(), optApiDraft.getOptName(), optApiDraft);
+            operation.getNode().put("parentId", parentId);
+            return (OptApiDraft) workspaceSyncManager.commitArtifact(optApiDraft.getApplicationId(), operation, currentUser);
+        });
     }
 
     @Operation(summary = "修改API草稿", description = "更新已有的API草稿")
@@ -150,13 +167,21 @@ public class OptApiInfoController extends ResourceBaseController {
     @CertificateFilter(topUnit = "optApiDraft.topUnit", projectId = "optApiDraft.applicationId",
         groupRole = ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP)
     @RecordOperationLog(content = "修改API：{optApiDraft.optName}", module = "optApi", method = "update", topUnit = "optApiDraft.topUnit")
+    @Transactional
     public OptApiDraft updateOptApiDraft(
             @Parameter(description = "API草稿信息", required = true) @RequestBody OptApiDraft optApiDraft,
             HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        optApiDraft.setLastUpdator(currentUser.getUserCode());
-        return (OptApiDraft) workspaceSyncManager.commitArtifact(optApiDraft.getApplicationId(),
-                WorkspaceSyncOperation.artifact("update", "api", optApiDraft.getOptApiId(), optApiDraft.getOptName(), optApiDraft), currentUser);
+        String writeExpectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
+        UserInfo writeUser = SessionDataUtils.assertGetSessionUser(request);
+        String writeApplicationId = projectWriteTargetResolver.resourceApplication("api", optApiDraft == null ? null : optApiDraft.getOptApiId(), request);
+        return projectWriteGateManager.execute(writeApplicationId, writeExpectedGeneration, writeUser, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
+            projectWriteTargetResolver.assertResourceScope(writeApplicationId, "api", optApiDraft == null ? null : optApiDraft.getOptApiId(), request);
+
+            UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+            optApiDraft.setLastUpdator(currentUser.getUserCode());
+            return (OptApiDraft) workspaceSyncManager.commitArtifact(optApiDraft.getApplicationId(),
+                    WorkspaceSyncOperation.artifact("update", "api", optApiDraft.getOptApiId(), optApiDraft.getOptName(), optApiDraft), currentUser);
+        });
     }
 
     @Operation(summary = "根据API草稿信息", description = "根据API草稿信息")
@@ -174,27 +199,36 @@ public class OptApiInfoController extends ResourceBaseController {
     @Operation(summary = "发布API草稿", description = "将草稿发布为正式API")
     @PostMapping("/publish/{optApiId}")
     @WrapUpResponseBody
+    @Transactional
     public OptApiInfo publishOptApiDraft(
             @Parameter(description = "API草稿ID", required = true) @PathVariable String optApiId,
             @RequestBody(required = false) JSONObject publication,
             HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        String remoteId = ResourceIdentityManager.hasReferenceHeaders(request)
-                ? resourceIdentityManager.resolve(request, "api", optApiId) : optApiId;
-        OptApiDraft optApiDraft = optApiInfoManager.getOptApiDraft(remoteId);
-        if (optApiDraft == null) throw ResourceIdentityManager.missing();
-        ResourceIdentityManager.assertApplication(request, optApiDraft.getApplicationId());
-        SecurityMetadata.assertAdminOrDeveloper(optApiDraft.getTopUnit(),
-                optApiDraft.getApplicationId(), currentUser.getUserCode());
-        OptApiInfo result = optApiInfoManager.publishOptApiDraft(remoteId, currentUser.getUserCode(),
-                publication == null ? null : publication.getString("expectedDraftDigest"));
-        OperationLogCenter.log(OperationLog.create()
-            .module("optApi").method("publish")
-            .user(currentUser.getUserCode())
-            .topUnit(optApiDraft.getTopUnit())
-            .loginIp(WebOptUtils.getRequestAddr(request))
-            .content("发布API：" + optApiDraft.getOptName() + "(" + optApiId + ")"));
-        return result;
+        String writeExpectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
+        UserInfo writeUser = SessionDataUtils.assertGetSessionUser(request);
+        String writeApplicationId = projectWriteTargetResolver.resourceApplication("api", optApiId, request);
+        return projectWriteGateManager.execute(writeApplicationId, writeExpectedGeneration, writeUser, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
+            projectWriteTargetResolver.assertResourceScope(writeApplicationId, "api", optApiId, request);
+
+            UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+            String remoteId = ResourceIdentityManager.hasReferenceHeaders(request)
+                    ? resourceIdentityManager.resolve(request, "api", optApiId) : optApiId;
+            OptApiDraft optApiDraft = optApiInfoManager.getOptApiDraft(remoteId);
+            if (optApiDraft == null) throw ResourceIdentityManager.missing();
+            ResourceIdentityManager.assertApplication(request, optApiDraft.getApplicationId());
+            SecurityMetadata.assertAdminOrDeveloper(optApiDraft.getTopUnit(),
+                    optApiDraft.getApplicationId(), currentUser.getUserCode());
+            OptApiInfo result = optApiInfoManager.publishOptApiDraft(remoteId, currentUser.getUserCode(),
+                    publication == null ? null : publication.getString("expectedDraftDigest"));
+            OperationLogCenter.log(OperationLog.create()
+                .module("optApi").method("publish")
+                .user(currentUser.getUserCode())
+                .topUnit(optApiDraft.getTopUnit())
+                .loginIp(WebOptUtils.getRequestAddr(request))
+                .content("发布API：" + optApiDraft.getOptName() + "(" + optApiId + ")"));
+            projectWriteGateManager.markChanged(writeApplicationId);
+            return result;
+        });
     }
 
     @Operation(summary = "查询回收站")
@@ -216,43 +250,61 @@ public class OptApiInfoController extends ResourceBaseController {
     @Operation(summary = "移动API到回收站", description = "将API草稿和已发布信息移动到回收站")
     @PostMapping("/recycle/{optApiId}")
     @WrapUpResponseBody
+    @Transactional
     public void moveOptApiToRecycleBin(
             @Parameter(description = "API ID", required = true) @PathVariable String optApiId,
             HttpServletRequest  request) {
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        OptApiDraft optApiDraft = optApiInfoManager.getOptApiDraft(optApiId);
-        SecurityMetadata.assertAdminOrDeveloper(optApiDraft.getTopUnit(),
-                optApiDraft.getApplicationId(), currentUser.getUserCode());
-        OperationLogCenter.log(OperationLog.create()
-            .module("optApi").method("delete")
-            .user(currentUser.getUserCode())
-            .topUnit(optApiDraft.getTopUnit())
-            .loginIp(WebOptUtils.getRequestAddr(request))
-            .content("移动API到回收站：" + optApiDraft.getOptName() + "(" + optApiId + ")"));
+        String writeExpectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
+        UserInfo writeUser = SessionDataUtils.assertGetSessionUser(request);
+        String writeApplicationId = projectWriteTargetResolver.resourceApplication("api", optApiId, request);
+        projectWriteGateManager.execute(writeApplicationId, writeExpectedGeneration, writeUser, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
+            projectWriteTargetResolver.assertResourceScope(writeApplicationId, "api", optApiId, request);
 
-        workspaceSyncManager.commitArtifact(optApiDraft.getApplicationId(),
-                WorkspaceSyncOperation.artifact("delete", "api", optApiId, null, null), currentUser);
+            UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+            OptApiDraft optApiDraft = optApiInfoManager.getOptApiDraft(optApiId);
+            SecurityMetadata.assertAdminOrDeveloper(optApiDraft.getTopUnit(),
+                    optApiDraft.getApplicationId(), currentUser.getUserCode());
+            OperationLogCenter.log(OperationLog.create()
+                .module("optApi").method("delete")
+                .user(currentUser.getUserCode())
+                .topUnit(optApiDraft.getTopUnit())
+                .loginIp(WebOptUtils.getRequestAddr(request))
+                .content("移动API到回收站：" + optApiDraft.getOptName() + "(" + optApiId + ")"));
+
+            workspaceSyncManager.commitArtifact(optApiDraft.getApplicationId(),
+                    WorkspaceSyncOperation.artifact("delete", "api", optApiId, null, null), currentUser);
+            return null;
+        });
     }
 
     @Operation(summary = "从回收站恢复API", description = "从回收站恢复API草稿和已发布信息")
     @PostMapping("/recover/{optApiId}")
     @WrapUpResponseBody
+    @Transactional
     public void recoverOptApiFromRecycleBin(
             @Parameter(description = "API ID", required = true) @PathVariable String optApiId,
             HttpServletRequest  request) {
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        OptApiDraft optApiDraft = optApiInfoManager.getOptApiDraft(optApiId);
-        SecurityMetadata.assertAdminOrDeveloper(optApiDraft.getTopUnit(),
-                optApiDraft.getApplicationId(), currentUser.getUserCode());
-        OperationLogCenter.log(OperationLog.create()
-            .module("optApi").method("update")
-            .user(currentUser.getUserCode())
-            .topUnit(optApiDraft.getTopUnit())
-            .loginIp(WebOptUtils.getRequestAddr(request))
-            .content("从回收站恢复API：" + optApiDraft.getOptName() + "(" + optApiId + ")"));
+        String writeExpectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
+        UserInfo writeUser = SessionDataUtils.assertGetSessionUser(request);
+        String writeApplicationId = projectWriteTargetResolver.resourceApplication("api", optApiId, request);
+        projectWriteGateManager.execute(writeApplicationId, writeExpectedGeneration, writeUser, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
+            projectWriteTargetResolver.assertResourceScope(writeApplicationId, "api", optApiId, request);
 
-        workspaceSyncManager.commitArtifact(optApiDraft.getApplicationId(),
-                WorkspaceSyncOperation.artifact("restore", "api", optApiId, null, null), currentUser);
+            UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+            OptApiDraft optApiDraft = optApiInfoManager.getOptApiDraft(optApiId);
+            SecurityMetadata.assertAdminOrDeveloper(optApiDraft.getTopUnit(),
+                    optApiDraft.getApplicationId(), currentUser.getUserCode());
+            OperationLogCenter.log(OperationLog.create()
+                .module("optApi").method("update")
+                .user(currentUser.getUserCode())
+                .topUnit(optApiDraft.getTopUnit())
+                .loginIp(WebOptUtils.getRequestAddr(request))
+                .content("从回收站恢复API：" + optApiDraft.getOptName() + "(" + optApiId + ")"));
+
+            workspaceSyncManager.commitArtifact(optApiDraft.getApplicationId(),
+                    WorkspaceSyncOperation.artifact("restore", "api", optApiId, null, null), currentUser);
+            return null;
+        });
     }
 
     @Operation(summary = "从回收站删除API", description = "永久删除回收站中的API")
@@ -261,25 +313,34 @@ public class OptApiInfoController extends ResourceBaseController {
     @WrapUpResponseBody
     public void deleteOptApiFromRecycleBin(@RequestBody JSONArray optApiIds,
             HttpServletRequest  request) {
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        List<String> optApiIdList = optApiIds.toJavaList(String.class);
-        if(optApiIdList.isEmpty()) return;
-        OptApiDraft optApiDraft = optApiInfoManager.getOptApiDraft(optApiIdList.get(0));
-        if(optApiDraft==null) return;
-        SecurityMetadata.assertAdminOrDeveloper(optApiDraft.getTopUnit(),
-                optApiDraft.getApplicationId(), currentUser.getUserCode());
+        String writeExpectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
+        if (optApiIds == null || optApiIds.isEmpty()) return;
+        UserInfo writeUser = SessionDataUtils.assertGetSessionUser(request);
+        String writeApplicationId = projectWriteTargetResolver.resourceApplication("api", optApiIds.getString(0), request);
+        projectWriteGateManager.execute(writeApplicationId, writeExpectedGeneration, writeUser, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
+            projectWriteTargetResolver.assertResourceScope(writeApplicationId, "api", optApiIds.getString(0), request);
 
-        for (String id : optApiIdList) {
-            workspaceSyncManager.commitArtifact(optApiDraft.getApplicationId(),
-                    WorkspaceSyncOperation.artifact("purge", "api", id, null, null), currentUser);
-        }
+            UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+            List<String> optApiIdList = optApiIds.toJavaList(String.class);
+            if(optApiIdList.isEmpty()) return null;
+            OptApiDraft optApiDraft = optApiInfoManager.getOptApiDraft(optApiIdList.get(0));
+            if(optApiDraft==null) return null;
+            SecurityMetadata.assertAdminOrDeveloper(optApiDraft.getTopUnit(),
+                    optApiDraft.getApplicationId(), currentUser.getUserCode());
 
-        OperationLogCenter.log(OperationLog.create()
-            .module("optApi").method("delete")
-            .user(currentUser.getUserCode())
-            .topUnit(optApiDraft.getTopUnit())
-            .loginIp(WebOptUtils.getRequestAddr(request))
-            .content("永久删除API： "+ optApiIds.toJSONString()));
+            for (String id : optApiIdList) {
+                workspaceSyncManager.commitArtifact(optApiDraft.getApplicationId(),
+                        WorkspaceSyncOperation.artifact("purge", "api", id, null, null), currentUser);
+            }
+
+            OperationLogCenter.log(OperationLog.create()
+                .module("optApi").method("delete")
+                .user(currentUser.getUserCode())
+                .topUnit(optApiDraft.getTopUnit())
+                .loginIp(WebOptUtils.getRequestAddr(request))
+                .content("永久删除API： "+ optApiIds.toJSONString()));
+            return null;
+        });
     }
 
 }

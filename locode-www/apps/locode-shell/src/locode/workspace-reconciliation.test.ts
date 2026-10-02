@@ -63,7 +63,14 @@ function fixture() {
         status: existing ? ('existing' as const) : ('recovered' as const),
       };
     });
-    return { applicationId: projectId, operationId: command.operationId, revision, items };
+    return {
+      applicationId: projectId,
+      operationId: command.operationId,
+      generation: '0',
+      projectRevision: '0',
+      revision,
+      items,
+    };
   };
   const request = vi.fn(async (path: string, options?: LocodeRequestOptions): Promise<unknown> => {
     if (path.includes('/operations/')) {
@@ -72,6 +79,8 @@ function fixture() {
     }
     if (path.endsWith('/snapshot'))
       return {
+        generation: '0',
+        projectRevision: '0',
         applicationId: projectId,
         mode: 'v2',
         revision,
@@ -85,12 +94,22 @@ function fixture() {
         workspaceSync: { protocolVersion: 2, mode: 'v2', revision, minRetainedRevision: '0' },
       };
     if (path.endsWith('/changes'))
-      return { applicationId: projectId, mode: 'v2', revision, resetRequired: false, changes: [] };
+      return {
+        applicationId: projectId,
+        mode: 'v2',
+        generation: '0',
+        projectRevision: '0',
+        revision,
+        resetRequired: false,
+        changes: [],
+      };
     if (path.endsWith('/reconciliation') && options?.method === 'POST')
       return await post(structuredClone(options.body) as WorkspaceReconciliationCommand);
     if (path.endsWith('/reconciliation'))
       return {
         applicationId: projectId,
+        generation: '0',
+        projectRevision: '0',
         revision,
         parentId: options?.query?.parentId ?? null,
         directories: [],
@@ -156,6 +175,7 @@ function candidate(index: number, fileType: FileType = 'page'): WorkspaceReconci
 function command(items: WorkspaceReconciliationItem[]): RemoteFileRecoveryRequest {
   return {
     previewRevision: '0',
+    expectedGeneration: '0',
     parentId: null,
     targets: items.map(({ identity, fingerprint }) => ({ identity, fingerprint })),
     idempotencyKey: crypto.randomUUID(),
@@ -296,6 +316,7 @@ describe('workspace directory reconciliation', () => {
       expect(preview.items[0]).toMatchObject({ status: 'blocked', reasonCode: 'protected' });
       const flush = vi.spyOn(f.adapter, 'flushPendingChanges');
       const result = await f.adapter.recoverRemoteFiles(f.projectId, {
+        expectedGeneration: '0',
         scope: 'consistency',
         previewRevision: preview.revision,
         parentId: null,
@@ -357,6 +378,8 @@ describe('workspace directory reconciliation', () => {
         0,
       );
       f.setReceipt(`${input.idempotencyKey}:0`, {
+        generation: '0',
+        projectRevision: '0',
         applicationId: f.projectId,
         operationId: `${input.idempotencyKey}:0`,
         revision: '1',
@@ -440,6 +463,8 @@ describe('workspace directory reconciliation', () => {
       f.setNodes([nodes[2]!]);
       f.setCandidates([]);
       return {
+        generation: '0',
+        projectRevision: '0',
         applicationId: f.projectId,
         operationId: input.operationId,
         revision: '1',
@@ -549,6 +574,8 @@ describe('workspace directory reconciliation', () => {
     const { parentId: _omittedRoot, ...wireItem } = item;
     expect(_omittedRoot).toBeNull();
     f.request.mockImplementationOnce(async () => ({
+      generation: '0',
+      projectRevision: '0',
       applicationId: f.projectId,
       revision: '0',
       directories: [],
@@ -558,6 +585,7 @@ describe('workspace directory reconciliation', () => {
     expect(preview.parentId).toBeNull();
     expect(preview.items[0]?.parentId).toBeNull();
     const result = await f.adapter.recoverRemoteFiles(f.projectId, {
+      expectedGeneration: '0',
       previewRevision: preview.revision,
       parentId: preview.parentId,
       targets: preview.items.map(({ identity, fingerprint }) => ({ identity, fingerprint })),
@@ -784,12 +812,13 @@ describe('workspace directory reconciliation', () => {
       f.projectId,
     );
     const outbox = {
+      expectedGeneration: '0',
       id: 'pending-operation',
       projectId: f.projectId,
       transactionId: 'transaction',
       aggregateIds: ['old-local'],
       state: 'pending' as const,
-      payload: { unchanged: true },
+      payload: { unchanged: true, expectedGeneration: '0' },
       localRevisions: { 'old-local': 9 },
       attempts: 2,
       nextAttemptAt: 0,
@@ -870,12 +899,13 @@ describe('workspace directory reconciliation', () => {
       if (scenario === 'body') await f.baseVfs.writeFile(f.projectId, 'old-local', '本地修改');
       if (scenario === 'pending')
         await f.baseVfs.putOutboxRecord(f.projectId, {
+          expectedGeneration: '0',
           id: 'pending',
           projectId: f.projectId,
           transactionId: 'tx',
           aggregateIds: ['old-local'],
           state: 'pending',
-          payload: { unchanged: true },
+          payload: { unchanged: true, expectedGeneration: '0' },
           localRevisions: { 'old-local': 1 },
           attempts: 0,
           nextAttemptAt: 0,
@@ -965,12 +995,13 @@ describe('workspace directory reconciliation', () => {
     await f.adapter.resolveConflict(f.projectId, f.conflict.id, 'accept-remote');
     await f.baseVfs.writeFile(f.projectId, 'old-local', '旧标签页晚到修改');
     const pending = {
+      expectedGeneration: '0',
       id: 'late',
       projectId: f.projectId,
       transactionId: 'tx',
       aggregateIds: ['old-local'],
       state: 'pending' as const,
-      payload: { unchanged: true },
+      payload: { unchanged: true, expectedGeneration: '0' },
       localRevisions: { 'old-local': 1 },
       attempts: 0,
       nextAttemptAt: 0,
@@ -1111,7 +1142,14 @@ describe('workspace directory reconciliation', () => {
       },
     ]);
     const fresh = f.adapter.requestRemotePull(f.projectId, { fresh: true, fullSnapshot: true });
-    finish({ mode: 'v2', revision: '0', resetRequired: false, changes: [] });
+    finish({
+      generation: '0',
+      projectRevision: '0',
+      mode: 'v2',
+      revision: '0',
+      resetRequired: false,
+      changes: [],
+    });
     await Promise.all([old, fresh]);
     expect((await f.adapter.listTree(f.projectId)).map((node) => node.id)).toEqual(['late-node']);
     expect(f.request.mock.calls.filter(([path]) => path.endsWith('/snapshot'))).toHaveLength(1);
@@ -1143,6 +1181,8 @@ describe('workspace directory reconciliation', () => {
     await vi.waitFor(() => expect(finish).toBeDefined());
     f.adapter.dispose();
     finish({
+      generation: '0',
+      projectRevision: '0',
       applicationId: f.projectId,
       operationId: sent.operationId,
       revision: '1',
@@ -1173,6 +1213,8 @@ describe('workspace directory reconciliation', () => {
     const pending = f.adapter.inspectRemoteFileRecovery(f.projectId);
     f.adapter.dispose();
     finish({
+      generation: '0',
+      projectRevision: '0',
       applicationId: f.projectId,
       revision: '0',
       parentId: null,

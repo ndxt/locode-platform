@@ -3,6 +3,7 @@ package net.locode.platform.application.service.impl;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONWriter;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.support.common.ObjectException;
 import jakarta.persistence.Column;
@@ -76,7 +77,7 @@ public class ProjectSnapshotDatabaseLoader {
         List<SnapshotDefinition> definitions = new ArrayList<>();
         JSONArray diagnostics = new JSONArray();
         JSONObject applicationBody = JSONObject.of("applicationId", id, "topUnit", application.getTopUnit(),
-                "appName", application.getAppName(), "appType", application.getAppType(), "applicationDesc", application.getApplicationDesc());
+                "appName", application.getAppName(), "appType", application.getAppType(), "applicationDesc", application.getApplicationDesc(), "logoFileId", application.getLogoFileId());
         add(definitions, "application", "CURRENT", null, null, "PROJECT", applicationBody, "applicationId");
         JSONObject setup = versionableApplicationSetup(application, diagnostics);
         if (!setup.isEmpty()) applicationBody.put("appSetUp", setup);
@@ -100,13 +101,16 @@ public class ProjectSnapshotDatabaseLoader {
             }
             add(definitions, "page", "PUBLISHED", PagePublicationDigest.digest(value), null, "PROJECT", entity(value), "pageId");
         }
-        for (Object value : safe(apiDrafts.listObjectsBySql("select * from F_OPT_API_DRAFT where APPLICATION_ID = ?", new Object[]{id})))
-            add(definitions, "api", "DRAFT", "0", "api", "PROJECT", entity(value), "optApiId");
+        for (Object value : safe(apiDrafts.listObjectsBySql("select * from F_OPT_API_DRAFT where APPLICATION_ID = ?", new Object[]{id}))) {
+            JSONObject body = entity(value); excludeSchedulingReceipts(body, "api", "optApiId", diagnostics);
+            add(definitions, "api", "DRAFT", "0", "api", "PROJECT", body, "optApiId");
+        }
         for (OptApiInfo value : safe(apis.listObjectsBySql("select * from F_OPT_API_INFO where APPLICATION_ID = ?", new Object[]{id}))) {
             if (!ApiPublicationDigest.hasDefinition(value)) {
                 unavailable(diagnostics, "api_not_published", "WARN", "api", "optApiId", value.getOptApiId()); continue;
             }
-            add(definitions, "api", "PUBLISHED", ApiPublicationDigest.digest(value), "api", "PROJECT", entity(value), "optApiId");
+            JSONObject body = entity(value); excludeSchedulingReceipts(body, "api", "optApiId", diagnostics);
+            add(definitions, "api", "PUBLISHED", ApiPublicationDigest.digest(value), "api", "PROJECT", body, "optApiId");
         }
         for (FlowInfo value : safe(flows.listObjectsBySql("select * from F_FLOW_DEFINE where APPLICATION_ID = ?", new Object[]{id}))) {
             if (Boolean.TRUE.equals(value.isDeleted())) {
@@ -132,25 +136,23 @@ public class ProjectSnapshotDatabaseLoader {
             if (Boolean.TRUE.equals(value.isDeleted())) {
                 unavailable(diagnostics, "definition_deleted", "INFO", "document", "docId", value.getDocId()); continue;
             }
+            if (ApplicationDocument.DOC_TYPE_TEST_STATS.equals(value.getDocType())) {
+                unavailable(diagnostics, "test_stats_cache_excluded", "INFO", "document", "docId", value.getDocId());
+                diagnostics.getJSONObject(diagnostics.size() - 1).put("exclusionReason", "DERIVED_TEST_STATISTICS_CACHE");
+                continue; // 测试设计保留在页面/接口正文；仅排除派生的运行计数缓存。
+            }
             JSONObject body = entity(value);
             if (ApplicationDocument.DOC_TYPE_WORKSPACE.equals(value.getDocType())) {
                 JSONObject stored = parse(value.getDocContent(), diagnostics, value.getDocId());
                 JSONObject tree = stored == null ? null : stored.getJSONObject("fileTree");
                 if (tree != null) {
-                    workspace = JSON.parseObject(tree.toJSONString());
-                    workspace.put("applicationId", id);
+                    workspace = JSON.parseObject(JSON.toJSONString(tree, JSONWriter.Feature.WriteMapNullValue));
                     if (workspace.getJSONArray("nodes") == null) workspace.put("nodes", new JSONArray());
-                    // 工作区sync回执/outbox/个人UI状态不进入研发快照。
-                    body.put("docContent", workspace.toJSONString());
+                    // 仅读取路径索引；原生docContent（含原outer封套和字符串空白）保持不变。
                 } else diagnostic(diagnostics, "workspace_invalid", "ERROR", value.getDocId());
                 add(definitions, "document", "CURRENT", null, null, "PROJECT", body, "docId");
             } else {
                 String fileType = documentFileType(value.getDocType(), value.getDocContent());
-                if (ApplicationDocument.DOC_TYPE_TEST_STATS.equals(value.getDocType())) {
-                    diagnostic(diagnostics, "test_stats_classification_required", "ERROR", value.getDocId());
-                    // 未确认哪些统计是第5类时，保留实体存在性，禁止输出可能含运行记录的正文。
-                    body.remove("docContent"); fileType = null;
-                }
                 add(definitions, "document", "CURRENT", null, fileType, "PROJECT", body, "docId");
                 if (ApplicationDocument.DOC_TYPE_TABLE_DESIGN.equals(value.getDocType())) {
                     JSONObject design = parse(value.getDocContent(), diagnostics, value.getDocId());
@@ -381,15 +383,25 @@ public class ProjectSnapshotDatabaseLoader {
         target.add(new SnapshotDefinition(kind, source, state, version, fileType, scope, body));
     }
     static JSONObject entity(Object value) {
-        if (value instanceof JSONObject object) return JSON.parseObject(object.toJSONString());
+        if (value instanceof JSONObject object) return JSON.parseObject(JSON.toJSONString(object, JSONWriter.Feature.WriteMapNullValue));
         JSONObject result = new JSONObject();
         for (Field field : value.getClass().getDeclaredFields()) {
-            if (field.getAnnotation(Column.class) == null || Set.of("creator", "createTime", "lastUpdator", "lastUpdateTime",
-                    "publishTime", "publishedBy", "flowPublishTime", "publishVersion", "lastRunTime", "nextRunTime").contains(field.getName())) continue;
+            if (field.getAnnotation(Column.class) == null) continue;
             try { field.setAccessible(true); result.put(field.getName(), JSON.toJSON(field.get(value))); }
             catch (IllegalAccessException error) { throw new IllegalStateException(error); }
         }
         return result;
+    }
+    private static void excludeSchedulingReceipts(JSONObject body, String kind, String keyField, JSONArray diagnostics) {
+        for (String field : List.of("lastRunTime", "nextRunTime")) {
+            if (body.get(field) != null) {
+                JSONObject diagnostic = JSONObject.of("code", "snapshot.scheduling_runtime_receipt_excluded", "severity", "INFO",
+                        "message", I18nSupport.getMessage("snapshot.diagnostic.scheduling_runtime_receipt_excluded"),
+                        "objectKey", ProjectArchiveSupport.objectKey(kind, JSONObject.of(keyField, body.getString(keyField))), "referencePath", "$." + field);
+                if (!diagnostics.contains(diagnostic)) diagnostics.add(diagnostic);
+            }
+            body.remove(field);
+        }
     }
     private static JSONArray entityRows(List<?> values) {
         JSONArray result = new JSONArray();

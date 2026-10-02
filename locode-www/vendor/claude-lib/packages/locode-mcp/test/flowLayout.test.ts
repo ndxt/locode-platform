@@ -360,6 +360,7 @@ test('context validation and staging gate new geometry but preserve existing dra
   for (const existing of [false, true]) {
     let writes = 0;
     const host = new LocodeArtifactService({
+      projectGeneration: '7',
       applicationId: 'app1',
       baseUrl: 'https://locode.example',
       fetchImpl: async (url, init) => {
@@ -378,6 +379,7 @@ test('context validation and staging gate new geometry but preserve existing dra
         const data = path.endsWith('/snapshot')
           ? {
               mode: 'v2',
+              generation: '7',
               revision: '1',
               fileTree: {
                 version: 1,
@@ -388,7 +390,7 @@ test('context validation and staging gate new geometry but preserve existing dra
               },
             }
           : path.endsWith('/app/info/app1')
-            ? { applicationId: 'app1', topUnit: 'tenant' }
+            ? { generation: '7', applicationId: 'app1', topUnit: 'tenant' }
             : [];
         return new Response(JSON.stringify({ code: 0, data }), {
           headers: { 'Content-Type': 'application/json' },
@@ -583,6 +585,7 @@ test('frozen create payload is geometrically checked while completed receipt rep
     ],
   });
   record.preparedRequest = {
+    expectedGeneration: '7',
     operations: [
       {
         kind: 'upsert',
@@ -594,13 +597,17 @@ test('frozen create payload is geometrically checked while completed receipt rep
   await repository.put(record);
   let writes = 0;
   const host = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     stageRepository: repository,
     fetchImpl: async (_url, init) => {
       if (init?.method && init.method !== 'GET') writes++;
       return new Response(
-        JSON.stringify({ code: 0, data: { applicationId: 'app1', topUnit: 'tenant' } }),
+        JSON.stringify({
+          code: 0,
+          data: { generation: '7', applicationId: 'app1', topUnit: 'tenant' },
+        }),
         { headers: { 'Content-Type': 'application/json' } },
       );
     },

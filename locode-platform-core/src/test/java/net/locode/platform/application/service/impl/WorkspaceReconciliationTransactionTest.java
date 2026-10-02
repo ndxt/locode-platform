@@ -60,6 +60,7 @@ class WorkspaceReconciliationTransactionTest {
         WorkspaceReconciliationDao inventory = new WorkspaceReconciliationDao();
         ReflectionTestUtils.setField(inventory, "documents", dao);
         sync = new WorkspaceSyncManagerImpl();
+        WorkspaceGateTestFixture.attach(sync);
         ReflectionTestUtils.setField(sync, "applicationDocumentManager", documents);
         ReflectionTestUtils.setField(sync, "reconciliationDao", inventory);
         ApplicationInfoDao apps = mock(ApplicationInfoDao.class);
@@ -84,7 +85,7 @@ class WorkspaceReconciliationTransactionTest {
             JSONObject item = (JSONObject) value;
             if ("missing".equals(item.getString("status"))) items.add(JSONObject.of("identity", item.get("identity"), "fingerprint", item.get("fingerprint")));
         }
-        return JSONObject.of("operationId", UUID.randomUUID().toString(), "clientId", "test", "baseRevision", preview.get("revision"), "items", items);
+        return JSONObject.of("operationId", UUID.randomUUID().toString(), "clientId", "test", "expectedGeneration", "0", "baseRevision", preview.get("revision"), "items", items);
     }
 
 
@@ -95,7 +96,7 @@ class WorkspaceReconciliationTransactionTest {
             JSONObject item = (JSONObject) value;
             if ("missing".equals(item.getString("status"))) items.add(JSONObject.of("identity", item.get("identity"), "fingerprint", item.get("fingerprint")));
         }
-        return JSONObject.of("scope", "consistency", "operationId", UUID.randomUUID().toString(), "clientId", "test", "baseRevision", preview.get("revision"), "items", items);
+        return JSONObject.of("scope", "consistency", "operationId", UUID.randomUUID().toString(), "clientId", "test", "expectedGeneration", "0", "baseRevision", preview.get("revision"), "items", items);
     }
 
     @Test
@@ -215,6 +216,7 @@ class WorkspaceReconciliationTransactionTest {
         api.setNode(JSONObject.of("id", "api-node", "remoteId", "api-blocked", "type", "file", "fileType", "api", "name", "Blocked API", "createdAt", 1, "updatedAt", 1));
         var request = new net.locode.platform.application.dto.WorkspaceSyncCommitCommand();
         request.setOperationId("mixed-op"); request.setTransactionId("mixed-tx"); request.setClientId("test"); request.setBaseRevision("0");
+        request.setExpectedGeneration("0");
         request.setOperations(java.util.List.of(document, api));
         ObjectException failure = assertThrows(ObjectException.class, () -> manager.commit("app", request, user));
         JSONObject details = (JSONObject) failure.getObjectData();

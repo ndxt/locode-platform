@@ -43,7 +43,10 @@ import {
   listAiRequestLogs,
   type WebAiRequestLogRecord,
 } from '@local/claude-code-agent-web';
-import { createAppSettingsPlugin } from '@shenbi/editor-plugin-app-settings';
+import {
+  createAppSettingsPlugin,
+  createProjectVersionPlugin,
+} from '@shenbi/editor-plugin-app-settings';
 import { createOntologyStudioPlugin } from '@shenbi/editor-plugin-ontology';
 import { createGitLabSyncPlugin } from '../../../packages/editor-plugins/gitlab-sync/src';
 import type { PreviewPluginFactoryContext, PreviewPluginRegistration } from './preview-types';
@@ -689,6 +692,12 @@ export const PREVIEW_PLUGIN_REGISTRATIONS: PreviewPluginRegistration[] = [
     order: 56.46,
     when: (context) => context.featureFlags.shellMode,
     create: (context) => createOntologyStudioPlugin(context.ontologySessionStore),
+  },
+  {
+    id: 'shenbi.plugin.project-version',
+    order: 57.65,
+    when: (context) => context.featureFlags.shellMode && Boolean(context.locode?.applicationId),
+    create: () => createProjectVersionPlugin(),
   },
   {
     id: 'shenbi.plugin.dictionary',

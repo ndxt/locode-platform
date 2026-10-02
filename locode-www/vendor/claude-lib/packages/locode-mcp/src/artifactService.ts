@@ -1,4 +1,5 @@
 import { artifactDiffDigest, projectArtifactDiff } from './artifactDiff.js';
+import { ProjectGenerationSession, validateProjectGeneration } from './projectGeneration.js';
 import { workspaceDirectoryId as directoryIdFor } from './workspaceDirectoryIdentity.js';
 import { inspectWorkflowLayout } from '@shenbi/workflow-layout/geometry';
 import { resolveWorkspaceArtifactId } from './resourceIdentity.js';
@@ -215,6 +216,7 @@ interface StagedArtifact {
 }
 
 interface StagedFileOperationBatch {
+  expectedGeneration: string;
   operations: LocodeFileOperation[];
   preview: LocodeFileOperationPreview[];
   plannedIds: Record<number, string[]>;
@@ -272,6 +274,7 @@ interface SharedFileTreeStorageState {
   manifest: SharedFileTreeManifest;
   exists: boolean;
   workspaceRevision?: string;
+  projectGeneration: string;
 }
 
 interface SharedFileTreeWriteResult {
@@ -298,6 +301,8 @@ const MCP_ACTIVITY_RETRY_MAX_MS = 30_000;
 
 export interface LocodeArtifactServiceOptions extends LocodeBackendClientOptions {
   applicationId: string;
+  /** Epoch already captured by the embedding host; omitted until the first explicit context read. */
+  projectGeneration?: string;
   moduleId?: string;
   client?: LocodeBackendClient;
   mcpClientId?: string;
@@ -341,6 +346,7 @@ export class LocodeArtifactService {
   private mcpActivityOutboxTimer?: ReturnType<typeof setTimeout>;
   private applicationContextCache?: { expiresAt: number; value: LocodeApplicationContext };
   private applicationContextGeneration = 0;
+  private readonly projectGeneration = new ProjectGenerationSession();
   private applicationContextPromise?: {
     generation: number;
     promise: Promise<LocodeApplicationContext>;
@@ -348,6 +354,8 @@ export class LocodeArtifactService {
 
   constructor(private readonly options: LocodeArtifactServiceOptions) {
     this.client = options.client ?? new LocodeBackendClient(options);
+    if (options.projectGeneration !== undefined)
+      this.projectGeneration.frozen(options.projectGeneration);
     this.mcpClientId = normalizeString(options.mcpClientId) ?? createId('mcp-client');
     this.mcpClientName = normalizeString(options.mcpClientName) ?? 'MCP client';
     this.mcpStatusUrl = normalizeString(options.mcpStatusUrl);
@@ -367,11 +375,13 @@ export class LocodeArtifactService {
       client: this.client,
       stageRepository: this.stageRepository,
       authContextHash: this.stageAuthContextHash,
+      projectGeneration: this.projectGeneration,
     });
     this.databaseService = new LocodeDatabaseService({
       applicationId: options.applicationId,
       client: this.client,
       getApplicationInfo: () => this.getApplicationInfo(),
+      expectedGeneration: () => this.projectGeneration.require(),
     });
     this.flowRuntimeService = new LocodeFlowRuntimeService(this.client);
     this.gatewayRuntimeService = new LocodeGatewayRuntimeService(this.client, this.applicationId);
@@ -451,7 +461,15 @@ export class LocodeArtifactService {
   }
 
   async createBusinessModule(input: LocodeModuleCreateInput) {
-    return await createBusinessModule(this.client, this.applicationId, input).finally(() => {
+    if (input.confirmWrite !== true && !this.projectGeneration.hasBaseline())
+      await this.getContext();
+    const expectedGeneration = this.projectGeneration.require();
+    return await createBusinessModule(
+      this.client,
+      this.applicationId,
+      input,
+      expectedGeneration,
+    ).finally(() => {
       if (input.confirmWrite) this.invalidateApplicationContext();
     });
   }
@@ -1150,20 +1168,29 @@ export class LocodeArtifactService {
   }
 
   async publishArtifact(input: LocodeArtifactPublicationInput) {
-    return await publishSavedArtifact(this.client, this.applicationId, input, async () => {
-      const read = await this.readFile({ fileId: input.fileId, fileType: input.fileType });
-      if (read.ref.fileId !== input.fileId || read.ref.fileType !== input.fileType)
-        throw new Error('Saved publication identity does not match the native target.');
-      return await this.validateArtifacts([
-        {
-          fileId: input.fileId,
-          fileType: input.fileType,
-          moduleId: read.ref.moduleId,
-          name: read.ref.name,
-          content: read.content,
-        },
-      ]);
-    });
+    if (input.confirmPublish !== true && !this.projectGeneration.hasBaseline())
+      await this.getContext();
+    const expectedGeneration = this.projectGeneration.require();
+    return await publishSavedArtifact(
+      this.client,
+      this.applicationId,
+      input,
+      async () => {
+        const read = await this.readFile({ fileId: input.fileId, fileType: input.fileType });
+        if (read.ref.fileId !== input.fileId || read.ref.fileType !== input.fileType)
+          throw new Error('Saved publication identity does not match the native target.');
+        return await this.validateArtifacts([
+          {
+            fileId: input.fileId,
+            fileType: input.fileType,
+            moduleId: read.ref.moduleId,
+            name: read.ref.name,
+            content: read.content,
+          },
+        ]);
+      },
+      expectedGeneration,
+    );
   }
 
   async stageArtifacts(artifacts: LocodeArtifactInput[]): Promise<LocodeStageResult> {
@@ -1385,38 +1412,19 @@ export class LocodeArtifactService {
           throw new Error(
             layoutIssues.map((issue) => `${issue.code}: ${issue.message}`).join('; '),
           );
-        // Old frozen requests remain byte-for-byte stable. The workspace backend repairs
-        // known historical module aliases atomically, including idempotent receipt replay.
+        if (!stage.preparedRequest)
+          throw new Error(
+            'PROJECT_GENERATION_REQUIRED: stage has no frozen request; review and stage again.',
+          );
+        const frozenGeneration = validateProjectGeneration(
+          stage.preparedRequest.expectedGeneration,
+        );
+        if (stage.workspaceCommitPending !== true) this.projectGeneration.frozen(frozenGeneration);
         stage.state = 'running';
         stage.error = undefined;
         stage.updatedAt = new Date().toISOString();
         await this.stageRepository.update(stage);
         try {
-          const application = await this.getApplicationInfo();
-
-          if (!stage.preparedRequest) {
-            const repaired = await this.repairLegacyArtifactModules(
-              stage.payload.map((artifact) => ({
-                ...artifact.input,
-                fileId: artifact.fileId,
-                moduleId: artifact.moduleId,
-              })),
-            );
-            if (repaired.issues.some((issue) => issue.severity === 'error')) {
-              throw new Error(repaired.issues.map((issue) => issue.message).join('; '));
-            }
-            stage.payload = stage.payload.map((artifact, index) => ({
-              ...artifact,
-              input: repaired.artifacts[index]!,
-              moduleId: this.resolveArtifactModule(repaired.artifacts[index]!),
-            }));
-            stage.preparedRequest = await this.prepareArtifactWorkspaceCommit(
-              stage.payload,
-              application,
-              stage.id,
-            );
-            await this.stageRepository.update(stage);
-          }
           assertFrozenFlowTopology(stage.preparedRequest, stage.payload);
           let response: Record<string, unknown>;
           const readingReceipt = stage.workspaceCommitPending === true;
@@ -1437,7 +1445,8 @@ export class LocodeArtifactService {
                 !isRecord(observed.result) ||
                 observed.result.applicationId !== this.applicationId ||
                 observed.result.operationId !== operationId ||
-                observed.result.transactionId !== stage.preparedRequest.transactionId
+                observed.result.transactionId !== stage.preparedRequest.transactionId ||
+                observed.result.generation !== frozenGeneration
               )
                 throw new Error(
                   'Workspace receipt remains unknown or mismatched; no write was replayed.',
@@ -1620,6 +1629,7 @@ export class LocodeArtifactService {
         authContextHash: this.stageAuthContextHash,
         payload: {
           operations,
+          expectedGeneration: storageState.projectGeneration,
           preview,
           plannedIds,
           ...(baseRevision !== undefined
@@ -1662,14 +1672,16 @@ export class LocodeArtifactService {
           return { ...stage.result, replayed: true };
         }
         const staged = stage.payload;
+        const frozenGeneration = validateProjectGeneration(staged.expectedGeneration);
+        if (stage.workspaceCommitPending !== true) this.projectGeneration.frozen(frozenGeneration);
         stage.state = 'running';
         stage.error = undefined;
         stage.updatedAt = new Date().toISOString();
         await this.stageRepository.update(stage);
         try {
-          const application = await this.getApplicationInfo();
           const committed = staged.preview;
           if (!stage.preparedRequest) {
+            const application = await this.getApplicationInfo();
             const state = await this.readSharedFileTreeManifest();
             if (state.workspaceRevision !== staged.baseRevision) {
               throw fileOperationStageStale('工作区版本已变化，请重新读取文件树并暂存操作。');
@@ -1739,18 +1751,50 @@ export class LocodeArtifactService {
                 transactionId: staged.workspaceTransactionId ?? stage.id,
                 clientId: 'locode-mcp',
                 baseRevision: staged.baseRevision,
+                expectedGeneration: staged.expectedGeneration,
                 operations,
               }),
             );
             await this.stageRepository.update(stage);
           }
+          const preparedRequest = stage.preparedRequest;
+          if (!preparedRequest || preparedRequest.expectedGeneration !== frozenGeneration)
+            throw new Error(
+              'PROJECT_WRITE_REQUEST_INVALID: frozen stage generation differs from its request.',
+            );
           const manifestToWrite = staged.preparedManifest!;
           let writeResult: SharedFileTreeWriteResult;
           try {
-            const response = await this.client.request<unknown>(
-              `/app/workspace/${encodeURIComponent(this.applicationId)}/commit`,
-              { method: 'POST', body: stage.preparedRequest },
-            );
+            let response: unknown;
+            if (stage.workspaceCommitPending === true) {
+              const operationId = firstString(preparedRequest, ['operationId']);
+              if (!operationId) throw new Error('Frozen workspace operation identity is missing.');
+              const observed = await this.client.request<unknown>(
+                `/app/workspace/${encodeURIComponent(this.applicationId)}/operations/${encodeURIComponent(operationId)}`,
+              );
+              if (
+                !isRecord(observed) ||
+                observed.status !== 'committed' ||
+                observed.applicationId !== this.applicationId ||
+                observed.operationId !== operationId ||
+                !isRecord(observed.result) ||
+                observed.result.applicationId !== this.applicationId ||
+                observed.result.operationId !== operationId ||
+                observed.result.transactionId !== preparedRequest.transactionId ||
+                observed.result.generation !== frozenGeneration
+              )
+                throw new Error(
+                  'Workspace receipt remains unknown or mismatched; no write was replayed.',
+                );
+              response = observed.result;
+            } else {
+              stage.workspaceCommitPending = true;
+              await this.stageRepository.update(stage);
+              response = await this.client.request<unknown>(
+                `/app/workspace/${encodeURIComponent(this.applicationId)}/commit`,
+                { method: 'POST', body: preparedRequest },
+              );
+            }
             if (
               !isRecord(response) ||
               response.status !== 'committed' ||
@@ -2051,6 +2095,7 @@ export class LocodeArtifactService {
   async saveApiContractMetadata(
     input: LocodeApiContractSaveInput,
   ): Promise<LocodeApiContractSaveResult> {
+    this.projectGeneration.require();
     const fileId = normalizeString(input.fileId);
     if (!fileId) throw new Error('fileId is required.');
     const reviewedMetadata = readReviewedApiMetadata(input.reviewedMetadata);
@@ -2118,6 +2163,7 @@ export class LocodeArtifactService {
       transactionId: createId('locode-mcp-transaction'),
       clientId: 'locode-mcp',
       baseRevision: state.workspaceRevision,
+      expectedGeneration: state.projectGeneration,
       operations: [
         {
           kind: 'upsert',
@@ -2265,6 +2311,7 @@ export class LocodeArtifactService {
   async saveApiTestCases(
     input: LocodeApiTestCasesSaveInput,
   ): Promise<LocodeApiTestCasesSaveResult> {
+    this.projectGeneration.require();
     validateLocodeToolInput(LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME, input);
     const fileId = normalizeString(input.fileId);
     if (!fileId) throw new Error('fileId is required.');
@@ -2425,6 +2472,7 @@ export class LocodeArtifactService {
   async savePageTestCases(
     input: LocodePageTestCasesSaveInput,
   ): Promise<LocodePageTestCasesSaveResult> {
+    this.projectGeneration.require();
     const fileId = normalizeString(input.fileId);
     if (!fileId) throw new Error('fileId is required.');
     if (!Array.isArray(input.cases) || input.cases.length === 0) {
@@ -2561,6 +2609,7 @@ export class LocodeArtifactService {
     targetResult: LocodeSavedTestTargetRunResult;
     failures: LocodeSavedTestRunFailure[];
   }> {
+    this.projectGeneration.require();
     const ref = await this.resolveSavedTestTargetRef(targetId);
     if (ref.fileType === 'api') {
       return await this.runSavedApiTestTarget(ref);
@@ -2903,6 +2952,7 @@ export class LocodeArtifactService {
   private async getApplicationInfo(): Promise<LocodeApplicationInfo> {
     const payload = await this.client.request<unknown>(`/app/info/${this.applicationId}`);
     const raw = isRecord(payload) ? payload : {};
+    this.projectGeneration.observe(raw.generation);
     return {
       ...(firstString(raw, ['applicationId'])
         ? { applicationId: firstString(raw, ['applicationId']) }
@@ -3132,6 +3182,7 @@ export class LocodeArtifactService {
         transactionId: stageId,
         clientId: 'locode-mcp',
         baseRevision: state.workspaceRevision,
+        expectedGeneration: state.projectGeneration,
         operations,
       }),
     );
@@ -3224,6 +3275,7 @@ export class LocodeArtifactService {
     return await this.client
       .request(path, {
         method: artifact.operation === 'update' ? 'PUT' : 'POST',
+        expectedGeneration: this.projectGeneration.require(),
         body: this.buildArtifactDraft(artifact, application, previousApiFlow),
       })
       .finally(() => this.invalidateApplicationContext());
@@ -3427,7 +3479,8 @@ export class LocodeArtifactService {
     }
     const state = normalizeSharedFileTreeManifestState(snapshot.fileTree, this.applicationId);
     if (!state.exists) throw new Error('Workspace snapshot has no valid file manifest.');
-    return { ...state, workspaceRevision: String(snapshot.revision) };
+    const projectGeneration = this.projectGeneration.observe(snapshot.generation);
+    return { ...state, workspaceRevision: String(snapshot.revision), projectGeneration };
   }
 
   private async writeSharedFileTreeManifest(
@@ -3444,6 +3497,7 @@ export class LocodeArtifactService {
             transactionId: identity?.transactionId ?? createId('locode-mcp-transaction'),
             clientId: 'locode-mcp',
             baseRevision: workspaceRevision,
+            expectedGeneration: this.projectGeneration.require(),
             operations: [
               {
                 kind: 'replaceManifest',
@@ -6369,7 +6423,7 @@ function artifactKey(fileType: LocodeArtifactType, fileId: string): string {
 function normalizeSharedFileTreeManifestState(
   value: unknown,
   applicationId: string,
-): SharedFileTreeStorageState {
+): Omit<SharedFileTreeStorageState, 'projectGeneration'> {
   const raw = parseOptionalJsonObject(value);
   if (!raw) {
     return {

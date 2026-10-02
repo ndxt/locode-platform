@@ -1,3 +1,4 @@
+import { resourceWriteStateResponse } from './resourceWriteState.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { LocodeArtifactService } from '../src/artifactService.js';
@@ -7,13 +8,17 @@ function fixture(withMetadata = false, denyDrafts = false) {
   const draftColumns = [{ columnName: 'note', fieldType: 'S', maxLength: 100, mandatory: false }];
   const metadataColumns = [{ columnName: 'note', propertyName: 'note', columnLength: 50 }];
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app',
     baseUrl: 'https://example.test',
     fetchImpl: async (url) => {
+      const resourceState = resourceWriteStateResponse(url, 'app');
+      if (resourceState) return resourceState;
       const path = new URL(String(url)).pathname;
       requests.push(path);
       let data: unknown = [];
-      if (path.endsWith('/app/info/app')) data = { applicationId: 'app', topUnit: 'unit' };
+      if (path.endsWith('/app/info/app'))
+        data = { generation: '7', applicationId: 'app', topUnit: 'unit' };
       else if (path.endsWith('/app/info/resources/services/app')) data = [{ serviceId: 'db' }];
       else if (path.endsWith('/res/meta/tables/db'))
         data = withMetadata ? [{ tableId: 'meta-1', tableName: 'SAMPLE' }] : [];

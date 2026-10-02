@@ -13,6 +13,8 @@ import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.service.ApplicationDocumentManager;
 import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.application.service.WorkspaceSyncManager;
+import net.locode.platform.application.service.ProjectWriteGateManager;
+import net.locode.platform.application.service.ProjectWriteTargetResolver;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
@@ -26,6 +28,7 @@ import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -40,6 +43,12 @@ public class ApplicationDocumentController extends BaseController {
 
     @Autowired
     private WorkspaceSyncManager workspaceSyncManager;
+
+    @Autowired
+    private ProjectWriteGateManager projectWriteGateManager;
+
+    @Autowired
+    private ProjectWriteTargetResolver projectWriteTargetResolver;
 
     @Autowired
     private ApplicationManager applicationManager;
@@ -99,61 +108,86 @@ public class ApplicationDocumentController extends BaseController {
     @Operation(summary = "新增文档", description = "创建具有稳定 UUID 的文档")
     @PostMapping
     @WrapUpResponseBody
+    @Transactional
     public ApplicationDocument createDocument(
             @Parameter(description = "文档信息") @RequestBody(required = false) ApplicationDocument document,
             @RequestParam(required = false) String parentId,
             HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        validateDocument(document);
-        assertOrdinaryDocument(document);
-        checkApplicationPower(document.getApplicationId(), currentUser, true);
-        validateContent(document.getDocType(), document.getDocContent());
-        ApplicationDocument created = (ApplicationDocument) workspaceSyncManager.commitArtifact(
-                document.getApplicationId(), WorkspaceSyncOperation.document("create", document, parentId), currentUser);
-        logOperation(created.getApplicationId(), "create", created, currentUser, request);
-        return created;
+        String writeExpectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
+        UserInfo writeUser = SessionDataUtils.assertGetSessionUser(request);
+        String writeApplicationId = projectWriteTargetResolver.creationApplication(document == null ? null : document.getApplicationId(), document == null ? null : document.getModuleId());
+        return projectWriteGateManager.execute(writeApplicationId, writeExpectedGeneration, writeUser, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
+            projectWriteTargetResolver.assertCreationScope(writeApplicationId, document == null ? null : document.getApplicationId(), document == null ? null : document.getModuleId());
+            document.setApplicationId(writeApplicationId);
+
+            UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+            validateDocument(document);
+            assertOrdinaryDocument(document);
+            checkApplicationPower(document.getApplicationId(), currentUser, true);
+            validateContent(document.getDocType(), document.getDocContent());
+            ApplicationDocument created = (ApplicationDocument) workspaceSyncManager.commitArtifact(
+                    document.getApplicationId(), WorkspaceSyncOperation.document("create", document, parentId), currentUser);
+            logOperation(created.getApplicationId(), "create", created, currentUser, request);
+            return created;
+        });
     }
 
     @Operation(summary = "修改文档", description = "按稳定 docId 修改文档名称和内容")
     @PutMapping
     @WrapUpResponseBody
+    @Transactional
     public ApplicationDocument updateDocument(
             @Parameter(description = "文档信息") @RequestBody(required = false) ApplicationDocument document,
             HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        if (document == null || StringUtils.isBlank(document.getDocId())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "修改文档必须指定 docId");
-        }
-        ApplicationDocument existing = loadDocument(document.getDocId());
-        assertOrdinaryDocument(existing);
-        if ((document.getApplicationId() != null && !existing.getApplicationId().equals(document.getApplicationId()))
-                || (document.getDocType() != null && !existing.getDocType().equals(document.getDocType()))) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "不能变更文档所属应用或类型");
-        }
-        checkApplicationPower(existing.getApplicationId(), currentUser, true);
-        validateContent(existing.getDocType(), document.getDocContent());
-        existing.setDocContent(document.getDocContent());
-        if (document.getDocName() != null) existing.setDocName(document.getDocName());
-        ApplicationDocument updated = (ApplicationDocument) workspaceSyncManager.commitArtifact(
-                existing.getApplicationId(), WorkspaceSyncOperation.document("update", existing, null), currentUser);
-        logOperation(existing.getApplicationId(), "update", existing, currentUser, request);
-        return updated;
+        String writeExpectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
+        UserInfo writeUser = SessionDataUtils.assertGetSessionUser(request);
+        String writeApplicationId = projectWriteTargetResolver.resourceApplication("document", document == null ? null : document.getDocId(), request);
+        return projectWriteGateManager.execute(writeApplicationId, writeExpectedGeneration, writeUser, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
+            projectWriteTargetResolver.assertResourceScope(writeApplicationId, "document", document == null ? null : document.getDocId(), request);
+
+            UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+            if (document == null || StringUtils.isBlank(document.getDocId())) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "修改文档必须指定 docId");
+            }
+            ApplicationDocument existing = loadDocument(document.getDocId());
+            assertOrdinaryDocument(existing);
+            if ((document.getApplicationId() != null && !existing.getApplicationId().equals(document.getApplicationId()))
+                    || (document.getDocType() != null && !existing.getDocType().equals(document.getDocType()))) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "不能变更文档所属应用或类型");
+            }
+            checkApplicationPower(existing.getApplicationId(), currentUser, true);
+            validateContent(existing.getDocType(), document.getDocContent());
+            existing.setDocContent(document.getDocContent());
+            if (document.getDocName() != null) existing.setDocName(document.getDocName());
+            ApplicationDocument updated = (ApplicationDocument) workspaceSyncManager.commitArtifact(
+                    existing.getApplicationId(), WorkspaceSyncOperation.document("update", existing, null), currentUser);
+            logOperation(existing.getApplicationId(), "update", existing, currentUser, request);
+            return updated;
+        });
     }
 
     @Operation(summary = "删除文档", description = "按 DOC_ID 删除，不存在则忽略")
     @DeleteMapping("/{docId}")
     @WrapUpResponseBody
+    @Transactional
     public ResponseData deleteDocument(
             @Parameter(description = "文档ID", required = true) @PathVariable String docId,
             HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        ApplicationDocument document = loadDocument(docId);
-        checkApplicationPower(document.getApplicationId(), currentUser, true);
-        assertOrdinaryDocument(document);
-        workspaceSyncManager.commitArtifact(document.getApplicationId(),
-                WorkspaceSyncOperation.document("delete", document, null), currentUser);
-        logOperation(document.getApplicationId(), "delete", document, currentUser, request);
-        return ResponseData.makeSuccessResponse();
+        String writeExpectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
+        UserInfo writeUser = SessionDataUtils.assertGetSessionUser(request);
+        String writeApplicationId = projectWriteTargetResolver.resourceApplication("document", docId, request);
+        return projectWriteGateManager.execute(writeApplicationId, writeExpectedGeneration, writeUser, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
+            projectWriteTargetResolver.assertResourceScope(writeApplicationId, "document", docId, request);
+
+            UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+            ApplicationDocument document = loadDocument(docId);
+            checkApplicationPower(document.getApplicationId(), currentUser, true);
+            assertOrdinaryDocument(document);
+            workspaceSyncManager.commitArtifact(document.getApplicationId(),
+                    WorkspaceSyncOperation.document("delete", document, null), currentUser);
+            logOperation(document.getApplicationId(), "delete", document, currentUser, request);
+            return ResponseData.makeSuccessResponse();
+        });
     }
 
     @GetMapping("/recycle/{applicationId}")
@@ -167,23 +201,41 @@ public class ApplicationDocumentController extends BaseController {
     @PostMapping("/restore/{docId}")
     @WrapUpResponseBody
     @Operation(summary = "恢复文档")
+    @Transactional
     public void restore(@PathVariable String docId, HttpServletRequest request) {
-        ApplicationDocument document = loadDocument(docId);
-        assertOrdinaryDocument(document);
-        checkApplicationPower(document.getApplicationId(), SessionDataUtils.assertGetSessionUser(request), true);
-        workspaceSyncManager.commitArtifact(document.getApplicationId(),
-                WorkspaceSyncOperation.document("restore", document, null), SessionDataUtils.assertGetSessionUser(request));
+        String writeExpectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
+        UserInfo writeUser = SessionDataUtils.assertGetSessionUser(request);
+        String writeApplicationId = projectWriteTargetResolver.resourceApplication("document", docId, request);
+        projectWriteGateManager.execute(writeApplicationId, writeExpectedGeneration, writeUser, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
+            projectWriteTargetResolver.assertResourceScope(writeApplicationId, "document", docId, request);
+
+            ApplicationDocument document = loadDocument(docId);
+            assertOrdinaryDocument(document);
+            checkApplicationPower(document.getApplicationId(), SessionDataUtils.assertGetSessionUser(request), true);
+            workspaceSyncManager.commitArtifact(document.getApplicationId(),
+                    WorkspaceSyncOperation.document("restore", document, null), SessionDataUtils.assertGetSessionUser(request));
+            return null;
+        });
     }
 
     @DeleteMapping("/recycle/{docId}")
     @WrapUpResponseBody
     @Operation(summary = "彻底删除回收站文档")
+    @Transactional
     public void deletePermanently(@PathVariable String docId, HttpServletRequest request) {
-        ApplicationDocument document = loadDocument(docId);
-        assertOrdinaryDocument(document);
-        checkApplicationPower(document.getApplicationId(), SessionDataUtils.assertGetSessionUser(request), true);
-        workspaceSyncManager.commitArtifact(document.getApplicationId(),
-                WorkspaceSyncOperation.document("purge", document, null), SessionDataUtils.assertGetSessionUser(request));
+        String writeExpectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
+        UserInfo writeUser = SessionDataUtils.assertGetSessionUser(request);
+        String writeApplicationId = projectWriteTargetResolver.resourceApplication("document", docId, request);
+        projectWriteGateManager.execute(writeApplicationId, writeExpectedGeneration, writeUser, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
+            projectWriteTargetResolver.assertResourceScope(writeApplicationId, "document", docId, request);
+
+            ApplicationDocument document = loadDocument(docId);
+            assertOrdinaryDocument(document);
+            checkApplicationPower(document.getApplicationId(), SessionDataUtils.assertGetSessionUser(request), true);
+            workspaceSyncManager.commitArtifact(document.getApplicationId(),
+                    WorkspaceSyncOperation.document("purge", document, null), SessionDataUtils.assertGetSessionUser(request));
+            return null;
+        });
     }
 
     /**

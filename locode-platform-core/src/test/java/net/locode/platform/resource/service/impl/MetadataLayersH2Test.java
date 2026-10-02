@@ -66,6 +66,12 @@ class MetadataLayersH2Test {
         batch = new TableBatchManagerImpl(); inject(batch, "metaTableDao", meta, "tableStructDao", drafts, "metaDataCache", cache, "applicationResourcesManager", access);
         reverse = new MetaDataManagerImpl(); inject(reverse, "metaTableDao", meta, "metaColumnDao", columns, "metaRelationDao", relations, "tableStructDao", drafts, "metaDataCache", cache, "tableBatchManager", batch, "applicationResourcesManager", access);
         design = new TableStructManagerImpl(); inject(design, "metaTableDao", meta, "metaColumnDao", columns, "tableStructDao", drafts, "metaDataCache", cache, "tableBatchManager", batch, "metaDataManager", reverse);
+        // These tests isolate existing metadata/DDL behavior; shared App locks and counters have
+        // separate actual-DAO tests in ProjectResourceWriteManagerH2Test.
+        var writes = mock(net.locode.platform.resource.service.ProjectResourceWriteManager.class);
+        when(writes.execute(any(), anyMap(), any(), any())).thenAnswer(call ->
+                ((java.util.function.Supplier<?>) call.getArgument(3)).get());
+        inject(design, "projectResourceWrites", writes);
         inject(design,"transactionManager",new org.springframework.jdbc.datasource.DataSourceTransactionManager(platform));
         MetaPublishLogDao logs = new MetaPublishLogDao(); logs.setDataSource(platform); inject(design, "metaPublishLogDao", logs);
     }
@@ -146,7 +152,7 @@ class MetadataLayersH2Test {
         drafts.updateObject(draft);
         JSONObject preview = design.previewPublish(draft.getTableId());
         net.locode.platform.system.po.UserInfo user = new net.locode.platform.system.po.UserInfo(); user.setUserCode("tester");
-        assertEquals(0, design.publishReviewed(draft.getTableId(), preview.getString("fingerprint"), user).getCode());
+        assertEquals(0, design.publishReviewed(draft.getTableId(), preview.getString("fingerprint"), java.util.Map.of(), user).getCode());
         MetaTable table = meta.getMetaTableByName(resource.getServiceId(), "FIRST_CHAR_FLAGS");
         assertEquals("F", jdbc.queryForObject("select LAZY_FETCH from F_META_COLUMN where TABLE_ID = ? and COLUMN_NAME = 'ID'", String.class, table.getTableId()));
         assertEquals("T", meta.getObjectById(table.getTableId()).getWriteOptLog());
@@ -304,7 +310,7 @@ class MetadataLayersH2Test {
             }
             JSONObject preview = design.previewPublish(draft.getTableId());
             net.locode.platform.system.po.UserInfo user = new net.locode.platform.system.po.UserInfo(); user.setUserCode("tester");
-            assertEquals(0, design.publishReviewed(draft.getTableId(), preview.getString("fingerprint"), user).getCode());
+            assertEquals(0, design.publishReviewed(draft.getTableId(), preview.getString("fingerprint"), java.util.Map.of(), user).getCode());
             MetaColumn publishedTitle = columns.getObjectById(new MetaColumn(table.getTableId(), "TITLE"));
             assertEquals("标题MiXeD", publishedTitle.getFieldLabelName());
             assertEquals("C", publishedTitle.getAutoCreateRule());
@@ -343,7 +349,7 @@ class MetadataLayersH2Test {
         design.updateTableStruct(draft, drafts.getObjectById(draft.getTableId()).getDraftFingerprint());
         JSONObject preview = design.previewPublish(draft.getTableId());
         net.locode.platform.system.po.UserInfo user = new net.locode.platform.system.po.UserInfo(); user.setUserCode("tester");
-        net.locode.platform.framework.common.ResponseData published = design.publishReviewed(draft.getTableId(), preview.getString("fingerprint"), user);
+        net.locode.platform.framework.common.ResponseData published = design.publishReviewed(draft.getTableId(), preview.getString("fingerprint"), java.util.Map.of(), user);
         assertEquals(0, published.getCode(), JSONObject.toJSONString(published));
         assertEquals(1, jdbc.queryForObject("select count(*) from F_META_RELATION where PARENT_TABLE_ID = ?", Integer.class, parent.getTableId()));
         assertEquals("关联MiXeD", jdbc.queryForObject("select RELATION_COMMENT from F_META_RELATION where PARENT_TABLE_ID = ?", String.class, parent.getTableId()));
@@ -379,11 +385,11 @@ class MetadataLayersH2Test {
         assertEquals("W",batch.status(d));
         JSONObject preview=design.previewPublish(d.getTableId()); assertEquals(0,preview.getJSONArray("sql").size());
         net.locode.platform.system.po.UserInfo user=new net.locode.platform.system.po.UserInfo();user.setUserCode("tester");
-        var result=design.publishReviewed(d.getTableId(),preview.getString("fingerprint"),user);
+        var result=design.publishReviewed(d.getTableId(),preview.getString("fingerprint"), java.util.Map.of(), user);
         assertEquals(0,result.getCode(),JSON.toJSONString(result));
         assertEquals("updated-title",meta.getObjectById(m.getTableId()).getObjectTitle()); assertEquals("S",batch.status(drafts.getObjectById(d.getTableId())));
         try(Statement statement=physical.createStatement();ResultSet rows=statement.executeQuery("select ID from SAMPLE")){assertTrue(rows.next());assertEquals(42,rows.getInt(1));}
-        String id=d.getTableId();assertThrows(ObjectException.class,()->design.publishReviewed(id,preview.getString("fingerprint"),user));
+        String id=d.getTableId();assertThrows(ObjectException.class,()->design.publishReviewed(id,preview.getString("fingerprint"), java.util.Map.of(), user));
     }
 
     @Test void missingPhysicalTableIsMarkedForRebuildAndRepublishRecreatesIt() throws Exception {
@@ -407,7 +413,7 @@ class MetadataLayersH2Test {
         assertTrue(preview.getJSONArray("sql").get(0).toString().toLowerCase().contains("create table"), preview.toJSONString());
         assertTrue(preview.getJSONArray("sql").get(0).toString().toUpperCase().contains("NAME"), preview.toJSONString());
         net.locode.platform.system.po.UserInfo user=new net.locode.platform.system.po.UserInfo();user.setUserCode("tester");
-        var result=design.publishReviewed(d.getTableId(),preview.getString("fingerprint"),user);
+        var result=design.publishReviewed(d.getTableId(),preview.getString("fingerprint"), java.util.Map.of(), user);
         assertEquals(0,result.getCode(),JSON.toJSONString(result));
         // 重建成功：物理表回来，元数据待重建标记清除，发布状态一致。
         try(Statement statement=physical.createStatement();ResultSet rows=statement.executeQuery("select ID, NAME from SAMPLE")){assertFalse(rows.next());}
@@ -433,7 +439,7 @@ class MetadataLayersH2Test {
         assertTrue(joinedSql.contains("set default 'N'"), joinedSql);
         assertFalse(joinedSql.toLowerCase().contains("modify column"), joinedSql);
         net.locode.platform.system.po.UserInfo user=new net.locode.platform.system.po.UserInfo();user.setUserCode("tester");
-        var result=design.publishReviewed(d.getTableId(),preview.getString("fingerprint"),user);
+        var result=design.publishReviewed(d.getTableId(),preview.getString("fingerprint"), java.util.Map.of(), user);
         assertEquals(0,result.getCode(),JSON.toJSONString(result));
         //发布后草稿与元数据/物理完全一致，不再残留差异 SQL（状态死锁解开的标志）
         assertEquals(0,design.previewPublish(d.getTableId()).getJSONArray("sql").size());
@@ -496,7 +502,7 @@ class MetadataLayersH2Test {
             System.out.println("PREVIEW " + name + " -> " + preview.getJSONArray("sql").toJSONString());
             targets.add(JSONObject.of("draftTableId", tableId, "fingerprint", preview.getString("fingerprint")));
         }
-        var result = design.publishDatabaseTables(resource.getServiceId(), targets, user);
+        var result = design.publishDatabaseTables(resource.getServiceId(), targets, java.util.Map.of(), user);
         System.out.println("BATCH_RESULT=" + JSON.toJSONString(result));
         // 发布后残留差异 SQL 应为空：非空即状态死锁的根因
         for (String name : names) {
@@ -514,22 +520,22 @@ class MetadataLayersH2Test {
         }
     }
 
-    @Test void consistentTableSelfHealsToPublishedOnPreview() throws Exception {
+    @Test void consistentTablePreviewIsReadOnlyAndExplicitPublishChangesStatus() throws Exception {
         ddl("create table SAMPLE (ID bigint primary key)");
         TableStruct d = draft("SAMPLE"); reverse("SAMPLE");
         batch.revert(batch.previewRevert(JSONArray.of(ref(d)), "tester"), "tester");
-        // 三者已一致，但草稿落库状态是历史遗留的 W（如发布收尾中断前的形态）。
+        // 三者一致，但落库状态仍为 W。
         drafts.updatePublishStatus(d.getTableId(), "W");
         JSONObject preview = design.previewPublish(d.getTableId());
         assertEquals(0, preview.getJSONArray("sql").size());
-        // 完全一致时预览即自愈为已发布，用户无需空跑一次发布来翻状态。
-        assertEquals("S", drafts.getObjectById(d.getTableId()).getPublishStatus());
-        // 自愈不改变结构事实：连续两次预览指纹一致，确认发布仍可执行。
+        assertEquals("W", drafts.getObjectById(d.getTableId()).getPublishStatus());
+        // 只读预览保留原指纹；状态写入必须走有门禁的显式发布。
         assertEquals(preview.getString("fingerprint"), design.previewPublish(d.getTableId()).getString("fingerprint"));
         net.locode.platform.system.po.UserInfo user = new net.locode.platform.system.po.UserInfo();
         user.setUserCode("tester");
-        assertEquals(0, design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), user).getCode(),
+        assertEquals(0, design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), java.util.Map.of(), user).getCode(),
                 JSON.toJSONString(design.previewPublish(d.getTableId())));
+        assertEquals("S", drafts.getObjectById(d.getTableId()).getPublishStatus());
     }
 
     @Test void nonAsciiColumnDefaultConvergesAcrossUnicodeEscapeReadback() throws Exception {
@@ -549,7 +555,7 @@ class MetadataLayersH2Test {
         assertEquals(0, preview.getJSONArray("sql").size(), () -> "SQL was: " + preview.getJSONArray("sql"));
         net.locode.platform.system.po.UserInfo user = new net.locode.platform.system.po.UserInfo();
         user.setUserCode("tester");
-        assertEquals(0, design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), user).getCode(),
+        assertEquals(0, design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), java.util.Map.of(), user).getCode(),
                 JSON.toJSONString(design.previewPublish(d.getTableId())));
         assertEquals("S", batch.status(drafts.getObjectById(d.getTableId())));
     }
@@ -594,7 +600,7 @@ class MetadataLayersH2Test {
             JSONObject preview = design.previewPublish(d.getTableId());
             assertFalse(preview.getJSONArray("sql").isEmpty(), preview::toJSONString);
             net.locode.platform.system.po.UserInfo user = new net.locode.platform.system.po.UserInfo(); user.setUserCode("tester");
-            net.locode.platform.framework.common.ResponseData result = design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), user);
+            net.locode.platform.framework.common.ResponseData result = design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), java.util.Map.of(), user);
             assertEquals(0, result.getCode(), result.getMessage());
             assertEquals("S", batch.status(drafts.getObjectById(d.getTableId())));
         }
@@ -683,7 +689,7 @@ class MetadataLayersH2Test {
             JSONObject preview = design.previewPublish(d.getTableId());
             if ("PREVIEW_BASE".equals(name)) ddl("create index EXTERNAL_IX on PREVIEW_BASE(ID)");
             else ddl("create or replace view PREVIEW_VIEW as select ID from PREVIEW_BASE where ID > 0");
-            assertThrows(ObjectException.class, () -> design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), user));
+            assertThrows(ObjectException.class, () -> design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), java.util.Map.of(), user));
         }
     }
 
@@ -724,7 +730,7 @@ class MetadataLayersH2Test {
         JSONObject preview = design.previewPublish(d.getTableId());
         assertTrue(preview.getJSONArray("sql").stream().anyMatch(sql -> sql.toString().toLowerCase().contains("create table")));
         net.locode.platform.system.po.UserInfo user = new net.locode.platform.system.po.UserInfo(); user.setUserCode("tester");
-        assertEquals(0, design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), user).getCode());
+        assertEquals(0, design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), java.util.Map.of(), user).getCode());
         MetaTable rebuilt = meta.getObjectWithReferences(m.getTableId());
         assertEquals("S", rebuilt.getTableState());
         assertEquals("器材记录", rebuilt.getTableLabelName());
@@ -751,7 +757,7 @@ class MetadataLayersH2Test {
         user.setUserCode("tester");
         for (TableStruct d : List.of(a, b)) {
             JSONObject preview = design.previewPublish(d.getTableId());
-            assertEquals(0, design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), user).getCode(),
+            assertEquals(0, design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), java.util.Map.of(), user).getCode(),
                     JSON.toJSONString(design.previewPublish(d.getTableId())));
         }
         for (TableStruct d : List.of(a, b))
@@ -759,7 +765,7 @@ class MetadataLayersH2Test {
                     "select PUBLISH_STATUS from F_TABLE_STRUCT where TABLE_ID = ?", String.class, d.getTableId()));
         // 第二轮：对 B 重复"仅元数据"发布、对 A 反复预览（面板刷新的真实形态），A/B 状态不得回退。
         JSONObject again = design.previewPublish(b.getTableId());
-        assertEquals(0, design.publishReviewed(b.getTableId(), again.getString("fingerprint"), user).getCode());
+        assertEquals(0, design.publishReviewed(b.getTableId(), again.getString("fingerprint"), java.util.Map.of(), user).getCode());
         design.previewPublish(a.getTableId());
         design.previewPublish(a.getTableId());
         for (TableStruct d : List.of(a, b))
@@ -780,7 +786,7 @@ class MetadataLayersH2Test {
         net.locode.platform.system.po.UserInfo user = new net.locode.platform.system.po.UserInfo();
         user.setUserCode("tester");
         JSONObject preview = design.previewPublish(d.getTableId());
-        var result = design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), user);
+        var result = design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), java.util.Map.of(), user);
         assertEquals(0, result.getCode(), JSON.toJSONString(result));
         // 发布收尾清除待重建标记，状态收敛。
         assertEquals("S", meta.getMetaTableByName(resource.getServiceId(), "SAMPLE").getTableState());
@@ -805,7 +811,7 @@ class MetadataLayersH2Test {
         d.setMetadataJson(JSONObject.of("columns", definitions)); design.updateTableStruct(d, baseline);
         JSONObject preview = design.previewPublish(d.getTableId());
         net.locode.platform.system.po.UserInfo user = new net.locode.platform.system.po.UserInfo(); user.setUserCode("tester");
-        var result = design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), user);
+        var result = design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), java.util.Map.of(), user);
         assertEquals(0, result.getCode(), JSON.toJSONString(result)
                 + " pending=" + TableStructureState.canonical(d.toTableInfo(resource.getDBType()), null, resource.getDBType(), false)
                 + " actual=" + TableStructureState.canonical(meta.getObjectWithReferences(meta.getMetaTableByName(resource.getServiceId(), "ALL_TYPES").getTableId()), null, resource.getDBType(), true)
@@ -887,7 +893,7 @@ class MetadataLayersH2Test {
         design.updateTableStruct(d, baseline);
         JSONObject preview = design.previewPublish(d.getTableId());
         net.locode.platform.system.po.UserInfo user = new net.locode.platform.system.po.UserInfo(); user.setUserCode("tester");
-        var result = design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), user);
+        var result = design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), java.util.Map.of(), user);
         JSONObject strict = reverse.verifyRealTable(resource.getServiceId(), d.getTableName());
         assertEquals(18, strict.getJSONArray("columns").size());
         MetaTable formal = meta.getObjectWithReferences(meta.getMetaTableByName(resource.getServiceId(), d.getTableName()).getTableId());
@@ -914,7 +920,7 @@ class MetadataLayersH2Test {
         preview = design.previewPublish(d.getTableId());
         assertEquals(JSONArray.of("alter table PAGE_DEFAULT_TYPES alter column TEXT_VALUE set default '新的大文本类型验证'"),
                 preview.getJSONArray("sql"));
-        assertEquals(0, design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), user).getCode());
+        assertEquals(0, design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), java.util.Map.of(), user).getCode());
         ddl("insert into PAGE_DEFAULT_TYPES default values");
         try (Statement statement = physical.createStatement(); ResultSet rows = statement.executeQuery("select ID, TEXT_VALUE from PAGE_DEFAULT_TYPES order by ID")) {
             assertTrue(rows.next()); assertEquals(1, rows.getLong("ID")); assertEquals("大文本类型验证", rows.getString("TEXT_VALUE"));
@@ -949,7 +955,7 @@ class MetadataLayersH2Test {
             design.updateTableStruct(d, baseline);
             JSONObject preview = design.previewPublish(d.getTableId());
             assertTrue(preview.getJSONArray("sql").isEmpty(), preview.toJSONString());
-            var result = design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), user);
+            var result = design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), java.util.Map.of(), user);
             assertEquals(0, result.getCode(), JSON.toJSONString(result));
             assertEquals("S", batch.status(drafts.getObjectById(d.getTableId())));
             assertTrue(design.previewPublish(d.getTableId()).getJSONArray("sql").isEmpty());
@@ -978,7 +984,7 @@ class MetadataLayersH2Test {
         assertFalse(saved.getBooleanValue("primaryKey"), "identity must not add a primary key");
         JSONObject preview = design.previewPublish(d.getTableId());
         net.locode.platform.system.po.UserInfo user = new net.locode.platform.system.po.UserInfo(); user.setUserCode("tester");
-        assertEquals(0, design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), user).getCode());
+        assertEquals(0, design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), java.util.Map.of(), user).getCode());
         ddl("insert into IDENTITY_NULLABILITY(ID) values(10), (20)");
         try (Statement statement = physical.createStatement(); ResultSet rows = statement.executeQuery("select ID, SEQ from IDENTITY_NULLABILITY order by ID")) {
             assertTrue(rows.next()); assertEquals(10, rows.getLong("ID")); assertEquals(1, rows.getLong("SEQ"));
@@ -1030,7 +1036,7 @@ class MetadataLayersH2Test {
         JSONObject preview = design.previewPublish(d.getTableId());
         assertTrue(preview.getJSONArray("sql").stream().anyMatch(x -> x.toString().toLowerCase().contains("alter column payload set data type blob")), preview::toJSONString);
         net.locode.platform.system.po.UserInfo user = new net.locode.platform.system.po.UserInfo(); user.setUserCode("tester");
-        assertEquals(0, design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), user).getCode());
+        assertEquals(0, design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), java.util.Map.of(), user).getCode());
         assertEquals("BINARY LARGE OBJECT", reverse.getRealTableWithColumns(resource.getServiceId(), d.getTableName()).findFieldByColumn("PAYLOAD").getColumnType());
         try (Statement statement = physical.createStatement(); ResultSet rows = statement.executeQuery("select ID, PAYLOAD from BINARY_LENGTH_DRIFT order by ID")) {
             assertTrue(rows.next()); assertEquals(1, rows.getLong("ID")); assertArrayEquals(new byte[]{1, 2}, rows.getBytes("PAYLOAD"));
@@ -1058,7 +1064,7 @@ class MetadataLayersH2Test {
             design.updateTableStruct(d, baseline);
             JSONObject preview = design.previewPublish(d.getTableId());
             net.locode.platform.system.po.UserInfo user = new net.locode.platform.system.po.UserInfo(); user.setUserCode("tester");
-            assertEquals(0, design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), user).getCode());
+            assertEquals(0, design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), java.util.Map.of(), user).getCode());
         }
         TableStruct selected = drafts.getTableByName(resource.getServiceId(), "TYPE_SELECTED");
         String selectedId = selected.getTableId();
@@ -1091,7 +1097,7 @@ class MetadataLayersH2Test {
         assertEquals(3, preview.getJSONArray("sql").stream().filter(x -> x.toString().toLowerCase().contains("set data type")).count(), preview::toJSONString);
         assertTrue(preview.getJSONArray("sql").stream().noneMatch(x -> x.toString().toLowerCase().matches(".*(drop column|rename column|drop table).*")), preview::toJSONString);
         net.locode.platform.system.po.UserInfo user = new net.locode.platform.system.po.UserInfo(); user.setUserCode("tester");
-        assertEquals(0, design.publishReviewed(selected.getTableId(), preview.getString("fingerprint"), user).getCode());
+        assertEquals(0, design.publishReviewed(selected.getTableId(), preview.getString("fingerprint"), java.util.Map.of(), user).getCode());
         MetaTable restored = meta.getObjectWithReferences(selectedMeta.getTableId());
         assertEquals(FieldType.LONG, restored.findFieldByColumn("ID").getFieldType());
         assertTrue(restored.findFieldByColumn("ID").isPrimaryKey()); assertTrue(restored.findFieldByColumn("ID").isMandatory());
@@ -1137,7 +1143,7 @@ class MetadataLayersH2Test {
             assertTrue(rows.next()); assertEquals(42L, rows.getLong("ID")); assertEquals("preserved", rows.getString("NAME"));
         }
         net.locode.platform.system.po.UserInfo user = new net.locode.platform.system.po.UserInfo(); user.setUserCode("tester");
-        var result = design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), user);
+        var result = design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), java.util.Map.of(), user);
         assertEquals(0, result.getCode(), JSON.toJSONString(result));
         var actual = reverse.getRealTableWithColumns(resource.getServiceId(), "KEY_TYPE");
         assertEquals(FieldType.INTEGER, actual.findFieldByColumn("ID").getFieldType());
@@ -1163,7 +1169,7 @@ class MetadataLayersH2Test {
         net.locode.platform.system.po.UserInfo user = new net.locode.platform.system.po.UserInfo();
         user.setUserCode("tester");
         JSONObject preview = design.previewPublish(d.getTableId());
-        assertEquals(0, design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), user).getCode(),
+        assertEquals(0, design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), java.util.Map.of(), user).getCode(),
                 JSON.toJSONString(design.previewPublish(d.getTableId())));
         assertEquals("S", batch.status(drafts.getObjectById(d.getTableId())));
     }

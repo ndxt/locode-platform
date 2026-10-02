@@ -1,0 +1,46 @@
+.version-workbench {
+  height: 100%;
+  overflow: auto;
+  padding: 24px;
+  color: var(--editor-text-primary, #1f2937);
+  background: var(--editor-background, #f7f8fa);
+}
+.version-workbench__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20px;
+}
+.version-workbench__header > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.version-workbench__header h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+.version-help {
+  margin: 0;
+  color: var(--editor-text-secondary, #6b7280);
+  font-size: 13px;
+  line-height: 1.7;
+}
+.version-selection .ant-tree {
+  margin-top: 12px;
+}
+.version-selection .version-help {
+  margin-top: 8px;
+}
+.version-file-text {
+  white-space: pre;
+  overflow: auto;
+  max-height: 60vh;
+  margin: 0;
+  padding: 16px;
+  background: var(--editor-background, #f7f8fa);
+  border: 1px solid var(--editor-border, #e5e7eb);
+  border-radius: 6px;
+  font-size: 12px;
+}

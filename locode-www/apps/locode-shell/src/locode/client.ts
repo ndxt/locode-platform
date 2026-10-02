@@ -1,3 +1,10 @@
+import {
+  captureDatabaseProjectGenerations,
+  databaseProjectWriteHeaders,
+  freezeDatabaseProjectEpoch,
+  trackDatabaseResourceIdentities,
+} from './database-project-generations';
+
 export const LOCODE_USER_PROFILE_UPDATED_EVENT = 'locode-user-profile-updated';
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -420,6 +427,8 @@ function isFormDataBody(value: unknown): value is FormData {
 }
 
 export interface LocodeRequestOptions {
+  /** Only initial resource/editor reads may establish the shared project write baseline. */
+  captureDatabaseGeneration?: string | 'resource-list' | undefined;
   method?: string;
   query?: Record<string, unknown>;
   body?: unknown;
@@ -548,6 +557,15 @@ export class LocodeApiClient {
 
   async request<T>(path: string, options: LocodeRequestOptions = {}): Promise<T> {
     const method = (options.method || 'GET').toUpperCase();
+    if (options.captureDatabaseGeneration && method !== 'GET')
+      throw new Error('共享项目基线只能在资源编辑读取时建立');
+    if (options.captureDatabaseGeneration) freezeDatabaseProjectEpoch(this);
+    if (
+      options.captureDatabaseGeneration &&
+      !['resource-list', 'table-owner'].includes(options.captureDatabaseGeneration)
+    )
+      await captureDatabaseProjectGenerations(this, options.captureDatabaseGeneration);
+    const databaseHeaders = databaseProjectWriteHeaders(this, path, options);
     const url = new URL(this.resolvePath(path), window.location.origin);
     appendQuery(url, options.query);
     const hasRequestBody = options.body !== undefined && method !== 'GET';
@@ -559,6 +577,7 @@ export class LocodeApiClient {
     const headers = new Headers({
       Accept: 'application/json',
       ...options.headers,
+      ...databaseHeaders,
     });
     const token = getAccessToken();
     if (token) {
@@ -632,7 +651,27 @@ export class LocodeApiClient {
     }
 
     try {
-      return unwrapResponseBody(payload) as T;
+      const value = unwrapResponseBody(payload);
+      trackDatabaseResourceIdentities(this, path, value);
+      if (options.captureDatabaseGeneration === 'resource-list') {
+        const rows = Array.isArray(value)
+          ? value
+          : isRecord(value) && Array.isArray(value.objList)
+            ? value.objList
+            : [];
+        await Promise.all(
+          rows
+            .filter(isRecord)
+            .filter((row) => row.serviceType === 'D')
+            .map((row) => captureDatabaseProjectGenerations(this, String(row.serviceId ?? ''))),
+        );
+      }
+      if (options.captureDatabaseGeneration === 'table-owner' && value != null) {
+        if (!isRecord(value) || typeof value.serviceId !== 'string')
+          throw new Error('表结构缺少实际资源归属');
+        await captureDatabaseProjectGenerations(this, value.serviceId);
+      }
+      return value as T;
     } catch (error) {
       const responseCode =
         error instanceof Error && typeof (error as Error & { status?: unknown }).status === 'number'
@@ -644,6 +683,79 @@ export class LocodeApiClient {
         payload,
         { httpStatus: response.status, businessCode: responseCode },
       );
+    }
+  }
+
+  /** 项目归档必须是经过摘要校验的ZIP；不能把业务错误JSON保存成下载文件。 */
+  async readProjectArchive(path: string): Promise<Blob> {
+    const headers = new Headers({ Accept: 'application/zip' });
+    const token = getAccessToken();
+    if (token) headers.set('x-auth-token', token);
+    const requestSignal = createRequestSignal(undefined, resolveLocodeRequestTimeoutMs());
+    const maximum = 64 * 1024 * 1024;
+    try {
+      const response = await fetch(new URL(this.resolvePath(path), window.location.origin), {
+        credentials: 'include',
+        headers,
+        signal: requestSignal.signal,
+        cache: 'no-store',
+      });
+      if (response.status === 401) {
+        clearLocodeAuthCache();
+        window.dispatchEvent(new CustomEvent(LOCODE_AUTH_REQUIRED_EVENT));
+      }
+      if (
+        !response.ok ||
+        response.headers.get('content-type')?.split(';')[0]?.trim() !== 'application/zip'
+      ) {
+        let payload: unknown;
+        try {
+          payload = JSON.parse(await response.text());
+        } catch {
+          payload = undefined;
+        }
+        throw new LocodeApiError(
+          isRecord(payload) ? extractErrorMessage(payload) : '项目包下载失败',
+          response.ok ? 400 : response.status,
+          payload,
+        );
+      }
+      const nextToken = response.headers.get('x-auth-token');
+      if (nextToken) setAccessToken(nextToken);
+      const digest = response.headers.get('X-Archive-SHA256');
+      if (!digest || !/^[0-9a-f]{64}$/.test(digest) || !response.body)
+        throw new Error('项目包缺少完整性证明');
+      const length = response.headers.get('content-length');
+      if (length !== null && (!/^\d+$/.test(length) || Number(length) > maximum))
+        throw new Error('项目包超过下载大小限制');
+      const reader = response.body.getReader();
+      const chunks: Uint8Array<ArrayBuffer>[] = [];
+      let size = 0;
+      try {
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          size += value.byteLength;
+          if (size > maximum) throw new Error('项目包超过下载大小限制');
+          chunks.push(new Uint8Array(value));
+        }
+      } finally {
+        await reader.cancel();
+        reader.releaseLock();
+      }
+      if (length !== null && Number(length) !== size) throw new Error('项目包下载不完整');
+      const blob = new Blob(chunks, { type: 'application/zip' });
+      if (!globalThis.crypto?.subtle)
+        throw new Error('当前连接不支持项目包摘要校验，请使用安全连接');
+      const actual = Array.from(
+        new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', await blob.arrayBuffer())),
+      )
+        .map((value) => value.toString(16).padStart(2, '0'))
+        .join('');
+      if (actual !== digest) throw new Error('项目包摘要不匹配，请重新下载');
+      return blob;
+    } finally {
+      requestSignal.cleanup();
     }
   }
 

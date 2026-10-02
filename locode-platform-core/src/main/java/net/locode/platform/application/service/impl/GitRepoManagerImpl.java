@@ -19,6 +19,7 @@ import org.eclipse.jgit.dircache.DirCacheEntry;
 import org.eclipse.jgit.diff.DiffEntry;
 import org.eclipse.jgit.lib.*;
 import org.eclipse.jgit.revwalk.RevCommit;
+import org.eclipse.jgit.revwalk.RevTag;
 import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.transport.*;
 import org.eclipse.jgit.treewalk.CanonicalTreeParser;
@@ -34,6 +35,7 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Callable;
 import java.util.concurrent.locks.ReentrantLock;
 
 /** 项目独立bare仓库。所有操作持相同物理仓库锁，读取不改变HEAD、索引或工作树。 */
@@ -121,6 +123,132 @@ public class GitRepoManagerImpl implements GitRepoManager {
         validateBranch(branch);
         return locked(app, false, repo -> JSONObject.of("initialized", repo != null, "branch", branch,
                 "head", repo == null ? null : head(repo, branch), "repositoryKey", repositoryKey(app)));
+    }
+
+    @Override
+    public <T> T withRepositoryLock(ApplicationInfo app, Callable<T> work) throws Exception {
+        if (work == null) throw error("operation_invalid");
+        Path path = Path.of(buildLocalRepoPath(app));
+        ReentrantLock lock = LOCKS.computeIfAbsent(path, ignored -> new ReentrantLock(true));
+        lock.lockInterruptibly();
+        try { rejectLinks(path); return work.call(); }
+        finally { lock.unlock(); }
+    }
+
+    @Override
+    public JSONObject getRemoteStatus(ApplicationInfo app) throws Exception {
+        JSONObject configuration = config(app);
+        if (!configuration.getBooleanValue("enabled")) return JSONObject.of("enabled", false,
+                "developmentHead", null, "releaseHead", null);
+        try {
+            Collection<Ref> refs = readRemoteRefs(configuration.getString("repositoryUrl"), credentials(configuration, app.getProjectIdentity()));
+            return JSONObject.of("enabled", true,
+                    "developmentHead", find(refs, "refs/heads/" + configuration.getString("developmentBranch")),
+                    "releaseHead", find(refs, "refs/heads/" + configuration.getString("releaseBranch")));
+        } catch (ObjectException known) { throw known; }
+        catch (Exception failure) { throw error("remote_unavailable"); }
+    }
+
+    @Override
+    public JSONObject getRemoteTagStatus(ApplicationInfo app, String name) throws Exception {
+        validateTag(name);
+        JSONObject configuration = config(app);
+        if (!configuration.getBooleanValue("enabled")) throw GitConfigValidator.error("url_required");
+        try {
+            Collection<Ref> refs = readRemoteRefs(configuration.getString("repositoryUrl"), credentials(configuration, app.getProjectIdentity()));
+            String refName = "refs/tags/" + name, tagId = find(refs, refName), commit = find(refs, refName + "^{}");
+            for (Ref ref : refs) if (refName.equals(ref.getName()) && ref.getPeeledObjectId() != null) commit = ref.getPeeledObjectId().name();
+            return JSONObject.of("tagName", name, "tagObjectId", tagId, "commitId", commit);
+        } catch (ObjectException known) { throw known; }
+        catch (Exception failure) { throw error("remote_unavailable"); }
+    }
+
+    @Override
+    public JSONObject createAnnotatedTag(ApplicationInfo app, String name, String commitId, String operationId, String note) throws Exception {
+        validateTag(name); validateSha(commitId, false);
+        if (operationId == null || !operationId.matches("[A-Za-z0-9_-]{22}")) throw error("operation_invalid");
+        if (note == null || note.length() > 2000 || note.indexOf('\u0000') >= 0) throw error("message_invalid");
+        String message = note + "\n\nLocode-Operation: " + operationId + "\n";
+        JSONObject configuration = config(app);
+        return locked(app, false, repo -> {
+            if (repo == null) throw error("commit_missing");
+            try (RevWalk walk = new RevWalk(repo); ObjectInserter inserter = repo.newObjectInserter()) {
+                RevCommit commit = walk.parseCommit(ObjectId.fromString(commitId));
+                Ref existing = repo.exactRef("refs/tags/" + name);
+                if (existing != null) {
+                    RevTag tag = walk.parseTag(existing.getObjectId());
+                    if (!tag.getObject().equals(commit) || !message.equals(tag.getFullMessage()) || !name.equals(tag.getTagName())) throw error("tag_conflict");
+                    return tagResult(tag, true);
+                }
+                TagBuilder tag = new TagBuilder(); tag.setTag(name); tag.setObjectId(commit);
+                tag.setTagger(new PersonIdent(configuration.getString("authorName"), configuration.getString("authorEmail"))); tag.setMessage(message);
+                ObjectId id = inserter.insert(tag); inserter.flush();
+                RefUpdate update = repo.updateRef("refs/tags/" + name);
+                update.setExpectedOldObjectId(ObjectId.zeroId()); update.setNewObjectId(id);
+                RefUpdate.Result result = update.update();
+                if (result != RefUpdate.Result.NEW) throw error("tag_conflict");
+                return tagResult(walk.parseTag(id), false);
+            }
+        });
+    }
+
+    @Override
+    public JSONObject readTag(ApplicationInfo app, String name) throws Exception {
+        validateTag(name);
+        return locked(app, false, repo -> {
+            if (repo == null || repo.exactRef("refs/tags/" + name) == null) return null;
+            try (RevWalk walk = new RevWalk(repo)) {
+                RevTag tag = walk.parseTag(repo.exactRef("refs/tags/" + name).getObjectId());
+                if (!name.equals(tag.getTagName()) || !(walk.parseAny(tag.getObject()) instanceof RevCommit)) throw error("tag_conflict");
+                return tagResult(tag, true);
+            }
+        });
+    }
+
+    @Override
+    public JSONObject pushTag(ApplicationInfo app, String name, String tagId, String commitId) throws Exception {
+        validateTag(name); validateSha(tagId, false); validateSha(commitId, false);
+        JSONObject configuration = config(app);
+        if (!configuration.getBooleanValue("enabled")) throw GitConfigValidator.error("url_required");
+        CredentialsProvider credential = credentials(configuration, app.getProjectIdentity());
+        return withRepositoryLock(app, () -> {
+            JSONObject local = readTag(app, name);
+            if (local == null || !tagId.equals(local.getString("tagObjectId")) || !commitId.equals(local.getString("commitId"))) throw error("tag_conflict");
+            String url = configuration.getString("repositoryUrl"), refName = "refs/tags/" + name;
+            try {
+                String remote = find(readRemoteRefs(url, credential), refName);
+                if (remote != null && !tagId.equals(remote)) throw error("tag_conflict");
+                if (remote == null) locked(app, false, repo -> {
+                    try (Git git = new Git(repo)) {
+                        for (PushResult result : git.push().setRemote(url).setCredentialsProvider(credential).setTimeout(15)
+                                .setRefSpecs(new RefSpec(refName + ":" + refName)).setForce(false).call()) {
+                            RemoteRefUpdate update = result.getRemoteUpdate(refName);
+                            if (update == null || (update.getStatus() != RemoteRefUpdate.Status.OK && update.getStatus() != RemoteRefUpdate.Status.UP_TO_DATE)) throw error("push_rejected");
+                        }
+                    }
+                    return null;
+                });
+                Collection<Ref> refs = readRemoteRefs(url, credential);
+                if (!tagId.equals(find(refs, refName))) throw error("remote_not_verified");
+                for (Ref ref : refs) if (refName.equals(ref.getName()) && ref.getPeeledObjectId() != null
+                        && !commitId.equals(ref.getPeeledObjectId().name())) throw error("remote_not_verified");
+                return JSONObject.of("remoteVerified", true, "remoteTagObjectId", tagId, "remoteCommitId", commitId);
+            } catch (ObjectException known) { throw known; }
+            catch (Exception failure) { throw error("remote_unavailable"); }
+        });
+    }
+
+    private static JSONObject tagResult(RevTag tag, boolean reused) {
+        String message = tag.getFullMessage(), marker = "\n\nLocode-Operation: ";
+        int index = message.lastIndexOf(marker);
+        String operation = index >= 0 && message.endsWith("\n") ? message.substring(index + marker.length(), message.length() - 1) : null;
+        if (operation == null || !operation.matches("[A-Za-z0-9_-]{22}")) throw error("tag_conflict");
+        return JSONObject.of("tagName", tag.getTagName(), "tagObjectId", tag.name(), "commitId", tag.getObject().name(),
+                "operationId", operation, "created", !reused);
+    }
+
+    private static void validateTag(String name) {
+        if (StringUtils.isBlank(name) || name.startsWith("refs/") || name.length() > 240 || !Repository.isValidRefName("refs/tags/" + name)) throw error("tag_invalid");
     }
 
     @Override

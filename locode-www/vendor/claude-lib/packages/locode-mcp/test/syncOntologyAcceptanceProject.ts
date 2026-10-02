@@ -17,10 +17,12 @@ const env = await readFile(new URL('document/model-design/test-ontplogy-case.md'
 const account = env.match(/^\| D \| (UserD) \| ([^|]+) \|/m);
 if (!account) throw new Error('Test developer account missing');
 let token: string | null = null;
+let expectedGeneration: string | undefined;
 async function request(path: string, method = 'GET', body?: unknown, optional = false): Promise<any> {
   const response = await fetch(`http://127.0.0.1:8080/apis${path}`, {
     method, headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:8080',
-      ...(token ? { 'x-auth-token': token } : {}) },
+      ...(token ? { 'x-auth-token': token } : {}),
+      ...(method !== 'GET' && path !== '/sys/auth/testLogin' ? { 'X-Project-Generation': expectedGeneration! } : {}) },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(30000),
   });
   const payload = await response.json();
@@ -32,6 +34,10 @@ async function request(path: string, method = 'GET', body?: unknown, optional = 
 await request('/sys/auth/testLogin', 'POST', { username: account[1], password: account[2].trim(), topUnit,
   loginSource: 'ontology-acceptance-project-sync' });
 if (!token) throw new Error('Login did not return session token');
+const workspaceBaseline = await request(`/app/workspace/${applicationId}/snapshot`);
+if (typeof workspaceBaseline?.generation !== 'string' || !/^(0|[1-9]\d*)$/.test(workspaceBaseline.generation))
+  throw new Error('Workspace generation is required before creating acceptance writes');
+expectedGeneration = workspaceBaseline.generation;
 const documents = await request(`/app/document/list/${applicationId}`);
 let existingModel = await request(`/app/ontology/draft/${applicationId}/${moduleId}`);
 const files = [

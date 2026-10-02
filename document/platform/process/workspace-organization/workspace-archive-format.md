@@ -1,74 +1,53 @@
-# Workspace 离线工件交换格式
+# Workspace 文件与项目原生 JSON 归档边界
 
-## 实现状态
+## 当前合同
 
-本文件记录 P6 的当前实现契约。`WorkspaceArchive` 已实现工件包准备、磁盘读写和预检，`WorkspaceFilePaths` 实现由节点关系计算跨平台相对路径；在线 workspace 已复用文件扩展名规则。
+2026-10-02 用户确认：项目 Git 保存、读取与版本 ZIP 使用数据库原生 JSON，不经过页面、接口、流程的编辑器格式转换，不拆分 React 主源码或 modules。本文件替换此前的离线工件转换合同；旧 `WorkspaceArchive`、`artifact-index.json`、Java 归档 codec 和来源 `sourceId` 回退不再是项目版本合同，不新增历史格式 reader。
 
-**ApplicationVersionManagerImpl 已切换到 workspace 包。** 草稿/发布导出、ZIP 上传、Git 拉取和版本导入共用新包校验；页面、React 页面、普通文档、API 和工作流由领域转换组件处理。来源映射和目标 workspace 随工件提交落库。已通过本地 Git、磁盘包及真实 MySQL 下的跨应用草稿往返验证。
+完整规则以 [项目版本与发布方案](../../../delopAndVersion/Description/project-version-and-release-design.md)、[归档与 API 合同](../../../delopAndVersion/Description/s01-archive-and-api-contract.md)、[领域引用矩阵](../../../delopAndVersion/Description/s01-domain-and-reference-matrix.md) 和 [持久化合同](../../../delopAndVersion/Description/s01-persistence-and-operation-contract.md) 为准。本文件说明在线编辑格式、文件路径和归档之间的边界，不宣称完整恢复、跨项目导入或发布已经通过真实环境验收。
 
-## 文件与索引
+## 文件定位与原生正文
 
-- `workspace.json`：`version: 1`、`applicationId`、`nodes`。节点只保留身份、类型、名称、父节点、排序和创建/更新时间；不导出 revision、changes、操作回执、客户端信息、路径缓存、墓碑。
-- `artifact-index.json`：`formatVersion: 1`、`sourceApplicationId`、`contentState`（draft/published）、`workspaceSha256`、`artifacts`、`excluded`。
-- 每个 artifacts 项：`remoteId`、`fileType`、`name`、`docType`、`nodeId`、`path`、`sha256`、`metadata`。metadata 存储领域转换时不能从编辑器规范正文还原的元数据，不承担目录组织。
-- 登记文件路径完全由 workspace 的父节点和名称计算，忽略输入 path 缓存。支持 `.page.json`、`.mobile.json`、`.page.tsx`、`.api.json`、`.flow.json`、`.md`、`.db.json`、`.document.json`。
-- 所有工件必须有对应的 workspace 节点，nodeId 必填；不提供“未归类”目录或未登记分支。缺少节点属于数据不一致，导出报错并先通过 SQL 修复。
-- 缺少正文的登记工件必须有明确的排除原因，否则拒绝准备包；排除后同步去掉目录文件引用。发布版由上层提供“尚未发布”等原因，不能把草稿假装成发布内容。
-- 普通文档保留 docType 和空 Markdown。workspace/applicationMap/testStats 不作为普通文档打包。回收对象拒绝进入普通版本包。
+- 包根为 `project-manifest.json`、`workspace/` 和 `.locode/`。manifest 固定 `formatVersion: 2`，记录来源项目身份、范围、选择、typed 对象、定义状态、引用、受控文件及完整性。
+- `workspace/` 保持 IDE 的真实目录层次与文件显示名称；页面、接口、流程、文档可混放在同一业务目录。路径依据节点 parentId/name/fileType 计算，不能信任输入路径缓存。
+- 每份定义只有一个原生 `BODY` location；聚合 JSON 可以通过 pointer 定位原生条目。正文保留原生主键、属性、null、业务数组顺序与内嵌字符串，不增加 metadata/源码分解封套。
+- 所有归档正文是 JSON 文本。原显示名为 Markdown 或 React 源文件时，文档属性及源码字符串仍在原生 JSON 中；必要时追加 `.json`，例如 `说明.md.json`、`sample.page.tsx.json`，不产生 `.modules/` 归档目录。
+- 数据库对象没有文件树节点时，正文放 `.locode/` 的固定补充位置并报告；不丢弃对象，也不在在线 workspace 自动创建“未分类”目录。正式定义与必要的精确历史流程定义另有稳定系统位置。
+- FULL 包的 `.locode/workspace.json` 是原生 `ApplicationDocument`，docContent 保持原属性形态和字符串内容。`.locode/workspace-nodes.json` 是范围节点索引，不是另一种 workspace 正文。PARTIAL 只带必要节点、祖先和依赖，不带完整 workspace 容器。
+- 来源应用描述、模块、角色、A/M 权限、scope、流程上下文、i18n、非秘密资源描述、表草稿与正式 metadata 按同一清单登记。Git Token、数据库连接秘密及运行/业务数据不入包。testStats 是派生统计，明确排除；测试设计正文保留。
 
-## 校验与边界
+原生对象转归档文本的统一出口使用 `JSON.toJSONString(obj, JSONWriter.Feature.WriteMapNullValue, JSONWriter.Feature.PrettyFormat)`，UTF-8 多行缩进；manifest 同样输出可逐行比较的 JSON。字段内已保存的 Markdown、源码或 JSON 字符串不被额外解析、排版或换行归一化。Git 与 ZIP 对形成的 BODY byte[] 原样传递，不反复序列化。portableKey、contentDigest 和计划 fingerprint 继续使用紧凑 canonical JSON，不作为文件正文。
 
-写入前校验路径和目标占用，拒绝覆盖已有文件；已有根配置可以由上层单独生成。读取先验证格式版本、来源应用、workspace 校验和、完整文件索引、类型/路径/对象引用一致性、内容校验和与 JSON 可解析性，成功后返回内存内容，不进行业务写入。
+在线编辑器“导出 JSON”及本地编辑文件 ZIP 使用当前编辑文档格式，对象使用 `JSON.stringify(value, null, 2)`；Markdown、React 源码按原文下载。它们不是数据库原生项目版本包，不能代替正式发布 ZIP；原生 Git 归档也不取消正常画布编辑与保存转换。表/元数据 HTTP JSON 响应、数据库内嵌正文与比较/摘要序列化，不属于文件导出排版范围。
 
-路径规则覆盖父节点存在性、父节点类型、环、重复对象/节点、大小写路径冲突、系统根名称、Windows 保留名称、尾随点/空格、分隔符、绝对/越界路径和符号链接。文件读写使用 UTF-8，校验和为 SHA-256；校验和用于完整性检查，不是数字签名。
+## 读取、完整性与选择
 
-主入口在业务写入前检查根配置类型、来源应用、模块上下文、工件领域转换和附件摘要；资源映射必须指向目标应用可用服务。文件系统/Git/物理表发布不是数据库事务的一部分，需要按计划记录外部步骤。当前组件不宣称整个版本导入具有跨系统原子性。
+`ProjectSnapshotManager` 在平台库一致性读中形成原生对象与选择闭包；`ProjectArchiveIO` 对 Git 文件集、磁盘包和 ZIP 共用边界校验、原生 BODY 解码及字节读写。IO 不操作数据库、不分配目标主键、不发布页面/API/流程、不执行 DDL。Git 按原字节保存和取回；导入另外核对真实领域与目标权限。
 
+清单精确覆盖全部受控文件。读取拒绝未知清单版本/kind、缺文件、多余文件、bytes/SHA256 不符、越界/绝对路径、盘符、符号链接、重复 ZIP entry、文件与目录冲突、Windows 大小写折叠碰撞，并验证对象身份、定义位置与必要引用闭合。SHA256 证明完整性，不能替代来源信任或写入授权。
 
-## 已落地的领域来源匹配
+Git 保存、同项目恢复与应用发布始终 FULL。CURRENT 开发交换可直接冻结已保存数据库内容，无需 Git；RELEASE 的部分导出只能裁剪已记录固定 commit 的原文，不从当前 DB 补正文。PARTIAL 明确所选对象、自动依赖和结构祖先，重算自身清单与摘要；未选兄弟正文、来源回收信息或目标删除指令不进入范围。发布仅采集已发布页面/API、可运行正式流程及真实 metadata，不在打 tag 时发布草稿。
 
-页面、API、流程的现有导入服务已取消“模块 + 名称”兜底。目标应用已有同一对象 ID 时保留；否则按目标应用和 SOURCE_ID 查找，缺少来源时以源对象 ID 补齐。跨应用新建使用新 ID，再次导入不因名称或模块改变生成新对象。重复来源会报错，回收目标不会被自动恢复。流程只按草稿查来源，已有发布版但没有草稿时创建版本 0。普通文档、目录、附件和表的来源映射保存在目标 workspace 的 archiveSources 中；导出索引携带 sourceId，在线来源注册表不进入 portable workspace。
+## 跨项目导入的独立职责
 
-## 已落地的正文转换
+跨项目导入才分配 typed 主键与转换声明引用；同来源 Git 读取不改主键。映射使用目标真实租户/项目身份、sourceProjectIdentity、kind、portableKey，并核对完整 sourceKey/targetKey tuple。页/API/模块同一个标量值仍为不同身份；路径、名称、sourceId 和 workspace archiveSources 不作为查找回退。
 
-`WorkspaceArtifactCodec` 接收完整领域 JSON，生成 `WorkspaceArchive.Artifact`；读取时从索引和正文还原来源领域对象，目标应用、模块和对象 ID 由主导入流程显式映射。版本服务主入口共用这些转换。
+同包导入 B/C 分别规划并产生独立目标键。相同来源重复导入同一目标复用可信映射；同内容复用，变化默认冲突，只有明确确认本次所选已导入对象更新才写入。导入始终追加合并，保留目标 ApplicationInfo、运行设置、workspace 容器、未选对象/配置/tombstone 与无关映射，不执行全项目覆盖或自动发布。
 
-- 页面/移动页面：正文合并 pageDefinition 和 dataStructure，携带 id/name/surface；写回时拆分 state、params、methods、lifecycle、tests，并保留原有自定义数据字段的归属和被覆盖的页面定义值。领域附加字段留在索引 metadata。
-- React 页面：主体源码写入 `.page.tsx`，辅助模块写入同名 `.modules/` 目录；索引 sourceFiles 记录模块键、路径和摘要，metadata 不重复保存源码。读取恢复 config.modules，保持原源码不变；标准独立 TS 工程的 import 路径不在此工具中改写。
-- 文档：Markdown 原样保留，包括空正文；其他普通文档验证 JSON，保留 docType、原名称与附加属性，不按已知文档种类裁剪内容。
-- 工作流：以 `flowJsonDesc` 为图源，输出 `workflow-flow` 的 nodes/edges/attrs；模块及流程属性从领域对象读取。保存时转换脚本/事件/PageBinding 参数、分组出入口及 ELSE 分支；保留原图、节点、参数包装和坐标中的附加元数据，不携带旧发布版本的 nodeList/transList 关系集合。空草稿保持空图，不人为添加开始/结束节点。
-- 格式预检：拒绝正文/索引身份不一致、非法 React 模块路径、流程重复节点、悬空连线、无效分组出口、缺失参数包装字段和不合法分支条件。离线包读取阶段也拒绝 deleted=true/T 的普通工件。
+转换只修改矩阵声明的结构引用及原生主键，不全文替换 UUID、不递归猜测任意 ID 字段。局部代码、普通正文、脚本和表达式保留。合法动态引用在采集时 WARN 并保留原文；跨项目预检明示人工处理并阻断，不把动态文本当作静态目标证明。
 
-工作流两端共用 `locode-platform-core/src/test/resources/workspace/workflow-codec.json` 契约样例。它由现有前端转换函数生成，Java 测试验证离线转换结果，前端测试验证样例仍符合当前编辑器；修改一端格式时需同时更新另一端。此样例验证格式转换，不替代领域落库、跨应用引用重写或完整离线往返测试。
+目标绑定核对真实租户/项目/模块/资源归属、键容量、回收状态和 R/W 授权。流程精确版本核对实际可运行定义，API 发布时间核对实际领域 Date 毫秒值。表/列 ER 摘要来自相关实际模块的授权 ER 文档，分别核对原生 metadata 和准确 columnName；缺可信 baseline 时报错，不创建正式 metadata 或执行 DDL。外部设计附件只做授权引用证明，不拷贝文件、运行附件、用户或实例身份。
 
+预检不写映射。最终领域写入、workspace 增量、映射、revision/generation 与回执在同一平台库事务提交；执行前重核冻结目标证明。Git/文件系统不属于数据库回滚，不能宣称跨系统原子性。
 
-### API 转换与共享端口契约
+## 仍活跃的编辑器契约与测试
 
-`WorkspaceGatewayCodec` 支持从 schemaProps.gatewayEditorDocument 读取编辑器图，也支持由 dataOptDescJson 运行图还原编辑器图；接口所属模块、请求方式/路由、参数、日志级别和作业配置参与双向转换。保存同时生成运行图和编辑器图，保留 schemaProps/extProps 及未参与转换的领域、图、节点和连线元数据。原运行边的 edgeType（包括 P）保留在附加元数据中，不因编辑器缺少该字段而强制改为 T。
+前端 Gateway 的 `backendDraftToGatewayDocument` / `gatewayDocumentToBackendFlow` 和流程的 `backendFormatToFlowDocument` / `flowDocumentToBackendFormat` 仍用于正常画布编辑、保存和编辑格式导出。以下仍有实际调用，保留并随当前编辑合同更新：
 
-节点类型及默认端口来自前端生成的 `src/main/resources/workspace/gateway-codec-contracts.json`。在 `locode-www/packages/locode-mcp` 目录执行 `node --import tsx ../../scripts/generate-workspace-gateway-contracts.ts` 可以重新生成；前端契约测试比对所有当前节点，变更后不能只更新生成文件而遗漏后端转换测试。
+- `locode-platform-core/src/test/resources/workspace/gateway-codec.json` → `locode-www/packages/editor-plugins/gateway/src/gateway-archive-contract.test.ts`。
+- `locode-platform-core/src/test/resources/workspace/workflow-codec.json` → `locode-www/packages/editor-plugins/workflow/src/flow-archive-contract.test.ts`。
+- `locode-platform-core/src/main/resources/workspace/gateway-codec-contracts.json` → Gateway 契约测试及后端 `ProjectSnapshotReferences` 的声明 operator 类型识别。这是实际引用检测输入，不是 Git BODY 转换器。
 
-共享 gateway-codec.json 样例覆盖已存编辑器图和运行图两种来源，以及分支、循环、脚本、数据处理、作业参数和 HTML 解析节点。比对发现并修复前端 htmlParse 被错误转换为 html-parse 的问题。导入拒绝重复身份、悬空连线、未匹配的分支出口及已禁用的 ELSE 出口。
+Gateway 声明表由 `locode-www/scripts/generate-workspace-gateway-contracts.ts` 从当前 schema/编辑器合同生成，不另建同内容资源副本。节点/operator 变更同步真实后端注册、Gateway contracts、fixtures 和 AI 描述，执行 `pnpm dde:operators:check`。
 
-## 主入口与引用处理（2026-09-12）
-
-- 根目录继续保存 application.json、modules.json、services.json、checkRules.json、roleFormulas.json，以及可选 applicationMap.json/testStats.json；模块的变量、角色、机构、阶段放在 flowContexts.json，键为模块 ID。
-- Git 完整版本提交以包根目录计算相对路径，并移除上一版已不存在的受控文件。包生成/校验、Git 提交和 ZIP 备份成功后才保存版本记录，失败不记录成功版本。
-- 导入先读取全包、分配目标身份，再处理资源/模块/字典/表/规则/附件映射，最后一次提交目录、来源注册表和工件草稿。HTTP 同步仍保持原请求限制，内部离线提交复用同一套事务、修订号、回执和变更记录。
-- 合并导入只更新包中身份对应的对象，保留目标应用其他文件；不会按名称合并，也不会自动恢复回收站中的来源对象。同应用保留对象 ID 与节点 ID；跨应用通过 sourceId 复用已导入对象，目录身份另按来源应用和目录节点记录。
-- 引用重写只处理明确的对象引用字段，以及 applicationMap 的带类型绑定和 sourceKey；正文、脚本、表达式、组件/图节点 id 不做全局替换。页面根 id 和 API 编辑器文档根 id 显式更新。
-- 开发导入只写草稿，不自动操作物理表；运行环境导入仅发布本包的页面、API、流程。表结构跨服务导入先分配来源映射，再写入表草稿。
-- 附件先校验摘要。重复导入相同内容复用已映射附件；内容变化保存新文件，不删除旧引用可能仍使用的物理文件。
-- 数据库事务覆盖业务表与 workspace；Git 提交和文件存储不参与数据库回滚，失败可能留下未引用的提交或新附件，不能宣称跨系统原子性。
-
-## 单对象版本与表关系
-
-- 单对象历史、读取、比较和回滚按索引中的对象类型及 remoteId 查找，不依赖模块目录。历史包含移动和改名，数量限制在过滤无关提交后应用。
-- 单对象回滚生成新 Git 提交，保留当前路径及其他对象，不直接修改在线数据库；在线恢复通过版本导入完成。React 辅助文件与主体同步更新。
-- 导入和下载从指定提交导出独立快照，不切换仓库 HEAD 或工作区。单对象提交要求已有完整版本且工作区干净。
-- 表包保留字段、ORM 设置及关系；先分配全部表和关系的来源身份，再重写父子表、资源、校验规则引用。草稿导入不执行物理 DDL。发布时即使没有 DDL 差异，也保存 ORM 设置。
-- 文档列表默认不读取正文；离线导出显式调用带正文的 DAO/Manager 方法。文档、页面 MODULE_ID 可空，保留原赋值逻辑；跨应用仍映射已有模块引用。
-
-真实 MySQL 验证使用专用 test 库的会话临时表，覆盖版本主入口导出、跨应用重复导入、再次导出、正文、表关系、来源映射和事务回滚。附件及版本备份使用实际文件服务与临时磁盘目录，检查重复导入后的身份及字节内容。物理 DDL 发布单独验证，只在专用 test 库创建随机测试表并在结束时清除。
-
-测试代码所覆盖的范围不等于已完成的验收；最近一次执行结果及网络中断位置见 [实施进度](./workspace-file-organization-progress.md)。开发库字段调整与存量迁移的执行记录保存在 [SQL 目录](../../sql)，平台开发契约见 [文件与权限组织方式](../../Description/file-and-permission-organization.md)。
+在 `locode-www` 根可运行定向测试：`pnpm --filter @shenbi/editor-plugin-gateway test src/gateway-archive-contract.test.ts`、`pnpm --filter @shenbi/editor-plugin-workflow test src/flow-archive-contract.test.ts`。项目原生包由 `ProjectSnapshotManagerTest`、`ProjectSnapshotDatabaseLoaderTest`、`ProjectArchiveIOTest` 等验证；目标 typed 证明、映射和完整事务另有测试。编辑 fixture 或 schema 检查通过不代表真实 TestDB OA、跨项目导入或发布验收通过；执行结果见 [版本实施进度](../../../delopAndVersion/process/project-version-and-release-progress.md)。

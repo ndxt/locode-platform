@@ -6,6 +6,9 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import net.locode.platform.application.service.ProjectWriteGateManager;
+import net.locode.platform.application.service.ProjectWriteTargetResolver;
+import org.springframework.transaction.annotation.Transactional;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.application.service.ApplicationManager;
@@ -32,6 +35,9 @@ import java.util.List;
 @RestController
 @RequestMapping(value = "/dde/optScope")
 public class OptScopeController extends DoApiController {
+    @Autowired private ProjectWriteGateManager projectWriteGateManager;
+    @Autowired private ProjectWriteTargetResolver projectWriteTargetResolver;
+
     @Autowired
     private OptDataScopeManager optDataScopeManager;
 
@@ -57,55 +63,84 @@ public class OptScopeController extends DoApiController {
     @Operation(summary = "新增数据权限范围", description = "创建新的数据权限范围")
     @PostMapping
     @WrapUpResponseBody
+    @Transactional
     public OptDataScope createOptDataScope(
             @Parameter(description = "数据权限范围信息", required = true) @RequestBody OptDataScope optDataScope,
             HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        String topUnit = checkOptModulePowerAndGetTopUnit(optDataScope.getModuleId(), currentUser);
-        optDataScope.setLastUpdator(currentUser.getUserCode());
-        OptDataScope result = optDataScopeManager.createOptDataScope(optDataScope);
-        OperationLogCenter.log(OperationLog.create()
-            .module("dataScope").method("create")
-            .user(currentUser.getUserCode())
-            .topUnit(topUnit).loginIp(WebOptUtils.getRequestAddr(request))
-            .content("创建数据权限范围：" + optDataScope.getOptScopeCode()));
-        return result;
+        String writeExpectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
+        UserInfo writeUser = SessionDataUtils.assertGetSessionUser(request);
+        String writeApplicationId = projectWriteTargetResolver.resourceApplication("module", optDataScope.getModuleId(), request);
+        return projectWriteGateManager.execute(writeApplicationId, writeExpectedGeneration, writeUser, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
+            projectWriteTargetResolver.assertResourceScope(writeApplicationId, "module", optDataScope.getModuleId(), request);
+            UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+            String topUnit = checkOptModulePowerAndGetTopUnit(optDataScope.getModuleId(), currentUser);
+            optDataScope.setLastUpdator(currentUser.getUserCode());
+            OptDataScope result = optDataScopeManager.createOptDataScope(optDataScope);
+            OperationLogCenter.log(OperationLog.create()
+                .module("dataScope").method("create")
+                .user(currentUser.getUserCode())
+                .topUnit(topUnit).loginIp(WebOptUtils.getRequestAddr(request))
+                .content("创建数据权限范围：" + optDataScope.getOptScopeCode()));
+            projectWriteGateManager.markChanged(writeApplicationId);
+            return result;
+
+        });
     }
 
     @Operation(summary = "修改数据权限范围", description = "更新已有的数据权限范围")
     @PutMapping
     @WrapUpResponseBody
+    @Transactional
     public OptDataScope updateOptDataScope(
             @Parameter(description = "数据权限范围信息", required = true) @RequestBody OptDataScope optDataScope,
             HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        String topUnit = checkOptModulePowerAndGetTopUnit(optDataScope.getModuleId(), currentUser);
-        optDataScope.setLastUpdator(currentUser.getUserCode());
-        OptDataScope result = optDataScopeManager.updateOptDataScope(optDataScope);
-        OperationLogCenter.log(OperationLog.create()
-            .module("dataScope").method("update")
-            .user(currentUser.getUserCode())
-            .topUnit(topUnit).loginIp(WebOptUtils.getRequestAddr(request))
-            .content("修改数据权限范围：" + optDataScope.getOptScopeCode()));
-        return result;
+        String writeExpectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
+        UserInfo writeUser = SessionDataUtils.assertGetSessionUser(request);
+        String writeApplicationId = projectWriteTargetResolver.resourceApplication("data-scope", optDataScope.getOptScopeCode(), request);
+        return projectWriteGateManager.execute(writeApplicationId, writeExpectedGeneration, writeUser, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
+            projectWriteTargetResolver.assertResourceScope(writeApplicationId, "data-scope", optDataScope.getOptScopeCode(), request);
+            projectWriteTargetResolver.assertResourceScope(writeApplicationId, "module", optDataScope.getModuleId(), request);
+            UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+            String topUnit = checkOptModulePowerAndGetTopUnit(optDataScope.getModuleId(), currentUser);
+            optDataScope.setLastUpdator(currentUser.getUserCode());
+            OptDataScope result = optDataScopeManager.updateOptDataScope(optDataScope);
+            OperationLogCenter.log(OperationLog.create()
+                .module("dataScope").method("update")
+                .user(currentUser.getUserCode())
+                .topUnit(topUnit).loginIp(WebOptUtils.getRequestAddr(request))
+                .content("修改数据权限范围：" + optDataScope.getOptScopeCode()));
+            projectWriteGateManager.markChanged(writeApplicationId);
+            return result;
+
+        });
     }
 
     @Operation(summary = "删除数据权限范围", description = "删除指定的数据权限范围")
     @DeleteMapping("/{optScopeCode}")
     @WrapUpResponseBody
+    @Transactional
     public void deleteOptDataScope(
             @Parameter(description = "数据权限代码", required = true) @PathVariable String optScopeCode,
             HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        OptDataScope optDataScope = optDataScopeManager.getOptDataScope(optScopeCode);
-        String topUnit = checkOptModulePowerAndGetTopUnit(optDataScope.getModuleId(), currentUser);
-        optDataScopeManager.deleteOptDataScope(optScopeCode);
-        OperationLogCenter.log(OperationLog.create()
-            .module("dataScope").method("delete")
-            .user(currentUser.getUserCode())
-            .topUnit(topUnit)
-            .loginIp(WebOptUtils.getRequestAddr(request))
-            .content("删除数据权限范围：" + optScopeCode));
+        String writeExpectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
+        UserInfo writeUser = SessionDataUtils.assertGetSessionUser(request);
+        String writeApplicationId = projectWriteTargetResolver.resourceApplication("data-scope", optScopeCode, request);
+        projectWriteGateManager.execute(writeApplicationId, writeExpectedGeneration, writeUser, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
+            projectWriteTargetResolver.assertResourceScope(writeApplicationId, "data-scope", optScopeCode, request);
+            UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+            OptDataScope optDataScope = optDataScopeManager.getOptDataScope(optScopeCode);
+            String topUnit = checkOptModulePowerAndGetTopUnit(optDataScope.getModuleId(), currentUser);
+            optDataScopeManager.deleteOptDataScope(optScopeCode);
+            OperationLogCenter.log(OperationLog.create()
+                .module("dataScope").method("delete")
+                .user(currentUser.getUserCode())
+                .topUnit(topUnit)
+                .loginIp(WebOptUtils.getRequestAddr(request))
+                .content("删除数据权限范围：" + optScopeCode));
+
+            projectWriteGateManager.markChanged(writeApplicationId);
+            return null;
+        });
     }
 
     @Operation(summary = "按模块查询数据权限范围", description = "根据模块ID查询数据权限范围列表")

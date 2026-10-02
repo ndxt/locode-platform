@@ -422,18 +422,22 @@ describe('LocodeSyncedVfsAdapter', () => {
       client: { request } as never,
     });
 
+    vi.spyOn(adapter, 'captureProjectGeneration').mockReturnValue('9007199254740993');
     await adapter.clearRecycleBin('app-1');
 
     expect(request).toHaveBeenCalledWith('/page/info/clearRecycle', {
       method: 'POST',
+      headers: { 'X-Project-Generation': '9007199254740993' },
       body: ['page-1'],
     });
     expect(request).toHaveBeenCalledWith('/dde/info/clearRecycle', {
       method: 'POST',
+      headers: { 'X-Project-Generation': '9007199254740993' },
       body: ['api-1'],
     });
     expect(request).toHaveBeenCalledWith('/flow/define/clearRecycle', {
       method: 'POST',
+      headers: { 'X-Project-Generation': '9007199254740993' },
       body: ['flow-1'],
     });
   });

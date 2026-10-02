@@ -63,6 +63,9 @@ public class TableStructManagerImpl implements TableStructManager {
     @Autowired
     protected net.locode.platform.resource.service.TableBatchManager tableBatchManager;
 
+    @Autowired
+    private net.locode.platform.resource.service.ProjectResourceWriteManager projectResourceWrites;
+
     @Override
     public void saveTableStruct(TableStruct tableStruct) {
         //新建草稿统一标识符大写，须在判重之前完成
@@ -282,6 +285,7 @@ public class TableStructManagerImpl implements TableStructManager {
         if (databaseInfo == null) {
             return Collections.emptyList();
         }
+        struct.normalizeFieldTypes();
         MetaTable pendingMetaTable = struct.toTableInfo(databaseInfo.getDBType());
         return tableBatchManager.makeAlterTableSqlList(databaseInfo, struct, pendingMetaTable);
     }
@@ -306,18 +310,9 @@ public class TableStructManagerImpl implements TableStructManager {
 
     @Override
     public JSONObject previewPublish(String tableId) {
-        return previewPublish(tableId, true);
-    }
-
-    /**
-     * @param selfHeal 用户预览路径为 true：完全一致（无待发布 DDL 且元数据一致）时把
-     *                 历史遗留的待发布状态自愈为已发布，用户无需空跑一次发布来翻状态。
-     *                 发布执行路径（publishTable 重算指纹）必须传 false——发布中的状态
-     *                 以发布结果为准（如索引证据陈旧须保持 W），预览不得有状态副作用。
-     */
-    private JSONObject previewPublish(String tableId, boolean selfHeal) {
         TableStruct draft = tableStructDao.getObjectById(tableId);
         if (draft == null) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.metadata.target_missing"));
+        draft.normalizeFieldTypes();
         MetaTable meta = metaTableDao.getMetaTableByName(draft.getServiceId(), draft.getTableName());
         if (meta != null) meta = metaTableDao.getObjectWithReferences(meta.getTableId());
         SimpleTableInfo physical = metaDataManager.getRealTableWithColumns(draft.getServiceId(), draft.getTableName());
@@ -330,12 +325,6 @@ public class TableStructManagerImpl implements TableStructManager {
         if (meta != null && physical != null && !TableStructureState.physical(meta, dbType).equals(TableStructureState.physical(physical, dbType)))
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.metadata.physical_changed"));
         List<String> sql = makePublishSqlList(tableId);
-        // 自愈发生在指纹计算之前，预览与确认发布两次计算的指纹才一致。
-        if (selfHeal && !"S".equals(draft.getPublishStatus()) && sql.isEmpty()
-                && "S".equals(tableBatchManager.status(draft))) {
-            tableStructDao.updatePublishStatus(tableId, "S");
-            draft.setPublishStatus("S");
-        }
         Map<String, Object> state = new LinkedHashMap<>();
         state.put("draft", draft); state.put("metadata", TableStructureState.snapshot(meta));
         // 已支持的索引/视图仍按现有规则规划；预览后实时定义变化必须重新确认。
@@ -355,14 +344,17 @@ public class TableStructManagerImpl implements TableStructManager {
 
     @Override
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
-    public ResponseData publishReviewed(String tableId, String fingerprint, UserInfo recorder) {
+    public ResponseData publishReviewed(String tableId, String fingerprint, Map<String, String> expectedGenerations, UserInfo recorder) {
+        var target = projectResourceWrites.resolve(Set.of(), List.of(tableId), List.of(), List.of());
         try {
             return new org.springframework.transaction.support.TransactionTemplate(transactionManager).execute(transaction -> {
+                return projectResourceWrites.execute(target, expectedGenerations, recorder, () -> {
                 TableStruct draft = tableStructDao.lockById(tableId);
                 JSONObject current = previewPublish(tableId);
                 if (fingerprint == null || !fingerprint.equals(current.getString("fingerprint")))
                     throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.metadata.preview_expired"));
                 return publishTable(draft, recorder);
+                });
             });
         } catch (org.springframework.transaction.UnexpectedRollbackException error) {
             // The independent attempt receipt survives even when readback rolls back platform metadata.
@@ -462,8 +454,7 @@ public class TableStructManagerImpl implements TableStructManager {
         struct.normalizeFieldTypes();
         tableStructDao.updateObject(new String[]{"tableName", "metadataJson"}, struct);
         // Never trust the cached N/W/S flag to authorize DDL or to skip drift checks.
-        // 发布执行路径不做状态自愈：发布中的状态以发布结果为准（如索引证据陈旧须保持 W）。
-        JSONObject reviewed = previewPublish(struct.getTableId(), false);
+        JSONObject reviewed = previewPublish(struct.getTableId());
         DataService database = metaDataCache.getDataService(struct.getServiceId());
         MetaTable pending = struct.toTableInfo(database.getDBType());
         if (VIEW.equals(pending.getTableType())) struct.setViewSql(struct.extraViewSql());
@@ -531,7 +522,7 @@ public class TableStructManagerImpl implements TableStructManager {
 
     @Override
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
-    public ResponseData publishDatabaseTables(String databaseId, JSONArray targets, UserInfo recorder) {
+    public ResponseData publishDatabaseTables(String databaseId, JSONArray targets, Map<String, String> expectedGenerations, UserInfo recorder) {
         if (targets == null || targets.isEmpty() || targets.size() > 100) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.metadata.review_required"));
         }
@@ -553,7 +544,7 @@ public class TableStructManagerImpl implements TableStructManager {
             // table by table after the causes are fixed.
             ResponseData result;
             try {
-                result = publisher.getObject().publishReviewed(target.getString("draftTableId"), target.getString("fingerprint"), recorder);
+                result = publisher.getObject().publishReviewed(target.getString("draftTableId"), target.getString("fingerprint"), expectedGenerations, recorder);
             } catch (ObjectException error) {
                 result = ResponseData.makeErrorMessageWithData(JSONObject.of("reason", error.getMessage()), 1, error.getMessage());
             }

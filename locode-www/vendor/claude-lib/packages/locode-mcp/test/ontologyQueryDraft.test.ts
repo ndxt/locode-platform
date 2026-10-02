@@ -5,24 +5,48 @@ import { generateOntologyQueryDraft } from '../src/ontologyQueryDraft.js';
 import { LocodeArtifactService } from '../src/artifactService.js';
 import { executeLocodeArtifactTool } from '../src/toolHandlers.js';
 import { validateLocodeToolInput } from '../src/toolInputValidation.js';
-import { LOCODE_ONTOLOGY_QUERY_DRAFT_TOOL_NAME as QUERY, resolveLocodeToolWireName } from '../src/toolDefinitions.js';
+import {
+  LOCODE_ONTOLOGY_QUERY_DRAFT_TOOL_NAME as QUERY,
+  resolveLocodeToolWireName,
+} from '../src/toolDefinitions.js';
 
 const source = { serviceId: 'db', tableId: 'expense-table' };
 function model() {
-  return { ontologyId: 'expense', objects: [{ id: 'expense', key: { properties: ['id'], source },
-    properties: ['id', 'owner', 'createdAt', 'amount', 'privateNote'].map(id => ({ id,
-      source: { ...source, column: id === 'createdAt' ? 'created_at' : id } })) }] };
+  return {
+    ontologyId: 'expense',
+    objects: [
+      {
+        id: 'expense',
+        key: { properties: ['id'], source },
+        properties: ['id', 'owner', 'createdAt', 'amount', 'privateNote'].map((id) => ({
+          id,
+          source: { ...source, column: id === 'createdAt' ? 'created_at' : id },
+        })),
+      },
+    ],
+  };
 }
-const options = { objectId: 'expense', binding: { ...source, tableName: 'expense_record' },
-  properties: ['id', 'amount'], ownerProperty: 'owner', timeProperty: 'createdAt', pageSize: 20 };
+const options = {
+  objectId: 'expense',
+  binding: { ...source, tableName: 'expense_record' },
+  properties: ['id', 'amount'],
+  ownerProperty: 'owner',
+  timeProperty: 'createdAt',
+  pageSize: 20,
+};
 
 test('owner query omits unselected fields, binds session identity and bounds the first page', () => {
   const result = generateOntologyQueryDraft(model(), options);
   assert.equal(result.runnable, false);
-  assert.equal(result.config.querySql,
-    'select id as ontocol0, amount as ontocol1 from expense_record where owner = :queryOwner and created_at >= :fromTime and created_at < :toTime order by created_at desc, id desc');
+  assert.equal(
+    result.config.querySql,
+    'select id as ontocol0, amount as ontocol1 from expense_record where owner = :queryOwner and created_at >= :fromTime and created_at < :toTime order by created_at desc, id desc',
+  );
   assert.ok(!JSON.stringify(result).includes('privateNote'));
-  assert.deepEqual(result.config.queryParams.queryOwner, { __type__: 'variable', value: '__session_user.userCode' });
+  assert.deepEqual(result.config.queryParams.queryOwner, {
+    __type__: 'variable',
+    value: '__session_user.userCode',
+  });
   assert.equal(result.config.isAppendRequestParams, false);
   assert.equal(result.config.isReturnPageInfo, false);
   assert.equal(result.config.limit, 20);
@@ -34,7 +58,12 @@ test('query refuses implicit columns, cross-resource fields and unsafe identifie
   const changed = model();
   changed.objects[0]!.properties[1]!.source.serviceId = 'other-db';
   assert.throws(() => generateOntologyQueryDraft(changed, options));
-  assert.throws(() => generateOntologyQueryDraft(model(), { ...options, binding: { ...options.binding, tableName: 'x;drop' } }));
+  assert.throws(() =>
+    generateOntologyQueryDraft(model(), {
+      ...options,
+      binding: { ...options.binding, tableName: 'x;drop' },
+    }),
+  );
   const aliased = model();
   aliased.objects[0]!.properties[1]!.source.column = 'id';
   assert.throws(() => generateOntologyQueryDraft(aliased, options));
@@ -52,32 +81,60 @@ test('query refuses unbounded paging, composite identities and ambiguous filter 
 test('both query tool names load reviewed definitions twice and reject malformed options before IO', async () => {
   let reads = 0;
   let changeRevision = false;
-  const service = new LocodeArtifactService({ applicationId: 'app', baseUrl: 'https://example.test',
+  const service = new LocodeArtifactService({
+    applicationId: 'app',
+    baseUrl: 'https://example.test',
     fetchImpl: async (url, init) => {
       reads++;
       assert.ok(new URL(String(url)).pathname.endsWith('/draft/generation-context/app/m'));
       assert.equal(init?.method ?? 'GET', 'GET');
-      return new Response(JSON.stringify({ code: 0, data: { kind: 'reviewed-design-generation-context',
-        runnable: false, contentHash: 'h', draftRevisions: { '': changeRevision ? reads : 1 },
-        definition: { ...model(), 'x-design-review': { status: 'approved', reviewId: 'r', contentHash: 'h' } } } }),
-      { headers: { 'Content-Type': 'application/json' } });
+      return new Response(
+        JSON.stringify({
+          code: 0,
+          data: {
+            kind: 'reviewed-design-generation-context',
+            runnable: false,
+            contentHash: 'h',
+            draftRevisions: { '': changeRevision ? reads : 1 },
+            definition: {
+              ...model(),
+              'x-design-review': { status: 'approved', reviewId: 'r', contentHash: 'h' },
+            },
+          },
+        }),
+        { headers: { 'Content-Type': 'application/json' } },
+      );
     },
   });
   for (const name of [QUERY, resolveLocodeToolWireName(QUERY)]) {
-    const result = await executeLocodeArtifactTool(service, name, { moduleId: 'm', options }) as any;
+    const result = (await executeLocodeArtifactTool(service, name, {
+      moduleId: 'm',
+      options,
+    })) as any;
     assert.equal(result.designReviewId, 'r');
     assert.equal(result.runnable, false);
     assert.equal(result.trace.dataScope, 'session-owner-only');
   }
   assert.equal(reads, 4);
-  const complete = await executeLocodeArtifactTool(service, QUERY, { moduleId: 'm', options: { ...options,
-    api: { apiId: 'expenseQuery', routeUrl: '/expense/query', timeContract: 'server-local-calendar-date' } } }) as any;
+  const complete = (await executeLocodeArtifactTool(service, QUERY, {
+    moduleId: 'm',
+    options: {
+      ...options,
+      api: {
+        apiId: 'expenseQuery',
+        routeUrl: '/expense/query',
+        timeContract: 'server-local-calendar-date',
+      },
+    },
+  })) as any;
   assert.equal(complete.runnable, false);
   assert.equal(complete.designReviewId, 'r');
   assert.equal(validateGatewayApiStaticDocument(complete.document).ok, true);
   assert.equal(reads, 6);
   for (const invalid of [{}, { ...options, pageSize: 0 }, { ...options, properties: ['id', 'id'] }])
-    await assert.rejects(executeLocodeArtifactTool(service, QUERY, { moduleId: 'm', options: invalid }));
+    await assert.rejects(
+      executeLocodeArtifactTool(service, QUERY, { moduleId: 'm', options: invalid }),
+    );
   assert.equal(reads, 6);
   for (const name of [QUERY, resolveLocodeToolWireName(QUERY)]) {
     assert.doesNotThrow(() => validateLocodeToolInput(name, { moduleId: 'm', options }));

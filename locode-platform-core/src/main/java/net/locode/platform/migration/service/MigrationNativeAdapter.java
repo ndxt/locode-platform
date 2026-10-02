@@ -3,7 +3,10 @@ package net.locode.platform.migration.service;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.application.po.ApplicationResources;
+import net.locode.platform.application.dao.ApplicationInfoDao;
+import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.service.ApplicationResourcesManager;
+import net.locode.platform.application.service.ProjectWriteGateManager;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.dictionary.CodeRepositoryCache;
 import net.locode.platform.migration.dto.MigrationObjectType;
@@ -30,6 +33,8 @@ public class MigrationNativeAdapter {
     @org.springframework.beans.factory.annotation.Autowired private MigrationPlatformSql platformSql;
     @org.springframework.beans.factory.annotation.Autowired private TenantManager tenantManager;
     @org.springframework.beans.factory.annotation.Autowired private net.locode.platform.config.ApplicationProperties properties;
+    @org.springframework.beans.factory.annotation.Autowired private ApplicationInfoDao applications;
+    @org.springframework.beans.factory.annotation.Autowired private ProjectWriteGateManager projectWriteGateManager;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final UserInfoManager users;
     private final OrganizeManager organizations;
@@ -309,7 +314,7 @@ public class MigrationNativeAdapter {
                     boolean create = catalog.getCreateTime() == null;
                     assign(catalog, patch, "catalogName", "catalogType", "catalogDesc"); catalog.setLastUpdator(actor);
                     if (create) { dictionaries.saveNewDataCatalog(catalog); } else { dictionaries.updateDataCatalog(catalog); }
-                    associateCatalog(catalog.getCatalogCode(), actor);
+                    // MigrationManager associates the catalog once after apply, using the durable run's frozen generation.
                 } else {
                     require(catalog != null);
                     DataDictionary item = dictionaries.listDataDictionaries(Map.of("catalogCode", identity[0], "dataCode", identity[1]))
@@ -434,7 +439,25 @@ public class MigrationNativeAdapter {
     }
     private static JSONObject rowWith(JSONObject row, String[] fields) { JSONObject result = new JSONObject(); for (String field : fields) { result.put(field, row.get(field)); } return result; }
 
-    public void associateCatalog(String catalogCode, String actor) {
+    /** Called only when a new durable run is created, in its platform transaction. */
+    public String captureTargetProjectGeneration(String actor) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive() || TransactionSynchronizationManager.isCurrentTransactionReadOnly())
+            throw MigrationPolicy.error("project_generation_required");
+        ApplicationInfo application = applications.getApplicationForUpdate(MigrationPolicy.APPLICATION);
+        require(application != null && MigrationPolicy.TENANT.equals(application.getTopUnit())
+                && "T".equals(application.getAppStatus()) && application.getGeneration() != null && application.getGeneration() >= 0
+                && application.getProjectIdentity() != null && application.getProjectIdentity().matches("[A-Za-z0-9_-]{22}"));
+        SecurityMetadata.assertResourceAdmin(application.getTopUnit(), actor);
+        return Long.toString(application.getGeneration());
+    }
+
+    public <T> T withResourceConfiguration(String expectedGeneration, String actor, java.util.function.Supplier<T> work) {
+        // The authenticated run actor is frozen by MigrationManager; do not read a User row before the App lock.
+        UserInfo user = new UserInfo(); user.setUserCode(actor);
+        return projectWriteGateManager.executeResourceConfiguration(MigrationPolicy.APPLICATION, expectedGeneration, user, work);
+    }
+
+    public void associateCatalog(String catalogCode, String actor, String expectedGeneration) {
         DataCatalog catalog = planningCatalog(catalogCode);
         require(catalog != null && MigrationPolicy.TENANT.equals(catalog.getTopUnit()));
         if (resources.listApplicationResources(MigrationPolicy.APPLICATION, "2", null).stream()
@@ -442,7 +465,7 @@ public class MigrationNativeAdapter {
         ApplicationResources resource = new ApplicationResources();
         resource.setApplicationId(MigrationPolicy.APPLICATION); resource.setTopUnit(MigrationPolicy.TENANT);
         resource.setResourceId(catalogCode); resource.setResourceType("2");
-        resources.configureApplicationResources(resource, users.getUserByCode(actor));
+        resources.configureApplicationResources(resource, expectedGeneration, users.getUserByCode(actor));
     }
 
     private void validateRelation(UserUnit relation) { validateRelation(relation, false); }

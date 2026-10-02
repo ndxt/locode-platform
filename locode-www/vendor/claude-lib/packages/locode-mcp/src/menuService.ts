@@ -12,6 +12,7 @@ import type {
 } from './types.js';
 import { createId, firstNumber, firstString, isRecord, normalizeString } from './utils.js';
 import { createStageRecord, type StageRepository } from './stageRepository.js';
+import { type ProjectGenerationSession } from './projectGeneration.js';
 
 const DEFAULT_MENU_ICON = 'icon-menu';
 const MAX_MODULE_ID_LENGTH = 32;
@@ -21,9 +22,11 @@ interface LocodeMenuServiceOptions {
   client: LocodeBackendClient;
   stageRepository: StageRepository;
   authContextHash: string;
+  projectGeneration: ProjectGenerationSession;
 }
 
 interface StagedMenuOperations {
+  expectedGeneration: string;
   operations: LocodeMenuOperation[];
   preview: LocodeMenuOperationPreview[];
 }
@@ -67,6 +70,7 @@ export class LocodeMenuService {
         applicationId: this.options.applicationId,
         authContextHash: this.options.authContextHash,
         payload: {
+          expectedGeneration: this.options.projectGeneration.require(),
           operations: cloneOperations(operations),
           preview: plan.preview,
         },
@@ -92,6 +96,7 @@ export class LocodeMenuService {
         return { ...stage.result, replayed: true };
       }
       const staged = stage.payload;
+      this.options.projectGeneration.frozen(staged.expectedGeneration);
       stage.state = 'running';
       stage.error = undefined;
       stage.updatedAt = new Date().toISOString();
@@ -200,6 +205,7 @@ export class LocodeMenuService {
       `/app/info/${encodeURIComponent(this.options.applicationId)}`,
     );
     const raw = isRecord(payload) ? payload : {};
+    this.options.projectGeneration.observe(raw.generation);
     return {
       ...(firstString(raw, ['applicationId'])
         ? { applicationId: firstString(raw, ['applicationId']) }
@@ -228,6 +234,7 @@ export class LocodeMenuService {
   ): Promise<void> {
     await this.options.client.request('/app/module', {
       method,
+      expectedGeneration: this.options.projectGeneration.require(),
       body: buildBackendModuleBody(item, this.options.applicationId, application),
     });
   }
@@ -235,6 +242,7 @@ export class LocodeMenuService {
   private async deleteBackendMenuModule(moduleId: string): Promise<void> {
     await this.options.client.request(`/app/module/${encodeURIComponent(moduleId)}`, {
       method: 'DELETE',
+      expectedGeneration: this.options.projectGeneration.require(),
     });
   }
 }

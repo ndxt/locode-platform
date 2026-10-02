@@ -48,6 +48,7 @@ describe('IM settings form', () => {
       applicationId: 'settings-switch-b',
       appName: '当前项目 B',
       topUnit: 'tenant',
+      generation: '7',
       projectRevision: '9007199254740993',
       appSetUp: { im: { enabled: false } },
     };
@@ -97,6 +98,7 @@ describe('IM settings form', () => {
     resolvePrevious({
       applicationId: 'settings-switch-a',
       appName: '旧项目 A',
+      generation: '7',
       projectRevision: '2',
     });
     await waitFor(() => expect(screen.getByRole('button', { name: '保存应用设置' })).toBeEnabled());
@@ -109,6 +111,7 @@ describe('IM settings form', () => {
         expect.objectContaining({
           applicationId: 'settings-switch-b',
           appName: '当前项目 B',
+          generation: '7',
           projectRevision: '9007199254740993',
         }),
       ),
@@ -120,6 +123,7 @@ describe('IM settings form', () => {
       applicationId: 'im-placement-form',
       appName: 'IM 设置回归',
       topUnit: 'tenant',
+      generation: '7',
       projectRevision: '5',
       appSetUp: {
         pageCode: 'home',
@@ -136,6 +140,7 @@ describe('IM settings form', () => {
         detail = {
           ...detail,
           ...payload,
+          generation: '7',
           projectRevision: String(BigInt(detail.projectRevision) + 1n),
         } as typeof detail;
         return {};
@@ -191,6 +196,7 @@ describe('IM settings form', () => {
             cssCode: 'runtime-css',
             im: { enabled: false, placement: 'header', futureOption: 2 },
           }),
+          generation: '7',
           projectRevision: '5',
         }),
       ),

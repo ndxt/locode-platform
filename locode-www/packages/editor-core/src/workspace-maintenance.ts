@@ -131,7 +131,7 @@ export function assertWorkspaceWritable(scope: string, fileId: string): void {
   } catch {
     return;
   }
-  if (marker?.files.includes(fileId)) {
+  if (marker?.files.includes('*') || marker?.files.includes(fileId)) {
     // A crashed repair releases its Web Lock. Clear only that abandoned marker.
     const observed = marker.id;
     if (locks())
@@ -218,6 +218,9 @@ export async function readWorkspaceProtection(scope: string): Promise<WorkspaceP
 
 /** Local VFS writes share this lock; repair waits for saves already in progress. */
 export async function withWorkspaceWrite<T>(scope: string, task: () => Promise<T>): Promise<T> {
+  // A write started during a whole-project replacement must not wait and then
+  // silently use the replacement's new epoch.
+  assertWorkspaceWritable(scope, '*');
   return locks() ? locks()!.request(lockName(scope), { mode: 'shared' }, task) : task();
 }
 

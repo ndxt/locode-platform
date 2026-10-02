@@ -15,6 +15,8 @@ import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.application.service.ModuleManager;
 import net.locode.platform.application.service.WorkspaceSyncManager;
+import net.locode.platform.application.service.ProjectWriteGateManager;
+import net.locode.platform.application.service.ProjectWriteTargetResolver;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.PageQueryResult;
@@ -53,6 +55,12 @@ public class FlowDefineController extends BaseController {
 
     @Autowired
     private WorkspaceSyncManager workspaceSyncManager;
+
+    @Autowired
+    private ProjectWriteGateManager projectWriteGateManager;
+
+    @Autowired
+    private ProjectWriteTargetResolver projectWriteTargetResolver;
 
     @Autowired
     private FlowDefine flowDefine;
@@ -133,34 +141,42 @@ public class FlowDefineController extends BaseController {
     @Operation(summary = "新增流程定义")
     @PostMapping("/draft")
     @WrapUpResponseBody
+    @Transactional
     public FlowInfo createFlowDefine(@RequestBody FlowInfo flowInfo,
             @RequestParam(required = false) String parentId, HttpServletRequest request) {
-        String topUnit;
-        if (StringUtils.isNotBlank(flowInfo.getModuleId())) {
-            ModuleInfo moduleInfo = FlowOptAuthUtil.assertModule(
-                moduleManager, applicationManager, flowInfo.getModuleId(), request, true);
-            flowInfo.setApplicationId(moduleInfo.getApplicationId());
-            ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(moduleInfo.getApplicationId());
-            if (applicationInfo != null) {
+        String writeExpectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
+        UserInfo writeUser = SessionDataUtils.assertGetSessionUser(request);
+        String writeApplicationId = projectWriteTargetResolver.creationApplication(flowInfo == null ? null : flowInfo.getApplicationId(), flowInfo == null ? null : flowInfo.getModuleId());
+        return projectWriteGateManager.execute(writeApplicationId, writeExpectedGeneration, writeUser, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
+            projectWriteTargetResolver.assertCreationScope(writeApplicationId, flowInfo == null ? null : flowInfo.getApplicationId(), flowInfo == null ? null : flowInfo.getModuleId());
+
+            String topUnit;
+            if (StringUtils.isNotBlank(flowInfo.getModuleId())) {
+                ModuleInfo moduleInfo = FlowOptAuthUtil.assertModule(
+                    moduleManager, applicationManager, flowInfo.getModuleId(), request, true);
+                flowInfo.setApplicationId(moduleInfo.getApplicationId());
+                ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(moduleInfo.getApplicationId());
+                if (applicationInfo != null) {
+                    flowInfo.setTopUnit(applicationInfo.getTopUnit());
+                }
+                topUnit = flowInfo.getTopUnit();
+            } else {
+                ApplicationInfo applicationInfo = FlowOptAuthUtil.assertApplication(
+                    applicationManager, flowInfo.getApplicationId(), request, true);
                 flowInfo.setTopUnit(applicationInfo.getTopUnit());
+                topUnit = flowInfo.getTopUnit();
             }
-            topUnit = flowInfo.getTopUnit();
-        } else {
-            ApplicationInfo applicationInfo = FlowOptAuthUtil.assertApplication(
-                applicationManager, flowInfo.getApplicationId(), request, true);
-            flowInfo.setTopUnit(applicationInfo.getTopUnit());
-            topUnit = flowInfo.getTopUnit();
-        }
-        WorkspaceSyncOperation operation = WorkspaceSyncOperation.artifact("create", "flow",
-                flowInfo.getFlowCode(), flowInfo.getFlowName(), flowInfo);
-        operation.getNode().put("parentId", parentId);
-        workspaceSyncManager.commitArtifact(flowInfo.getApplicationId(), operation, SessionDataUtils.assertGetSessionUser(request));
-        OperationLogCenter.log(OperationLog.create()
-            .module("workflow").method("create")
-            .user(SessionDataUtils.getSessionUserCode(request))
-            .topUnit(topUnit).loginIp(WebOptUtils.getRequestAddr(request))
-            .content("创建流程定义：" + flowInfo.getFlowName()));
-        return flowInfo;
+            WorkspaceSyncOperation operation = WorkspaceSyncOperation.artifact("create", "flow",
+                    flowInfo.getFlowCode(), flowInfo.getFlowName(), flowInfo);
+            operation.getNode().put("parentId", parentId);
+            workspaceSyncManager.commitArtifact(flowInfo.getApplicationId(), operation, SessionDataUtils.assertGetSessionUser(request));
+            OperationLogCenter.log(OperationLog.create()
+                .module("workflow").method("create")
+                .user(SessionDataUtils.getSessionUserCode(request))
+                .topUnit(topUnit).loginIp(WebOptUtils.getRequestAddr(request))
+                .content("创建流程定义：" + flowInfo.getFlowName()));
+            return flowInfo;
+        });
     }
 
     @Operation(summary = "更新流程定义(包括流程图)")
@@ -169,16 +185,25 @@ public class FlowDefineController extends BaseController {
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP,
             topUnit = "flowInfo.topUnit", projectId = "flowInfo.applicationId")
     @RecordOperationLog(content = "修改流程定义：{flowInfo.flowCode}", module = "workflow", method = "update", topUnit = "flowInfo.topUnit")
+    @Transactional
     public void updateFlowDefine(@RequestBody FlowInfo flowInfo, HttpServletRequest request) {
-        FlowInfo dbFlow = FlowOptAuthUtil.assertFlow(flowDefine, flowInfo.getFlowCode(), request, true, null);
-        flowInfo.setFlowVersion(0);
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        flowInfo.setLastUpdator(currentUser.getUserCode());
-        flowInfo.setApplicationId(dbFlow.getApplicationId());
-        flowInfo.setModuleId(dbFlow.getModuleId());
-        flowInfo.setTopUnit(dbFlow.getTopUnit());
-        workspaceSyncManager.commitArtifact(flowInfo.getApplicationId(),
-                WorkspaceSyncOperation.artifact("update", "flow", flowInfo.getFlowCode(), flowInfo.getFlowName(), flowInfo), currentUser);
+        String writeExpectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
+        UserInfo writeUser = SessionDataUtils.assertGetSessionUser(request);
+        String writeApplicationId = projectWriteTargetResolver.resourceApplication("flow", flowInfo == null ? null : flowInfo.getFlowCode(), request);
+        projectWriteGateManager.execute(writeApplicationId, writeExpectedGeneration, writeUser, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
+            projectWriteTargetResolver.assertResourceScope(writeApplicationId, "flow", flowInfo == null ? null : flowInfo.getFlowCode(), request);
+
+            FlowInfo dbFlow = FlowOptAuthUtil.assertFlow(flowDefine, flowInfo.getFlowCode(), request, true, null);
+            flowInfo.setFlowVersion(0);
+            UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+            flowInfo.setLastUpdator(currentUser.getUserCode());
+            flowInfo.setApplicationId(dbFlow.getApplicationId());
+            flowInfo.setModuleId(dbFlow.getModuleId());
+            flowInfo.setTopUnit(dbFlow.getTopUnit());
+            workspaceSyncManager.commitArtifact(flowInfo.getApplicationId(),
+                    WorkspaceSyncOperation.artifact("update", "flow", flowInfo.getFlowCode(), flowInfo.getFlowName(), flowInfo), currentUser);
+            return null;
+        });
     }
 
     @Operation(summary = "获取流程图JSON")
@@ -193,22 +218,31 @@ public class FlowDefineController extends BaseController {
     @Operation(summary = "发布流程")
     @PostMapping("/publish/{flowCode}")
     @WrapUpResponseBody
+    @Transactional
     public ResponseData publishFlow(@PathVariable String flowCode, @RequestBody JSONObject params,
             HttpServletRequest request) {
-        FlowInfo flowInfo = FlowOptAuthUtil.assertFlow(flowDefine, flowCode, request, true, null);
-        String expectedDigest = params.getString("expectedDraftDigest");
-        if (StringUtils.isBlank(expectedDigest)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    I18nSupport.getMessage("error.workflow.publication_digest_required"));
-        }
-        int version = flowDefine.publishFlowDef(flowCode, expectedDigest);
-        OperationLogCenter.log(OperationLog.create()
-            .module("workflow").method("publish")
-            .user(SessionDataUtils.getSessionUserCode(request))
-            .topUnit(flowInfo.getTopUnit())
-            .loginIp(WebOptUtils.getRequestAddr(request))
-            .content("发布流程定义：" + flowInfo.getFlowName() + "(" + flowCode + ") v" + version));
-        return ResponseData.makeResponseData(JSONObject.of("flowCode", flowCode, "flowVersion", version));
+        String writeExpectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
+        UserInfo writeUser = SessionDataUtils.assertGetSessionUser(request);
+        String writeApplicationId = projectWriteTargetResolver.resourceApplication("flow", flowCode, request);
+        return projectWriteGateManager.execute(writeApplicationId, writeExpectedGeneration, writeUser, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
+            projectWriteTargetResolver.assertResourceScope(writeApplicationId, "flow", flowCode, request);
+
+            FlowInfo flowInfo = FlowOptAuthUtil.assertFlow(flowDefine, flowCode, request, true, null);
+            String expectedDigest = params.getString("expectedDraftDigest");
+            if (StringUtils.isBlank(expectedDigest)) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                        I18nSupport.getMessage("error.workflow.publication_digest_required"));
+            }
+            int version = flowDefine.publishFlowDef(flowCode, expectedDigest);
+            OperationLogCenter.log(OperationLog.create()
+                .module("workflow").method("publish")
+                .user(SessionDataUtils.getSessionUserCode(request))
+                .topUnit(flowInfo.getTopUnit())
+                .loginIp(WebOptUtils.getRequestAddr(request))
+                .content("发布流程定义：" + flowInfo.getFlowName() + "(" + flowCode + ") v" + version));
+            projectWriteGateManager.markChanged(writeApplicationId);
+            return ResponseData.makeResponseData(JSONObject.of("flowCode", flowCode, "flowVersion", version));
+        });
     }
 
     @Operation(summary = "流程发布状态", description = "草稿摘要及最新可运行发布版本，供发布前预览和回读")
@@ -231,21 +265,39 @@ public class FlowDefineController extends BaseController {
     @Operation(summary = "禁用流程")
     @PutMapping("/disable/{flowCode}")
     @WrapUpResponseBody
+    @Transactional
     public ResponseData disableFlow(@PathVariable String flowCode, HttpServletRequest request) {
-        FlowOptAuthUtil.assertAndLogFlow(flowDefine, flowCode, request, true, null,
-            "workflow", "changeState", "禁用流程：" + flowCode);
-        flowDefine.disableFlow(flowCode);
-        return ResponseData.makeSuccessResponse();
+        String writeExpectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
+        UserInfo writeUser = SessionDataUtils.assertGetSessionUser(request);
+        String writeApplicationId = projectWriteTargetResolver.resourceApplication("flow", flowCode, request);
+        return projectWriteGateManager.execute(writeApplicationId, writeExpectedGeneration, writeUser, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
+            projectWriteTargetResolver.assertResourceScope(writeApplicationId, "flow", flowCode, request);
+
+            FlowOptAuthUtil.assertAndLogFlow(flowDefine, flowCode, request, true, null,
+                "workflow", "changeState", "禁用流程：" + flowCode);
+            flowDefine.disableFlow(flowCode);
+            projectWriteGateManager.markChanged(writeApplicationId);
+            return ResponseData.makeSuccessResponse();
+        });
     }
 
     @Operation(summary = "启用流程")
     @PutMapping("/enable/{flowCode}")
     @WrapUpResponseBody
+    @Transactional
     public ResponseData enableFlow(@PathVariable String flowCode, HttpServletRequest request) {
-        FlowOptAuthUtil.assertAndLogFlow(flowDefine, flowCode, request, true, null,
-            "workflow", "changeState", "启用流程：" + flowCode);
-        flowDefine.enableFlow(flowCode);
-        return ResponseData.makeSuccessResponse();
+        String writeExpectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
+        UserInfo writeUser = SessionDataUtils.assertGetSessionUser(request);
+        String writeApplicationId = projectWriteTargetResolver.resourceApplication("flow", flowCode, request);
+        return projectWriteGateManager.execute(writeApplicationId, writeExpectedGeneration, writeUser, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
+            projectWriteTargetResolver.assertResourceScope(writeApplicationId, "flow", flowCode, request);
+
+            FlowOptAuthUtil.assertAndLogFlow(flowDefine, flowCode, request, true, null,
+                "workflow", "changeState", "启用流程：" + flowCode);
+            flowDefine.enableFlow(flowCode);
+            projectWriteGateManager.markChanged(writeApplicationId);
+            return ResponseData.makeSuccessResponse();
+        });
     }
 
     @Operation(summary = "查询回收站")
@@ -268,25 +320,41 @@ public class FlowDefineController extends BaseController {
     @Operation(summary = "移入回收站")
     @PutMapping("/recycle/{flowCode}")
     @WrapUpResponseBody
+    @Transactional
     public ResponseData moveToRecycleBin(@PathVariable String flowCode, HttpServletRequest request) {
-        FlowOptAuthUtil.assertAndLogFlow(flowDefine, flowCode, request, true, null,
-            "workflow", "delete", "移动流程到回收站：" + flowCode);
-        FlowInfo draft = flowDefine.getFlowInfo(flowCode, 0);
-        workspaceSyncManager.commitArtifact(draft.getApplicationId(),
-                WorkspaceSyncOperation.artifact("delete", "flow", flowCode, null, null), SessionDataUtils.assertGetSessionUser(request));
-        return ResponseData.makeSuccessResponse();
+        String writeExpectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
+        UserInfo writeUser = SessionDataUtils.assertGetSessionUser(request);
+        String writeApplicationId = projectWriteTargetResolver.resourceApplication("flow", flowCode, request);
+        return projectWriteGateManager.execute(writeApplicationId, writeExpectedGeneration, writeUser, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
+            projectWriteTargetResolver.assertResourceScope(writeApplicationId, "flow", flowCode, request);
+
+            FlowOptAuthUtil.assertAndLogFlow(flowDefine, flowCode, request, true, null,
+                "workflow", "delete", "移动流程到回收站：" + flowCode);
+            FlowInfo draft = flowDefine.getFlowInfo(flowCode, 0);
+            workspaceSyncManager.commitArtifact(draft.getApplicationId(),
+                    WorkspaceSyncOperation.artifact("delete", "flow", flowCode, null, null), SessionDataUtils.assertGetSessionUser(request));
+            return ResponseData.makeSuccessResponse();
+        });
     }
 
     @Operation(summary = "恢复流程")
     @PutMapping("/recover/{flowCode}")
     @WrapUpResponseBody
+    @Transactional
     public ResponseData recoverFromRecycleBin(@PathVariable String flowCode, HttpServletRequest request) {
-        FlowOptAuthUtil.assertAndLogFlow(flowDefine, flowCode, request, true, null,
-            "workflow", "update", "从回收站恢复流程：" + flowCode);
-        FlowInfo draft = flowDefine.getFlowInfo(flowCode, 0);
-        workspaceSyncManager.commitArtifact(draft.getApplicationId(),
-                WorkspaceSyncOperation.artifact("restore", "flow", flowCode, null, null), SessionDataUtils.assertGetSessionUser(request));
-        return ResponseData.makeSuccessResponse();
+        String writeExpectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
+        UserInfo writeUser = SessionDataUtils.assertGetSessionUser(request);
+        String writeApplicationId = projectWriteTargetResolver.resourceApplication("flow", flowCode, request);
+        return projectWriteGateManager.execute(writeApplicationId, writeExpectedGeneration, writeUser, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
+            projectWriteTargetResolver.assertResourceScope(writeApplicationId, "flow", flowCode, request);
+
+            FlowOptAuthUtil.assertAndLogFlow(flowDefine, flowCode, request, true, null,
+                "workflow", "update", "从回收站恢复流程：" + flowCode);
+            FlowInfo draft = flowDefine.getFlowInfo(flowCode, 0);
+            workspaceSyncManager.commitArtifact(draft.getApplicationId(),
+                    WorkspaceSyncOperation.artifact("restore", "flow", flowCode, null, null), SessionDataUtils.assertGetSessionUser(request));
+            return ResponseData.makeSuccessResponse();
+        });
     }
 
     @Operation(summary = "从回收站删除流程", description = "永久删除回收站中的流程")
@@ -294,38 +362,55 @@ public class FlowDefineController extends BaseController {
     @Transactional
     @WrapUpResponseBody
     public void deleteFromRecycleBin(@RequestBody JSONArray flowCodes, HttpServletRequest request) {
-        List<String> flowCodeList = flowCodes.toJavaList(String.class);
-        if(flowCodeList.isEmpty()) return;
-        FlowInfo dbFlow = flowDefine.getFlowInfo(flowCodeList.get(0), 0);
-        if(dbFlow==null) return;
-        FlowOptAuthUtil.assertAndLogApplication(applicationManager, dbFlow.getApplicationId(), request, true,
-            "workflow", "delete", "永久删除页面：" + flowCodes.toJSONString());
-        for (String id : flowCodeList) {
-            workspaceSyncManager.commitArtifact(dbFlow.getApplicationId(),
-                    WorkspaceSyncOperation.artifact("purge", "flow", id, null, null), SessionDataUtils.assertGetSessionUser(request));
-        }
+        String writeExpectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
+        if (flowCodes == null || flowCodes.isEmpty()) return;
+        UserInfo writeUser = SessionDataUtils.assertGetSessionUser(request);
+        String writeApplicationId = projectWriteTargetResolver.resourceApplication("flow", flowCodes.getString(0), request);
+        projectWriteGateManager.execute(writeApplicationId, writeExpectedGeneration, writeUser, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
+            projectWriteTargetResolver.assertResourceScope(writeApplicationId, "flow", flowCodes.getString(0), request);
+
+            List<String> flowCodeList = flowCodes.toJavaList(String.class);
+            if(flowCodeList.isEmpty()) return null;
+            FlowInfo dbFlow = flowDefine.getFlowInfo(flowCodeList.get(0), 0);
+            if(dbFlow==null) return null;
+            FlowOptAuthUtil.assertAndLogApplication(applicationManager, dbFlow.getApplicationId(), request, true,
+                "workflow", "delete", "永久删除页面：" + flowCodes.toJSONString());
+            for (String id : flowCodeList) {
+                workspaceSyncManager.commitArtifact(dbFlow.getApplicationId(),
+                        WorkspaceSyncOperation.artifact("purge", "flow", id, null, null), SessionDataUtils.assertGetSessionUser(request));
+            }
+            return null;
+        });
     }
 
     @Operation(summary = "复制流程")
     @PostMapping("/copy")
     @WrapUpResponseBody
+    @Transactional
     public ResponseData copyWorkFlow(@RequestBody FlowCopyCommand params,
             @RequestParam(required = false) String parentId, HttpServletRequest request) {
-        String flowCode = params.getFlowCode();
-        FlowOptAuthUtil.assertAndLogFlow(flowDefine, flowCode, request, true, null,
-            "workflow", "create", "复制流程：" + flowCode);
-        FlowInfo copy = flowDefine.prepareFlowCopy(params);
-        if (copy == null) {
-            return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                I18nSupport.getMessage("error.604.flow_not_found"));
-        }
-        WorkspaceSyncOperation operation = WorkspaceSyncOperation.artifact("create", "flow", null, copy.getFlowName(), copy);
-        operation.getNode().put("parentId", parentId);
-        FlowInfo created = (FlowInfo) workspaceSyncManager.commitArtifact(copy.getApplicationId(), operation,
-                SessionDataUtils.assertGetSessionUser(request));
-        JSONObject result = new JSONObject();
-        result.put("flowCode", created.getFlowCode());
-        return ResponseData.makeResponseData(result);
+        String writeExpectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
+        UserInfo writeUser = SessionDataUtils.assertGetSessionUser(request);
+        String writeApplicationId = projectWriteTargetResolver.resourceApplication("flow", params == null ? null : params.getFlowCode(), request);
+        return projectWriteGateManager.execute(writeApplicationId, writeExpectedGeneration, writeUser, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
+            projectWriteTargetResolver.assertResourceScope(writeApplicationId, "flow", params == null ? null : params.getFlowCode(), request);
+
+            String flowCode = params.getFlowCode();
+            FlowOptAuthUtil.assertAndLogFlow(flowDefine, flowCode, request, true, null,
+                "workflow", "create", "复制流程：" + flowCode);
+            FlowInfo copy = flowDefine.prepareFlowCopy(params);
+            if (copy == null) {
+                return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                    I18nSupport.getMessage("error.604.flow_not_found"));
+            }
+            WorkspaceSyncOperation operation = WorkspaceSyncOperation.artifact("create", "flow", null, copy.getFlowName(), copy);
+            operation.getNode().put("parentId", parentId);
+            FlowInfo created = (FlowInfo) workspaceSyncManager.commitArtifact(copy.getApplicationId(), operation,
+                    SessionDataUtils.assertGetSessionUser(request));
+            JSONObject result = new JSONObject();
+            result.put("flowCode", created.getFlowCode());
+            return ResponseData.makeResponseData(result);
+        });
     }
 
     @Operation(summary = "节点操作类别")

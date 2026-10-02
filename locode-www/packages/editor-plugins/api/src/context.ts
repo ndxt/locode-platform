@@ -18,12 +18,15 @@ export interface PluginBackendRequestOptions {
   method?: string;
   query?: Record<string, unknown>;
   body?: unknown;
+  headers?: Record<string, string>;
 }
 
 export interface PluginBackendService {
   applicationId?: string | undefined;
   topUnit?: string | undefined;
   userCode?: string | undefined;
+  /** Capture the initialized editor generation before creating a write task; never fetch a new value. */
+  captureProjectGeneration?: (() => string) | undefined;
   request: <T>(path: string, options?: PluginBackendRequestOptions) => Promise<T>;
 }
 
@@ -264,8 +267,38 @@ export function getPluginBackendAccess(context: PluginContext) {
     applicationId: context.backend?.applicationId,
     topUnit: context.backend?.topUnit,
     userCode: context.backend?.userCode,
+    captureProjectGeneration: () => context.backend?.captureProjectGeneration?.(),
     canRequest: () => Boolean(context.backend?.request),
     request: <T>(path: string, options?: PluginBackendRequestOptions) =>
       context.backend?.request<T>(path, options),
   };
+}
+
+/** All gated HTTP writes use the task's original canonical BIGINT decimal generation. */
+export function projectWriteHeaders(generation: unknown): Record<string, string> {
+  if (
+    typeof generation !== 'string' ||
+    !/^(0|[1-9]\d*)$/.test(generation) ||
+    BigInt(generation) > 9223372036854775807n
+  ) {
+    throw Object.assign(new Error('项目版本上下文尚未加载，请重新打开工作区后操作'), {
+      code: 'PROJECT_GENERATION_REQUIRED',
+    });
+  }
+  return { 'X-Project-Generation': generation };
+}
+
+/** Freeze shared generations when loading the edit baseline; never replace these on send/retry. */
+export function projectSharedWriteHeaders(generations: unknown): Record<string, string> {
+  if (!generations || typeof generations !== 'object' || Array.isArray(generations)) {
+    throw Object.assign(new Error('共享对象版本上下文尚未加载，请重新读取后操作'), {
+      code: 'PROJECT_GENERATION_REQUIRED',
+    });
+  }
+  const frozen: Record<string, string> = {};
+  for (const [applicationId, generation] of Object.entries(generations)) {
+    if (!applicationId.trim()) throw new Error('共享对象项目范围无效');
+    frozen[applicationId] = projectWriteHeaders(generation)['X-Project-Generation']!;
+  }
+  return { 'X-Project-Generations': JSON.stringify(frozen) };
 }

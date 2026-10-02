@@ -469,6 +469,7 @@ describe('syncGeneratedPermissionMenus', () => {
       applicationId: 'app-1',
       topUnit: 'tenant-1',
       userCode: 'tester',
+      captureProjectGeneration: () => '9007199254740993',
       canRequest: () => true,
       request,
     };
@@ -524,6 +525,7 @@ describe('syncGeneratedPermissionMenus', () => {
     });
     expect(request).toHaveBeenCalledWith('/app/module', {
       method: 'PUT',
+      headers: { 'X-Project-Generation': '9007199254740993' },
       body: expect.objectContaining({
         moduleId: 'existing-menu',
         applicationId: 'app-1',
@@ -535,6 +537,7 @@ describe('syncGeneratedPermissionMenus', () => {
     });
     expect(request).toHaveBeenCalledWith('/app/module', {
       method: 'POST',
+      headers: { 'X-Project-Generation': '9007199254740993' },
       body: expect.objectContaining({
         moduleId: 'new-menu',
         preModuleId: 'existing-menu',
@@ -544,10 +547,12 @@ describe('syncGeneratedPermissionMenus', () => {
     expect(calls.some((call) => call.path.startsWith('/dde/'))).toBe(false);
     expect(request).toHaveBeenCalledWith('/sys/power/rolePower/admin/M/existing-menu', {
       method: 'DELETE',
+      headers: { 'X-Project-Generation': '9007199254740993' },
       query: { topUnit: 'tenant-1' },
     });
     expect(request).toHaveBeenCalledWith('/sys/power/rolePower', {
       method: 'POST',
+      headers: { 'X-Project-Generation': '9007199254740993' },
       query: { topUnit: 'tenant-1' },
       body: {
         roleCode: 'auditor',
@@ -571,6 +576,7 @@ describe('syncGeneratedPermissionMenus', () => {
     const backendAccess: BackendAccess = {
       applicationId: 'app-1',
       topUnit: 'tenant-1',
+      captureProjectGeneration: () => '9007199254740993',
       canRequest: () => true,
       request,
     };
@@ -613,6 +619,7 @@ describe('syncGeneratedPermissionMenus', () => {
     const backendAccess: BackendAccess = {
       applicationId: 'app-1',
       topUnit: 'tenant-1',
+      captureProjectGeneration: () => '9007199254740993',
       canRequest: () => true,
       request,
     };
@@ -687,6 +694,7 @@ describe('syncGeneratedPermissionMenus', () => {
     const backendAccess: BackendAccess = {
       applicationId: 'app-1',
       topUnit: 'tenant-1',
+      captureProjectGeneration: () => '9007199254740993',
       canRequest: () => true,
       request,
     };
@@ -742,6 +750,7 @@ describe('syncGeneratedPermissionMenus', () => {
     const backendAccess: BackendAccess = {
       applicationId: 'app-1',
       topUnit: 'tenant-1',
+      captureProjectGeneration: () => '9007199254740993',
       canRequest: () => true,
       request,
     };

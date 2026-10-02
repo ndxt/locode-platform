@@ -1,0 +1,38 @@
+[
+  {
+    "id": "dir-category",
+    "type": "directory",
+    "name": "请假类别",
+    "parentId": null
+  },
+  {
+    "id": "dir-public",
+    "type": "directory",
+    "name": "公共",
+    "parentId": null
+  },
+  {
+    "id": "node-page",
+    "type": "file",
+    "name": "类别",
+    "parentId": "dir-category",
+    "fileType": "page",
+    "remoteId": "page-main"
+  },
+  {
+    "id": "node-query",
+    "type": "file",
+    "name": "查询",
+    "parentId": "dir-public",
+    "fileType": "api",
+    "remoteId": "api-query"
+  },
+  {
+    "id": "node-cycle",
+    "type": "file",
+    "name": "循环",
+    "parentId": "dir-public",
+    "fileType": "api",
+    "remoteId": "api-cycle"
+  }
+]

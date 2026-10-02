@@ -45,7 +45,7 @@ function readApplicationsEnv(
 ) {
   const processEnv = (globalThis as { process?: { env?: Record<string, string | undefined> } })
     .process?.env;
-  return (import.meta as ImportMetaWithOptionalEnv).env?.[key] ?? processEnv?.[key];
+  return (import.meta.env as ImportMetaWithOptionalEnv['env'])?.[key] ?? processEnv?.[key];
 }
 
 function resolveIsLocalDev(option: boolean | undefined): boolean {

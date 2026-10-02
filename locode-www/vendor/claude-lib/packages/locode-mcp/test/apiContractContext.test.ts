@@ -467,7 +467,10 @@ test('Locode contract MCP tools expose inference but save and independently read
     requests.push({ method, pathname: parsed.pathname, body });
 
     if (parsed.pathname.endsWith('/app/info/app1')) {
-      return jsonResponse({ code: 0, data: { applicationId: 'app1', appName: '测试应用' } });
+      return jsonResponse({
+        code: 0,
+        data: { generation: '7', applicationId: 'app1', appName: '测试应用' },
+      });
     }
     if (parsed.pathname.endsWith('/app/module/list/app1')) {
       return jsonResponse({
@@ -496,7 +499,7 @@ test('Locode contract MCP tools expose inference but save and independently read
     if (parsed.pathname.endsWith('/app/workspace/app1/snapshot')) {
       return jsonResponse({
         code: 0,
-        data: { mode: 'v2', revision: '0', fileTree: emptyFileTree() },
+        data: { mode: 'v2', generation: '7', revision: '0', fileTree: emptyFileTree() },
       });
     }
     if (parsed.pathname.endsWith('/app/workspace/app1/commit')) {
@@ -506,6 +509,7 @@ test('Locode contract MCP tools expose inference but save and independently read
     return jsonResponse({ code: 0, data: [] });
   };
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
@@ -619,6 +623,21 @@ function metadataTableContext() {
 }
 
 function jsonResponse(payload: unknown): Response {
+  const fixtureEnvelope = payload as { data?: Record<string, unknown> };
+  const fixtureData = fixtureEnvelope?.data ?? (payload as Record<string, unknown>);
+  if (fixtureData && typeof fixtureData === 'object' && !Array.isArray(fixtureData)) {
+    const data = fixtureData;
+    if (
+      data.mode === 'v2' ||
+      (data.applicationId &&
+        !data.moduleId &&
+        !data.pageId &&
+        !data.optApiId &&
+        !data.flowCode &&
+        !data.docId)
+    )
+      data.generation = '7';
+  }
   return new Response(JSON.stringify(payload), {
     status: 200,
     headers: { 'content-type': 'application/json' },

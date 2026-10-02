@@ -706,6 +706,7 @@ public class MigrationManager {
             MigrationScope.Plan resolved = resolve(request);
             JSONObject data = JSONObject.of("operator", actor, "owner", owner, "request", request,
                     "requestFingerprint", requestHash, "summary", scope, "createdAt", new Date(), "heartbeatAt", System.currentTimeMillis());
+            data.put("targetAppGeneration", target.captureTargetProjectGeneration(actor));
             data.put("resolvedItemIds", resolved.rows().stream().map(i -> i.getString("id")).toList()); data.put("scopeBlocked", resolved.blocked());
             data.put("total", resolved.rows().size()); data.put("completed", 0);
             store.insert(MigrationStoreDao.Kind.RUN, id, null, id, "QUEUED", data);
@@ -900,13 +901,20 @@ public class MigrationManager {
     private boolean executeChunk(String runId, List<JSONObject> items, Map<LegacyMigrationReader.Table, JSONObject> snapshot,
                               String actor, boolean includeInactive, int total, int step) {
         if (checkpoint(runId)) { return true; }
+        JSONObject runData = requiredRecord(MigrationStoreDao.Kind.RUN, runId).getJSONObject("data");
+        String expectedGeneration = runData.get("targetAppGeneration") instanceof String value ? value : null;
+        if (step == 1 && (expectedGeneration == null || !expectedGeneration.matches("0|[1-9][0-9]*")))
+            throw MigrationPolicy.error("project_generation_required");
         try {
             transaction(() -> {
-                for (JSONObject item : items) {
-                    String resultId = MigrationFingerprint.of(List.of(runId, item.getString("id")));
-                    executeItem(runId, resultId, item, snapshot, actor, includeInactive);
-                }
-                updateProgress(runId, total, step); return null;
+                Supplier<Void> work = () -> {
+                    for (JSONObject item : items) {
+                        String resultId = MigrationFingerprint.of(List.of(runId, item.getString("id")));
+                        executeItem(runId, resultId, item, snapshot, actor, includeInactive);
+                    }
+                    updateProgress(runId, total, step); return null;
+                };
+                return step == 1 ? target.withResourceConfiguration(expectedGeneration, actor, work) : work.get();
             });
         } catch (RuntimeException failure) {
             if (failure instanceof org.springframework.dao.TransientDataAccessException
@@ -1027,7 +1035,10 @@ public class MigrationManager {
         }
         if ((type == MigrationObjectType.DICTIONARY || type == MigrationObjectType.POSITION)
                 && com.alibaba.fastjson2.JSON.parseArray(targetKey).size() == 1) {
-            target.associateCatalog(com.alibaba.fastjson2.JSON.parseArray(targetKey).getString(0), actor);
+            JSONObject runData = requiredRecord(MigrationStoreDao.Kind.RUN, runId).getJSONObject("data");
+            String expectedGeneration = runData.get("targetAppGeneration") instanceof String value ? value : null;
+            if (expectedGeneration == null) throw MigrationPolicy.error("project_generation_required");
+            target.associateCatalog(com.alibaba.fastjson2.JSON.parseArray(targetKey).getString(0), actor, expectedGeneration);
         }
         JSONObject after = target.read(type).get(targetKey);
         mapData.remove("planned"); mapData.put("runId", runId);

@@ -136,12 +136,12 @@ VERSION_TYPE、SOURCE_TYPE、MERGE_STATUS、MERGE_TIME 不再驱动新接口。�
 | OPERATION_ID | char(22) ASCII binary，PK | 服务端 UUID22 |
 | TOP_UNIT、APPLICATION_ID | varchar(32)，NOT NULL | 服务端实际租户/项目 |
 | PROJECT_IDENTITY | char(22) ASCII binary，NOT NULL | 防止同名重建项目接管旧操作 |
-| OPERATION_TYPE | varchar(16) ASCII binary，NOT NULL | SNAPSHOT / RESTORE / RELEASE / IMPORT；仅对应 EXECUTE，同步/重试续用原操作，不另建类型记录 |
+| OPERATION_TYPE | varchar(16) ASCII binary，NOT NULL | SNAPSHOT / RESTORE / RELEASE / IMPORT；对应独立持久写入口（RESTORE 待真实 apply 完成后公开），同步/重试续用原操作，不另建类型记录 |
 | IDEMPOTENCY_KEY | varchar(64) ASCII binary，NOT NULL | 客户端发请求前生成并保存，限定无空白可打印 ASCII `[!-~]{1,64}`，不从标签或时间拼猜 |
 | REQUEST_FINGERPRINT | char(64) ASCII binary，NOT NULL | 不含秘密的原执行计划输入摘要；同键异输入拒绝 |
 | OPERATION_STATE | varchar(16) ASCII binary，NOT NULL | RUNNING / NEEDS_REVIEW / FAILED / SUCCEEDED |
 | OPERATION_PHASE | varchar(32) ASCII binary，NOT NULL | 当前确切处理阶段，和业务版本状态分开 |
-| EXPECTED_REVISION、EXPECTED_GENERATION | bigint，NOT NULL | 四类 EXECUTE 均来自原计划，执行前核验 |
+| EXPECTED_REVISION、EXPECTED_GENERATION | bigint，NOT NULL | 持久写操作均来自原计划；RESTORE 尚无公开执行入口，执行前核验 |
 | EXPECTED_HEAD | varchar(64) ASCII binary，可空 | Git 原预期父提交；空 ref 的情况由冻结 Git 信息区分 |
 | CONTENT_DIGEST | char(64) ASCII binary，可空 | 冻结内容摘要，确定后不可用重采样产物替换 |
 | ARTIFACT_KEY | varchar(255)，可空 | 服务端受控持久目录/文件的相对定位键，不是客户端路径 |
@@ -164,7 +164,7 @@ VERSION_TYPE、SOURCE_TYPE、MERGE_STATUS、MERGE_TIME 不再驱动新接口。�
 
 SNAPSHOT 本地成功但推送失败，原操作保持 FAILED/NEEDS_REVIEW 且保存 LOCAL_COMMITTED 证据；读取必须明确“本地已提交、远端未确认”，后续只补原推送。RESTORE 的 DB 已提交但 Git 后续失败，返回派生结果码 DB_APPLIED_GIT_PENDING；它不是新版本状态或另一个数据库操作。
 
-EXPORT_PLAN 是短期只读冻结包，不进入 operation 表，也不分配持久 operationId 或幂等写回执。CURRENT/RELEASE 的合法 FULL/PARTIAL 导出按 manifest 合同生成冻结文件及摘要，只返回受用户/租户/来源授权约束的 planId/fingerprint/expiresAt。临时计划与工件 TTL 固定 30 分钟；到期或计划来源/权限/绑定失效即拒绝下载并清理，重复下载同一有效冻结产物不重采样。进程重启后无法验证原短期计划时使其失效，用户重新生成只读计划；不启动恢复任务，也不创建 ApplicationVersion、commit 或 tag。此临时 TTL 不能用于清理未决 EXECUTE 的保护点与冻结产物。
+EXPORT_PLAN 是短期只读冻结包，不进入 operation 表，也不分配持久 operationId 或幂等写回执。CURRENT/RELEASE 的合法 FULL/PARTIAL 导出按 manifest 合同生成冻结文件及摘要，只返回受用户/租户/来源授权约束的 planId/fingerprint/expiresAt。临时计划与工件 TTL 固定 30 分钟；到期或计划来源/权限/绑定失效即拒绝下载并清理，重复下载同一有效冻结产物不重采样。进程重启后无法验证原短期计划时使其失效，用户重新生成只读计划；不启动恢复任务，也不创建 ApplicationVersion、commit 或 tag。此临时 TTL 不能用于清理未决持久写操作的保护点与冻结产物。
 
 ### 5.1 创建与提交顺序
 

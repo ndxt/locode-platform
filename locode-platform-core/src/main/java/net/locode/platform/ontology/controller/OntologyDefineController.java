@@ -9,6 +9,8 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.service.ApplicationManager;
+import net.locode.platform.application.service.ProjectWriteGateManager;
+import net.locode.platform.application.service.ProjectWriteTargetResolver;
 import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
@@ -23,9 +25,11 @@ import net.locode.platform.ontology.validation.OntologyDiagnostic;
 import net.locode.platform.system.po.UserInfo;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.function.Supplier;
 
 /**
  * 本体定义接口（M1：草稿读写 + 发布 + 版本查询）。
@@ -35,6 +39,8 @@ import java.util.List;
 @Controller
 @RequestMapping("/app/ontology")
 public class OntologyDefineController extends BaseController {
+    @Autowired private ProjectWriteGateManager projectWriteGateManager;
+    @Autowired private ProjectWriteTargetResolver projectWriteTargetResolver;
 
     @Autowired
     private OntologyManager ontologyManager;
@@ -81,46 +87,58 @@ public class OntologyDefineController extends BaseController {
     @Operation(summary = "保存独立本体候选", description = "来源与内容变更后重新待审；历史内容及确认保留")
     @PutMapping("/candidates/{applicationId}/{moduleId}/{candidateId}")
     @WrapUpResponseBody
+    @Transactional
     public JSONObject saveCandidate(@PathVariable String applicationId, @PathVariable String moduleId,
-                                     @PathVariable String candidateId, @RequestBody JSONObject body) {
+                                     @PathVariable String candidateId, @RequestBody JSONObject body, HttpServletRequest request) {
+        return write(applicationId, moduleId, request, () -> {
         if (body.getLong("baseVersion") == null) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "baseVersion 必填");
         return candidates.save(applicationId, moduleId, candidateId, body.getLongValue("baseVersion"),
                 body.getString("category"), body.getJSONObject("content"), body.getJSONObject("evidence"));
+        });
     }
 
     @Operation(summary = "记录候选评审结果", description = "采纳/拒绝/延后与当前 hash 绑定，不自动导入或发布")
     @PostMapping("/candidates/{applicationId}/{moduleId}/{candidateId}/decision")
     @WrapUpResponseBody
+    @Transactional
     public JSONObject decideCandidate(@PathVariable String applicationId, @PathVariable String moduleId,
-                                       @PathVariable String candidateId, @RequestBody JSONObject body) {
+                                       @PathVariable String candidateId, @RequestBody JSONObject body, HttpServletRequest request) {
+        return write(applicationId, moduleId, request, () -> {
         if (body.getLong("baseVersion") == null) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "baseVersion 必填");
         return candidates.decide(applicationId, moduleId, candidateId, body.getLongValue("baseVersion"),
                 body.getString("contentHash"), body.getString("decision"), body.getString("reason"));
+        });
     }
 
     @Operation(summary = "暂存本体设计评审", description = "绑定当前草稿内容和全部分组修订，不确认推断业务事实")
     @PostMapping("/draft/stage/{applicationId}/{moduleId}")
     @WrapUpResponseBody
+    @Transactional
     public JSONObject stageDraft(@PathVariable String applicationId, @PathVariable String moduleId,
                                  @RequestBody JSONObject body, HttpServletRequest request) {
+        return write(applicationId, moduleId, request, () -> {
         UserInfo user = SessionDataUtils.assertGetSessionUser(request);
         checkModulePower(applicationId, moduleId, user, true);
         JSONObject result = ontologyManager.stageDraft(applicationId, moduleId, body.getJSONObject("expectedRevisions"));
         logOperation(applicationId, "stage", "暂存本体设计评审：" + result.getString("reviewId"), user, request);
         return result;
+        });
     }
 
     @Operation(summary = "确认本体设计评审", description = "仅确认对应内容的设计评审；不授予业务动作执行权限，不改变 inferred 标记")
     @PostMapping("/draft/approve/{applicationId}/{moduleId}")
     @WrapUpResponseBody
+    @Transactional
     public JSONObject approveDraft(@PathVariable String applicationId, @PathVariable String moduleId,
                                    @RequestBody JSONObject body, HttpServletRequest request) {
+        return write(applicationId, moduleId, request, () -> {
         UserInfo user = SessionDataUtils.assertGetSessionUser(request);
         checkModulePower(applicationId, moduleId, user, true);
         JSONObject result = ontologyManager.approveDraft(applicationId, moduleId, body.getString("reviewId"),
                 body.getString("contentHash"), body.getString("comment"));
         logOperation(applicationId, "approve", "确认本体设计评审：" + result.getString("reviewId"), user, request);
         return result;
+        });
     }
 
     @Operation(summary = "读取已评审设计生成上下文", description = "仅开发者读取完整设计定义；不是普通用户定义发现或业务执行授权")
@@ -298,11 +316,13 @@ public class OntologyDefineController extends BaseController {
     @Operation(summary = "保存本体草稿", description = "body: {groupId?, baseVersion, definition}；乐观并发冲突报 ONT-VER-301")
     @PutMapping("/draft/{applicationId}/{moduleId}")
     @WrapUpResponseBody
+    @Transactional
     public JSONObject saveDraft(
             @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
             @Parameter(description = "模块ID", required = true) @PathVariable String moduleId,
             @RequestBody JSONObject body,
             HttpServletRequest request) {
+        return write(applicationId, moduleId, request, () -> {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         checkModulePower(applicationId, moduleId, currentUser, true);
         JSONObject definition = body.getJSONObject("definition");
@@ -315,17 +335,20 @@ public class OntologyDefineController extends BaseController {
                 currentUser, request);
         // 返回最新草稿（含递增后的版本号），供前端更新 baseVersion
         return ontologyManager.getMergedDraft(applicationId, moduleId);
+        });
     }
 
     @Operation(summary = "发布本体", description = "合并草稿快照为新版本（不可变）并重建索引，同事务；"
             + "存在 warning 时须确认后提交（confirmWarnings=true），error 级诊断始终阻断")
     @PostMapping("/publish/{applicationId}/{moduleId}")
     @WrapUpResponseBody
+    @Transactional
     public OntologyDefine publishOntology(
             @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
             @Parameter(description = "模块ID", required = true) @PathVariable String moduleId,
             @RequestBody(required = false) JSONObject review,
             HttpServletRequest request) {
+        return write(applicationId, moduleId, request, () -> {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         checkModulePower(applicationId, moduleId, currentUser, true);
         OntologyDefine define = ontologyManager.publishOntology(
@@ -334,6 +357,7 @@ public class OntologyDefineController extends BaseController {
         logOperation(applicationId, "publish",
                 "发布本体：" + define.getOntologyId() + " v" + define.getVersion(), currentUser, request);
         return define;
+        });
     }
 
     @Operation(summary = "读取最新已发布版本", description = "不存在返回 null；运行时使用已发布版本，草稿不参与运行时")
@@ -359,6 +383,19 @@ public class OntologyDefineController extends BaseController {
     private void checkModulePower(String applicationId, String moduleId,
                                   UserInfo currentUser, boolean needWrite) {
         access.requireModule(applicationId, moduleId, needWrite);
+    }
+
+    private <T> T write(String applicationId, String moduleId, HttpServletRequest request, Supplier<T> mutation) {
+        String generation = ProjectWriteTargetResolver.expectedGeneration(request);
+        UserInfo user = SessionDataUtils.assertGetSessionUser(request);
+        String actualApplication = projectWriteTargetResolver.creationApplication(applicationId, moduleId);
+        return projectWriteGateManager.execute(actualApplication, generation, user, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
+            projectWriteTargetResolver.assertCreationScope(actualApplication, applicationId, moduleId);
+            checkModulePower(actualApplication, moduleId, user, true);
+            T result = mutation.get();
+            projectWriteGateManager.markChanged(actualApplication);
+            return result;
+        });
     }
 
     @GetMapping("/published/{applicationId}/{moduleId}/{slug}")

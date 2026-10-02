@@ -1,23 +1,111 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "urn:locode:version-command:v2",
-  "title": "S01 frozen command envelopes",
-  "oneOf": [
+  "title": "Independent active endpoint request bodies (not a common execution envelope)",
+  "$comment": "The route selects its definition; neither commandType nor operationType is accepted in HTTP request bodies. The root is a union only for tooling. FULL RESTORE has no active endpoint and no executable command definition.",
+  "anyOf": [
     {
+      "$ref": "#/definitions/snapshotPlan"
+    },
+    {
+      "$ref": "#/definitions/exportPlan"
+    },
+    {
+      "$ref": "#/definitions/importPlan"
+    },
+    {
+      "$ref": "#/definitions/snapshotExecute"
+    },
+    {
+      "$ref": "#/definitions/releasePlan"
+    },
+    {
+      "$ref": "#/definitions/releaseExecute"
+    },
+    {
+      "$ref": "#/definitions/importExecute"
+    },
+    {
+      "$ref": "#/definitions/retry"
+    }
+  ],
+  "definitions": {
+    "objectKey": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "portableKey"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "application",
+            "module",
+            "page",
+            "api",
+            "flow",
+            "document",
+            "ontology",
+            "table",
+            "relation",
+            "role",
+            "data-scope",
+            "flow-role",
+            "flow-organize",
+            "flow-stage",
+            "flow-variable",
+            "i18n",
+            "service",
+            "catalog",
+            "rule",
+            "formula",
+            "directory",
+            "file-node",
+            "resource-binding",
+            "external-file"
+          ]
+        },
+        "portableKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      }
+    },
+    "binding": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "commandType": {
-          "const": "EXPORT_PLAN"
+        "source": {
+          "$ref": "#/definitions/objectKey"
         },
-        "expectedRevision": {
-          "type": "string",
-          "pattern": "^(0|[1-9][0-9]*)$"
+        "target": {
+          "type": "object",
+          "minProperties": 1,
+          "$comment": "Native target PK tuple; actual kind whitelist/capacity/authorization are proved by domain preflight."
         },
-        "expectedGeneration": {
-          "type": "string",
-          "pattern": "^(0|[1-9][0-9]*)$"
-        },
+        "exactVersions": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "source",
+        "target"
+      ]
+    },
+    "snapshotPlan": {
+      "type": "null",
+      "$comment": "No HTTP body. null in vectors denotes the absent request body."
+    },
+    "exportPlan": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
         "sourceType": {
           "enum": [
             "CURRENT",
@@ -26,7 +114,8 @@
         },
         "sourceRevision": {
           "type": "string",
-          "pattern": "^(0|[1-9][0-9]*)$"
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "$comment": "Also check <= signed BIGINT max (9223372036854775807) without converting to JS Number."
         },
         "versionId": {
           "type": "string",
@@ -105,7 +194,6 @@
         }
       },
       "required": [
-        "commandType",
         "sourceType",
         "selection"
       ],
@@ -141,21 +229,10 @@
         }
       ]
     },
-    {
+    "importPlan": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "commandType": {
-          "const": "IMPORT_PLAN"
-        },
-        "expectedRevision": {
-          "type": "string",
-          "pattern": "^(0|[1-9][0-9]*)$"
-        },
-        "expectedGeneration": {
-          "type": "string",
-          "pattern": "^(0|[1-9][0-9]*)$"
-        },
         "uploadId": {
           "type": "string",
           "minLength": 1
@@ -240,13 +317,13 @@
         "moduleBindings": {
           "type": "array",
           "items": {
-            "type": "object"
+            "$ref": "#/definitions/binding"
           }
         },
         "resourceBindings": {
           "type": "array",
           "items": {
-            "type": "object"
+            "$ref": "#/definitions/binding"
           }
         },
         "confirmedUpdateKeys": {
@@ -255,10 +332,19 @@
           "items": {
             "$ref": "#/definitions/objectKey"
           }
+        },
+        "expectedRevision": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "$comment": "Also check <= signed BIGINT max (9223372036854775807) without converting to JS Number."
+        },
+        "expectedGeneration": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "$comment": "Also check <= signed BIGINT max (9223372036854775807) without converting to JS Number."
         }
       },
       "required": [
-        "commandType",
         "uploadId",
         "selection",
         "targetDirectoryId",
@@ -269,32 +355,13 @@
         "expectedGeneration"
       ]
     },
-    {
+    "snapshotExecute": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "commandType": {
-          "const": "EXECUTE"
-        },
-        "expectedRevision": {
-          "type": "string",
-          "pattern": "^(0|[1-9][0-9]*)$"
-        },
-        "expectedGeneration": {
-          "type": "string",
-          "pattern": "^(0|[1-9][0-9]*)$"
-        },
-        "operationType": {
-          "enum": [
-            "SNAPSHOT",
-            "RESTORE",
-            "RELEASE",
-            "IMPORT"
-          ]
-        },
         "planId": {
           "type": "string",
-          "minLength": 1
+          "pattern": "^[A-Za-z0-9_-]{22}$"
         },
         "fingerprint": {
           "type": "string",
@@ -302,98 +369,159 @@
         },
         "idempotencyKey": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 64,
-          "pattern": "^[!-~]{1,64}$"
+          "pattern": "^[!-~]{1,64}$",
+          "maxLength": 64
+        },
+        "expectedRevision": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "$comment": "Also check <= signed BIGINT max (9223372036854775807) without converting to JS Number."
+        },
+        "expectedGeneration": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "$comment": "Also check <= signed BIGINT max (9223372036854775807) without converting to JS Number."
         },
         "expectedHead": {
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "configRevision": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "$comment": "Also check <= signed BIGINT max (9223372036854775807) without converting to JS Number."
         },
         "note": {
-          "type": "string"
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 2000,
+          "pattern": "^[^\\u0000]*$"
         }
       },
       "required": [
-        "commandType",
-        "operationType",
+        "planId",
+        "fingerprint",
+        "idempotencyKey",
+        "expectedRevision",
+        "expectedGeneration",
+        "expectedHead"
+      ]
+    },
+    "releasePlan": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "versionLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 2000,
+          "pattern": "^[^\\u0000]*$"
+        }
+      },
+      "required": [
+        "versionLabel"
+      ]
+    },
+    "releaseExecute": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "planId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{22}$"
+        },
+        "fingerprint": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "idempotencyKey": {
+          "type": "string",
+          "pattern": "^[!-~]{1,64}$",
+          "maxLength": 64
+        },
+        "expectedRevision": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "$comment": "Also check <= signed BIGINT max (9223372036854775807) without converting to JS Number."
+        },
+        "expectedGeneration": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "$comment": "Also check <= signed BIGINT max (9223372036854775807) without converting to JS Number."
+        },
+        "expectedHead": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "configRevision": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "$comment": "Also check <= signed BIGINT max (9223372036854775807) without converting to JS Number."
+        }
+      },
+      "required": [
         "planId",
         "fingerprint",
         "idempotencyKey",
         "expectedRevision",
         "expectedGeneration"
-      ],
-      "allOf": [
-        {
-          "if": {
-            "properties": {
-              "operationType": {
-                "const": "SNAPSHOT"
-              }
-            }
-          },
-          "then": {
-            "required": [
-              "expectedHead"
-            ]
-          },
-          "else": {
-            "not": {
-              "required": [
-                "expectedHead"
-              ]
-            }
-          }
-        }
       ]
-    }
-  ],
-  "definitions": {
-    "objectKey": {
+    },
+    "importExecute": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "kind",
-        "portableKey"
-      ],
       "properties": {
-        "kind": {
+        "planId": {
           "type": "string",
-          "enum": [
-            "application",
-            "module",
-            "page",
-            "api",
-            "flow",
-            "document",
-            "ontology",
-            "table",
-            "relation",
-            "role",
-            "data-scope",
-            "flow-role",
-            "flow-organize",
-            "flow-stage",
-            "flow-variable",
-            "i18n",
-            "service",
-            "catalog",
-            "rule",
-            "formula",
-            "directory",
-            "file-node",
-            "resource-binding",
-            "external-file"
-          ]
+          "pattern": "^[A-Za-z0-9_-]{22}$"
         },
-        "portableKey": {
+        "fingerprint": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 128
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "idempotencyKey": {
+          "type": "string",
+          "pattern": "^[!-~]{1,64}$",
+          "maxLength": 64
+        },
+        "expectedRevision": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "$comment": "Also check <= signed BIGINT max (9223372036854775807) without converting to JS Number."
+        },
+        "expectedGeneration": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "$comment": "Also check <= signed BIGINT max (9223372036854775807) without converting to JS Number."
         }
-      }
+      },
+      "required": [
+        "planId",
+        "fingerprint",
+        "idempotencyKey",
+        "expectedRevision",
+        "expectedGeneration"
+      ]
+    },
+    "retry": {
+      "type": "null",
+      "$comment": "operationId belongs to the route; no request body or repeated idempotency key."
     }
   }
 }

@@ -1,0 +1,141 @@
+package net.locode.platform.application.service.impl;
+
+import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.common.ObjectException;
+import net.locode.platform.application.dto.ProjectArchivePackage;
+import net.locode.platform.application.utils.ProjectArchiveIO;
+import net.locode.platform.config.ApplicationProperties;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import java.io.ByteArrayOutputStream;
+import java.io.RandomAccessFile;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
+class ProjectVersionArtifactManagerTest {
+    @TempDir Path temporary;
+    private static final String OPERATION = "ABCDEFGHIJKLMNOPQRSTUV";
+    private ProjectVersionArtifactManagerImpl store() {
+        ApplicationProperties properties = new ApplicationProperties(); ApplicationProperties.AppConfig app = new ApplicationProperties.AppConfig();
+        app.setRepoDir(temporary.toString()); properties.setApp(app); return new ProjectVersionArtifactManagerImpl(properties);
+    }
+    private Path path(String key) { return temporary.resolve("project-version-artifacts").resolve(key); }
+    private ProjectArchivePackage archive() throws Exception {
+        Path file = Path.of(getClass().getResource("/project-version-v2/full-package/project-manifest.json").toURI());
+        return ProjectArchiveIO.readDirectory(file.getParent());
+    }
+
+    @Test void persistsAndReadsRealZipWithIdempotentSameOperationBytes() throws Exception {
+        ProjectVersionArtifactManagerImpl store = store(); ProjectArchivePackage archive = archive();
+        String key = store.write(OPERATION, "snapshot", archive); byte[] first = Files.readAllBytes(path(key));
+        Assertions.assertEquals("operations/" + OPERATION + "/snapshot.zip", key);
+        ProjectArchivePackage read = store.read(key, archive.manifest().getString("contentDigest"));
+        Assertions.assertEquals(archive.manifest(), read.manifest());
+        for (String file : archive.files().keySet()) Assertions.assertArrayEquals(archive.files().get(file), read.files().get(file));
+        Assertions.assertEquals(key, store.write(OPERATION, "snapshot", archive));
+        Assertions.assertArrayEquals(first, Files.readAllBytes(path(key)));
+        try (var files = Files.list(path(key).getParent())) { Assertions.assertEquals(1, files.count()); }
+    }
+
+    @Test void sameBusinessDigestWithDifferentFrozenManifestCannotOverwriteOriginalOperation() throws Exception {
+        ProjectVersionArtifactManagerImpl store = store(); ProjectArchivePackage archive = archive();
+        String key = store.write(OPERATION, "release", archive); byte[] first = Files.readAllBytes(path(key));
+        JSONObject manifest = archive.manifest(); manifest.put("createdAt", "2030-01-01T00:00:00Z");
+        manifest.put("createdBy", "other-capture"); manifest.put("captureRevision", "4");
+        ProjectArchivePackage recaptured = ProjectArchiveIO.prepare(new ProjectArchivePackage(manifest, archive.files()));
+        Assertions.assertEquals(archive.manifest().getString("contentDigest"), recaptured.manifest().getString("contentDigest"));
+        Assertions.assertThrows(ObjectException.class, () -> store.write(OPERATION, "release", recaptured));
+        Assertions.assertArrayEquals(first, Files.readAllBytes(path(key)));
+    }
+
+    @Test void changedBusinessPayloadCannotOverwriteOriginalOperationAndWrongDigestCannotRead() throws Exception {
+        ProjectVersionArtifactManagerImpl store = store(); ProjectArchivePackage archive = archive();
+        String key = store.write(OPERATION, "import", archive); byte[] first = Files.readAllBytes(path(key));
+        Map<String, byte[]> files = new LinkedHashMap<>(archive.files());
+        files.put("workspace/React/sample.page.tsx.json", "{}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        ProjectArchivePackage changed = ProjectArchiveIO.prepare(new ProjectArchivePackage(archive.manifest(), files));
+        Assertions.assertNotEquals(archive.manifest().getString("contentDigest"), changed.manifest().getString("contentDigest"));
+        Assertions.assertThrows(ObjectException.class, () -> store.write(OPERATION, "import", changed));
+        Assertions.assertThrows(ObjectException.class, () -> store.read(key, "0".repeat(64)));
+        Assertions.assertArrayEquals(first, Files.readAllBytes(path(key)));
+    }
+
+    @Test void validZipWithTamperedBodyFailsWholeArchiveCheckAndWritePreservesTheCorruptionForReview() throws Exception {
+        ProjectVersionArtifactManagerImpl store = store(); ProjectArchivePackage archive = archive();
+        String key = store.write(OPERATION, "restore", archive);
+        Map<String, byte[]> tree = new LinkedHashMap<>(ProjectArchiveIO.treeFiles(archive));
+        byte[] body = tree.get("workspace/React/sample.page.tsx.json").clone(); body[0] ^= 1; tree.put("workspace/React/sample.page.tsx.json", body);
+        byte[] tampered = rawZip(tree); Files.write(path(key), tampered);
+        Assertions.assertThrows(ObjectException.class, () -> store.read(key, archive.manifest().getString("contentDigest")));
+        Assertions.assertThrows(ObjectException.class, () -> store.write(OPERATION, "restore", archive));
+        Assertions.assertArrayEquals(tampered, Files.readAllBytes(path(key)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"../outside.zip", "/outside.zip", "C:/outside.zip", "operations/../snapshot.zip",
+        "operations/ABCDEFGHIJKLMNOPQRSTUV/../snapshot.zip", "operations/ABCDEFGHIJKLMNOPQRSTUV/unknown.zip",
+        "operations/ABCDEFGHIJKLMNOPQRSTUV/SNAPSHOT.zip", "operations/ABCDEFGHIJKLMNOPQRSTUV/snapshot.zip/child",
+        "operations/short/snapshot.zip", "operations\\ABCDEFGHIJKLMNOPQRSTUV\\snapshot.zip"})
+    void invalidKeysCannotReadOrCreateOutsideControlledNamespace(String key) throws Exception {
+        ProjectVersionArtifactManagerImpl store = store();
+        Assertions.assertThrows(ObjectException.class, () -> store.read(key, "a".repeat(64)));
+        Assertions.assertFalse(Files.exists(temporary.resolve("project-version-artifacts")));
+    }
+
+    @Test void invalidWriteInputsAndDigestAreRejectedBeforeCreatingAnyFiles() throws Exception {
+        ProjectVersionArtifactManagerImpl store = store(); ProjectArchivePackage archive = archive();
+        Assertions.assertThrows(ObjectException.class, () -> store.write("../" + OPERATION, "snapshot", archive));
+        Assertions.assertThrows(ObjectException.class, () -> store.write(OPERATION, "../snapshot", archive));
+        Assertions.assertThrows(ObjectException.class, () -> store.write(OPERATION, "export", archive));
+        Assertions.assertThrows(ObjectException.class, () -> store.read("operations/" + OPERATION + "/snapshot.zip", null));
+        Assertions.assertFalse(Files.exists(temporary.resolve("project-version-artifacts")));
+    }
+
+    @Test void absentNonRegularOversizedAndUnconfiguredArtifactsAreRejected() throws Exception {
+        ProjectVersionArtifactManagerImpl store = store(); String key = "operations/" + OPERATION + "/protection.zip";
+        Assertions.assertThrows(ObjectException.class, () -> store.read(key, "a".repeat(64)));
+        Files.createDirectories(path(key));
+        Assertions.assertThrows(ObjectException.class, () -> store.read(key, "a".repeat(64)));
+        Files.delete(path(key));
+        try (RandomAccessFile file = new RandomAccessFile(path(key).toFile(), "rw")) {
+            file.setLength(ProjectArchiveIO.DEFAULT_LIMITS.maxZipBytes() + 1);
+        }
+        Assertions.assertThrows(ObjectException.class, () -> store.read(key, "a".repeat(64)));
+        Assertions.assertThrows(ObjectException.class, () -> new ProjectVersionArtifactManagerImpl(new ApplicationProperties()).write(OPERATION, "snapshot", archive()));
+    }
+
+    @Test void concurrentSameOperationWritersUseOneFrozenArtifactWithoutTemporaryFiles() throws Exception {
+        ProjectVersionArtifactManagerImpl store = store(); ProjectArchivePackage archive = archive();
+        var pool = Executors.newFixedThreadPool(4);
+        try {
+            List<Callable<String>> calls = new ArrayList<>();
+            for (int count = 0; count < 8; count++) calls.add(() -> store.write(OPERATION, "snapshot", archive));
+            List<java.util.concurrent.Future<String>> results = pool.invokeAll(calls, 20, TimeUnit.SECONDS);
+            for (var result : results) Assertions.assertEquals("operations/" + OPERATION + "/snapshot.zip", result.get(20, TimeUnit.SECONDS));
+            String key = results.get(0).get();
+            Assertions.assertEquals(archive.manifest(), store.read(key, archive.manifest().getString("contentDigest")).manifest());
+            try (var files = Files.list(path(key).getParent())) { Assertions.assertEquals(List.of("snapshot.zip"), files.map(file -> file.getFileName().toString()).toList()); }
+        } finally { pool.shutdownNow(); Assertions.assertTrue(pool.awaitTermination(20, TimeUnit.SECONDS)); }
+    }
+
+    private byte[] rawZip(Map<String, byte[]> entries) throws Exception {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(output)) {
+            for (Map.Entry<String, byte[]> file : entries.entrySet()) { zip.putNextEntry(new ZipEntry(file.getKey())); zip.write(file.getValue()); zip.closeEntry(); }
+        }
+        return output.toByteArray();
+    }
+}

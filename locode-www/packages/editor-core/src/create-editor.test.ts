@@ -1257,6 +1257,7 @@ describe('createEditor', () => {
     editor.eventBus.on('fs:treeChanged', treeChanged);
     const request = {
       previewRevision: '7',
+      expectedGeneration: '9007199254740993',
       parentId: null,
       targets: [{ identity: 'document:doc-1', fingerprint: 'fingerprint-1' }],
       idempotencyKey: 'recover-1',

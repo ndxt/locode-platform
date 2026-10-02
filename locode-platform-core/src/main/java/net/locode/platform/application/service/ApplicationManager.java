@@ -34,7 +34,7 @@ public interface ApplicationManager {
     /**
      * 2. 修改应用基本信息
      */
-    void updateApplicationInfo(ApplicationInfo applicationInfo, UserInfo currentUser);
+    void updateApplicationInfo(ApplicationInfo applicationInfo, String expectedGeneration, UserInfo currentUser);
 
     /**
      * 3. 删除应用
@@ -50,7 +50,7 @@ public interface ApplicationManager {
      * 6. 修改应用前端相关配置信息
      */
     void updateApplicationFrontendConfig(String applicationId, JSONObject appSetUp,
-                                         Long expectedProjectRevision, UserInfo currentUser);
+                                                 Long expectedProjectRevision, String expectedGeneration, UserInfo currentUser);
 
     /**
      * 7. 更换应用负责人（项目经理）

@@ -62,6 +62,8 @@ describe('concurrent React module saves', () => {
       const request = vi.fn(async (path: string, options?: LocodeRequestOptions) => {
         if (path.endsWith('/snapshot'))
           return {
+            generation: '0',
+            projectRevision: '0',
             applicationId: projectId,
             mode: 'v2',
             revision: String(revision),
@@ -80,7 +82,14 @@ describe('concurrent React module saves', () => {
             },
           };
         if (path.endsWith('/changes'))
-          return { mode: 'v2', revision: String(revision), changes: [], resetRequired: false };
+          return {
+            generation: '0',
+            projectRevision: '0',
+            mode: 'v2',
+            revision: String(revision),
+            changes: [],
+            resetRequired: false,
+          };
         if (path.startsWith('/page/info/draft/')) return draft();
         if (path.endsWith('/contents:batch'))
           return {
@@ -109,6 +118,8 @@ describe('concurrent React module saves', () => {
           commits.push(command);
           revision += 1;
           return {
+            generation: '0',
+            projectRevision: '0',
             status: 'committed',
             applicationId: projectId,
             operationId: command.operationId,

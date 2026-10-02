@@ -34,6 +34,9 @@ Offline `menuRoleGrants` defaults to `[]`; confirmed roles must be real.
 - Follow the contract's hierarchy, unique ids, permission keys, and consistent status/visibility.
 - Reuse authorization for the current agreed work; read back uncertain commits before another write.
   A menu save does not prove page runtime access or API permission; verify those separately.
+- Keep the original project generation captured by list/review through staging and commit. A newer
+  generation closes the current session's write path; preserve the staged menu intent and review in
+  a new session. Never obtain a fresh generation just to resend an older menu operation.
 - Before finalizing, read `references/checklist.md` and `references/validation-rules.md`.
   Live menus use tool validation and backend readback, never a local menu-file validator.
 - For real local offline files run

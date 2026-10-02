@@ -2,7 +2,7 @@
 
 本文依据 2026 年 10 月 2 日的仓库代码，设计项目 Git 保存与恢复、应用发布版本标记、版本 ZIP 导出，以及开发中整体/部分内容导出和选择性追加导入。范围为项目设计、过程文档、租户资源引用、模块角色与权限配置。组织用户、用户角色分配、流程实例、文件实体和业务库数据不纳入本期。用户已确认按计划推进；S01 的冻结合同见 [归档与接口](s01-archive-and-api-contract.md)，实际完成情况见 [实施进度](../process/project-version-and-release-progress.md)。方案确认不表示相关运行功能已经完成或验证。
 
-用户明确现有 Git/版本接口未实际投入使用、没有其他调用，因此以本次目标直接重构两组接口，废弃接口及其旧合同一起删除，不维护旧路由、旧包或旧行为兼容分支。满足目标的领域 codec、Git 操作和身份转换能力优先改造复用；不满足的实现直接替换。内部旧调用与相应测试、技能、文档同步更新，不能成为保留旧接口的理由。其他正在使用的领域接口及用户数据仍按当前必要行为保护。
+用户明确现有 Git/版本接口未实际投入使用、没有其他调用，因此以本次目标直接重构两组接口，废弃接口及其旧合同一起删除，不维护旧路由、旧包或旧行为兼容分支。满足目标的 Git 操作、原生数据读取和导入身份转换能力优先改造复用；不满足的实现直接替换。内部旧调用与相应测试、技能、文档同步更新，不能成为保留旧接口的理由。其他正在使用的领域接口及用户数据仍按当前必要行为保护。
 
 本次修订依据用户确认：不实现 SSH，只支持 HTTP/HTTPS 与 Token；`workspace/` 内保持 IDE 文件树原样；一期优先完成主链路，加入开发中复用其他项目功能模块的整体/部分导出和部分追加导入，低频高级能力列入二期。Git 保存、同项目恢复及发布快照仍为全量，导出/导入的选择不改变 Git 版本范围。实施计划保留各步骤工作量粗估并重估新增内容。
 
@@ -24,7 +24,7 @@
 
 ## 一期与二期范围
 
-一期减少功能组合和自动化机制，不减少 1 至 4 类的归档完整性。复用现有领域 codecs、workspace 事务、Git 基础和前端工作台，只增加主链路必须的合同与校验。
+一期减少功能组合和自动化机制，不减少 1 至 4 类的归档完整性。复用现有领域数据读取、workspace 事务、Git 基础和前端工作台，只增加主链路必须的合同与校验。
 
 | 能力 | 一期交付 | 二期再考虑 |
 | --- | --- | --- |
@@ -146,7 +146,7 @@ React 源码和文档正文属于设计内容，必须导出；文件库中的�
 
 ### 文件目录
 
-`workspace/` 内严格保持 IDE 文件树的目录层次、文件名称和位置，不按页面、接口、流程或文档类型重新分组。例如，IDE 的“订单业务”目录里混放需求、页面、接口和流程，Git 中也在同一个“订单业务”目录下。文件规范扩展名及 React 辅助源码仍按既有 codec 规则生成。
+`workspace/` 内严格保持 IDE 文件树的目录层次、文件名称和位置，不按页面、接口、流程或文档类型重新分组。例如，IDE 的“订单业务”目录里混放需求、页面、接口和流程，Git 中也在同一个“订单业务”目录下。数据库中的设计、文档和配置直接序列化为原生 JSON；不转换页面、接口或流程格式，不拆 React 源码和 modules。原生正文中的 Markdown、源码、字符串、null 和业务数组保留。目录层次和显示名称按 IDE 树定位，JSON 文件使用明确的 JSON 扩展名。
 
 **代码现状：** `WorkspaceFilePaths.paths` 按节点的 parentId、name 和 fileType 计算相对路径，`WorkspaceArchive.prepare` 直接使用该路径；现有正文导出已经按 workspace 树组织，当前还没有本方案新增的外层 `workspace/` 前缀。上一版按类型分组的目录只是示例，容易造成误解，本次改用业务目录示例。
 
@@ -156,22 +156,19 @@ React 源码和文档正文属于设计内容，必须导出；文件库中的�
 project-manifest.json
 workspace/
   订单业务/
-    订单需求.md
+    订单需求.document.json
     订单.page.json
     提交订单.api.json
     订单审批.flow.json
     订单模型.ontology.json
   报表中心/
-    销售报表.page.tsx
-    销售报表.modules/src/main.tsx
+    销售报表.page.json
     查询销售.api.json
   公共资料/
     业务库.db.json
 .locode/
   workspace.json
-  artifact-index.json
   application.json
-  documents/singletons/testStats.json
   documents/supplemental/<docType>/<portableKey>.json
   orphans/<kind>/<portableKey>/...
   design/tables/draft/<portableKey>.json
@@ -195,11 +192,11 @@ workspace/
 
 系统目录是建议，不要求每个包都有全部侧文件。DRAFT 以当前开发内容为主，不保存页面/API/流程的全部正式历史；补齐本项目全部未删除且没有草稿的最新有效正式定义，不以是否被配置引用作为收集条件；旧版本只按必要精确依赖补充，并保留必要表基线。RELEASE 的可见页面/API/流程取正式定义，表取正式元数据；无独立发布机制的配置与文档按冻结时点标为 `current`。模块、角色、数据范围等一期使用聚合 JSON 文件，复用现有导出逻辑，不为了逐对象文件拆分增加一套存储模型。
 
-`.locode/workspace.json` 是工作区结构唯一正文，保留有效扩展字段、排序、空目录、tombstone、来源身份信息；临时 UI 状态和浏览器 outbox 不归档。文件索引保存稳定工件身份、领域元信息、当前路径与正文关联。singleton workspace 不再重复作为普通文档导出。
+`.locode/workspace.json` 保存数据库中的原生 ApplicationDocument，docContent 保留原属性形态。采集器读取其中的树以确定目录路径；Git 保存与读取不重组文档正文。manifest 记录对象、真实主键、文件位置和状态，singleton workspace 不重复导出。浏览器本地 outbox 不在数据库归档范围；导入或恢复落库时重新生成目标同步控制状态，不能重放来源待执行命令。testStats 是可重新计算的开发测试统计缓存，明确记录为排除项；测试设计仍归档。
 
-缺文件节点的数据库对象放 `orphans`，内容仍由同一个领域 codec 编码。活动草稿恢复时须在预检中明确修复到目标现有目录或根目录并保证对象/节点一致；仅正式基线不强制创建活动节点。修复使目录结构不同于来源异常数据时，报告该差异，不宣称目录按字节恢复。不得为修复目录改变业务 ID 或静默覆盖同名文件。合法过程文档缺节点也不能被排除。
+缺文件节点的数据库对象放 `orphans`，内容同样直接使用原生数据库 JSON。活动草稿恢复时须在预检中明确修复到目标现有目录或根目录并保证对象/节点一致；仅正式基线不强制创建活动节点。修复使目录结构不同于来源异常数据时，报告该差异，不宣称目录按字节恢复。不得为修复目录改变业务 ID 或静默覆盖同名文件。合法过程文档缺节点也不能被排除。
 
-固定目录采用稳定 portableKey 命名，名称变化不改变身份。workspace 路径使用真实目录名称和既有扩展名规则；同一路径在 Windows 大小写折叠后冲突、文件与目录冲突、保留系统目录名冲突均在预检时报错。
+固定目录采用稳定 portableKey 命名，名称变化不改变身份。workspace 路径使用真实目录名称、文件显示名称及原生 JSON 扩展名；同一路径在 Windows 大小写折叠后冲突、文件与目录冲突、保留系统目录名冲突均在预检时报错。
 
 ### Manifest 与对象索引
 
@@ -223,13 +220,13 @@ workspace/
 
 包内不存自身 Git commitId，避免生成提交哈希时出现自引用。commit、tag 与版本记录的关系保存在 Git 提交/tag 元信息和数据库中；ZIP 下载响应可单独返回来源 commit。全包摘要覆盖全部侧文件，不能只校验 workspace 文件。
 
-`artifact-index.json` 可继续承载编辑器工件的可逆领域元信息，但不得与 manifest 各存一份独立事实；manifest 引用该索引，读取器统一检查两者的对象集合、状态与路径对应关系。
+不再创建 artifact-index 或页面/接口/流程格式转换封套。每个 definition 直接指向原生 JSON 文件或聚合文件中的原生条目；Git 存储只处理文本字节，获取固定提交返回同一文件树。跨项目导入才解析原生正文并替换明确的主键及引用。
 
 ### 可重复生成与完整性
 
 JSON 对象键、对象集合、文件列表按契约排序；有业务意义的数组顺序原样保留。使用 UTF8；生成规范 JSON 使用 LF 与固定格式，原始源码、Markdown 和原生正文保留原字节换行；不把查询返回顺序或当前时间写进业务正文。contentDigest 覆盖 snapshotType、packageScope、规范化 selection、files 清单、objects、dependencies、coverage 和来源项目身份，全部侧文件字节通过清单内 SHA256 校验；捕获封套不影响业务摘要。读取时同时核对 manifest 结构、各文件摘要和记录中的 contentDigest。一期不增加独立封套摘要和 ZIP 缓存键体系，相同业务内容复用已有快照/提交。
 
-路径校验拒绝绝对路径、盘符、`..`、符号链接、大小写重名及重复 ZIP entry。manifest 精确列出包内容，不接受多余未知文件；未知格式版本、缺失领域适配器或不支持的工件必须阻断，不能跳过后继续导入。每个文件摘要只证明内容一致，不能证明来源可信，写入仍需权限和领域校验。
+路径校验拒绝绝对路径、盘符、`..`、符号链接、大小写重名及重复 ZIP entry。manifest 精确列出包内容，不接受多余未知文件；清单结构、路径、字节数和摘要不符时阻断。Git 保存与读取不调用业务格式转换器；导入执行另外验证原生字段、领域归属、必需引用与目标权限，不满足时不能跳过后报告成功。每个文件摘要只证明内容一致，不能证明来源可信，写入仍需权限和领域校验。
 
 ## Git 配置和仓库操作
 
@@ -433,7 +430,7 @@ workspace 使用“目标现状＋本次选中增量”提交：在目标目录�
 
 包解析和引用扫描按文件字节数及引用边数各做有限次遍历，内存索引预期约为 O(对象数加引用数)，正文处理预期约为 O(总字节数)，不采用“每个 ID 反复扫描整个 JSON”的方案。目标 DB 查询按对象类型批量加载，分批大小受数据库参数上限约束；来源映射有唯一索引。
 
-现有引用转换已经是结构化递归，本轮没有发现版本主链路仍在按 UUID 全文 `replaceAll`。可证瓶颈是 `WorkspaceVersionArtifacts.plan:150–161` 每工件扫描映射和全部 nodes/tombstones，`export:103–104`、`stampSources:47–48` 反向扫描来源，以及 `findSource/assertTarget:206–227` 的逐工件查询。应建立反向索引和批量查询，消除这些 O(N²) 与 N+1 成本。
+前期引用转换的审计证据中，没有发现版本主链路按 UUID 全文 `replaceAll`。已经删除的前期实现的瓶颈是 `WorkspaceVersionArtifacts.plan:150–161` 每工件扫描映射和全部 nodes/tombstones，`export:103–104`、`stampSources:47–48` 反向扫描来源，以及 `findSource/assertTarget:206–227` 的逐工件查询。应建立反向索引和批量查询，消除这些 O(N²) 与 N+1 成本。
 
 一期用 TestDB 和 100/1000 对象样例检查明显扫描瓶颈、查询次数、总耗时与包限额，复用当前测试能力，不建设专项基准平台。10000 对象、超大包、峰值内存和长历史缓存专项放二期；若 TestDB 实际规模已超一期验证范围，必须在验收时补测，不能忽略真实规模。
 
@@ -441,36 +438,38 @@ workspace 使用“目标现状＋本次选中增量”提交：在目标目录�
 
 保留两个业务控制器职责：`GitVersionController` 管全量项目 Git 保存、历史、差异、恢复；`ApplicationVersionController` 管正式版本发布/下载，以及独立的开发内容交换预检、导出和上传导入。后者复用归档/导入服务，不要求开发交换先配置 Git 或存在应用版本记录。控制器使用可信项目上下文和 DTO，不能接受整个 PO 让调用者设置状态、路径、创建人或 commit；一期不为交换另外建立一套导入控制器和算法。
 
-建议抽取 `ProjectSnapshotManager` 负责范围收集和归档，`ProjectImportManager` 负责计划及事务导入，`GitRepoManager` 负责 Git 基础动作，`ApplicationVersionManager` 负责编排发布与版本记录。领域编解码器和引用适配器分别由对应模块维护，避免把所有逻辑继续堆在版本 Manager 中。
+建议抽取 `ProjectSnapshotManager` 负责范围收集和归档，`ProjectImportManager` 负责计划及事务导入，`GitRepoManager` 负责 Git 基础动作，`ProjectReleaseManager` 负责编排发布与版本记录。原生字段和引用适配器分别由对应模块维护，避免把所有逻辑继续堆在版本 Manager 中。
 
-| 控制器 | 建议方法与路径 | 核心输入与输出 |
+| 控制器 | 当前方法与路径（待实现项明确标记） | 核心输入与输出 |
 | --- | --- | --- |
 | Git | `GET /app/git/{applicationId}/config` | 脱敏配置及 configRevision |
 | Git | `PUT /app/git/{applicationId}/config` | 配置 DTO、预期 revision、秘密变更动作 |
-| Git | `POST /app/git/{applicationId}/connection-tests` | 已保存配置或受保护临时配置；验证读取和权限元信息，写入待首次受控推送验证，不造测试提交 |
+| Git | `POST /app/git/{applicationId}/connection-tests` | 无 body，仅测试已保存配置；只读 ls-remote，写入待首次受控推送验证，不造测试提交 |
 | Git | `GET /app/git/{applicationId}/status` | DB revision、generation、本地和远端 ref、待同步状态 |
-| Git | `POST /app/git/{applicationId}/snapshot-plans` | 返回范围统计、诊断、contentDigest、预期父提交与 planId |
-| Git | `POST /app/git/{applicationId}/snapshots` | planId、说明、expectedRevision、expectedHead、idempotencyKey；同步执行，返回 operationId 和结果 |
-| Git | `GET /app/git/{applicationId}/commits` | 分页、分支、时间过滤；返回完整 SHA 与摘要 |
+| Git | `POST /app/git/{applicationId}/snapshot-plans` | 无 body；返回范围统计、诊断、contentDigest、expectedRevision/expectedGeneration/expectedHead/configRevision 与 planId/fingerprint |
+| Git | `POST /app/git/{applicationId}/snapshots` | 必需 planId/fingerprint/expectedRevision/expectedGeneration/expectedHead/idempotencyKey；可选 note/configRevision；同步执行，返回持久回执 |
+| Git | `GET /app/git/{applicationId}/commits` | limit（默认 30），固定当前研发分支；返回完整 SHA 与摘要数组，不提供时间过滤或游标 |
 | Git | `GET /app/git/{applicationId}/commits/{commitId}` | manifest、覆盖清单、文件树 |
-| Git | `GET /app/git/{applicationId}/diffs` | 固定提交的文件增删改与文本 diff；高级领域比较不在一期 |
-| Git | `POST /app/git/{applicationId}/restore-plans` | commitId；固定全项目开发态，返回新增修改删除、绑定冲突与 fingerprint |
-| Git | `POST /app/git/{applicationId}/restores` | planId、fingerprint、目标 revision、确认选项与幂等键 |
-| Git | `POST /app/git/{applicationId}/syncs` | 已冻结 operationId；只补同步，不重采集 |
-| Version | `POST /app/version/{applicationId}/release-plans` | 标签、说明；正式来源清单与依赖诊断 |
-| Version | `POST /app/version/{applicationId}/releases` | planId、fingerprint、标签、幂等键；同步执行并返回 operationId |
-| Version | `GET /app/version/{applicationId}/releases` | 分页列表，含 tag、commit、digest、发布/待同步状态 |
+| Git | `GET /app/git/{applicationId}/commits/{commitId}/files` | path 为清单内相对路径；返回 path/text 原始文本，不转换业务格式 |
+| Git | `GET /app/git/{applicationId}/diffs` | oldCommit/newCommit 为完整 SHA；返回文件增删改 diff 数组，高级领域比较不在一期 |
+| Git（待实现） | 后续 restore-plans | 固定全项目开发态；当前 Controller 无该 endpoint，完整原键 apply/写门禁后才冻结公开请求 |
+| Git（待实现） | 后续 restores | 当前无可执行 FULL RESTORE 命令、endpoint 或成功占位实现 |
+| Version | `POST /app/version/{applicationId}/release-plans` | 必需 versionLabel，可选 note；正式来源清单与依赖诊断，标签固定在计划内 |
+| Version | `POST /app/version/{applicationId}/releases` | 必需 planId/fingerprint/expectedRevision/expectedGeneration/idempotencyKey；可选原 expectedHead/configRevision；不接受执行时新标签/说明 |
+| Version | `GET /app/version/{applicationId}/releases` | limit（默认 30）限制的数组，含 tag、commit、digest、发布/待同步状态 |
 | Version | `GET /app/version/{applicationId}/releases/{versionId}` | 归属校验后的版本详情 |
 | Version | `GET /app/version/{applicationId}/releases/{versionId}/archive` | 授权 ZIP 文件响应及摘要 |
 | Version | `GET /app/version/{applicationId}/export-sources` | sourceType=CURRENT/RELEASE、可选 versionId；可信文件树/节点与补充对象 keys、来源 revision 或固定 commit、状态和权限诊断 |
 | Version | `POST /app/version/{applicationId}/export-plans` | sourceType=CURRENT/RELEASE、来源 revision 或 versionId、ALL/SELECTED、节点/对象 keys；冻结实际范围、依赖、摘要和 planId |
 | Version | `GET /app/version/{applicationId}/exports/{planId}/archive` | 按计划下载整体或部分交换 ZIP，不能重新采样；不写 Git/应用版本记录 |
 | Version | `POST /app/version/{applicationId}/uploads` | multipart 文件；uploadId、基础校验报告、可选择对象树及依赖 |
-| Version | `POST /app/version/{applicationId}/import-plans` | 当前目标 uploadId、ALL/SELECTED、节点/对象 keys、目标目录、模块/资源绑定及明确对象更新选择 |
-| Version | `POST /app/version/{applicationId}/imports` | planId、fingerprint、expectedRevision、幂等键；返回 operationId 和结果 |
+| Version | `POST /app/version/{applicationId}/import-plans` | 完整白名单：uploadId/selection/targetDirectoryId/moduleBindings/resourceBindings/confirmedUpdateKeys/expectedRevision/expectedGeneration；实际目标 PK 与授权必须预检 |
+| Version | `POST /app/version/{applicationId}/imports` | 完整五字段 body：planId/fingerprint/expectedRevision/expectedGeneration/idempotencyKey；返回 operationId 和结果 |
 | Version | `GET /app/version/{applicationId}/operations?idempotencyKey=...` | 按客户端已知的原幂等键找回操作及结果，仍校验实际用户和项目归属 |
 | Version | `GET /app/version/{applicationId}/operations/{operationId}` | 原操作阶段、结果、错误及是否可以核对/重试 |
-| Version | `POST /app/version/{applicationId}/operations/{operationId}/retries` | 核对既定副作用后仅补原操作未完成步骤 |
+| Version | `POST /app/version/{applicationId}/operations/{operationId}/retries` | 无 body；原 creator 核对既定副作用后仅补 SNAPSHOT/RELEASE/IMPORT 原操作缺项，FULL RESTORE 待实现 |
+
+这些路由使用各自独立白名单 body，没有 commandType/operationType 请求字段或泛 EXECUTE endpoint。机器合同与合成请求 fixture 按 endpoint 的 schema definition 校验，FULL RESTORE 不加入当前可执行向量。
 
 plan、operation 和 upload 均绑定实际用户、租户、目标项目与输入摘要，plan/upload 另有有效期，执行计划还绑定目标 revision。导出先读 export-sources 的可信选择树，再携来源 revision 或固定版本做计划；CURRENT 已变化则重新读取，RELEASE 的树来自该 commit，不能借当前 IDE 文件树裁剪旧版本。导出计划绑定来源 revision 或固定版本；导入 fingerprint 另覆盖所选 typed keys、依赖闭包、目标目录、模块/资源映射和明确更新选择，改变任何一项必须重新预检。一期 uploadId 仅供当前目标使用，其他项目重新上传同一个 ZIP。权限或预检内容变化后失效，客户端不能修改计划目标 ID；包内源 applicationId 不产生目标授权。
 
@@ -541,3 +540,9 @@ IDE 左侧新增“版本与发布（git）”，放在 Issues 任务跟踪下�
 第 5/6 类不变断言在创建测试目标、准备 fixtures 后建立基线，检查版本操作没有覆盖或删除既有记录；正常登录、操作审计和新版本操作回执的必要增量单独记录，不要求系统在测试期间所有表行数绝对静止。
 
 业务规则已确认，按计划逐会话实施并记录真实检查结果。S01 交付合同、schema 与合成验证向量；其通过不代表采集、恢复、发布、导入或 TestDB 已验收，具体证据和下一步入口统一记录在实施进度中。
+
+## 用户进一步收口：Git 原生正文（2026-10-02）
+
+原生 JSON 对象写为归档文本时统一使用 `JSON.toJSONString(obj, JSONWriter.Feature.WriteMapNullValue, JSONWriter.Feature.PrettyFormat)`，页面、接口、流程、workspace 中所有 JSON 文档、表结构与元数据、配置、资源侧文件与 manifest 都按多行缩进输出，便于 Git 按行查看差异。这仅改变 JSON 文本排版，不转换对象结构；字段内原本存储的字符串仍原样保留，不额外解析或改写。正文只在采集时序列化一次，Git 保存/读取和 ZIP 读写原样传递字节。摘要、复合键和幂等指纹继续采用确定性的紧凑 canonical JSON，不能把它们当作归档正文输出。
+
+用户明确本次是全新开发，以当前实际数据库格式为准，不维护历史样例/格式兼容。Git 保存与获取只执行数据库 JSON 与文本之间的序列化/反序列化及原字节存储，不经过页面、接口、流程的业务格式转换器，不拆分源码/modules，不做主键替换。原主键与属性保存在原生正文；manifest 仅提供文件定位、内容状态、选择、引用和完整性信息。恢复同来源原生数据时不改主键，跨项目追加导入才分配目标主键并转换声明引用。测试样例随当前合同直接更新，删除不再使用的转换实现；不增加格式版本分支或兼容 reader。

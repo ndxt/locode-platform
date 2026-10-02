@@ -1,0 +1,263 @@
+package net.locode.platform.application.service.impl;
+
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
+import jakarta.persistence.Column;
+import jakarta.persistence.Id;
+import net.locode.platform.application.dao.ApplicationInfoDao;
+import net.locode.platform.application.dao.ApplicationVersionDao;
+import net.locode.platform.application.dao.ApplicationVersionOperationDao;
+import net.locode.platform.application.dto.ProjectArchivePackage;
+import net.locode.platform.application.dto.ProjectSnapshotRequest;
+import net.locode.platform.application.po.ApplicationInfo;
+import net.locode.platform.application.po.ApplicationVersion;
+import net.locode.platform.application.po.ApplicationVersionOperation;
+import net.locode.platform.application.service.ApplicationVersionOperationManager;
+import net.locode.platform.application.service.GitRepoManager;
+import net.locode.platform.application.service.ProjectSnapshotManager;
+import net.locode.platform.application.service.ProjectVersionArtifactManager;
+import net.locode.platform.application.utils.GitConfigValidator;
+import net.locode.platform.application.utils.ProjectArchiveIO;
+import net.locode.platform.application.utils.ProjectArchiveSupport;
+import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.system.po.UserInfo;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
+import org.springframework.transaction.interceptor.TransactionInterceptor;
+
+import java.io.IOException;
+import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+
+/** Real platform/journal/version SQL and transaction boundaries; Git transport is the external seam. */
+class ProjectReleaseManagerH2Test {
+    private static final String IDENTITY = "ABCDEFGHIJKLMNOPQRSTUV", REPOSITORY = "b".repeat(64), COMMIT = "c".repeat(40), TAG = "d".repeat(40);
+
+    @Test void releaseFinalizesVersionAndReceiptAndRedeliveryNeverResamples() throws Exception {
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            Environment env = environment(); JSONObject command = env.command("1.0.0");
+            JSONObject receipt = env.manager.execute("app", command, env.user);
+            Assertions.assertEquals("SUCCEEDED", receipt.getString("state"));
+            ApplicationVersionOperation operation = env.operations.getObjectById(receipt.getString("operationId"));
+            ApplicationVersion version = env.versions.findByOperation(operation.getOperationId(), false);
+            Assertions.assertEquals("RELEASED", version.getReleaseState()); Assertions.assertNotNull(version.getReleaseTime());
+            Assertions.assertEquals(COMMIT, version.getGitCommitId()); Assertions.assertEquals(TAG, version.getTagObjectId());
+            Assertions.assertEquals(version.getAppVersionId(), operation.getResultJson().getString("versionId"));
+            Assertions.assertTrue(operation.getResultJson().getBooleanValue("remoteVerified"));
+            env.jdbc.update("update F_APPLICATION_INFO set PROJECT_REVISION=4,GENERATION=8 where APPLICATION_ID='app'");
+            Mockito.when(env.snapshots.capture(Mockito.anyString(), Mockito.any(), Mockito.any())).thenThrow(new AssertionError("Redelivery must not capture DB"));
+            ((Map<?, ?>) ReflectionTestUtils.getField(env.manager, "plans")).clear();
+            Assertions.assertEquals(receipt, env.manager.execute("app", command, env.user));
+            Assertions.assertEquals(1, env.jdbc.queryForObject("select count(*) from F_APPLICATION_VERSION", Integer.class));
+            Assertions.assertEquals(1, env.jdbc.queryForObject("select count(*) from F_APPLICATION_VERSION_OPERATION", Integer.class));
+            JSONObject different = JSONObject.parseObject(command.toJSONString()); different.put("fingerprint", "e".repeat(64));
+            Assertions.assertThrows(com.centit.support.common.ObjectException.class, () -> env.manager.execute("app", different, env.user));
+            Mockito.verify(env.git, Mockito.times(1)).createSnapshotCommit(Mockito.any(), Mockito.anyMap(), Mockito.anyString(), Mockito.isNull(), Mockito.anyString(), Mockito.anyString());
+        }
+    }
+
+    @Test void tagPushFailureKeepsLocalEvidenceAndRetryUsesOnlyFrozenPackage() throws Exception {
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            Environment env = environment(); env.failTag.set(true);
+            JSONObject receipt = env.manager.execute("app", env.command("2.0.0"), env.user);
+            Assertions.assertEquals("NEEDS_REVIEW", receipt.getString("state")); Assertions.assertEquals("BRANCH_PUSHED", receipt.getString("phase"));
+            ApplicationVersionOperation original = env.operations.getObjectById(receipt.getString("operationId"));
+            Assertions.assertEquals(COMMIT, original.getCheckpointJson().getString("commitId"));
+            Assertions.assertEquals(TAG, original.getCheckpointJson().getString("tagObjectId"));
+            Assertions.assertEquals("SYNC_PENDING", env.versions.findByOperation(original.getOperationId(), false).getReleaseState());
+            Mockito.when(env.snapshots.capture(Mockito.anyString(), Mockito.any(), Mockito.any())).thenThrow(new AssertionError("Retry must not capture DB"));
+            ((Map<?, ?>) ReflectionTestUtils.getField(env.manager, "plans")).clear();
+            JSONObject complete = env.manager.retry("app", original.getOperationId(), env.user);
+            Assertions.assertEquals("SUCCEEDED", complete.getString("state"));
+            Assertions.assertEquals("RELEASED", env.versions.findByOperation(original.getOperationId(), false).getReleaseState());
+            Mockito.verify(env.snapshots, Mockito.times(2)).capture(Mockito.eq("app"), Mockito.argThat(request -> request.snapshotType() == ProjectSnapshotRequest.SnapshotType.RELEASE), Mockito.same(env.user));
+            Mockito.verify(env.git, Mockito.times(1)).createAnnotatedTag(Mockito.any(), Mockito.anyString(), Mockito.anyString(), Mockito.anyString(), Mockito.anyString());
+            Mockito.verify(env.artifacts, Mockito.times(1)).read(original.getArtifactKey(), original.getContentDigest());
+        }
+    }
+
+    @Test void changedConfigurationBlocksRetryBeforeReadingOrWritingArtifacts() throws Exception {
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            Environment env = environment(); env.failTag.set(true);
+            JSONObject receipt = env.manager.execute("app", env.command("3.0.0"), env.user);
+            env.jdbc.update("update F_APPLICATION_INFO set GIT_CONFIG_REVISION=2 where APPLICATION_ID='app'");
+            Assertions.assertThrows(com.centit.support.common.ObjectException.class, () -> env.manager.retry("app", receipt.getString("operationId"), env.user));
+            Mockito.verify(env.artifacts, Mockito.never()).read(Mockito.anyString(), Mockito.anyString());
+            Assertions.assertEquals("NEEDS_REVIEW", env.operations.getObjectById(receipt.getString("operationId")).getOperationState());
+        }
+    }
+
+    @Test void anotherAuthorizedDeveloperDownloadsFixedHistoricalRepositoryWithoutCredentials() throws Exception {
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            Environment env = environment(); JSONObject receipt = env.manager.execute("app", env.command("4.0.0"), env.user);
+            ApplicationVersion version = env.versions.findByOperation(receipt.getString("operationId"), false);
+            JSONObject newConfig = GitConfigValidator.defaults(IDENTITY); newConfig.put("enabled", true); newConfig.put("repositoryUrl", "https://git.example/other/repository.git");
+            env.jdbc.update("update F_APPLICATION_INFO set GIT_CONFIG=?,GIT_CONFIG_REVISION=2 where APPLICATION_ID='app'", newConfig.toJSONString());
+            Mockito.when(env.git.repositoryKey(Mockito.any())).thenAnswer(invocation -> ((ApplicationInfo) invocation.getArgument(0)).getGitConfig().getString("repositoryUrl").contains("/other/") ? "e".repeat(64) : REPOSITORY);
+            UserInfo developer = new UserInfo(); developer.setUserCode("other-developer");
+            Mockito.clearInvocations(env.git);
+            ProjectArchivePackage historical = env.manager.getReleasedArchive("app", version.getAppVersionId(), developer);
+            Assertions.assertEquals(version.getContentDigest(), historical.manifest().getString("contentDigest"));
+            Mockito.verify(env.git).readCommit(Mockito.argThat(app -> "https://git.example/group/repository.git".equals(app.getGitConfig().getString("repositoryUrl"))
+                && !app.getGitConfig().containsKey("tokenCiphertext")), Mockito.eq(COMMIT));
+            Mockito.verify(env.git, Mockito.never()).getRemoteStatus(Mockito.any());
+        }
+    }
+
+    @Test void reservedLabelsAndInvalidFormalArchivesDoNotCreateOperations() throws Exception {
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            Environment env = environment(); env.manager.execute("app", env.command("5.0.0"), env.user);
+            Assertions.assertThrows(com.centit.support.common.ObjectException.class, () -> env.manager.plan("app", JSONObject.of("versionLabel", "5.0.0"), env.user));
+            JSONObject draft = env.archive.manifest(); draft.put("snapshotType", "DRAFT");
+            Mockito.when(env.snapshots.capture(Mockito.anyString(), Mockito.any(), Mockito.any())).thenReturn(ProjectArchiveIO.prepare(new ProjectArchivePackage(draft, env.archive.files())));
+            Assertions.assertThrows(com.centit.support.common.ObjectException.class, () -> env.manager.plan("app", JSONObject.of("versionLabel", "6.0.0"), env.user));
+            Assertions.assertEquals(1, env.jdbc.queryForObject("select count(*) from F_APPLICATION_VERSION_OPERATION", Integer.class));
+        }
+    }
+
+    @Test void equalFormalBusinessContentReusesCommitDespiteNewCaptureEnvelopeAndCreatesNewTag() throws Exception {
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            Environment env = environment(); JSONObject first = env.manager.execute("app", env.command("7.0.0"), env.user);
+            JSONObject newEnvelope = env.archive.manifest(); newEnvelope.put("createdAt", "2030-01-01T00:00:00Z"); newEnvelope.put("createdBy", "new-capture-author");
+            Mockito.when(env.snapshots.capture(Mockito.anyString(), Mockito.any(), Mockito.any())).thenReturn(ProjectArchiveIO.prepare(new ProjectArchivePackage(newEnvelope, env.archive.files())));
+            JSONObject second = env.manager.execute("app", env.command("7.0.1"), env.user);
+            Assertions.assertEquals("SUCCEEDED", second.getString("state"));
+            ApplicationVersionOperation original = env.operations.getObjectById(first.getString("operationId")), later = env.operations.getObjectById(second.getString("operationId"));
+            Assertions.assertNotEquals(original.getOperationId(), later.getOperationId());
+            Assertions.assertEquals(COMMIT, later.getResultJson().getString("commitId")); Assertions.assertTrue(later.getResultJson().getBooleanValue("noChange"));
+            Assertions.assertNotEquals(original.getResultJson().getString("tagName"), later.getResultJson().getString("tagName"));
+            Mockito.verify(env.git, Mockito.times(1)).createSnapshotCommit(Mockito.any(), Mockito.anyMap(), Mockito.anyString(), Mockito.isNull(), Mockito.anyString(), Mockito.anyString());
+            Mockito.verify(env.git, Mockito.times(2)).createAnnotatedTag(Mockito.any(), Mockito.anyString(), Mockito.anyString(), Mockito.anyString(), Mockito.anyString());
+        }
+    }
+
+    @Test void remoteVerifiedFinalDbFailureCanFinalizeAfterBranchMovesButChangedRemoteTagBlocksIt() throws Exception {
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            Environment env = environment(); ApplicationVersionDao flaky = Mockito.spy(env.versions); AtomicBoolean failFinal = new AtomicBoolean(true);
+            Mockito.doAnswer(invocation -> {
+                ApplicationVersion value = invocation.getArgument(0);
+                if ("RELEASED".equals(value.getReleaseState()) && failFinal.getAndSet(false)) throw new IllegalStateException("Synthetic final DB failure");
+                return invocation.callRealMethod();
+            }).when(flaky).compareAndSet(Mockito.any(), Mockito.anyString());
+            ReflectionTestUtils.setField(env.manager, "versionDao", flaky);
+            JSONObject receipt = env.manager.execute("app", env.command("8.0.0"), env.user);
+            String id = receipt.getString("operationId");
+            Assertions.assertEquals("NEEDS_REVIEW", receipt.getString("state")); Assertions.assertEquals("REMOTE_VERIFIED", receipt.getString("phase"));
+            Assertions.assertEquals("SYNC_PENDING", env.versions.findByOperation(id, false).getReleaseState());
+            Mockito.when(env.git.getRepositoryStatus(Mockito.any(), Mockito.anyString())).thenReturn(JSONObject.of("head", "e".repeat(40)));
+            Mockito.when(env.snapshots.capture(Mockito.anyString(), Mockito.any(), Mockito.any())).thenThrow(new AssertionError("Final DB repair must not capture"));
+            Mockito.when(env.git.getRemoteTagStatus(Mockito.any(), Mockito.anyString())).thenReturn(JSONObject.of("tagObjectId", "f".repeat(40), "commitId", COMMIT));
+            Assertions.assertThrows(com.centit.support.common.ObjectException.class, () -> env.manager.retry("app", id, env.user));
+            Assertions.assertEquals("NEEDS_REVIEW", env.operations.getObjectById(id).getOperationState());
+            Mockito.when(env.git.getRemoteTagStatus(Mockito.any(), Mockito.anyString())).thenReturn(JSONObject.of("tagObjectId", TAG, "commitId", COMMIT));
+            Mockito.clearInvocations(env.git);
+            Assertions.assertEquals("SUCCEEDED", env.manager.retry("app", id, env.user).getString("state"));
+            Assertions.assertEquals("RELEASED", env.versions.findByOperation(id, false).getReleaseState());
+            Mockito.verify(env.git, Mockito.never()).pushBranch(Mockito.any(), Mockito.anyString(), Mockito.anyString(), Mockito.any());
+            Mockito.verify(env.git, Mockito.never()).pushTag(Mockito.any(), Mockito.anyString(), Mockito.anyString(), Mockito.anyString());
+        }
+    }
+
+    private Environment environment() throws Exception {
+        DriverManagerDataSource data = new DriverManagerDataSource("jdbc:h2:mem:release_" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1", "sa", "");
+        JdbcTemplate jdbc = new JdbcTemplate(data);
+        for (Class<?> type : List.of(ApplicationInfo.class, ApplicationVersionOperation.class, ApplicationVersion.class)) schema(jdbc, type);
+        jdbc.execute("create unique index uk_operation_idempotency on F_APPLICATION_VERSION_OPERATION(TOP_UNIT,APPLICATION_ID,IDEMPOTENCY_KEY)");
+        jdbc.execute("create unique index uk_version_label on F_APPLICATION_VERSION(TOP_UNIT,APPLICATION_ID,VERSION_LABEL)");
+        jdbc.execute("create unique index uk_version_operation on F_APPLICATION_VERSION(OPERATION_ID)");
+        jdbc.execute("create unique index uk_version_tag on F_APPLICATION_VERSION(REPOSITORY_KEY,TAG_NAME)");
+        JSONObject config = GitConfigValidator.defaults(IDENTITY); config.put("enabled", true); config.put("repositoryUrl", "https://git.example/group/repository.git");
+        jdbc.update("insert into F_APPLICATION_INFO(APPLICATION_ID,TOP_UNIT,APP_STATUS,PROJECT_IDENTITY,PROJECT_REVISION,GENERATION,GIT_CONFIG_REVISION,GIT_CONFIG) values (?,?,?,?,?,?,?,?)",
+                "app", "tenant", "T", IDENTITY, 3L, 7L, 1L, config.toJSONString());
+        ApplicationInfoDao apps = new ApplicationInfoDao(); apps.setDataSource(data);
+        ApplicationVersionOperationDao operations = new ApplicationVersionOperationDao(); operations.setDataSource(data);
+        ApplicationVersionDao versions = new ApplicationVersionDao(); versions.setDataSource(data);
+        DataSourceTransactionManager transactions = new DataSourceTransactionManager(data);
+        ApplicationVersionOperationManagerImpl journal = new ApplicationVersionOperationManagerImpl();
+        ReflectionTestUtils.setField(journal, "applicationInfoDao", apps); ReflectionTestUtils.setField(journal, "operationDao", operations);
+        ProxyFactory proxy = new ProxyFactory(journal); proxy.setInterfaces(ApplicationVersionOperationManager.class);
+        proxy.addAdvice(new TransactionInterceptor(transactions, new AnnotationTransactionAttributeSource()));
+        ApplicationVersionOperationManager operationManager = (ApplicationVersionOperationManager) proxy.getProxy();
+        ProjectSnapshotManager snapshots = Mockito.mock(ProjectSnapshotManager.class); ProjectArchivePackage archive = archive();
+        Mockito.when(snapshots.capture(Mockito.anyString(), Mockito.any(), Mockito.any())).thenReturn(archive);
+        GitRepoManager git = Mockito.mock(GitRepoManager.class);
+        ProjectVersionArtifactManager artifacts = Mockito.mock(ProjectVersionArtifactManager.class);
+        Mockito.when(artifacts.write(Mockito.anyString(), Mockito.eq("release"), Mockito.any())).thenAnswer(invocation -> "operations/" + invocation.getArgument(0) + "/release.zip");
+        Mockito.when(artifacts.read(Mockito.anyString(), Mockito.eq(archive.manifest().getString("contentDigest")))).thenReturn(archive);
+        AtomicReference<String> local = new AtomicReference<>(), remote = new AtomicReference<>();
+        AtomicReference<JSONObject> tag = new AtomicReference<>(); AtomicBoolean failTag = new AtomicBoolean();
+        AtomicReference<Map<String, byte[]>> tree = new AtomicReference<>();
+        Mockito.when(git.repositoryKey(Mockito.any())).thenReturn(REPOSITORY);
+        Mockito.when(git.withRepositoryLock(Mockito.any(), Mockito.any())).thenAnswer(invocation -> ((Callable<?>) invocation.getArgument(1)).call());
+        Mockito.when(git.getRepositoryStatus(Mockito.any(), Mockito.anyString())).thenAnswer(invocation -> JSONObject.of("head", local.get()));
+        Mockito.when(git.getRemoteStatus(Mockito.any())).thenAnswer(invocation -> JSONObject.of("enabled", true, "releaseHead", remote.get()));
+        Mockito.when(git.createSnapshotCommit(Mockito.any(), Mockito.anyMap(), Mockito.anyString(), Mockito.any(), Mockito.anyString(), Mockito.anyString())).thenAnswer(invocation -> {
+            tree.set(invocation.getArgument(1)); local.set(COMMIT); return JSONObject.of("commitId", COMMIT);
+        });
+        Mockito.when(git.readCommit(Mockito.any(), Mockito.eq(COMMIT))).thenAnswer(invocation -> tree.get());
+        Mockito.when(git.readTag(Mockito.any(), Mockito.anyString())).thenAnswer(invocation -> tag.get() != null && invocation.getArgument(1).equals(tag.get().getString("tagName")) ? tag.get() : null);
+        Mockito.when(git.getRemoteTagStatus(Mockito.any(), Mockito.anyString())).thenAnswer(invocation -> tag.get());
+        Mockito.when(git.createAnnotatedTag(Mockito.any(), Mockito.anyString(), Mockito.anyString(), Mockito.anyString(), Mockito.anyString())).thenAnswer(invocation -> {
+            JSONObject evidence = JSONObject.of("tagName", invocation.getArgument(1), "commitId", COMMIT, "tagObjectId", TAG, "operationId", invocation.getArgument(3));
+            tag.set(evidence); return evidence;
+        });
+        Mockito.when(git.pushBranch(Mockito.any(), Mockito.anyString(), Mockito.eq(COMMIT), Mockito.any())).thenAnswer(invocation -> { remote.set(COMMIT); return JSONObject.of("remoteVerified", true); });
+        Mockito.when(git.pushTag(Mockito.any(), Mockito.anyString(), Mockito.eq(TAG), Mockito.eq(COMMIT))).thenAnswer(invocation -> {
+            if (failTag.getAndSet(false)) throw new IOException("Synthetic remote interruption");
+            return JSONObject.of("remoteVerified", true, "remoteTagObjectId", TAG, "remoteCommitId", COMMIT);
+        });
+        ProjectReleaseManagerImpl manager = new ProjectReleaseManagerImpl();
+        ReflectionTestUtils.setField(manager, "applicationInfoDao", apps); ReflectionTestUtils.setField(manager, "versionDao", versions); ReflectionTestUtils.setField(manager, "operationDao", operations);
+        ReflectionTestUtils.setField(manager, "operationManager", operationManager); ReflectionTestUtils.setField(manager, "snapshotManager", snapshots);
+        ReflectionTestUtils.setField(manager, "gitRepoManager", git); ReflectionTestUtils.setField(manager, "artifactManager", artifacts); ReflectionTestUtils.setField(manager, "transactionManager", transactions);
+        UserInfo user = new UserInfo(); user.setUserCode("creator");
+        return new Environment(jdbc, operations, versions, manager, snapshots, git, artifacts, user, archive, failTag);
+    }
+    private record Environment(JdbcTemplate jdbc, ApplicationVersionOperationDao operations, ApplicationVersionDao versions,
+        ProjectReleaseManagerImpl manager, ProjectSnapshotManager snapshots, GitRepoManager git, ProjectVersionArtifactManager artifacts,
+        UserInfo user, ProjectArchivePackage archive, AtomicBoolean failTag) {
+        JSONObject command(String label) throws Exception {
+            JSONObject plan = manager.plan("app", JSONObject.of("versionLabel", label, "note", "Release " + label), user);
+            return JSONObject.of("planId", plan.get("planId"), "fingerprint", plan.get("fingerprint"), "idempotencyKey", "release-" + label,
+                    "expectedRevision", plan.get("expectedRevision"), "expectedGeneration", plan.get("expectedGeneration"));
+        }
+    }
+    private ProjectArchivePackage archive() {
+        Map<String, byte[]> files = new LinkedHashMap<>(); files.put(".locode/application.json", ProjectArchiveSupport.canonicalBytes(JSONObject.of("applicationId", "app", "appSetUp", new JSONObject())));
+        files.put(".locode/workspace-nodes.json", ProjectArchiveSupport.canonicalBytes(new JSONArray()));
+        JSONObject key = JSONObject.of("kind", "application", "portableKey", "app");
+        JSONArray index = new JSONArray(); files.forEach((path, bytes) -> index.add(JSONObject.of("path", path, "bytes", bytes.length, "mediaType", "JSON", "sha256", ProjectArchiveSupport.sha256(bytes))));
+        JSONObject manifest = JSONObject.of("formatVersion", 2, "sourceProjectIdentity", IDENTITY, "sourceApplicationId", "app", "sourceTopUnit", "tenant",
+                "snapshotType", "RELEASE", "packageScope", "FULL", "selection", JSONObject.of("mode", "ALL", "requestedNodeIds", new JSONArray(), "requestedObjectKeys", new JSONArray(),
+                    "requiredObjectKeys", new JSONArray(), "contextNodeIds", new JSONArray()), "captureRevision", "3", "files", index,
+                "objects", JSONArray.of(JSONObject.of("objectKey", key, "scope", "PROJECT", "sourceKey", JSONObject.of("applicationId", "app"),
+                    "definitions", JSONArray.of(JSONObject.of("state", "CURRENT", "version", null, "locations", JSONArray.of(JSONObject.of("path", ".locode/application.json", "role", "BODY")))))),
+                "dependencies", new JSONArray(), "coverage", JSONObject.of("included", JSONArray.of(key), "excluded", new JSONArray(), "diagnostics", new JSONArray()),
+                "createdAt", "2026-10-02T00:00:00Z", "createdBy", "creator");
+        return ProjectArchiveIO.prepare(new ProjectArchivePackage(manifest, files));
+    }
+    private void schema(JdbcTemplate jdbc, Class<?> type) {
+        List<String> columns = new ArrayList<>();
+        for (Field field : type.getDeclaredFields()) {
+            Column column = field.getAnnotation(Column.class); if (column == null) continue;
+            String sqlType = field.getType() == JSONObject.class ? "clob" : field.getType() == java.util.Date.class ? "timestamp"
+                : field.getType() == Long.class ? "bigint" : field.getType() == Integer.class ? "int" : "varchar(2000)";
+            columns.add(column.name() + " " + sqlType + (field.isAnnotationPresent(Id.class) ? " primary key" : ""));
+        }
+        jdbc.execute("create table " + type.getAnnotation(jakarta.persistence.Table.class).name() + " (" + String.join(",", columns) + ")");
+    }
+}

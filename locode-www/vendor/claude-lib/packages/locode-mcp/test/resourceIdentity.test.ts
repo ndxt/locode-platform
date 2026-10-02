@@ -29,6 +29,7 @@ test('resource aliases use metadata only, preserve canonical IDs and reject ambi
 
 test('explicit artifact reads reject a resource from another application', async () => {
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app-a',
     baseUrl: 'https://locode.example',
     fetchImpl: async (url, init) => {
@@ -37,13 +38,17 @@ test('explicit artifact reads reject a resource from another application', async
           code: 0,
           data: {
             mode: 'v2',
+            generation: '7',
             revision: '1',
             fileTree: { version: 1, applicationId: 'app-a', nodes: [] },
           },
         });
       assert.equal(new Headers(init?.headers).get('X-Locode-Application-Id'), 'app-a');
       assert.equal(new Headers(init?.headers).get('X-Locode-Reference-Kind'), 'resource');
-      return Response.json({ code: 0, data: { applicationId: 'app-b', pageId: 'page-b' } });
+      return Response.json({
+        code: 0,
+        data: { generation: '7', applicationId: 'app-b', pageId: 'page-b' },
+      });
     },
   });
   await assert.rejects(

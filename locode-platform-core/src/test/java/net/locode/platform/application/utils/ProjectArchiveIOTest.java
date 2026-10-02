@@ -51,67 +51,108 @@ class ProjectArchiveIOTest {
         for (String path : original.files().keySet()) Assertions.assertArrayEquals(original.files().get(path), read.files().get(path));
         Path output = temporary.resolve(name); ProjectArchiveIO.writeDirectory(output, original);
         Assertions.assertEquals(original.manifest(), ProjectArchiveIO.readDirectory(output).manifest());
-        if ("full-package".equals(name)) Assertions.assertTrue(Files.isDirectory(output.resolve("workspace/空目录")));
+        Assertions.assertFalse(read.files().containsKey(".locode/artifact-index.json"));
+        Assertions.assertEquals(original.manifest().getJSONArray("objects").stream().mapToInt(value -> ((JSONObject) value).getJSONArray("definitions").size()).sum(), ProjectArchiveIO.decodeDefinitions(read).size());
     }
 
     @Test
-    void restoresRealReactCodecShapeAndOwnedModules() throws Exception {
-        ProjectArchivePackage archive = fixture("full-package");
-        JSONObject restored = ProjectArchiveIO.decodeArtifact(archive, JSONObject.of("kind", "page", "portableKey", "page-react"), "DRAFT", "0");
-        JSONObject config = restored.getJSONObject("pageDefinition").getJSONObject("config");
-        Assertions.assertEquals("react-page", config.getString("type"));
-        Assertions.assertEquals(new String(archive.files().get("workspace/React/sample.page.tsx"), StandardCharsets.UTF_8), config.getString("source"));
-        Assertions.assertTrue(config.getJSONObject("modules").getString("main.tsx").contains("'api-query'"));
-        Assertions.assertFalse(archive.manifest().containsKey("token"));
+    void gitTreeUsesBoundedManifestByteValidationAndNeverRepairsBrokenInput() throws Exception {
+        ProjectArchivePackage archive = fixture("full-package"); Map<String, byte[]> tree = allEntries(archive);
+        Assertions.assertEquals(archive.manifest(), ProjectArchiveIO.readTree(tree).manifest());
+        Map<String, byte[]> duplicateJson = new LinkedHashMap<>(tree);
+        duplicateJson.put(ProjectArchiveIO.MANIFEST_PATH, new String(tree.get(ProjectArchiveIO.MANIFEST_PATH), StandardCharsets.UTF_8)
+            .replace("\"formatVersion\":2", "\"formatVersion\":2,\"formatVersion\":2").getBytes(StandardCharsets.UTF_8));
+        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.readTree(duplicateJson));
+        Map<String, byte[]> invalidUtf8 = new LinkedHashMap<>(tree); invalidUtf8.put(ProjectArchiveIO.MANIFEST_PATH, new byte[]{(byte) 0xff});
+        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.readTree(invalidUtf8));
+        Map<String, byte[]> badDigest = new LinkedHashMap<>(tree); badDigest.get("workspace/React/sample.page.tsx.json")[0] ^= 1;
+        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.readTree(badDigest));
+        Map<String, byte[]> unsafe = new LinkedHashMap<>(allEntries(archive)); unsafe.put("../outside", new byte[0]);
+        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.readTree(unsafe));
     }
 
     @Test
-    void roundTripsRealPageAndEmptyMarkdownThroughTheWriter() throws Exception {
+    void sharedGitDirectoryAndZipWriterPrettyPrintOnlyTheManifestAndPreservePayloadBytes() throws Exception {
+        ProjectArchivePackage archive = fixture("full-package"); Map<String, byte[]> tree = ProjectArchiveIO.treeFiles(archive);
+        String manifest = new String(tree.get(ProjectArchiveIO.MANIFEST_PATH), StandardCharsets.UTF_8);
+        Assertions.assertTrue(manifest.contains("\n"));
+        Assertions.assertEquals(archive.manifest(), JSONObject.parseObject(manifest));
+        Path output = temporary.resolve("pretty"); ProjectArchiveIO.writeDirectory(output, archive);
+        Assertions.assertArrayEquals(tree.get(ProjectArchiveIO.MANIFEST_PATH), Files.readAllBytes(output.resolve(ProjectArchiveIO.MANIFEST_PATH)));
+        ProjectArchivePackage zipped = ProjectArchiveIO.readZip(ProjectArchiveIO.writeZip(archive));
+        for (String path : archive.files().keySet()) {
+            Assertions.assertArrayEquals(archive.files().get(path), tree.get(path));
+            Assertions.assertArrayEquals(archive.files().get(path), Files.readAllBytes(output.resolve(path)));
+            Assertions.assertArrayEquals(archive.files().get(path), zipped.files().get(path));
+        }
+        Assertions.assertEquals(archive.manifest().getString("contentDigest"), zipped.manifest().getString("contentDigest"));
+    }
+
+    @Test
+    void nativeBodyRetainsSourcesMarkdownNullsAndFlowRelationships() throws Exception {
         ProjectArchivePackage source = fixture("full-package");
-        JSONObject page = JSONObject.of("pageId", "page-main", "pageName", "类别", "moduleId", "business",
-                "pageDefinition", JSONObject.of("body", JSONObject.of("component", "Container"), "futureView", "api-query"),
-                "dataStructure", JSONObject.of("state", JSONObject.of("value", 7)), "futureMetadata", true);
-        JSONObject markdown = JSONObject.of("docId", "doc-plan", "docName", "计划", "docType", "plan", "docContent", "", "futureMetadata", 9);
-        source = addCodec(source, "page-main", WorkspaceArtifactCodec.encode("page", page), "workspace/请假类别/类别.page.json");
-        source = addCodec(source, "doc-plan", WorkspaceArtifactCodec.encode("md", markdown), "workspace/资料/计划.md");
+        source = ProjectArchiveIO.prepare(changeJson(source, "workspace/React/sample.page.tsx.json", page -> {
+            page.put("futureNativeAttribute", null);
+            page.getJSONObject("pageDefinition").getJSONObject("config").put("source", "export default () => <div>api-query</div>;\r\n");
+            page.getJSONObject("pageDefinition").getJSONObject("config").getJSONObject("modules").put("main.tsx", "// page-main\r\nexport const value = null;\r\n");
+        }));
+        source = ProjectArchiveIO.prepare(changeJson(source, "workspace/资料/计划.md.json", document -> document.put("docContent", "# 计划\r\npage-main 原样\r\n")));
+        source = ProjectArchiveIO.prepare(changeJson(source, "workspace/申请审批/一步.flow.json", flow -> {
+            flow.put("nodeList", JSONArray.of(JSONObject.of("nodeId", "native-node", "flowCode", "flow-main", "flowVersion", 1)));
+            flow.put("transList", JSONArray.of(JSONObject.of("transId", "native-trans", "startNodeId", "native-node", "endNodeId", "native-node")));
+        }));
         ProjectArchivePackage read = ProjectArchiveIO.readZip(ProjectArchiveIO.writeZip(source));
-        Assertions.assertEquals(page, ProjectArchiveIO.decodeArtifact(read, JSONObject.of("kind", "page", "portableKey", "page-main"), "DRAFT", "0"));
-        Assertions.assertEquals(markdown, ProjectArchiveIO.decodeArtifact(read, JSONObject.of("kind", "document", "portableKey", "doc-plan"), "CURRENT", null));
+        JSONObject page = decoded(read, "page", "page-react", "DRAFT");
+        Assertions.assertTrue(page.containsKey("futureNativeAttribute")); Assertions.assertNull(page.get("futureNativeAttribute"));
+        Assertions.assertTrue(page.getJSONObject("pageDefinition").getJSONObject("config").getString("source").endsWith("\r\n"));
+        Assertions.assertEquals("# 计划\r\npage-main 原样\r\n", decoded(read, "document", "doc-plan", "CURRENT").getString("docContent"));
+        Assertions.assertEquals("native-node", decoded(read, "flow", "flow-main", "DRAFT").getJSONArray("nodeList").getJSONObject(0).getString("nodeId"));
+        Assertions.assertEquals("native-trans", decoded(read, "flow", "flow-main", "DRAFT").getJSONArray("transList").getJSONObject(0).getString("transId"));
+        page.put("pageId", "changed"); Assertions.assertEquals("page-react", decoded(read, "page", "page-react", "DRAFT").getString("pageId"));
+        for (String path : source.files().keySet()) Assertions.assertArrayEquals(source.files().get(path), read.files().get(path));
+        Assertions.assertFalse(read.files().containsKey(".locode/artifact-index.json"));
     }
 
     @Test
-    void originalSourceModuleAndMarkdownCrlfBytesSurviveTheWriter() throws Exception {
-        ProjectArchivePackage source = fixture("full-package");
-        JSONObject markdown = JSONObject.of("docId", "doc-plan", "docName", "计划", "docType", "plan", "docContent", "# 计划\r\n第一行\r\n");
-        source = addCodec(source, "doc-plan", WorkspaceArtifactCodec.encode("md", markdown), "workspace/资料/计划.md");
-        Map<String, byte[]> files = new LinkedHashMap<>(source.files());
-        for (String path : java.util.List.of("workspace/React/sample.page.tsx", "workspace/React/sample.modules/main.tsx")) {
-            files.put(path, new String(files.get(path), StandardCharsets.UTF_8).replace("\n", "\r\n").getBytes(StandardCharsets.UTF_8));
-        }
-        ProjectArchivePackage frozen = ProjectArchiveIO.prepare(new ProjectArchivePackage(source.manifest(), files));
-        ProjectArchivePackage read = ProjectArchiveIO.readZip(ProjectArchiveIO.writeZip(frozen));
-        for (String path : files.keySet()) Assertions.assertArrayEquals(files.get(path), read.files().get(path));
-        Assertions.assertEquals(markdown, ProjectArchiveIO.decodeArtifact(read, JSONObject.of("kind", "document", "portableKey", "doc-plan"), "CURRENT", null));
-        JSONObject config = ProjectArchiveIO.decodeArtifact(read, JSONObject.of("kind", "page", "portableKey", "page-react"), "DRAFT", "0").getJSONObject("pageDefinition").getJSONObject("config");
-        Assertions.assertTrue(config.getString("source").contains("\r\n"));
-        Assertions.assertTrue(config.getJSONObject("modules").getString("main.tsx").contains("\r\n"));
-        Assertions.assertNotEquals(source.manifest().getString("contentDigest"), read.manifest().getString("contentDigest"));
+    void gitEnvelopeDoesNotParseOrTransformNativeBusinessPayload() throws Exception {
+        ProjectArchivePackage source = fixture("full-package"); Map<String, byte[]> files = new LinkedHashMap<>(source.files());
+        files.put("workspace/React/sample.page.tsx.json", "{unfinished native JSON".getBytes(StandardCharsets.UTF_8));
+        ProjectArchivePackage opaque = ProjectArchiveIO.prepare(new ProjectArchivePackage(source.manifest(), files));
+        ProjectArchivePackage read = ProjectArchiveIO.readTree(allEntries(opaque));
+        Assertions.assertArrayEquals(files.get("workspace/React/sample.page.tsx.json"), read.files().get("workspace/React/sample.page.tsx.json"));
+        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.decodeDefinitions(read));
     }
 
-    private ProjectArchivePackage addCodec(ProjectArchivePackage source, String portableKey, WorkspaceArtifact artifact, String bodyPath) {
-        JSONObject manifest = source.manifest(); Map<String, byte[]> files = new LinkedHashMap<>(source.files());
-        JSONObject index = JSONObject.parseObject(new String(files.get(".locode/artifact-index.json"), StandardCharsets.UTF_8));
-        JSONArray entries = index.getJSONArray("entries"); int entryIndex = entries.size();
-        entries.add(JSONObject.of("remoteId", artifact.remoteId(), "fileType", artifact.fileType(), "name", artifact.name(), "docType", artifact.docType(), "metadata", artifact.metadata()));
-        files.put(".locode/artifact-index.json", ProjectArchiveSupport.canonicalBytes(index)); files.put(bodyPath, artifact.content().getBytes(StandardCharsets.UTF_8));
-        for (Object value : manifest.getJSONArray("objects")) {
-            JSONObject object = (JSONObject) value;
-            if (portableKey.equals(object.getJSONObject("objectKey").getString("portableKey"))) {
-                JSONObject definition = object.getJSONArray("definitions").getJSONObject(0);
-                definition.getJSONArray("locations").add(JSONObject.of("path", ".locode/artifact-index.json", "role", "METADATA", "pointer", "/entries/" + entryIndex));
-            }
-        }
-        return ProjectArchiveIO.prepare(new ProjectArchivePackage(manifest, files));
+    private JSONObject decoded(ProjectArchivePackage archive, String kind, String key, String state) {
+        return ProjectArchiveIO.decodeDefinitions(archive).stream().filter(value -> kind.equals(value.objectKey().getString("kind"))
+                && key.equals(value.objectKey().getString("portableKey")) && state.equals(value.state())).findFirst().orElseThrow().body();
+    }
+
+    @Test
+    void nativeImportChecksSourcePrimaryKeysAndMissingPointers() throws Exception {
+        ProjectArchivePackage source = fixture("full-package");
+        ProjectArchivePackage wrong = ProjectArchiveIO.prepare(changeJson(source, "workspace/React/sample.page.tsx.json", page -> page.put("pageId", "other")));
+        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.decodeDefinitions(wrong));
+        ProjectArchivePackage missing = ProjectArchiveIO.prepare(mutate(source, manifest -> {
+            JSONObject module = manifest.getJSONArray("objects").stream().map(value -> (JSONObject) value)
+                    .filter(value -> "module".equals(value.getJSONObject("objectKey").getString("kind"))).findFirst().orElseThrow();
+            module.getJSONArray("definitions").getJSONObject(0).getJSONArray("locations").getJSONObject(0).put("pointer", "/999");
+        }));
+        Assertions.assertTrue(ProjectArchiveIO.preflight(missing).valid());
+        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.decodeDefinitions(missing));
+    }
+
+    @Test
+    void partialOmitsFullWorkspaceAndFullCanHaveNoSourceSingleton() throws Exception {
+        ProjectArchivePackage source = fixture("partial-package");
+        Assertions.assertFalse(source.files().containsKey(ProjectArchiveIO.WORKSPACE_PATH));
+        ProjectArchivePackage full = fixture("full-package"); Map<String, byte[]> files = new LinkedHashMap<>(full.files()); files.remove(ProjectArchiveIO.WORKSPACE_PATH);
+        JSONObject manifest = full.manifest(); manifest.getJSONArray("files").removeIf(value -> ProjectArchiveIO.WORKSPACE_PATH.equals(((JSONObject) value).getString("path")));
+        manifest.getJSONArray("objects").removeIf(value -> "singleton-workspace".equals(((JSONObject) value).getJSONObject("objectKey").getString("portableKey")));
+        manifest.getJSONObject("coverage").getJSONArray("included").removeIf(value -> "singleton-workspace".equals(((JSONObject) value).getString("portableKey")));
+        ProjectArchivePackage absent = ProjectArchiveIO.prepare(new ProjectArchivePackage(manifest, files));
+        Assertions.assertFalse(ProjectArchiveIO.readTree(allEntries(absent)).files().containsKey(ProjectArchiveIO.WORKSPACE_PATH));
+        Assertions.assertFalse(ProjectArchiveIO.decodeDefinitions(absent).isEmpty());
     }
 
     @Test
@@ -127,7 +168,7 @@ class ProjectArchiveIOTest {
     @Test
     void rejectsTamperedBytesAndBusinessDigestWithoutRepairingReads() throws Exception {
         ProjectArchivePackage original = fixture("full-package"); Map<String, byte[]> files = new LinkedHashMap<>(original.files());
-        files.get("workspace/React/sample.page.tsx")[0] ^= 1;
+        files.get("workspace/React/sample.page.tsx.json")[0] ^= 1;
         Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.validate(new ProjectArchivePackage(original.manifest(), files)));
         Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.validate(mutate(original, m -> m.put("contentDigest", "0".repeat(64)))));
     }
@@ -146,8 +187,6 @@ class ProjectArchiveIOTest {
         Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(mutate(source, m -> m.getJSONArray("objects").getJSONObject(0).getJSONObject("objectKey").put("kind", "user"))));
         Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(mutate(source, m -> m.getJSONArray("objects").getJSONObject(0).put("sourceKey", JSONObject.of("id", "api-cycle")))));
         Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(mutate(source, m -> m.put("snapshotType", "RELEASE"))));
-        ProjectArchivePackage unknown = changeJson(source, ".locode/workspace.json", w -> w.getJSONArray("nodes").getJSONObject(11).put("fileType", "react"));
-        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(unknown));
     }
 
     @Test
@@ -199,8 +238,8 @@ class ProjectArchiveIOTest {
         ProjectArchivePackage source = fixture("full-package");
         Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(mutate(source, m -> m.getJSONArray("objects").getJSONObject(0)
                 .getJSONArray("definitions").getJSONObject(0).getJSONArray("locations").getJSONObject(0).put("pointer", "/bad~2"))));
-        Map<String, byte[]> files = new LinkedHashMap<>(source.files()); files.put("workspace/React/sample.page.tsx", new byte[]{(byte) 0xff});
-        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(new ProjectArchivePackage(source.manifest(), files)));
+        Map<String, byte[]> files = new LinkedHashMap<>(source.files()); files.put("workspace/React/sample.page.tsx.json", new byte[]{(byte) 0xff});
+        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.decodeDefinitions(ProjectArchiveIO.prepare(new ProjectArchivePackage(source.manifest(), files))));
     }
 
     @Test
@@ -208,8 +247,8 @@ class ProjectArchiveIOTest {
         ProjectArchivePackage source = fixture("full-package");
         Assertions.assertTrue(ProjectArchiveIO.preflight(source).valid());
         ProjectArchivePackage unsafe = changeJson(source, ".locode/application.json", application -> application.put("gitConfig", JSONObject.of("tokenCiphertext", "synthetic-test-value")));
-        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(unsafe));
-        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(changeJson(source, ".locode/workspace.json", w -> w.put("workspaceSync", new JSONObject()))));
+        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.decodeDefinitions(ProjectArchiveIO.prepare(unsafe)));
+        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.decodeDefinitions(ProjectArchiveIO.prepare(changeJson(source, ".locode/workspace.json", w -> w.put("docType", "plan")))));
         ProjectArchivePackage diagnosticError = mutate(source, m -> m.getJSONObject("coverage").getJSONArray("diagnostics")
                 .add(JSONObject.of("code", "MISSING_BODY", "severity", "ERROR", "message", "Synthetic test diagnostic")));
         Assertions.assertFalse(ProjectArchiveIO.preflight(diagnosticError).valid());
@@ -248,8 +287,6 @@ class ProjectArchiveIOTest {
         JSONArray nodes = JSONArray.of(JSONObject.of("id", "p", "type", "file", "fileType", "page", "name", "Page", "remoteId", "same"),
                 JSONObject.of("id", "a", "type", "file", "fileType", "api", "name", "Api", "remoteId", "same"));
         Assertions.assertEquals(2, WorkspaceFilePaths.paths(nodes).size());
-        WorkspaceArtifact artifact = WorkspaceArtifactCodec.encode("document", JSONObject.of("docId", "d", "docName", "自定义", "docType", "future-custom-type", "docContent", "{}"));
-        Assertions.assertEquals("future-custom-type", artifact.docType());
     }
 
     private Map<String, byte[]> allEntries(ProjectArchivePackage source) {

@@ -6,6 +6,7 @@ import net.locode.platform.application.dto.GitConnectionTestResult;
 import net.locode.platform.application.po.ApplicationInfo;
 
 import java.util.Map;
+import java.util.concurrent.Callable;
 
 /** 固定完整文件树和完整SHA的Git操作；不提供pull、reset或强制推送。 */
 public interface GitRepoManager {
@@ -13,6 +14,9 @@ public interface GitRepoManager {
     String buildLocalRepoPath(ApplicationInfo applicationInfo);
     String repositoryKey(ApplicationInfo applicationInfo);
     JSONObject getRepositoryStatus(ApplicationInfo applicationInfo, String branch) throws Exception;
+    JSONObject getRemoteStatus(ApplicationInfo applicationInfo) throws Exception;
+    JSONObject getRemoteTagStatus(ApplicationInfo applicationInfo, String tagName) throws Exception;
+    <T> T withRepositoryLock(ApplicationInfo applicationInfo, Callable<T> work) throws Exception;
     JSONObject createSnapshotCommit(ApplicationInfo applicationInfo, Map<String, byte[]> files,
             String branch, String expectedHead, String operationId, String message) throws Exception;
     JSONArray getCommits(ApplicationInfo applicationInfo, String branch, int count) throws Exception;
@@ -20,4 +24,8 @@ public interface GitRepoManager {
     JSONArray getDiff(ApplicationInfo applicationInfo, String commitOldId, String commitNewId) throws Exception;
     JSONObject pushBranch(ApplicationInfo applicationInfo, String branch, String commitId,
             String expectedRemoteHead) throws Exception;
+    JSONObject createAnnotatedTag(ApplicationInfo applicationInfo, String tagName, String commitId,
+            String operationId, String note) throws Exception;
+    JSONObject readTag(ApplicationInfo applicationInfo, String tagName) throws Exception;
+    JSONObject pushTag(ApplicationInfo applicationInfo, String tagName, String tagObjectId, String commitId) throws Exception;
 }

@@ -44,6 +44,7 @@ function fixture() {
     | { started: ReturnType<typeof deferred<void>>; gate: ReturnType<typeof deferred<void>> }
     | undefined;
   const service = new LocodeArtifactService({
+    projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://example.test',
     stageRepository: repository,
@@ -53,7 +54,8 @@ function fixture() {
       const body = init?.body ? JSON.parse(String(init.body)) : undefined;
       requests.push({ path, method, body });
       let data: unknown = [];
-      if (path.endsWith('/app/info/app1')) data = { applicationId: 'app1', appName: 'Example' };
+      if (path.endsWith('/app/info/app1'))
+        data = { generation: '7', applicationId: 'app1', appName: 'Example' };
       else if (path.endsWith('/app/module/list/app1')) data = modules;
       else if (path.endsWith('/app/module') && method === 'POST') {
         modules.push(body);
@@ -61,6 +63,7 @@ function fixture() {
       } else if (path.endsWith('/snapshot'))
         data = {
           mode: 'v2',
+          generation: '7',
           revision: String(revision),
           fileTree: { version: 1, applicationId: 'app1', updatedAt: '', nodes, tombstones: [] },
         };
@@ -144,6 +147,7 @@ function fixture() {
                   applicationId: 'app1',
                   operationId,
                   transactionId: original.transactionId,
+                  generation: original.expectedGeneration,
                   revision: known.revision,
                 },
               }
@@ -215,6 +219,17 @@ function fixture() {
           stepIds: ['artifact:new1'],
         }),
       );
+      const record = (await repository.get(id))!;
+      record.preparedRequest = await (
+        service as unknown as {
+          prepareArtifactWorkspaceCommit(
+            artifacts: unknown[],
+            app: { raw: object },
+            id: string,
+          ): Promise<Record<string, unknown>>;
+        }
+      ).prepareArtifactWorkspaceCommit(record.payload as unknown[], { raw: {} }, id);
+      await repository.update(record);
       return id;
     },
   };
@@ -459,9 +474,12 @@ test('legacy module repair targets only exact same-application aliases and prese
     foreign.issues.some((issue) => issue.code === 'LOCODE_LEGACY_INTERNAL_MODULE_REPAIRED'),
     false,
   );
-  const stageId = await f.prepare('old-stage', { ...api, moduleId: 'app1_files' });
-  await f.service.commitStage(stageId);
-  assert.equal(f.writes()[0]?.body.operations[0].draft.moduleId, 'app1_common');
+  await assert.rejects(
+    f.prepare('unreviewed-stage', { ...api, moduleId: 'app1_files' }),
+    /LOCODE_LEGACY_INTERNAL_MODULE/,
+  );
+  assert.equal((await f.repository.get('unreviewed-stage'))?.preparedRequest, undefined);
+  assert.equal(f.writes().length, 0);
 });
 
 function apiInput(): LocodeArtifactInput {

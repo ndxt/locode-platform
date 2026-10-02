@@ -53,6 +53,9 @@ class MigrationManagerTest {
         });
         Mockito.when(source.readFor(Mockito.any())).thenAnswer(call -> source.read());
         MigrationNativeAdapter target = Mockito.mock(MigrationNativeAdapter.class);
+        Mockito.lenient().when(target.captureTargetProjectGeneration(Mockito.anyString())).thenReturn("7");
+        Mockito.lenient().when(target.withResourceConfiguration(Mockito.anyString(), Mockito.anyString(), Mockito.any()))
+                .thenAnswer(call -> ((java.util.function.Supplier<?>) call.getArgument(2)).get());
         Mockito.when(target.read()).thenAnswer(call -> {
             if (requireReadOnly) {
                 Assertions.assertTrue(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());

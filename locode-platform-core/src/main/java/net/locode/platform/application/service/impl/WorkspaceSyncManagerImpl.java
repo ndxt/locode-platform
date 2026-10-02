@@ -14,6 +14,7 @@ import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.service.ApplicationDocumentManager;
 import net.locode.platform.application.service.ArtifactModuleResolver;
+import net.locode.platform.application.service.ProjectWriteGateManager;
 import net.locode.platform.application.service.WorkspaceSyncManager;
 import net.locode.platform.application.utils.WorkspaceFilePaths;
 import net.locode.platform.dde.dao.OptApiDraftDao;
@@ -52,6 +53,9 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
     private ApplicationInfoDao applicationInfoDao;
 
     @Autowired
+    private ProjectWriteGateManager projectWriteGateManager;
+
+    @Autowired
     private PageDefineManager pageDefineManager;
 
     @Autowired
@@ -81,6 +85,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
             result.put("applicationName", application.getAppName());
             result.put("tenantId", application.getTopUnit());
         }
+        result.putAll(projectWriteGateManager.projectState(applicationId));
         return result;
     }
 
@@ -102,6 +107,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
             result.put("applicationName", application.getAppName());
             result.put("tenantId", application.getTopUnit());
         }
+        result.putAll(projectWriteGateManager.projectState(applicationId));
         return result;
     }
 
@@ -115,6 +121,11 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
 
     @Override
     public JSONObject reconcile(String applicationId, JSONObject request, UserInfo currentUser) {
+        return projectWriteGateManager.execute(applicationId, request != null && request.get("expectedGeneration") instanceof String value ? value : null,
+                currentUser, ProjectWriteGateManager.WriteMode.CONTENT, () -> reconcileInScope(applicationId, request, currentUser));
+    }
+
+    private JSONObject reconcileInScope(String applicationId, JSONObject request, UserInfo currentUser) {
         if (request == null || (request.containsKey("scope") && !"consistency".equals(request.getString("scope")))
             || StringUtils.isBlank(request.getString("operationId"))
             || StringUtils.isBlank(request.getString("clientId")) || request.getJSONArray("items") == null
@@ -209,7 +220,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
             command.setClientId(request.getString("clientId"));
             command.setBaseRevision(revision);
             command.setOperations(operations);
-            revision = commit(applicationId, command, currentUser).getString("revision");
+            revision = commit(applicationId, command, currentUser, false).getString("revision");
             updatedWorkspace = object(applicationDocumentManager.getDocumentJson(
                 applicationId, null, ApplicationDocument.DOC_TYPE_WORKSPACE, null));
             sync = normalizeWorkspaceSync(updatedWorkspace.get("workspaceSync"));
@@ -219,6 +230,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         }
         JSONObject result = JSONObject.of("applicationId", applicationId, "operationId", operationId,
             "revision", revision, "items", results);
+        result.putAll(projectWriteGateManager.projectState(applicationId));
         appendReceipt(sync, operationId, fingerprint, revision, now.getTime(), result);
         updatedWorkspace.put("workspaceSync", sync);
         applicationDocumentManager.updateLockedDocument(locked.document(), updatedWorkspace.toJSONString(), currentUser.getUserCode(), now);
@@ -227,6 +239,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
 
     @Override
     public Object commitArtifact(String applicationId, WorkspaceSyncOperation operation, UserInfo currentUser) {
+        projectWriteGateManager.requireScope(applicationId, ProjectWriteGateManager.WriteMode.CONTENT);
         String action = operation.getKind();
         if (!Set.of("create", "update", "delete", "restore", "purge").contains(action)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "不支持的工件操作：" + action);
@@ -304,7 +317,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         command.setClientId("server");
         command.setBaseRevision(locked.workspaceSync().getString("revision"));
         command.setOperations(List.of(operation));
-        commit(applicationId, command, currentUser);
+        commit(applicationId, command, currentUser, false);
         return "purge".equals(action) ? null : readDraft(applicationId, operation.getFileType(), remoteId);
     }
 
@@ -332,6 +345,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         result.put("mode", workspaceSync.getString("mode"));
         result.put("revision", String.valueOf(current));
         result.put("minRetainedRevision", String.valueOf(minimum));
+        result.putAll(projectWriteGateManager.projectState(applicationId));
         if (since > current) {
             result.put("resetRequired", true);
             result.put("changes", new JSONArray());
@@ -426,6 +440,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         JSONObject receipt = findReceipt(sync, operationId);
         JSONObject response = JSONObject.of("applicationId", applicationId, "operationId", operationId,
             "currentRevision", sync.getString("revision"));
+        response.putAll(projectWriteGateManager.projectState(applicationId));
         if (receipt == null) {
             response.put("status", "unknown");
         } else {
@@ -441,11 +456,13 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
             String applicationId,
             WorkspaceSyncCommitCommand command,
             UserInfo currentUser) {
-        return commit(applicationId, command, currentUser, false);
+        return projectWriteGateManager.execute(applicationId, command == null ? null : command.getExpectedGeneration(),
+                currentUser, ProjectWriteGateManager.WriteMode.CONTENT, () -> commit(applicationId, command, currentUser, false));
     }
 
     @Override
     public JSONObject commitArchive(String applicationId, WorkspaceSyncCommitCommand command, UserInfo currentUser) {
+        projectWriteGateManager.requireScope(applicationId, ProjectWriteGateManager.WriteMode.VERSION);
         return commit(applicationId, command, currentUser, true);
     }
 
@@ -554,6 +571,8 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         workspaceSync.put("minRetainedRevision", minimumRetainedRevision(changes, revision));
         workspaceSync.put("updatedAt", nowText);
         workspaceSync.put("updatedBy", currentUser.getUserCode());
+        projectWriteGateManager.markChanged(applicationId);
+        result.putAll(projectWriteGateManager.projectState(applicationId));
         appendReceipt(workspaceSync, command.getOperationId(), requestFingerprint,
                 revision, now.getTime(), result);
 
@@ -727,6 +746,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         response.put("mode", workspaceSync.getString("mode"));
         response.put("revision", workspaceSync.getString("revision"));
         response.put("minRetainedRevision", workspaceSync.getString("minRetainedRevision"));
+        response.putAll(projectWriteGateManager.projectState(applicationId));
         JSONObject manifest = deepCopy(normalizeManifest(workspaceDoc.get("fileTree"), applicationId));
         JSONArray nodes = array(manifest.get("nodes"));
         if (nodes.stream().anyMatch(value -> "api".equals(object(value).getString("fileType")))) {

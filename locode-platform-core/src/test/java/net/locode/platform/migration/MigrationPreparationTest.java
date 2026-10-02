@@ -40,6 +40,9 @@ class MigrationPreparationTest {
             put(MigrationObjectType.POSITION, MigrationNativeAdapter.key(MigrationProjection.catalog(catalog)), JSONObject.of("catalogName", catalog, "catalogType", "L"));
         }
         target = Mockito.mock(MigrationNativeAdapter.class);
+        Mockito.lenient().when(target.captureTargetProjectGeneration(Mockito.anyString())).thenReturn("7");
+        Mockito.lenient().when(target.withResourceConfiguration(Mockito.anyString(), Mockito.anyString(), Mockito.any()))
+                .thenAnswer(call -> ((java.util.function.Supplier<?>) call.getArgument(2)).get());
         Mockito.when(target.read()).thenAnswer(c -> nativeRows());
         Mockito.when(target.read(Mockito.any(MigrationObjectType.class))).thenAnswer(c -> nativeRows().get(c.getArgument(0)));
         Mockito.when(target.apply(Mockito.any(), Mockito.nullable(String.class), Mockito.any(), Mockito.anyString(), Mockito.nullable(JSONObject.class))).thenAnswer(c -> {
