@@ -7,6 +7,7 @@ import net.locode.platform.application.dto.ProjectArchivePackage;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ApplicationVersionOperation;
 import net.locode.platform.application.service.ApplicationVersionOperationManager;
+import net.locode.platform.application.utils.ProjectArchiveSupport;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.system.po.UserInfo;
 import org.junit.jupiter.api.Assertions;
@@ -43,7 +44,8 @@ class ProjectRestoreOperationCheckpointH2Test {
         UserInfo user = new UserInfo(); user.setUserCode("original-author");
         ProjectArchivePackage archive = ProjectRestoreAppliedArchiveSupportTest.archive("app", "tenant", "ABCDEFGHIJKLMNOPQRSTUV", 4, "持久原生正文" + "x".repeat(300000));
         JSONObject checkpoint = ProjectRestoreAppliedArchiveSupport.checkpoint(archive);
-        JSONObject receipt = JSONObject.of("changed", true, "appliedRevision", "4", "appliedGeneration", "8", "generation", "8", "restoreContentDigest", archive.manifest().getString("contentDigest"));
+        JSONObject receipt = JSONObject.of("changed", true, "appliedRevision", "4", "appliedGeneration", "8", "generation", "8",
+                "counts", JSONObject.of("UPDATE", 1), "restoreContentDigest", archive.manifest().getString("contentDigest"));
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
             String sourceDigest = "a".repeat(64);
             String id = manager.begin("app", ApplicationVersionOperation.Type.RESTORE, "restore", "b".repeat(64), "3", "7", JSONObject.of("contentDigest", sourceDigest), user).operation().getOperationId();
@@ -68,6 +70,26 @@ class ProjectRestoreOperationCheckpointH2Test {
             Assertions.assertEquals(sourceDigest, applied.getContentDigest()); Assertions.assertEquals("ops/" + id + "/restore-source.zip", applied.getArtifactKey());
             Assertions.assertEquals(archive.manifest().getString("contentDigest"), ProjectRestoreAppliedArchiveSupport.read(applied).manifest().getString("contentDigest"));
             Assertions.assertTrue(jdbc.queryForObject("select length(CHECKPOINT_JSON) from F_APPLICATION_VERSION_OPERATION where OPERATION_ID=?", Integer.class, id) > 256 << 10);
+            byte[] frozenInput = ProjectArchiveSupport.canonicalBytes(applied.getFrozenInputJson());
+            byte[] durableArchive = ProjectArchiveSupport.canonicalBytes(applied.getCheckpointJson().get(ProjectRestoreAppliedArchiveSupport.ARCHIVE_FIELD));
+            byte[] appliedReceipt = ProjectArchiveSupport.canonicalBytes(applied.getResultJson());
+            String restoreKey = "operations/" + id + "/restore.zip";
+            manager.recordPhase("app", id, ApplicationVersionOperation.Phase.DB_APPLIED, ApplicationVersionOperation.Phase.DB_APPLIED,
+                    JSONObject.of("restoreArtifactKey", restoreKey, "restoreContentDigest", archive.manifest().getString("contentDigest")), null, null, null, user);
+            ApplicationVersionOperation materialized = operations.getObjectById(id);
+            Assertions.assertEquals(ApplicationVersionOperation.Phase.DB_APPLIED, materialized.getPhase());
+            Assertions.assertEquals(ApplicationVersionOperation.State.RUNNING, materialized.getState());
+            Assertions.assertEquals(restoreKey, materialized.getCheckpointJson().getString("restoreArtifactKey"));
+            Assertions.assertArrayEquals(frozenInput, ProjectArchiveSupport.canonicalBytes(materialized.getFrozenInputJson()));
+            Assertions.assertArrayEquals(durableArchive, ProjectArchiveSupport.canonicalBytes(materialized.getCheckpointJson().get(ProjectRestoreAppliedArchiveSupport.ARCHIVE_FIELD)));
+            Assertions.assertArrayEquals(appliedReceipt, ProjectArchiveSupport.canonicalBytes(materialized.getResultJson()));
+            Assertions.assertEquals(3L, materialized.getExpectedRevision()); Assertions.assertEquals(7L, materialized.getExpectedGeneration());
+            Assertions.assertEquals("4", materialized.getCheckpointJson().getString("appliedRevision")); Assertions.assertEquals("8", materialized.getCheckpointJson().getString("generation"));
+            Assertions.assertEquals(sourceDigest, materialized.getContentDigest());
+            Assertions.assertEquals(applied.getArtifactKey(), materialized.getArtifactKey()); Assertions.assertEquals(applied.getProtectionArtifactKey(), materialized.getProtectionArtifactKey());
+            Assertions.assertEquals(1, jdbc.queryForObject("select count(*) from TEST_NATIVE_DOMAIN", Integer.class));
+            Assertions.assertEquals("native write", jdbc.queryForObject("select CONTENT from TEST_NATIVE_DOMAIN where OBJECT_ID='restored'", String.class));
+            Assertions.assertEquals(4L, applications.getObjectById("app").getProjectRevision()); Assertions.assertEquals(8L, applications.getObjectById("app").getGeneration());
             manager.recordPhase("app", id, ApplicationVersionOperation.Phase.DB_APPLIED, ApplicationVersionOperation.Phase.LOCAL_COMMITTED, JSONObject.of("commitId", "c".repeat(40)), null, null, null, user);
             ApplicationVersionOperation appended = operations.getObjectById(id);
             Assertions.assertEquals(archive.manifest().getString("contentDigest"), ProjectRestoreAppliedArchiveSupport.read(appended).manifest().getString("contentDigest"));

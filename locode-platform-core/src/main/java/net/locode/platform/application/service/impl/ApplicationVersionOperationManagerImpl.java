@@ -223,7 +223,9 @@ public class ApplicationVersionOperationManagerImpl implements ApplicationVersio
         if (operationDao.compareAndSet(operation, state.name(), phase.name()) != 1) throw invalid("cas_conflict");
     }
     private static boolean allowed(ApplicationVersionOperation.Type type, ApplicationVersionOperation.Phase from, ApplicationVersionOperation.Phase to) {
-        if (to == null || to == ApplicationVersionOperation.Phase.DB_APPLIED || to == ApplicationVersionOperation.Phase.COMPLETED) return false;
+        if (to == null || to == ApplicationVersionOperation.Phase.COMPLETED) return false;
+        if (to == ApplicationVersionOperation.Phase.DB_APPLIED)
+            return type == ApplicationVersionOperation.Type.RESTORE && from == ApplicationVersionOperation.Phase.DB_APPLIED;
         if (from == to) return true; // Append more evidence at the same verified stage.
         return switch (type) {
             case IMPORT -> from == ApplicationVersionOperation.Phase.PREPARED && to == ApplicationVersionOperation.Phase.ARTIFACT_READY;

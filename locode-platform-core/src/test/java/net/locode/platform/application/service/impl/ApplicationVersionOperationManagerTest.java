@@ -171,15 +171,44 @@ class ApplicationVersionOperationManagerTest {
         ApplicationVersionOperation operation = ready(ApplicationVersionOperation.Type.RESTORE, "restore"); String id = operation.getOperationId();
         ProjectArchivePackage archive = ProjectRestoreAppliedArchiveSupportTest.archive(app.getApplicationId(), app.getTopUnit(), app.getProjectIdentity(), 9007199254740994L, "Native private body " + "x".repeat(300000));
         JSONObject checkpoint = ProjectRestoreAppliedArchiveSupport.checkpoint(archive);
-        JSONObject receipt = JSONObject.of("changed", true, "appliedRevision", "9007199254740994", "appliedGeneration", "8", "generation", "8", "restoreContentDigest", archive.manifest().getString("contentDigest"));
+        JSONObject receipt = JSONObject.of("changed", true, "appliedRevision", "9007199254740994", "appliedGeneration", "8", "generation", "8",
+                "counts", JSONObject.of("UPDATE", 1), "restoreContentDigest", archive.manifest().getString("contentDigest"));
         TransactionSynchronizationManager.setActualTransactionActive(true);
         manager.recordDbApplied(app.getApplicationId(), id, ApplicationVersionOperation.Phase.ARTIFACT_READY, checkpoint, receipt, user);
         JSONObject pending = manager.getOperation(app.getApplicationId(), id, user);
         Assertions.assertEquals("DB_APPLIED_GIT_PENDING", pending.getString("syncStatus"));
         Assertions.assertEquals(archive.manifest().getString("contentDigest"), pending.getJSONObject("result").getString("restoreContentDigest"));
         Assertions.assertFalse(pending.toJSONString().contains("Native private body")); Assertions.assertFalse(pending.toJSONString().contains("restoreAppliedArchive")); Assertions.assertFalse(pending.toJSONString().contains("snapshot.zip"));
+        ApplicationVersionOperation beforeAppend = manager.getInternal(app.getApplicationId(), id, user);
+        String frozenInput = beforeAppend.getFrozenInputJson().toJSONString(JSONWriter.Feature.WriteMapNullValue);
+        String frozenArchive = beforeAppend.getCheckpointJson().getJSONObject(ProjectRestoreAppliedArchiveSupport.ARCHIVE_FIELD).toJSONString(JSONWriter.Feature.WriteMapNullValue);
+        String frozenReceipt = beforeAppend.getResultJson().toJSONString(JSONWriter.Feature.WriteMapNullValue);
+        String restoreKey = "operations/" + id + "/restore.zip";
+        manager.recordPhase(app.getApplicationId(), id, ApplicationVersionOperation.Phase.DB_APPLIED, ApplicationVersionOperation.Phase.DB_APPLIED,
+                JSONObject.of("restoreArtifactKey", restoreKey, "restoreContentDigest", archive.manifest().getString("contentDigest")), null, null, null, user);
+        ApplicationVersionOperation afterAppend = manager.getInternal(app.getApplicationId(), id, user);
+        Assertions.assertEquals(ApplicationVersionOperation.Phase.DB_APPLIED, afterAppend.getPhase());
+        Assertions.assertEquals(restoreKey, afterAppend.getCheckpointJson().getString("restoreArtifactKey"));
+        Assertions.assertEquals(frozenInput, afterAppend.getFrozenInputJson().toJSONString(JSONWriter.Feature.WriteMapNullValue));
+        Assertions.assertEquals(frozenArchive, afterAppend.getCheckpointJson().getJSONObject(ProjectRestoreAppliedArchiveSupport.ARCHIVE_FIELD).toJSONString(JSONWriter.Feature.WriteMapNullValue));
+        Assertions.assertEquals(frozenReceipt, afterAppend.getResultJson().toJSONString(JSONWriter.Feature.WriteMapNullValue));
+        Assertions.assertEquals(beforeAppend.getExpectedRevision(), afterAppend.getExpectedRevision());
+        Assertions.assertEquals(beforeAppend.getExpectedGeneration(), afterAppend.getExpectedGeneration());
+        Assertions.assertEquals("9007199254740994", afterAppend.getCheckpointJson().getString("appliedRevision"));
+        Assertions.assertEquals("8", afterAppend.getCheckpointJson().getString("generation"));
+        Assertions.assertThrows(ObjectException.class, () -> manager.recordPhase(app.getApplicationId(), id, ApplicationVersionOperation.Phase.DB_APPLIED, ApplicationVersionOperation.Phase.DB_APPLIED, JSONObject.of("restoreArtifactKey", "operations/other/restore.zip"), null, null, null, user));
         Assertions.assertThrows(ObjectException.class, () -> manager.recordPhase(app.getApplicationId(), id, ApplicationVersionOperation.Phase.DB_APPLIED, ApplicationVersionOperation.Phase.DB_APPLIED, checkpoint, null, null, null, user));
         Assertions.assertThrows(ObjectException.class, () -> manager.recordPhase(app.getApplicationId(), id, ApplicationVersionOperation.Phase.DB_APPLIED, ApplicationVersionOperation.Phase.DB_APPLIED, JSONObject.of("ordinaryMetadata", "x".repeat(300000)), null, null, null, user));
+        Assertions.assertThrows(ObjectException.class, () -> manager.recordPhase(app.getApplicationId(), id, ApplicationVersionOperation.Phase.ARTIFACT_READY, ApplicationVersionOperation.Phase.DB_APPLIED, new JSONObject(), null, null, null, user));
+        String checkpointBeforeCas = afterAppend.getCheckpointJson().toJSONString(JSONWriter.Feature.WriteMapNullValue);
+        Mockito.doReturn(0).when(operations).compareAndSet(Mockito.any(), Mockito.eq("RUNNING"), Mockito.eq("DB_APPLIED"));
+        Assertions.assertThrows(ObjectException.class, () -> manager.recordPhase(app.getApplicationId(), id, ApplicationVersionOperation.Phase.DB_APPLIED, ApplicationVersionOperation.Phase.DB_APPLIED, JSONObject.of("commitId", commit), null, null, null, user));
+        Assertions.assertEquals(checkpointBeforeCas, manager.getInternal(app.getApplicationId(), id, user).getCheckpointJson().toJSONString(JSONWriter.Feature.WriteMapNullValue));
+        Mockito.when(operations.compareAndSet(Mockito.any(), Mockito.eq("RUNNING"), Mockito.eq("DB_APPLIED"))).thenAnswer(call -> {
+            ApplicationVersionOperation value = call.getArgument(0), old = stored.get(value.getOperationId());
+            if (!old.getOperationState().equals(call.getArgument(1)) || !old.getOperationPhase().equals(call.getArgument(2))) return 0;
+            stored.put(value.getOperationId(), copy(value)); return 1;
+        });
         manager.recordPhase(app.getApplicationId(), id, ApplicationVersionOperation.Phase.DB_APPLIED, ApplicationVersionOperation.Phase.LOCAL_COMMITTED, JSONObject.of("commitId", commit), null, null, null, user);
         ApplicationVersionOperation persisted = manager.getInternal(app.getApplicationId(), id, user);
         Assertions.assertEquals(archive.manifest().getString("contentDigest"), ProjectRestoreAppliedArchiveSupport.read(persisted).manifest().getString("contentDigest"));
@@ -189,6 +218,26 @@ class ApplicationVersionOperationManagerTest {
         manager.retry(app.getApplicationId(), id, ApplicationVersionOperation.Phase.LOCAL_COMMITTED, user);
         manager.markSucceeded(app.getApplicationId(), id, ApplicationVersionOperation.Phase.LOCAL_COMMITTED, JSONObject.of("commitId", commit, "syncStatus", "LOCAL_ONLY"), user);
         Assertions.assertEquals("LOCAL_ONLY", manager.getOperation(app.getApplicationId(), id, user).getString("syncStatus"));
+    }
+
+    @Test
+    void ordinaryPhaseRecordingCannotEnterDatabaseAppliedOrCompletedOrAppendAnotherTypesDatabaseStage() {
+        for (ApplicationVersionOperation.Type type : ApplicationVersionOperation.Type.values()) {
+            ApplicationVersionOperation operation;
+            if (type == ApplicationVersionOperation.Type.RELEASE) {
+                TransactionSynchronizationManager.setActualTransactionActive(true);
+                operation = manager.beginInTransaction(app.getApplicationId(), type, "phase-" + type, fingerprint, "9007199254740993", "7", JSONObject.of("contentDigest", digest), user).operation();
+                operation = manager.recordPhase(app.getApplicationId(), operation.getOperationId(), ApplicationVersionOperation.Phase.PREPARED,
+                        ApplicationVersionOperation.Phase.ARTIFACT_READY, new JSONObject(), "ops/" + operation.getOperationId() + "/release.zip", null, digest, user);
+            } else operation = ready(type, "phase-" + type);
+            String id = operation.getOperationId();
+            Assertions.assertThrows(ObjectException.class, () -> manager.recordPhase(app.getApplicationId(), id, ApplicationVersionOperation.Phase.ARTIFACT_READY, ApplicationVersionOperation.Phase.DB_APPLIED, new JSONObject(), null, null, null, user));
+            Assertions.assertThrows(ObjectException.class, () -> manager.recordPhase(app.getApplicationId(), id, ApplicationVersionOperation.Phase.ARTIFACT_READY, ApplicationVersionOperation.Phase.COMPLETED, new JSONObject(), null, null, null, user));
+            if (type != ApplicationVersionOperation.Type.RESTORE) {
+                stored.get(id).setOperationPhase("DB_APPLIED");
+                Assertions.assertThrows(ObjectException.class, () -> manager.recordPhase(app.getApplicationId(), id, ApplicationVersionOperation.Phase.DB_APPLIED, ApplicationVersionOperation.Phase.DB_APPLIED, new JSONObject(), null, null, null, user));
+            }
+        }
     }
 
     @Test
