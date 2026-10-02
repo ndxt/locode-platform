@@ -6,6 +6,8 @@
 
 ## 最新 UI 只读验核与前端窄修（2026-10-03）
 
+本轮前端修复及三份文档已本地提交 `560e69acaede137ffaa201893adc06ac42564dfa`；首次push因公司GitLab SSH22连接超时失败，随后22/80/443只读探测均失败。该时点未新读远端refs，本地origin/master仍 `2c6041d1fc28ba15817cef22ea3ce335c0ee9d5c`，推送未完成。私有 `s15-browser-readonly-observed-20261003/repository-push.failed.json` SHA `13a447e6fb3705765a63ec87eb89f582c4f23caf7a376e10a6057dbdd53250a4` 保存原失败；公司Git恢复可达后只推送现有分支提交，是否已同步核实际Git状态，不重放应用写操作。
+
 本节覆盖下方“等待人工UI/旧协议拒绝”的当前状态，保留其当时记录。用户已在右侧 IAB 原 TestDB 登录并明确授权工具检查；根代理正常获取同一 existing IAB tab3，真实身份 UserD/Tydmpovh。本次无 URL/协议拒绝、无绕过，不再等待用户人工清单回报。实际只读结果与未验证交互分别记录，S15仍未完成。
 
 | 范围 | 本次实际结果 |

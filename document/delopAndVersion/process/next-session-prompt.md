@@ -2,6 +2,8 @@
 
 当前已恢复研发；此提示供接续，不表示再次暂停。最新事实以进度与交接的恢复段及实际 receipt 为准。
 
+本轮 UI 修复与三份文档已本地提交 `560e69acaede137ffaa201893adc06ac42564dfa`。首次 `git push origin master` 因 GitLab SSH22连接超时失败，随后22/80/443只读连通探测均失败；该时点未能新读远端refs，本地origin/master仍 `2c6041d1fc28ba15817cef22ea3ce335c0ee9d5c`，不能称已推送。原失败记录为私有 `s15-browser-readonly-observed-20261003/repository-push.failed.json`，SHA `13a447e6fb3705765a63ec87eb89f582c4f23caf7a376e10a6057dbdd53250a4`。公司Git恢复可达后仅推送现有分支提交，是否已同步核实际HEAD/远端；不重放应用写操作。
+
 2026-10-03最新 UI 切片：用户已在右侧 IAB 的原 TestDB 页面登录并明确授权工具检查；根代理正常获取同一 existing IAB tab3，实际身份为 UserD/Tydmpovh。本次没有 URL/协议拒绝，没有绕过；旧拒绝仅保留为历史，当前不再等待用户人工清单结果。以下是只读界面验核，不是 S15 全部写交互完成。
 
 四个版本页签已实际打开。开发分支正确，D1 `ee7821c99500a68e51fae29d7305a25b0289cd40` 与恢复前向 `028ced498fb4692b1fd54395ea1af68f4d8ba9b8` 的已有历史、正文和四文件 diff 可读。真实长 JSON 曾把两列各撑到约46742px；窄 CSS 改为 `repeat(2, minmax(0, 1fr))` 并为两 section 加 `minWidth: 0`，原 JSON 文本不改。既有前端测试7/7、app-settings typecheck、目标 Prettier 与白名单 diff-check 通过；Vite HMR 后 viewport816，两 section 约360px且都在可见区，pre 的约46740px正文改为内部滚动，修正 JPEG 已保存。本轮没有新增后端构建、部署或测试；下方9类85项仍为上轮独立证据。

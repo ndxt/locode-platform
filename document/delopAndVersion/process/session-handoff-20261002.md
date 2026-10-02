@@ -2,6 +2,8 @@
 
 ## 最新 UI 只读验核切片（2026-10-03）
 
+UI修复与三份文档本地提交为 `560e69acaede137ffaa201893adc06ac42564dfa`。首次push因公司GitLab SSH22连接超时失败，随后22/80/443均不可达；该时点本地origin/master仍 `2c6041d1fc28ba15817cef22ea3ce335c0ee9d5c`，远端refs无法新读，推送未完成。原失败证据 `s15-browser-readonly-observed-20261003/repository-push.failed.json` SHA `13a447e6fb3705765a63ec87eb89f582c4f23caf7a376e10a6057dbdd53250a4` 保持。网络恢复后只push现有分支提交，不重新执行发布/恢复/导入/OA；是否已同步以实际Git状态为准。
+
 本节更新当前 UI 状态，其余实现、后端测试、部署和原操作身份沿用下节。用户已在右侧 IAB 原 TestDB 登录并明确授权工具检查；根代理正常获取同一 existing IAB tab3，实际为 UserD/Tydmpovh。本次没有 URL/协议拒绝，没有绕过。旧拒绝保留为当时历史，不再当作当前阻塞或等待用户人工结果。
 
 | 实际只读范围 | 本次结果与边界 |
