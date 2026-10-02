@@ -19,7 +19,7 @@ SOURCE_ID已实现/部署：原生BODY导出null→自身PK（流程flowCode）�
 
 当前core install/API package/pnpm frozen install成功，skipTests非测试。Java17 API PID13660完整Started、登录/5173认证service/workspace/project代理通过；停服务先核实际PID/命令，pull/sync/切分支重启严格按AGENTS双构建及pnpm安装。不启动5180旧IM/定时agent。
 
-发布preview实际40GET/0发布POST，6API/flow过，3page8个引用误报；SDK保存后publish路径遗漏已有context-aware validation，正在修最窄调用及成功/缺失/越权回归，不以私有guard绕过。原failed publication-preview.json保留，修复验证后对未发送发布建立准确tickets并逐个正常发布一次。
+发布preview实际40GET/0发布POST，6API/flow过，3page8个引用误报；SDK保存后publish路径已修为既有context-aware validation，25/25定向/typecheck过，缺失/403/网络错误/跨项目/方法不符无写拒绝。原failed publication-preview.json保留，私有resume_publication_context.py --check已核失败/独立0写诊断/无ticket-dispatch；codefan probe窗口结束后--preview准确十tickets，审查后--publish逐个正常发布一次。当前仍未正式发布。
 
 接续：正常发布→OA通过/驳回/待审批与负例→完整第5/6类基线/B0→仅草稿D1/Git FULL原键/正式Release tag→源独占Restore→B/C兼容REUSE绑定、整体/部分APPEND、独立键/哨兵/重复/确认更新→MySQL竞态和原阶段故障重试→产品HTTP Token远端commit/tag/download验收。私有version_acceptance_runner.py/db_baseline.py/bc_append_runner.py按最新usage/原intent；离线20项非线上验收。Git配置revision1，开发dv-version-local-t01-20261002、发布dv-release-local-t01-20261002、tag前缀dv-local-t01-，仅读远端已验，产品commit/tag未验。
 

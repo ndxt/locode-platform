@@ -6,6 +6,11 @@ Native publication locks the draft and rejects stale digests. Runtime-generated 
 only for semantic comparison; role/page/condition/topology changes remain visible. A runnable
 published version is required for observed publication. Business dual terminal acceptance is separate.
 
+Saved publication validates the native draft with current application reference context, including
+existing page and Gateway targets and Gateway methods. Missing or unreadable references block
+preview and confirmation before any publication request; a successful read-only preview retains
+the same reviewed digest and independent status checks.
+
 Locode MCP exposes live Locode backend context, artifact IO and reviewed ontology projections to
 external agents. The agent chooses and assembles artifacts using the `locode`, `locode-page`,
 `locode-api`, and `locode-flow` skills, then uses these tools for context, validation, staging, and

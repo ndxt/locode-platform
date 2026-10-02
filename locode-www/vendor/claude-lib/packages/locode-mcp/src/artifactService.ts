@@ -1186,7 +1186,7 @@ export class LocodeArtifactService {
         const read = await this.readFile({ fileId: input.fileId, fileType: input.fileType });
         if (read.ref.fileId !== input.fileId || read.ref.fileType !== input.fileType)
           throw new Error('Saved publication identity does not match the native target.');
-        return await this.validateArtifacts([
+        return await this.validateArtifactsWithContext([
           {
             fileId: input.fileId,
             fileType: input.fileType,

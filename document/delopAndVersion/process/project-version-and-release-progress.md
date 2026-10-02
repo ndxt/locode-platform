@@ -31,9 +31,11 @@
 | 十工件提交 | 本机首次只读 preview 因后续同账号登录使认证失效，未调用 commit、0 写，原 stage 保存。只读证明十键均未落库、workspace 1/gen0 后，沿用相同十键/绑定/正文重新预览。stage `locode-stage-mur4fmu5-b858b24ea7924` 一次 commit completed、replayed=false，10 committed、published=false，workspace 1→2、gen0。此过程不处理或替代公司未知 stage |
 | SOURCE_ID 实现/测试 | 原生 BODY 导出 null 追溯 ID、scoped 唯一复用/键冲突分配、mapping/CAS/锁内证据已实现；Restore 业务比较也投影 null→自身 PK，旧冻结包字节及实际漂移校验不变。直接 Java 83/83、下游 Git/Release/Exchange/Restore 等 63/63，均 0 跳过；最初下游失败已修后复测，不宣称全仓通过。向量 40 正例/46 拒绝通过 |
 | 当前部署 | core reactor install/API package 与 pnpm frozen install 成功；构建均 skipTests，不算测试。Java17 API PID13660 完整 Started，8080 登录及 5173 service/workspace/project 认证代理通过；停服务前重新核实际 PID/命令 |
-| 发布预检 | 实际 40 GET、0发布 POST；6 API/flow 通过，3 页面合计 8 个引用误报。SDK 保存后 publish 路径仅同步验证单 page，遗漏已有 context-aware 引用读取；正在修最窄产品路径及成功/缺失/越权回归。十工件尚未正式发布，OA/第5～6类/B0/D1/Restore/B/C/产品远端验收均待继续 |
+| 发布预检/修复 | 实际 40 GET、0发布 POST；6 API/flow 通过，3 页面合计 8 个引用误报。SDK 保存后 publish 路径遗漏已有 context-aware 引用读取，已改为该既有校验调用，25/25定向测试及包typecheck通过，真实缺失/403/网络错误/跨项目/方法不符均无发布写。原failed preview保留，严格0写证明通过后再预览未发送发布；十工件尚未正式发布，OA/第5～6类/B0/D1/Restore/B/C/产品远端验收均待继续 |
 
 本机 Git configRevision1、读取 READ_VERIFIED，开发分支 `dv-version-local-t01-20261002`、发布分支 `dv-release-local-t01-20261002`、tag 前缀 `dv-local-t01-`。当前尚无产品远端 commit/tag；代码 origin 提交推送另行核实。
+
+代码提交 `a6079ae7a`（51 文件）已推送 origin/master，包含 SOURCE_ID、OptDataScope 容量对齐、canonical 建表缺表及本段真实交接。两份 task-histories 均未纳入提交，保留并行外部更新后的当前内容；发布校验修复及后续实际验收另行提交。
 
 ### 测试环境的明确区分
 

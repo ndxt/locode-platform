@@ -318,7 +318,7 @@ test('service reads exact saved identity and validates content; refuses mismatch
       ref: { fileId: input.fileId, fileType: 'api', name: 'API', moduleId: 'module' },
       content: { marker: 'saved' },
     }) as never;
-  validating.validateArtifacts = async (artifacts) => {
+  validating.validateArtifactsWithContext = async (artifacts) => {
     reads++;
     assert.equal(artifacts[0]?.fileId, input.fileId);
     assert.deepEqual(artifacts[0]?.content, { marker: 'saved' });
