@@ -16,9 +16,14 @@ import net.locode.platform.application.utils.ProjectArchiveIO;
 import net.locode.platform.application.utils.ProjectArchiveSupport;
 import net.locode.platform.application.utils.WorkspaceFilePaths;
 import net.locode.platform.application.utils.WorkspaceReferences;
+import net.locode.platform.dde.po.OptApiDraft;
+import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.page.po.PageDefine;
+import net.locode.platform.page.po.PageDraft;
 import net.locode.platform.resource.dao.DataServiceDao;
 import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.workflow.po.FlowInfo;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -243,13 +248,29 @@ public class ProjectRestoreApplyManagerImpl implements ProjectRestoreApplyManage
     }
     static String businessDigest(ProjectImportDefinition value) {
         JSONObject body = value.body(); for (String field : List.of("creator", "createTime", "lastUpdator", "lastUpdateTime", "allotUser", "allotTime")) body.remove(field);
+        if ("api".equals(value.sourceKey().kind())) { body.remove("lastRunTime"); body.remove("nextRunTime"); }
+        normalizePublicationTime(value, body);
         // A capture represents null native provenance as its own key without writing the source DB.
-        // Use that same projection for business comparison; raw target proofs still detect lock-time drift.
+        // Use that same projection for business comparison; portable target proofs still detect design/provenance drift.
         String sourceId = ProjectImportSourceIdentity.sourceId(value.sourceKey(), List.of(value));
         if (sourceId != null) body.put("sourceId", sourceId);
         if (VIRTUAL.contains(value.sourceKey().kind())) NODE_CONTROLS.forEach(body::remove);
         if (workspace(value)) body.put("docContent", workspaceBusiness(body.getString("docContent")));
         return ProjectArchiveSupport.sha256(ProjectArchiveSupport.canonicalBytes(JSONObject.of("state", value.state(), "body", body)));
+    }
+    private static void normalizePublicationTime(ProjectImportDefinition value, JSONObject body) {
+        String kind = value.sourceKey().kind();
+        String field = "flow".equals(kind) ? "flowPublishTime" : Set.of("api", "page").contains(kind) ? "publishTime" : null;
+        if (field == null || body.get(field) == null) return;
+        // Compare the declared native Date value; retain archive text and all other fields unchanged.
+        Date date = switch (kind) {
+            case "api" -> "DRAFT".equals(value.state()) ? body.toJavaObject(OptApiDraft.class).getPublishTime() : body.toJavaObject(OptApiInfo.class).getPublishTime();
+            case "page" -> "DRAFT".equals(value.state()) ? body.toJavaObject(PageDraft.class).getPublishTime() : body.toJavaObject(PageDefine.class).getPublishTime();
+            case "flow" -> body.toJavaObject(FlowInfo.class).getFlowPublishTime();
+            default -> throw blocked("DEFINITION_DATE_INVALID", value.sourceKey());
+        };
+        if (date == null) throw blocked("DEFINITION_DATE_INVALID", value.sourceKey());
+        body.put(field, date.getTime());
     }
     private static boolean nativeKind(TypedKey key) { return !Set.of("application", "resource-binding").contains(key.kind()); }
     private static boolean workspace(ProjectImportDefinition value) { return value != null && "document".equals(value.sourceKey().kind()) && ApplicationDocument.DOC_TYPE_WORKSPACE.equals(value.body().getString("docType")); }

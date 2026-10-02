@@ -201,6 +201,45 @@ class ProjectRestoreApplyManagerH2Test {
     }
 
     @Test
+    void actualSnapshotApiReceiptsAndPublicationDateMatchTheCurrentNativeProtection() throws Exception {
+        Environment env = new Environment(); env.addApiDraft();
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            ProjectArchivePackage protection = env.snapshotCollector().capture("B", new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT,
+                    ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), env.user);
+            var archived = ProjectArchiveIO.decodeDefinitions(protection).stream().filter(row -> "api".equals(row.objectKey().getString("kind"))
+                    && "original-api".equals(row.sourceKey().getString("optApiId")) && "DRAFT".equals(row.state())).findFirst().orElseThrow();
+            Assertions.assertFalse(archived.body().containsKey("lastRunTime")); Assertions.assertFalse(archived.body().containsKey("nextRunTime"));
+            Assertions.assertNotNull(archived.body().get("publishTime"));
+            byte[] frozen = ProjectArchiveIO.writeZip(protection);
+            FrozenPlan plan = env.register(env.restore.prepare("B", protection, protection, env.user));
+            Assertions.assertEquals(Decision.REUSE, decision(plan, key("api", "optApiId", "original-api")));
+            Assertions.assertFalse(env.apply(plan).getBooleanValue("changed")); env.assertCounters(7, 2);
+            Assertions.assertEquals(new Date(1_700_000_001_000L), env.apiDrafts.getObjectById("original-api").getLastRunTime());
+            Assertions.assertEquals(new Date(1_700_000_002_000L), env.apiDrafts.getObjectById("original-api").getNextRunTime());
+            Assertions.assertArrayEquals(frozen, ProjectArchiveIO.writeZip(protection)); env.assertSentinels();
+        }
+    }
+
+    @Test
+    void apiBusinessProjectionStillRejectsNativeDesignAndSourceIdentityDriftAtApply() {
+        for (String mutation : List.of("OPT_DESC='Concurrent design edit'", "SOURCE_ID='original-api'")) {
+            Environment env = new Environment(); env.addApiDraft();
+            try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+                ProjectArchivePackage protection = env.snapshotCollector().capture("B", new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT,
+                        ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), env.user);
+                FrozenPlan plan = env.register(env.restore.prepare("B", protection, protection, env.user));
+                env.jdbc.update("update F_OPT_API_DRAFT set " + mutation + " where OPT_API_ID='original-api'");
+                ObjectException drift = Assertions.assertThrows(ObjectException.class, () -> env.apply(plan));
+                Assertions.assertEquals("TARGET_CONTENT_CHANGED", blockedCode(drift)); env.assertCounters(7, 2);
+                Assertions.assertEquals("ARTIFACT_READY", env.phase());
+                Assertions.assertEquals(new Date(1_700_000_001_000L), env.apiDrafts.getObjectById("original-api").getLastRunTime());
+                Assertions.assertEquals(new Date(1_700_000_002_000L), env.apiDrafts.getObjectById("original-api").getNextRunTime());
+                env.assertSentinels();
+            }
+        }
+    }
+
+    @Test
     void prepareRejectsProtectionDriftAndApplyRejectsTargetDriftBeforeAnyWrite() {
         Environment env = new Environment();
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
@@ -524,6 +563,15 @@ class ProjectRestoreApplyManagerH2Test {
             Assertions.assertEquals("preserved", jdbc.queryForObject("select V from TEST_RUNTIME_AND_BUSINESS", String.class));
         }
         JSONObject serviceBody() { return JSONObject.of("serviceId", "database", "topUnit", "tenant", "serviceName", "Database", "serviceType", "D", "serviceDesc", null); }
+        void addApiDraft() {
+            OptApiDraft api = new OptApiDraft(); api.setOptApiId("original-api"); api.setApplicationId("B"); api.setTopUnit("tenant"); api.setModuleId("original-update");
+            api.setOptName("Original API"); api.setOptDesc("Original design"); api.setRouteUrl("original-api"); api.setTaskType("P"); api.setRequestBodyType("obj"); api.setAsyncRun(false);
+            api.setDataOptDescJson(JSONObject.of("nodes", new JSONArray(), "links", new JSONArray()));
+            api.setPublishTime(new Date(1_700_000_000_000L)); api.setLastRunTime(new Date(1_700_000_001_000L)); api.setNextRunTime(new Date(1_700_000_002_000L)); apiDrafts.saveNewObject(api);
+            ApplicationDocument document = documents.getObjectById(ApplicationDocument.buildSingletonDocId("B", "workspace")); JSONObject content = JSON.parseObject(document.getDocContent());
+            content.getJSONObject("fileTree").getJSONArray("nodes").add(JSONObject.of("id", "api-file", "parentId", "current-directory", "type", "file", "fileType", "api", "name", "Original API", "remoteId", "original-api"));
+            document.setDocContent(content.toJSONString()); documents.mergeObject(document);
+        }
         void addTable(boolean shared) {
             jdbc.update("insert into F_DATA_SERVICE(SERVICE_ID,TOP_UNIT,SERVICE_NAME,SERVICE_TYPE) values('database','tenant','Database','D')");
             jdbc.update("insert into F_APPLICATION_RESOURCES(APPLICATION_ID,RESOURCE_ID,TOP_UNIT,RESOURCE_TYPE,ASSOCIATION_TYPE,AS_DEFAULT) values('B','database','tenant','1','W','F')");

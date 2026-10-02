@@ -192,7 +192,14 @@ public class ProjectRestoreDraftWriter {
         };
     }
     @SuppressWarnings({"rawtypes", "unchecked"}) private static void upsert(Domain domain, JSONObject body, Object key) {
-        BaseDaoImpl dao = domain.dao(); Object value = body.toJavaObject(domain.type()); if (dao.getObjectById(key) == null) dao.saveNewObject(value); else dao.updateObject(value);
+        BaseDaoImpl dao = domain.dao(); Object value = body.toJavaObject(domain.type()); Object existing = dao.getObjectById(key);
+        if (existing == null) dao.saveNewObject(value);
+        else {
+            if (value instanceof OptApiDraft draft && existing instanceof OptApiDraft current) {
+                draft.setLastRunTime(current.getLastRunTime()); draft.setNextRunTime(current.getNextRunTime());
+            }
+            dao.updateObject(value);
+        }
     }
     static Object nativeId(TypedKey key) { if ("flow".equals(key.kind())) return JSONObject.of("flowCode", key.key().getString("flowCode"), "flowVersion", 0); return key.key().size() == 1 ? key.key().values().iterator().next() : key.key(); }
     @SuppressWarnings("rawtypes") record Domain(BaseDaoImpl dao, Class<?> type, List<String> fields) { }
