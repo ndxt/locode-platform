@@ -9,3 +9,9 @@ export const APP_SETTINGS_APPLICATION_COMMAND_IDS = {
 
 export type AppSettingsApplicationCommandId =
   (typeof APP_SETTINGS_APPLICATION_COMMAND_IDS)[keyof typeof APP_SETTINGS_APPLICATION_COMMAND_IDS];
+
+export const APP_SETTINGS_GIT_COMMAND_IDS = {
+  readConfig: 'locode.admin.application.git.readConfig',
+  saveConfig: 'locode.admin.application.git.saveConfig',
+  testConnection: 'locode.admin.application.git.testConnection',
+} as const;

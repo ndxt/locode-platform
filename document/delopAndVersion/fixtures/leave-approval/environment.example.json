@@ -1,0 +1,19 @@
+{
+  "sourceConfirmed": false,
+  "baseUrl": "http://localhost:5173",
+  "apiPrefix": "/apis/locode",
+  "authKind": "session",
+  "applicationId": "",
+  "expectedApplicationName": "TestDB",
+  "topUnit": "",
+  "resourceId": "",
+  "applicantUserCode": "",
+  "approverUserCode": "",
+  "modules": {
+    "category-module": "",
+    "request-module": "",
+    "common-module": ""
+  },
+  "nativeIds": {},
+  "note": "只填写已确认的现有项目/服务/账号和真实回执ID；此文件禁止写Token、密码或Cookie。"
+}

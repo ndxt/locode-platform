@@ -38,6 +38,7 @@ import {
   X,
 } from 'lucide-react';
 import { APP_SETTINGS_APPLICATION_COMMAND_IDS } from './settings-workbench-commands';
+import { GitSettingsSection } from './GitSettingsSection';
 import './style.css';
 
 const { TextArea } = Input;
@@ -65,6 +66,7 @@ type SettingsFormValues = {
 
 type SettingsViewState = SettingsFormValues & {
   configuration?: SettingsConfiguration;
+  projectRevision: string;
   topUnit: string;
   logoPreviewUrl: string;
 };
@@ -282,10 +284,8 @@ function normalizeSettingsState(
   fallbackTopUnit = '',
 ): SettingsViewState {
   const record = isRecord(source) ? source : {};
-  const baseData = parseObjectField(record.appSetUp ?? record.appSetup);
-  const setup = parseObjectField(
-    record.gitConfig ?? record.appSetUp ?? record.appSetup ?? record.setup,
-  );
+  const baseData = parseObjectField(record.appSetUp);
+  const setup = baseData;
   const applicationId =
     pickString(record, 'applicationId') ||
     pickString(baseData, 'applicationId') ||
@@ -301,7 +301,8 @@ function normalizeSettingsState(
     logoPreviewUrl: pickString(record, 'logoPreviewUrl') || buildLogoPreviewUrl(logoFileId),
     imEnabled: readApplicationImConfig(baseData).enabled,
     imPlacement: readApplicationImConfig(baseData).placement,
-    configuration: { appSetUp: baseData, gitConfig: parseObjectField(record.gitConfig) },
+    configuration: { appSetUp: baseData },
+    projectRevision: typeof record.projectRevision === 'string' ? record.projectRevision : '',
     logLevel: normalizeLogLevel(setup.logLevel),
     loginPage: pickString(setup, 'loginPage'),
     powerLimit: parseBoolean(setup.powerLimit),
@@ -319,8 +320,12 @@ function normalizeSettingsState(
 function buildSavePayload(
   values: SettingsFormValues,
   topUnit: string,
+  projectRevision: string,
   original?: SettingsConfiguration,
 ): Record<string, unknown> {
+  if (!/^\d+$/.test(projectRevision)) {
+    throw new Error('缺少项目修订，请重新读取应用设置');
+  }
   const baseData = {
     applicationId: values.applicationId,
     logoFileId: values.logoFileId,
@@ -330,6 +335,7 @@ function buildSavePayload(
   };
   return {
     ...baseData,
+    projectRevision,
     ...mergeSettingsConfiguration(
       original,
       baseData,
@@ -452,8 +458,11 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
   const formValues = Form.useWatch([], form) ?? DEFAULT_FORM_VALUES;
   const fallbackApplicationId = pluginContext.backend?.applicationId?.trim() ?? '';
   const fallbackTopUnit = pluginContext.backend?.topUnit?.trim() ?? '';
-  const applicationId = settingsState?.applicationId || fallbackApplicationId;
-  const topUnit = settingsState?.topUnit || fallbackTopUnit;
+  const applicationId = fallbackApplicationId || settingsState?.applicationId || '';
+  const topUnit = fallbackTopUnit || settingsState?.topUnit || '';
+  const settingsLoadSequence = React.useRef(0);
+  const activeApplicationId = React.useRef(applicationId);
+  activeApplicationId.current = applicationId;
   const logoPreviewUrl =
     settingsState?.logoPreviewUrl || buildLogoPreviewUrl(formValues.logoFileId);
   const working = loading || saving || uploadingLogo;
@@ -614,9 +623,10 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
 
   const loadSettings = React.useCallback(
     async (options?: { force?: boolean }) => {
+      const sequence = ++settingsLoadSequence.current;
+      setSettingsState(null);
+      form.setFieldsValue({ ...DEFAULT_FORM_VALUES, applicationId });
       if (!applicationId) {
-        setSettingsState(null);
-        form.setFieldsValue(DEFAULT_FORM_VALUES);
         return;
       }
       setLoading(true);
@@ -629,13 +639,19 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
             }),
           options,
         );
+        if (sequence !== settingsLoadSequence.current) return;
         const normalized = normalizeSettingsState(result, applicationId, fallbackTopUnit);
+        if (normalized.applicationId !== applicationId) {
+          throw new Error('应用设置与当前项目不一致，请重新读取');
+        }
         setSettingsState(normalized);
         form.setFieldsValue(normalized);
       } catch (error) {
-        notifyError(error instanceof Error ? error.message : '应用设置读取失败');
+        if (sequence === settingsLoadSequence.current) {
+          notifyError(error instanceof Error ? error.message : '应用设置读取失败');
+        }
       } finally {
-        setLoading(false);
+        if (sequence === settingsLoadSequence.current) setLoading(false);
       }
     },
     [applicationId, executeHostCommand, fallbackTopUnit, form, notifyError],
@@ -643,6 +659,9 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
 
   React.useEffect(() => {
     void loadSettings();
+    return () => {
+      settingsLoadSequence.current += 1;
+    };
   }, [loadSettings]);
 
   const [, refreshLoginPageOptions] = React.useState(0);
@@ -728,18 +747,27 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
       const nextValues: SettingsFormValues = {
         ...DEFAULT_FORM_VALUES,
         ...values,
-        applicationId: values.applicationId || applicationId,
+        applicationId,
       };
       if (!nextValues.applicationId) {
         notifyWarning('缺少应用 ID');
         return;
       }
+      if (settingsState?.applicationId !== applicationId) {
+        throw new Error('应用设置尚未读取，请重新读取后保存');
+      }
       setSaving(true);
       await executeHostCommand(
         APP_SETTINGS_APPLICATION_COMMAND_IDS.set,
-        buildSavePayload(nextValues, topUnit, settingsState?.configuration),
+        buildSavePayload(
+          nextValues,
+          topUnit,
+          settingsState?.projectRevision ?? '',
+          settingsState?.configuration,
+        ),
       );
       invalidateCachedSettingsDetail(nextValues.applicationId);
+      if (activeApplicationId.current !== applicationId) return;
       notifySuccess('保存成功');
       await loadSettings({ force: true });
     } catch (error) {
@@ -758,6 +786,8 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
     notifySuccess,
     notifyWarning,
     settingsState?.configuration,
+    settingsState?.applicationId,
+    settingsState?.projectRevision,
     topUnit,
   ]);
 
@@ -949,211 +979,221 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
           </div>
         )}
       </aside>
-      <Form
-        form={form}
-        className="settings-basic-form"
-        disabled={working}
-        initialValues={DEFAULT_FORM_VALUES}
-        labelCol={{ span: 6 }}
-        wrapperCol={{ flex: 'auto' }}
-      >
-        <div className="settings-basic-form__header">
-          <h2 className="settings-section-title">
-            <Info size={18} color="#1668dc" />
-            <span>基本信息</span>
-          </h2>
-          <div className="settings-basic-form__header-actions">
-            <Button
-              type="primary"
-              className="settings-save-button"
-              loading={saving || loading}
-              onClick={() => void handleSave()}
-            >
-              <Save size={14} />
-              保存
-            </Button>
-            <Button
-              danger
-              className="settings-save-button"
-              loading={working || loading}
-              disabled={working || loading}
-              onClick={() => void handleDelete()}
-            >
-              <Trash2 size={14} />
-              删除
-            </Button>
+      <div className="settings-basic-form">
+        <Form
+          form={form}
+          className="settings-application-form"
+          disabled={working}
+          initialValues={DEFAULT_FORM_VALUES}
+          labelCol={{ span: 6 }}
+          wrapperCol={{ flex: 'auto' }}
+        >
+          <div className="settings-basic-form__header">
+            <h2 className="settings-section-title">
+              <Info size={18} color="#1668dc" />
+              <span>基本信息</span>
+            </h2>
+            <div className="settings-basic-form__header-actions">
+              <Button
+                type="primary"
+                aria-label="保存应用设置"
+                className="settings-save-button"
+                loading={saving || loading}
+                onClick={() => void handleSave()}
+              >
+                <Save size={14} />
+                保存
+              </Button>
+              <Button
+                danger
+                className="settings-save-button"
+                loading={working || loading}
+                disabled={working || loading}
+                onClick={() => void handleDelete()}
+              >
+                <Trash2 size={14} />
+                删除
+              </Button>
+            </div>
           </div>
-        </div>
 
-        <Form.Item name="logoFileId" hidden>
-          <Input />
-        </Form.Item>
-        <Form.Item name="cssCode" hidden>
-          <Input />
-        </Form.Item>
-        <Form.Item name="jsCode" hidden>
-          <Input />
-        </Form.Item>
-        <Form.Item name="routeCode" hidden>
-          <Input />
-        </Form.Item>
+          <Form.Item name="logoFileId" hidden>
+            <Input />
+          </Form.Item>
+          <Form.Item name="cssCode" hidden>
+            <Input />
+          </Form.Item>
+          <Form.Item name="jsCode" hidden>
+            <Input />
+          </Form.Item>
+          <Form.Item name="routeCode" hidden>
+            <Input />
+          </Form.Item>
 
-        <div className="settings-basic-grid">
-          <section className="settings-basic-section">
-            <div className="settings-basic-fields settings-basic-fields--3-col">
-              <Form.Item label="应用ID" name="applicationId">
-                <Input
-                  readOnly
-                  suffix={
-                    <IconButton
-                      label="复制应用ID"
-                      icon={Copy}
-                      disabled={working}
-                      onClick={() => void copyApplicationId()}
-                    />
-                  }
-                />
-              </Form.Item>
-              <Form.Item
-                label="应用名称"
-                name="appName"
-                rules={[{ required: true, message: '请输入应用名称' }]}
-              >
-                <Input />
-              </Form.Item>
-              <Form.Item label="国际化" name="i18n">
-                <Select aria-label="国际化" options={I18N_OPTIONS} />
-              </Form.Item>
-              <Form.Item label="Logo">
-                <LogoUploadDropzone
-                  previewUrl={logoPreviewUrl}
-                  uploading={uploadingLogo}
-                  onUpload={(file) => {
-                    void handleLogoUpload(file);
-                  }}
-                />
-              </Form.Item>
-              <Form.Item label="描述" name="applicationDesc">
-                <TextArea rows={4} />
-              </Form.Item>
-            </div>
-          </section>
-
-          <section className="settings-basic-section">
-            <h3 className="settings-section-title">
-              <Shield size={18} color="#1668dc" />
-              <span>访问与运行</span>
-            </h3>
-            <div className="settings-basic-fields settings-basic-fields--3-col">
-              <Form.Item label="日志级别" name="logLevel">
-                <Select aria-label="日志级别" options={LOG_LEVEL_OPTIONS} />
-              </Form.Item>
-              <Form.Item
-                label="登录页"
-                name="loginPage"
-                rules={[
-                  {
-                    validator: (_, value) =>
-                      !value ||
-                      loginPageOptions.some((option) => !option.disabled && option.value === value)
-                        ? Promise.resolve()
-                        : Promise.reject(new Error('登录页绑定无效，请重新选择已同步的页面。')),
-                  },
-                ]}
-              >
-                <Select
-                  showSearch
-                  aria-label="登录页"
-                  optionFilterProp="label"
-                  options={loginPageOptions}
-                  onOpenChange={(open) => {
-                    if (open) refreshLoginPageOptions((value) => value + 1);
-                  }}
-                  popupMatchSelectWidth={false}
-                />
-              </Form.Item>
-              <Form.Item
-                label="限制登录权限"
-                name="powerLimit"
-                valuePropName="checked"
-                extra="需要显式配置权限的用户才能访问"
-              >
-                <Switch />
-              </Form.Item>
-              <Form.Item
-                label="禁用心跳"
-                name="heartbeat"
-                valuePropName="checked"
-                extra="需要刷新页面生效"
-              >
-                <Switch />
-              </Form.Item>
-              <Form.Item
-                label="启用即时通讯"
-                name="imEnabled"
-                valuePropName="checked"
-                extra="登录用户可在应用内聊天并接收消息提醒，保存后刷新应用生效"
-              >
-                <Switch aria-label="启用即时通讯" />
-              </Form.Item>
-              <Form.Item label="入口位置" name="imPlacement" hidden={!formValues.imEnabled}>
-                <Select
-                  aria-label="即时通讯入口位置"
-                  options={[
-                    { value: 'right-bottom', label: '右下角' },
-                    { value: 'left-bottom', label: '左下角' },
-                    { value: 'header', label: '顶部栏' },
-                  ]}
-                />
-              </Form.Item>
-            </div>
-          </section>
-
-          <section className="settings-basic-section">
-            <h3 className="settings-section-title">
-              <Code2 size={18} color="#1668dc" />
-              <span>扩展脚本</span>
-            </h3>
-            <div className="settings-basic-fields settings-basic-fields--3-col">
-              {SCRIPT_ITEMS.map((script) => {
-                const enabled = Boolean(formValues[script.enabledField]);
-                return (
-                  <Form.Item key={script.enabledField} label={script.label}>
-                    <Space size={10}>
-                      <Form.Item name={script.enabledField} valuePropName="checked" noStyle>
-                        <Switch />
-                      </Form.Item>
-                      <MonacoDialog
-                        disabled={!enabled}
-                        height={520}
-                        language={script.language}
-                        title={script.codeTitle}
-                        value={String(formValues[script.codeField] ?? '')}
-                        width={1000}
-                        onConfirm={(nextValue) => {
-                          form.setFieldValue(script.codeField, nextValue);
-                        }}
-                        trigger={({ disabled, openDialog }) => (
-                          <Tooltip title={disabled ? '启用后可编辑' : script.codeTitle}>
-                            <Button
-                              aria-label={script.codeTitle}
-                              className="settings-icon-button"
-                              disabled={disabled}
-                              onClick={openDialog}
-                            >
-                              <SquareFunction size={14} />
-                            </Button>
-                          </Tooltip>
-                        )}
+          <div className="settings-basic-grid">
+            <section className="settings-basic-section">
+              <div className="settings-basic-fields settings-basic-fields--3-col">
+                <Form.Item label="应用ID" name="applicationId">
+                  <Input
+                    readOnly
+                    suffix={
+                      <IconButton
+                        label="复制应用ID"
+                        icon={Copy}
+                        disabled={working}
+                        onClick={() => void copyApplicationId()}
                       />
-                    </Space>
-                  </Form.Item>
-                );
-              })}
-            </div>
-          </section>
-        </div>
-      </Form>
+                    }
+                  />
+                </Form.Item>
+                <Form.Item
+                  label="应用名称"
+                  name="appName"
+                  rules={[{ required: true, message: '请输入应用名称' }]}
+                >
+                  <Input />
+                </Form.Item>
+                <Form.Item label="国际化" name="i18n">
+                  <Select aria-label="国际化" options={I18N_OPTIONS} />
+                </Form.Item>
+                <Form.Item label="Logo">
+                  <LogoUploadDropzone
+                    previewUrl={logoPreviewUrl}
+                    uploading={uploadingLogo}
+                    onUpload={(file) => {
+                      void handleLogoUpload(file);
+                    }}
+                  />
+                </Form.Item>
+                <Form.Item label="描述" name="applicationDesc">
+                  <TextArea rows={4} />
+                </Form.Item>
+              </div>
+            </section>
+
+            <section className="settings-basic-section">
+              <h3 className="settings-section-title">
+                <Shield size={18} color="#1668dc" />
+                <span>访问与运行</span>
+              </h3>
+              <div className="settings-basic-fields settings-basic-fields--3-col">
+                <Form.Item label="日志级别" name="logLevel">
+                  <Select aria-label="日志级别" options={LOG_LEVEL_OPTIONS} />
+                </Form.Item>
+                <Form.Item
+                  label="登录页"
+                  name="loginPage"
+                  rules={[
+                    {
+                      validator: (_, value) =>
+                        !value ||
+                        loginPageOptions.some(
+                          (option) => !option.disabled && option.value === value,
+                        )
+                          ? Promise.resolve()
+                          : Promise.reject(new Error('登录页绑定无效，请重新选择已同步的页面。')),
+                    },
+                  ]}
+                >
+                  <Select
+                    showSearch
+                    aria-label="登录页"
+                    optionFilterProp="label"
+                    options={loginPageOptions}
+                    onOpenChange={(open) => {
+                      if (open) refreshLoginPageOptions((value) => value + 1);
+                    }}
+                    popupMatchSelectWidth={false}
+                  />
+                </Form.Item>
+                <Form.Item
+                  label="限制登录权限"
+                  name="powerLimit"
+                  valuePropName="checked"
+                  extra="需要显式配置权限的用户才能访问"
+                >
+                  <Switch />
+                </Form.Item>
+                <Form.Item
+                  label="禁用心跳"
+                  name="heartbeat"
+                  valuePropName="checked"
+                  extra="需要刷新页面生效"
+                >
+                  <Switch />
+                </Form.Item>
+                <Form.Item
+                  label="启用即时通讯"
+                  name="imEnabled"
+                  valuePropName="checked"
+                  extra="登录用户可在应用内聊天并接收消息提醒，保存后刷新应用生效"
+                >
+                  <Switch aria-label="启用即时通讯" />
+                </Form.Item>
+                <Form.Item label="入口位置" name="imPlacement" hidden={!formValues.imEnabled}>
+                  <Select
+                    aria-label="即时通讯入口位置"
+                    options={[
+                      { value: 'right-bottom', label: '右下角' },
+                      { value: 'left-bottom', label: '左下角' },
+                      { value: 'header', label: '顶部栏' },
+                    ]}
+                  />
+                </Form.Item>
+              </div>
+            </section>
+
+            <section className="settings-basic-section">
+              <h3 className="settings-section-title">
+                <Code2 size={18} color="#1668dc" />
+                <span>扩展脚本</span>
+              </h3>
+              <div className="settings-basic-fields settings-basic-fields--3-col">
+                {SCRIPT_ITEMS.map((script) => {
+                  const enabled = Boolean(formValues[script.enabledField]);
+                  return (
+                    <Form.Item key={script.enabledField} label={script.label}>
+                      <Space size={10}>
+                        <Form.Item name={script.enabledField} valuePropName="checked" noStyle>
+                          <Switch />
+                        </Form.Item>
+                        <MonacoDialog
+                          disabled={!enabled}
+                          height={520}
+                          language={script.language}
+                          title={script.codeTitle}
+                          value={String(formValues[script.codeField] ?? '')}
+                          width={1000}
+                          onConfirm={(nextValue) => {
+                            form.setFieldValue(script.codeField, nextValue);
+                          }}
+                          trigger={({ disabled, openDialog }) => (
+                            <Tooltip title={disabled ? '启用后可编辑' : script.codeTitle}>
+                              <Button
+                                aria-label={script.codeTitle}
+                                className="settings-icon-button"
+                                disabled={disabled}
+                                onClick={openDialog}
+                              >
+                                <SquareFunction size={14} />
+                              </Button>
+                            </Tooltip>
+                          )}
+                        />
+                      </Space>
+                    </Form.Item>
+                  );
+                })}
+              </div>
+            </section>
+          </div>
+        </Form>
+        <GitSettingsSection
+          key={applicationId}
+          applicationId={applicationId}
+          pluginContext={pluginContext}
+        />
+      </div>
     </ResizableSplitPane>
   );
 }

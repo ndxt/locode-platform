@@ -4,6 +4,7 @@ import { LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS } from '../../../preview/src/fea
 import { LOCODE_ADMIN_APPLICATION_COMMAND_IDS } from '../../../preview/src/features/admin/application-admin-host';
 import { LOCODE_ADMIN_TENANT_COMMAND_IDS } from '../../../preview/src/features/admin/tenant-admin-host';
 import { MEMBER_COMMAND_IDS } from '@shenbi/editor-plugin-im';
+import { APP_SETTINGS_GIT_COMMAND_IDS } from '@shenbi/editor-plugin-app-settings';
 import { createLocodeAdminCommandBindings } from './admin-command-bindings';
 import { clearLocodeAuthCache, setAccessToken } from './client';
 
@@ -123,9 +124,13 @@ describe('createLocodeAdminCommandBindings', () => {
 
   it('does not register static business tool set selection', () => {
     const bindings = createLocodeAdminCommandBindings({
-      locodeDatabaseApiClient: undefined, locodeDatabaseApi: undefined, locodeFlowApi: undefined,
-      locodeFlowInstanceApi: undefined, locodeDatabaseHost: { applicationId: 'demo-app' },
-      locodeDatabaseCommandContext: undefined, locodeFlowCommandContext: undefined,
+      locodeDatabaseApiClient: undefined,
+      locodeDatabaseApi: undefined,
+      locodeFlowApi: undefined,
+      locodeFlowInstanceApi: undefined,
+      locodeDatabaseHost: { applicationId: 'demo-app' },
+      locodeDatabaseCommandContext: undefined,
+      locodeFlowCommandContext: undefined,
     });
     expect(bindings['locode.agent.listRuntimeToolSetOptions']).toBeUndefined();
   });
@@ -290,8 +295,8 @@ describe('createLocodeAdminCommandBindings', () => {
     const payload = {
       applicationId: 'app-1',
       appName: 'Demo',
-      appSetUp: { applicationId: 'app-1', appName: 'Demo' },
-      gitConfig: { logLevel: '0' },
+      projectRevision: '9007199254740993',
+      appSetUp: { applicationId: 'app-1', appName: 'Demo', logLevel: '0' },
     };
 
     await setApplication(payload);
@@ -300,6 +305,108 @@ describe('createLocodeAdminCommandBindings', () => {
       method: 'PUT',
       body: payload,
     });
+  });
+
+  it('excludes Git secrets and backend-owned fields from ordinary application updates', async () => {
+    const request = vi.fn(async () => ({}));
+    const bindings = createLocodeAdminCommandBindings({
+      locodeDatabaseApiClient: { request } as never,
+      locodeDatabaseApi: undefined,
+      locodeFlowApi: undefined,
+      locodeFlowInstanceApi: undefined,
+      locodeDatabaseHost: undefined,
+      locodeDatabaseCommandContext: undefined,
+      locodeFlowCommandContext: undefined,
+    });
+    await bindings[LOCODE_ADMIN_APPLICATION_COMMAND_IDS.set]!({
+      applicationId: 'app-1',
+      projectRevision: '7',
+      appName: 'New name',
+      appSetUp: { im: { enabled: true }, cssCode: 'runtime-css' },
+      gitConfig: { token: 'fake-test-secret' },
+      projectIdentity: 'overwrite',
+      generation: '99',
+      gitConfigRevision: '99',
+      topUnit: 'other-tenant',
+    });
+    expect(request).toHaveBeenCalledWith('/app/info', {
+      method: 'PUT',
+      body: {
+        applicationId: 'app-1',
+        projectRevision: '7',
+        appName: 'New name',
+        appSetUp: { im: { enabled: true }, cssCode: 'runtime-css' },
+      },
+    });
+    request.mockClear();
+    await expect(
+      bindings[LOCODE_ADMIN_APPLICATION_COMMAND_IDS.set]!({
+        applicationId: 'app-1',
+        appName: 'Missing revision',
+      }),
+    ).rejects.toThrow('重新读取');
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('uses dedicated Git routes and preserves the original configuration revision', async () => {
+    const request = vi.fn(async () => ({ configRevision: '8' }));
+    const bindings = createLocodeAdminCommandBindings({
+      locodeDatabaseApiClient: { request } as never,
+      locodeDatabaseApi: undefined,
+      locodeFlowApi: undefined,
+      locodeFlowInstanceApi: undefined,
+      locodeDatabaseHost: undefined,
+      locodeDatabaseCommandContext: undefined,
+      locodeFlowCommandContext: undefined,
+    });
+    await bindings[APP_SETTINGS_GIT_COMMAND_IDS.readConfig]!({ applicationId: 'app/1' });
+    expect(request).toHaveBeenLastCalledWith('/app/git/app%2F1/config', { cache: 'no-store' });
+    const config = {
+      expectedConfigRevision: '9007199254740993',
+      enabled: true,
+      repositoryUrl: 'https://git.example/group/repo.git',
+      developmentBranch: 'development',
+      releaseBranch: 'release',
+      tagPrefix: 'v',
+      authorName: 'Locode',
+      authorEmail: 'locode@example.com',
+      credentialAction: 'REPLACE',
+      token: 'fake-test-secret',
+    };
+    await bindings[APP_SETTINGS_GIT_COMMAND_IDS.saveConfig]!({
+      applicationId: 'app/1',
+      ...config,
+      projectIdentity: 'overwrite',
+      appSetUp: { cssCode: 'wrong-source' },
+    });
+    expect(request).toHaveBeenLastCalledWith('/app/git/app%2F1/config', {
+      method: 'PUT',
+      body: config,
+    });
+    await bindings[APP_SETTINGS_GIT_COMMAND_IDS.testConnection]!({
+      applicationId: 'app/1',
+      token: 'must-not-be-forwarded',
+    });
+    expect(request).toHaveBeenLastCalledWith('/app/git/app%2F1/connection-tests', {
+      method: 'POST',
+      timeoutMs: 60_000,
+    });
+    request.mockClear();
+    expect(() =>
+      bindings[APP_SETTINGS_GIT_COMMAND_IDS.saveConfig]!({
+        applicationId: 'app/1',
+        ...config,
+        expectedConfigRevision: undefined,
+      }),
+    ).toThrow('重新读取');
+    expect(() =>
+      bindings[APP_SETTINGS_GIT_COMMAND_IDS.saveConfig]!({
+        applicationId: 'app/1',
+        ...config,
+        credentialAction: 'KEEP',
+      }),
+    ).toThrow('不能同时提交');
+    expect(request).not.toHaveBeenCalled();
   });
 
   it('creates an application local database through POST /res/service/createH2/{applicationId}', async () => {

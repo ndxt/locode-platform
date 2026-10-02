@@ -4,3 +4,4 @@ export {
   createAppSettingsPlugin,
 } from './plugin';
 export { SettingsWorkbenchView } from './SettingsWorkbenchView';
+export { APP_SETTINGS_GIT_COMMAND_IDS } from './settings-workbench-commands';

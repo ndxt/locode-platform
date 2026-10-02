@@ -1,0 +1,11 @@
+{
+  "scope": {
+    "applicationId": "SourceA"
+  },
+  "concepts": [
+    {
+      "semanticId": "leave"
+    }
+  ],
+  "sourceDraftId": "doc-ontology"
+}

@@ -1,0 +1,13 @@
+{
+  "catalogCode": "status",
+  "items": [
+    {
+      "dataCode": "pending",
+      "parentCode": null
+    },
+    {
+      "dataCode": "approved",
+      "parentCode": "pending"
+    }
+  ]
+}

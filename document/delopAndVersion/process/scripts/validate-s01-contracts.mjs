@@ -1,0 +1,285 @@
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('../../../../', import.meta.url));
+const schemaRoot = path.join(root, 'document/delopAndVersion/Description/contracts');
+const fixtureRoot = path.join(root, 'locode-platform-core/src/test/resources/project-version-v2');
+const pnpmRoot = path.join(root, 'locode-www/node_modules/.pnpm');
+const ajvEntry = fs.readdirSync(pnpmRoot).find((name) => name.startsWith('ajv@8.'));
+assert(ajvEntry, 'Existing frontend Ajv 8 dependency is required; no dependency is installed here.');
+const require = createRequire(import.meta.url);
+const Ajv = require(path.join(pnpmRoot, ajvEntry, 'node_modules/ajv')).default;
+const ajv = new Ajv({ allErrors: true, strict: false });
+const readJson = (filename) => JSON.parse(fs.readFileSync(filename, 'utf8'));
+const archiveSchema = ajv.compile(readJson(path.join(schemaRoot, 'project-manifest-v2.schema.json')));
+const commandSchema = ajv.compile(readJson(path.join(schemaRoot, 'version-command.schema.json')));
+const sha = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex');
+const normalized = (value) => {
+  if (Array.isArray(value)) return value.map(normalized);
+  if (value !== null && typeof value === 'object') {
+    return Object.fromEntries(Object.keys(value).sort().map((key) => [key, normalized(value[key])]));
+  }
+  return value;
+};
+const canonical = (value) => JSON.stringify(normalized(value));
+const objectKey = (value) => canonical(value);
+const businessDigest = (manifest) => sha(Buffer.from(canonical(Object.fromEntries(
+  Object.entries(manifest).filter(([key]) => ![
+    'contentDigest', 'createdAt', 'createdBy', 'captureRevision',
+  ].includes(key)),
+)), 'utf8'));
+const clone = (value) => structuredClone(value);
+const validRevision = (value) => typeof value === 'string'
+  && /^(0|[1-9][0-9]*)$/.test(value) && BigInt(value) <= 9223372036854775807n;
+const checkCommand = (value) => commandSchema(value)
+  && ['sourceRevision', 'expectedRevision', 'expectedGeneration']
+    .every((field) => value[field] == null || validRevision(value[field]));
+
+function loadPackage(name) {
+  const base = path.join(fixtureRoot, name);
+  const manifest = readJson(path.join(base, 'project-manifest.json'));
+  const files = new Map();
+  function walk(directory) {
+    for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+      const filename = path.join(directory, entry.name);
+      assert(!entry.isSymbolicLink(), 'Contract fixtures cannot contain symbolic links.');
+      if (entry.isDirectory()) walk(filename);
+      else if (filename !== path.join(base, 'project-manifest.json')) {
+        files.set(path.relative(base, filename).replaceAll(path.sep, '/'), fs.readFileSync(filename));
+      }
+    }
+  }
+  walk(base);
+  return { manifest, files };
+}
+
+function checkArchive(manifest, files) {
+  const failures = new Set();
+  if (!archiveSchema(manifest)) return new Set(['SCHEMA']);
+  if (!validRevision(manifest.captureRevision)) failures.add('REVISION_RANGE');
+  const objects = new Map();
+  const listed = new Set();
+  const folded = new Set();
+  for (const entry of manifest.files) {
+    const segments = entry.path.split('/');
+    if (entry.path.startsWith('/') || entry.path.includes('\\') || entry.path.includes(':')
+      || segments.some((part) => ['', '.', '..'].includes(part))) failures.add('PATH');
+    if (folded.has(entry.path.toLowerCase())) failures.add('DUPLICATE_PATH');
+    folded.add(entry.path.toLowerCase());
+    listed.add(entry.path);
+    const bytes = files.get(entry.path);
+    if (!bytes || bytes.length !== entry.bytes || sha(bytes) !== entry.sha256) failures.add('FILE_DIGEST');
+  }
+  if ([...files.keys()].some((filename) => !listed.has(filename))) failures.add('EXTRA_FILE');
+  for (const item of manifest.objects) {
+    const key = objectKey(item.objectKey);
+    if (objects.has(key)) failures.add('DUPLICATE_OBJECT');
+    objects.set(key, item);
+    if (item.objectKey.portableKey.startsWith('sha256:')
+      && item.objectKey.portableKey !== `sha256:${sha(Buffer.from(canonical({
+        kind: item.objectKey.kind, sourceKey: item.sourceKey,
+      }), 'utf8'))}`) failures.add('COMPOSITE_KEY');
+    const definitions = new Set();
+    for (const definition of item.definitions) {
+      const identity = canonical([definition.state, definition.version]);
+      if (definitions.has(identity)) failures.add('DUPLICATE_DEFINITION');
+      definitions.add(identity);
+      for (const location of definition.locations) {
+        if (!listed.has(location.path)) failures.add('UNLISTED_LOCATION');
+        if (location.pointer != null && files.has(location.path)) {
+          try {
+            let located = JSON.parse(files.get(location.path).toString('utf8'));
+            if (location.pointer !== '') {
+              for (const segment of location.pointer.slice(1).split('/')) {
+                const field = segment.replaceAll('~1', '/').replaceAll('~0', '~');
+                if (located == null || !Object.hasOwn(located, field)) throw new Error('Missing pointer');
+                located = located[field];
+              }
+            }
+          } catch { failures.add('INVALID_POINTER'); }
+        }
+      }
+    }
+  }
+  for (const ref of manifest.dependencies) {
+    if (!objects.has(objectKey(ref.fromObjectKey))) failures.add('DANGLING_SOURCE');
+    const target = objects.get(objectKey(ref.toObjectKey));
+    if ((ref.dependencyType === 'EXTERNAL_FILE') !== (ref.toObjectKey.kind === 'external-file')) {
+      failures.add('REFERENCE_TYPE');
+    }
+    if (ref.dependencyType !== 'EXTERNAL_FILE' && !target) failures.add('DANGLING_REFERENCE');
+    if (ref.required && ref.version != null && target
+      && !target.definitions.some((definition) => definition.version === ref.version)) {
+      failures.add('MISSING_EXACT_VERSION');
+    }
+  }
+  const included = new Set(manifest.coverage.included.map(objectKey));
+  if (included.size !== objects.size || [...objects.keys()].some((key) => !included.has(key))) {
+    failures.add('COVERAGE');
+  }
+  if (manifest.coverage.excluded.some((item) => objects.has(objectKey(item.objectKey)))) {
+    failures.add('COVERAGE');
+  }
+  if (manifest.selection.requiredObjectKeys.some((key) => !objects.has(objectKey(key)))) {
+    failures.add('SELECTION');
+  }
+  if (businessDigest(manifest) !== manifest.contentDigest) failures.add('CONTENT_DIGEST');
+  return failures;
+}
+
+const full = loadPackage('full-package');
+const partial = loadPackage('partial-package');
+const expected = readJson(path.join(fixtureRoot, 'expectations.json'));
+let positive = 0;
+let negative = 0;
+function pass(label, condition) {
+  assert(condition, label);
+  positive++;
+}
+function failArchive(label, mutate, expectedFailure, source = full) {
+  const manifest = clone(source.manifest);
+  const files = new Map(source.files);
+  mutate(manifest, files);
+  manifest.contentDigest = businessDigest(manifest);
+  assert(checkArchive(manifest, files).has(expectedFailure), label);
+  negative++;
+}
+pass('FULL archive', checkArchive(full.manifest, full.files).size === 0);
+pass('PARTIAL archive', checkArchive(partial.manifest, partial.files).size === 0);
+const closure = new Set(expected.partialSeeds.map(objectKey));
+for (let changed = true; changed;) {
+  changed = false;
+  for (const ref of full.manifest.dependencies) {
+    const target = objectKey(ref.toObjectKey);
+    if (ref.required && ref.dependencyType !== 'EXTERNAL_FILE'
+      && closure.has(objectKey(ref.fromObjectKey)) && !closure.has(target)) {
+      closure.add(target);
+      changed = true;
+    }
+  }
+}
+pass('Forward dependency closure including a cycle', canonical([...closure].sort())
+  === canonical(expected.partialIncluded.map(objectKey).sort()));
+pass('PARTIAL includes precisely the closed objects', canonical(partial.manifest.objects
+  .map((item) => objectKey(item.objectKey)).sort()) === canonical([...closure].sort()));
+pass('Reverse callers and unrelated configuration remain excluded', expected.mustNotSelect
+  .every((key) => !closure.has(objectKey(key))));
+const permissions = JSON.parse(full.files.get('.locode/config/permissions.json').toString('utf8'));
+pass('RolePower A and M are separate typed targets', permissions[0].optType === 'A'
+  && permissions[1].optType === 'M'
+  && full.manifest.dependencies.some((ref) => ref.referencePath === '/permissions/0/optApiId'
+    && ref.toObjectKey.kind === 'api')
+  && full.manifest.dependencies.some((ref) => ref.referencePath === '/permissions/1/optApiId'
+    && ref.toObjectKey.kind === 'module'));
+pass('Special scope constant all is not a mapped object', permissions[0].optScopeCodes.endsWith(',all')
+  && !full.manifest.objects.some((item) => item.objectKey.kind === 'data-scope'
+    && item.objectKey.portableKey === 'all'));
+const page = JSON.parse(full.files.get('workspace/请假类别/类别.page.json').toString('utf8'));
+pass('Plain text and local component IDs contain source tokens unchanged', page.pageDefinition.text
+  === expected.preservedText[0] && page.pageDefinition.componentId === expected.preservedText[1]);
+const workspace = JSON.parse(full.files.get('.locode/workspace.json').toString('utf8'));
+const selectedWorkspace = JSON.parse(partial.files.get('.locode/workspace.json').toString('utf8'));
+pass('Full empty directory and valid extension survive', workspace.nodes
+  .some((node) => node.id === 'dir-empty') && workspace.extensionFixture.preserveMe);
+pass('Partial workspace has no reverse caller or tombstone body', selectedWorkspace.tombstones.length === 0
+  && !selectedWorkspace.nodes.some((node) => node.id === 'node-flow'));
+pass('No runtime object kind enters the package', full.manifest.objects.every((item) => ![
+  'user', 'user-role', 'flow-instance', 'flow-task', 'file-record', 'business-row',
+].includes(item.objectKey.kind)));
+pass('External file references contain no file-record object or bytes', full.manifest.dependencies
+  .some((ref) => ref.dependencyType === 'EXTERNAL_FILE' && ref.toObjectKey.kind === 'external-file')
+  && !full.manifest.objects.some((item) => item.objectKey.kind === 'external-file'));
+pass('Composite identity preserves long source fields through a stable digest', full.manifest.objects
+  .some((item) => item.objectKey.kind === 'flow-variable'
+    && item.objectKey.portableKey.startsWith('sha256:')
+    && canonical(item.sourceKey).length > 128));
+pass('A legal 160-character node ID survives without truncation', full.manifest.objects
+  .some((item) => item.objectKey.kind === 'directory'
+    && item.sourceKey.id === expected.longNodeId
+    && item.sourceKey.id.length === 160
+    && item.objectKey.portableKey.length === 71));
+pass('React source with ordinary source ID text is preserved', full.files
+  .get('workspace/React/sample.modules/main.tsx').toString('utf8').includes("'api-query'"));
+pass('React uses the current codec type, extension and split module metadata', workspace.nodes
+  .some((node) => node.id === 'node-react' && node.fileType === 'react-page')
+  && full.files.has('workspace/React/sample.page.tsx')
+  && !full.files.has('workspace/React/sample.page.json')
+  && JSON.parse(full.files.get('.locode/artifact-index.json').toString('utf8'))
+    .entries[0].metadata.pageDefinition.config.type === 'react-page');
+const vectors = expected.mappingVectors;
+pass('Same source packet, B/C target mapping vector IDs are disjoint', Object.values(vectors.targets.TargetB)
+  .every((id) => !Object.values(vectors.targets.TargetC).includes(id)));
+pass('Different source projects cannot share an identity lookup key', canonical([
+  vectors.sourceA, 'page', 'page-main',
+]) !== canonical([vectors.sourceD, 'page', 'page-main']));
+const captured = clone(full.manifest);
+captured.createdAt = '2030-01-01T00:00:00Z'; captured.createdBy = 'different-author';
+captured.captureRevision = '9007199254740994';
+pass('Capture envelope does not change the business digest', businessDigest(captured) === full.manifest.contentDigest);
+
+failArchive('Legacy format rejected', (m) => { m.formatVersion = 1; }, 'SCHEMA');
+failArchive('Empty SELECTED rejected', (m) => {
+  m.packageScope = 'PARTIAL'; m.selection.mode = 'SELECTED';
+}, 'SCHEMA');
+failArchive('Numeric revision rejected', (m) => { m.captureRevision = 9007199254740992; }, 'SCHEMA');
+failArchive('Project revision overflow rejected', (m) => {
+  m.captureRevision = '9223372036854775808';
+}, 'REVISION_RANGE');
+failArchive('Composite identity mismatch rejected', (m) => {
+  const item = m.objects.find((candidate) => candidate.objectKey.kind === 'flow-variable');
+  item.sourceKey.varName += 'changed';
+}, 'COMPOSITE_KEY');
+failArchive('Overlong portable key rejected', (m) => {
+  m.objects[0].objectKey.portableKey = 'x'.repeat(129);
+}, 'SCHEMA');
+failArchive('Missing JSON location pointer rejected', (m) => {
+  m.objects.find((item) => item.objectKey.kind === 'module').definitions[0].locations[0].pointer = '/999';
+}, 'INVALID_POINTER');
+failArchive('External file cannot masquerade as a project dependency', (m) => {
+  m.dependencies.find((ref) => ref.dependencyType === 'EXTERNAL_FILE').dependencyType = 'PROJECT';
+}, 'REFERENCE_TYPE');
+failArchive('Duplicate typed key rejected', (m) => { m.objects.push(clone(m.objects[0])); }, 'DUPLICATE_OBJECT');
+failArchive('Duplicate definition rejected', (m) => {
+  m.objects[0].definitions.push(clone(m.objects[0].definitions[0]));
+}, 'DUPLICATE_DEFINITION');
+failArchive('Traversal path rejected', (m) => { m.files[0].path = '../outside'; }, 'PATH');
+failArchive('Case-colliding path rejected', (m) => {
+  m.files.push({ ...m.files[0], path: m.files[0].path.toUpperCase() });
+}, 'DUPLICATE_PATH');
+failArchive('Changed body rejected', (m, files) => { files.set(m.files[0].path, Buffer.from('changed')); }, 'FILE_DIGEST');
+failArchive('Extra unlisted file rejected', (m, files) => { files.set('extra.json', Buffer.from('{}')); }, 'EXTRA_FILE');
+failArchive('Missing declared location rejected', (m) => {
+  m.objects[0].definitions[0].locations[0].path = '.locode/missing.json';
+}, 'UNLISTED_LOCATION');
+failArchive('Unresolved required reference rejected', (m) => {
+  m.dependencies[0].toObjectKey = { kind: 'api', portableKey: 'missing-api' };
+}, 'DANGLING_REFERENCE');
+failArchive('Missing exact formal version rejected', (m) => {
+  m.dependencies.find((ref) => ref.version != null).version = '999';
+}, 'MISSING_EXACT_VERSION');
+failArchive('Excluded record kind rejected', (m) => { m.objects[0].objectKey.kind = 'user-role'; }, 'SCHEMA');
+failArchive('Partial cannot claim FULL selection contract', (m) => { m.packageScope = 'FULL'; }, 'SCHEMA', partial);
+failArchive('Coverage cannot silently omit an object', (m) => { m.coverage.included.pop(); }, 'COVERAGE');
+
+const commands = readJson(path.join(fixtureRoot, 'commands.json')).valid;
+for (const command of commands) pass(`Command ${command.commandType}/${command.sourceType ?? command.operationType ?? ''}`,
+  checkCommand(command));
+for (const [label, mutate, index] of [
+  ['No namespace/copy switch', (c) => { c.importNamespace = 'copy'; }, 2],
+  ['No client topUnit', (c) => { c.topUnit = 'forged'; }, 2],
+  ['No resource creation switch', (c) => { c.createResource = true; }, 2],
+  ['No empty command selection', (c) => { c.selection.nodeIds = []; }, 0],
+  ['No numeric generation', (c) => { c.expectedGeneration = 3; }, 3],
+  ['No generation overflow', (c) => { c.expectedGeneration = '9223372036854775808'; }, 3],
+  ['No source ambiguity', (c) => { c.versionId = 'release-01'; }, 0],
+  ['No missing expected head', (c) => { delete c.expectedHead; }, 4],
+]) {
+  const command = clone(commands[index]); mutate(command);
+  assert(!checkCommand(command), label); negative++;
+}
+console.log(`S01 contract vectors: ${positive} positive assertions and ${negative} rejection assertions passed.`);
+console.log('Schema and fixture validation only. No collector/reader/importer, DB, GitLab or TestDB was exercised.');

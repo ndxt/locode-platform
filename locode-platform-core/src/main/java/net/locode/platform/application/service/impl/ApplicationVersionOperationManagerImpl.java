@@ -1,0 +1,304 @@
+package net.locode.platform.application.service.impl;
+
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONWriter;
+import com.centit.support.algorithm.UuidOpt;
+import com.centit.support.common.ObjectException;
+import net.locode.platform.application.dao.ApplicationInfoDao;
+import net.locode.platform.application.dao.ApplicationVersionOperationDao;
+import net.locode.platform.application.dto.OperationBeginResult;
+import net.locode.platform.application.po.ApplicationInfo;
+import net.locode.platform.application.po.ApplicationVersionOperation;
+import net.locode.platform.application.service.ApplicationVersionOperationManager;
+import net.locode.platform.application.utils.ProjectArchiveSupport;
+import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.framework.common.I18nSupport;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
+import net.locode.platform.system.po.UserInfo;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.util.Collection;
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/** Short journal transactions only. Git and domain writes are orchestrated by their owning manager. */
+@Service("applicationVersionOperationManager")
+@Transactional
+public class ApplicationVersionOperationManagerImpl implements ApplicationVersionOperationManager {
+    @Autowired private ApplicationInfoDao applicationInfoDao;
+    @Autowired private ApplicationVersionOperationDao operationDao;
+    private static final Set<String> FORBIDDEN = Set.of("token", "gittoken", "tokenciphertext", "accesstoken", "password", "credentials", "credentialaction",
+        "authorization", "cookie", "secret", "privatekey", "apikey", "gitconfig", "credentialkey", "serverpath", "absolutepath", "filepath", "artifactpath", "storagepath");
+    private static final Set<String> SAFE_EVIDENCE = Set.of("commitId", "localCommitId", "tagName", "tagObjectId", "branch", "branchRef", "branchHead", "tagRef", "tagHead",
+        "remoteCommitId", "remoteHead", "remoteRefs", "remoteVerified", "appliedRevision", "appliedGeneration", "generation", "counts", "versionId", "dbApplied",
+        "syncStatus", "pushStatus", "noChange");
+    private static final Set<String> SAFE_RESULT = Set.of("operationId", "operationType", "state", "phase", "dbApplied", "commitId", "localCommitId", "tagName", "tagObjectId",
+        "counts", "appliedRevision", "appliedGeneration", "generation", "syncStatus", "pushStatus", "status", "versionId", "sourceCommitId", "sourceVersionId",
+        "sourceProjectIdentity", "contentDigest", "remoteVerified", "noChange");
+
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public OperationBeginResult begin(String appId, ApplicationVersionOperation.Type type, String key, String fingerprint,
+            String expectedRevision, String expectedGeneration, JSONObject frozenInput, UserInfo user) {
+        ApplicationInfo app = authorize(applicationInfoDao.getObjectById(appId), user);
+        validateKey(key); validateDigest(fingerprint); if (type == null) throw invalid("input");
+        ApplicationVersionOperation old = operationDao.findByKey(app.getTopUnit(), app.getApplicationId(), key, false);
+        if (old != null) return reuse(old, app, type, fingerprint, user);
+        app = authorize(applicationInfoDao.getApplicationForUpdate(appId), user);
+        // Current read after the project lock avoids a repeatable-read snapshot hiding a concurrent insert.
+        old = operationDao.findByKey(app.getTopUnit(), app.getApplicationId(), key, true);
+        if (old != null) return reuse(old, app, type, fingerprint, user);
+        long revision = revision(expectedRevision), generation = revision(expectedGeneration);
+        if (app.getProjectRevision() == null || app.getGeneration() == null
+                || app.getProjectRevision() != revision || app.getGeneration() != generation) throw invalid("revision_conflict");
+        JSONObject input = safeCopy(frozenInput, 8 << 20);
+        if (input == null) throw invalid("input");
+        String head = input.getString("expectedHead");
+        if (head != null && !head.matches("[0-9a-f]{40}|[0-9a-f]{64}")) throw invalid("input");
+        ApplicationVersionOperation operation = new ApplicationVersionOperation();
+        operation.setOperationId(UuidOpt.getUuidAsString22()); operation.setTopUnit(app.getTopUnit()); operation.setApplicationId(app.getApplicationId());
+        operation.setProjectIdentity(app.getProjectIdentity()); operation.setOperationType(type.name()); operation.setIdempotencyKey(key); operation.setRequestFingerprint(fingerprint);
+        operation.setOperationState(ApplicationVersionOperation.State.RUNNING.name()); operation.setOperationPhase(ApplicationVersionOperation.Phase.PREPARED.name());
+        operation.setExpectedRevision(revision); operation.setExpectedGeneration(generation); operation.setExpectedHead(head);
+        operation.setFrozenInputJson(input); operation.setCheckpointJson(new JSONObject());
+        Date now = new Date(); operation.setCreateTime(now); operation.setLastUpdateTime(now); operation.setCreator(user.getUserCode()); operation.setLastOperator(user.getUserCode());
+        if (operationDao.insertIntent(operation) != 1) throw invalid("cas_conflict");
+        return new OperationBeginResult(operation, true);
+    }
+
+    private OperationBeginResult reuse(ApplicationVersionOperation operation, ApplicationInfo app, ApplicationVersionOperation.Type type, String fingerprint, UserInfo user) {
+        assertScope(operation, app, user);
+        if (!type.name().equals(operation.getOperationType()) || !fingerprint.equals(operation.getRequestFingerprint())) throw invalid("idempotency_conflict");
+        return new OperationBeginResult(operation, false);
+    }
+
+    @Override @Transactional(readOnly = true)
+    public ApplicationVersionOperation getInternal(String appId, String id, UserInfo user) {
+        ApplicationInfo app = authorize(applicationInfoDao.getObjectById(appId), user);
+        ApplicationVersionOperation operation = operationDao.getObjectById(id); assertScope(operation, app, user); return operation;
+    }
+
+    @Override @Transactional(readOnly = true)
+    public ApplicationVersionOperation getInternalByIdempotency(String appId, String key, UserInfo user) {
+        ApplicationInfo app = authorize(applicationInfoDao.getObjectById(appId), user); validateKey(key);
+        ApplicationVersionOperation operation = operationDao.findByKey(app.getTopUnit(), app.getApplicationId(), key, false);
+        if (operation != null) assertScope(operation, app, user); return operation;
+    }
+
+    @Override @Transactional(readOnly = true)
+    public JSONObject getOperation(String appId, String id, UserInfo user) { return view(getInternal(appId, id, user)); }
+    @Override @Transactional(readOnly = true)
+    public JSONObject getByIdempotency(String appId, String key, UserInfo user) {
+        ApplicationVersionOperation operation = getInternalByIdempotency(appId, key, user); return operation == null ? null : view(operation);
+    }
+
+    @Override @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public ApplicationVersionOperation recordPhase(String appId, String id, ApplicationVersionOperation.Phase expected, ApplicationVersionOperation.Phase next,
+            JSONObject checkpoint, String artifactKey, String protectionKey, String digest, UserInfo user) {
+        ApplicationVersionOperation operation = locked(appId, id, expected, user);
+        if (operation.getState() != ApplicationVersionOperation.State.RUNNING || !allowed(operation.getType(), expected, next)) throw invalid("phase_conflict");
+        operation.setArtifactKey(immutable(operation.getArtifactKey(), artifactKey, true));
+        operation.setProtectionArtifactKey(immutable(operation.getProtectionArtifactKey(), protectionKey, true));
+        operation.setContentDigest(immutable(operation.getContentDigest(), digest, false));
+        if (operation.getFrozenInputJson() != null && operation.getFrozenInputJson().get("contentDigest") != null
+                && operation.getContentDigest() != null && !operation.getContentDigest().equals(operation.getFrozenInputJson().get("contentDigest"))) throw invalid("evidence_conflict");
+        if (next == ApplicationVersionOperation.Phase.ARTIFACT_READY && (operation.getArtifactKey() == null || operation.getContentDigest() == null
+                || operation.getType() == ApplicationVersionOperation.Type.RESTORE && operation.getProtectionArtifactKey() == null)) throw invalid("artifact_required");
+        operation.setCheckpointJson(append(operation.getCheckpointJson(), safeCopy(checkpoint, 256 << 10)));
+        operation.setOperationPhase(next.name()); save(operation, ApplicationVersionOperation.State.RUNNING, expected, user); return operation;
+    }
+
+    @Override @Transactional(propagation = Propagation.MANDATORY)
+    public ApplicationVersionOperation recordDbApplied(String appId, String id, ApplicationVersionOperation.Phase expected, JSONObject checkpoint, JSONObject result, UserInfo user) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) throw invalid("domain_transaction_required");
+        ApplicationVersionOperation operation = locked(appId, id, expected, user);
+        if (operation.getState() != ApplicationVersionOperation.State.RUNNING || expected != ApplicationVersionOperation.Phase.ARTIFACT_READY
+                || !Set.of(ApplicationVersionOperation.Type.RESTORE, ApplicationVersionOperation.Type.IMPORT).contains(operation.getType())) throw invalid("phase_conflict");
+        JSONObject receipt = safeCopy(result, 256 << 10);
+        if (receipt == null) throw invalid("input");
+        if (!(receipt.get("appliedRevision") instanceof String)) throw invalid("input");
+        revision(receipt.getString("appliedRevision"));
+        String generation = receipt.getString("appliedGeneration") == null ? receipt.getString("generation") : receipt.getString("appliedGeneration"); revision(generation);
+        if (!(receipt.get("appliedGeneration") instanceof String) && !(receipt.get("generation") instanceof String)) throw invalid("input");
+        JSONObject evidence = safeCopy(checkpoint, 256 << 10); if (evidence == null) evidence = new JSONObject(); evidence.put("dbApplied", true);
+        evidence.put("appliedRevision", receipt.getString("appliedRevision")); evidence.put("generation", generation);
+        operation.setCheckpointJson(append(operation.getCheckpointJson(), evidence)); operation.setResultJson(append(operation.getResultJson(), receipt));
+        operation.setOperationPhase(ApplicationVersionOperation.Phase.DB_APPLIED.name()); save(operation, ApplicationVersionOperation.State.RUNNING, expected, user); return operation;
+    }
+
+    @Override @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public ApplicationVersionOperation markSucceeded(String appId, String id, ApplicationVersionOperation.Phase expected, JSONObject result, UserInfo user) {
+        ApplicationVersionOperation operation = locked(appId, id, expected, user);
+        if (operation.getType() == ApplicationVersionOperation.Type.RELEASE) throw invalid("domain_transaction_required");
+        return complete(operation, expected, result, user);
+    }
+
+    /** Release state and its success receipt share the caller's platform transaction. */
+    @Override @Transactional(propagation = Propagation.MANDATORY)
+    public ApplicationVersionOperation markSucceededInTransaction(String appId, String id, ApplicationVersionOperation.Phase expected, JSONObject result, UserInfo user) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) throw invalid("domain_transaction_required");
+        ApplicationVersionOperation operation = locked(appId, id, expected, user);
+        if (operation.getType() != ApplicationVersionOperation.Type.RELEASE) throw invalid("phase_conflict");
+        return complete(operation, expected, result, user);
+    }
+
+    private ApplicationVersionOperation complete(ApplicationVersionOperation operation, ApplicationVersionOperation.Phase expected, JSONObject result, UserInfo user) {
+        boolean permitted = switch (operation.getType()) {
+            case IMPORT -> expected == ApplicationVersionOperation.Phase.DB_APPLIED;
+            case RELEASE -> expected == ApplicationVersionOperation.Phase.REMOTE_VERIFIED;
+            case SNAPSHOT -> expected == ApplicationVersionOperation.Phase.LOCAL_COMMITTED || expected == ApplicationVersionOperation.Phase.REMOTE_VERIFIED;
+            case RESTORE -> expected == ApplicationVersionOperation.Phase.DB_APPLIED || expected == ApplicationVersionOperation.Phase.LOCAL_COMMITTED || expected == ApplicationVersionOperation.Phase.REMOTE_VERIFIED;
+        };
+        if (operation.getState() != ApplicationVersionOperation.State.RUNNING || !permitted) throw invalid("phase_conflict");
+        JSONObject receipt = safeCopy(result, 256 << 10);
+        if (receipt == null || receipt.isEmpty()) throw invalid("input");
+        operation.setResultJson(append(operation.getResultJson(), receipt));
+        operation.setOperationState(ApplicationVersionOperation.State.SUCCEEDED.name()); operation.setOperationPhase(ApplicationVersionOperation.Phase.COMPLETED.name());
+        operation.setErrorCode(null); operation.setErrorDetail(null); save(operation, ApplicationVersionOperation.State.RUNNING, expected, user); return operation;
+    }
+
+    @Override @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public ApplicationVersionOperation markFailed(String appId, String id, ApplicationVersionOperation.Phase expected, String code, String detail, UserInfo user) {
+        return markAttention(appId, id, expected, ApplicationVersionOperation.State.FAILED, code, detail, user);
+    }
+    @Override @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public ApplicationVersionOperation markNeedsReview(String appId, String id, ApplicationVersionOperation.Phase expected, String code, String detail, UserInfo user) {
+        return markAttention(appId, id, expected, ApplicationVersionOperation.State.NEEDS_REVIEW, code, detail, user);
+    }
+    private ApplicationVersionOperation markAttention(String appId, String id, ApplicationVersionOperation.Phase expected, ApplicationVersionOperation.State next, String code, String detail, UserInfo user) {
+        ApplicationVersionOperation operation = locked(appId, id, expected, user); ApplicationVersionOperation.State previous = operation.getState();
+        if (previous == ApplicationVersionOperation.State.SUCCEEDED || code == null || !code.matches("[A-Za-z0-9_.-]{1,64}")) throw invalid("phase_conflict");
+        validateDetail(detail); operation.setOperationState(next.name()); operation.setErrorCode(code); operation.setErrorDetail(detail);
+        save(operation, previous, expected, user); return operation;
+    }
+
+    @Override @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public ApplicationVersionOperation retry(String appId, String id, ApplicationVersionOperation.Phase expected, UserInfo user) {
+        ApplicationVersionOperation operation = locked(appId, id, expected, user); ApplicationVersionOperation.State previous = operation.getState();
+        if (!Set.of(ApplicationVersionOperation.State.FAILED, ApplicationVersionOperation.State.NEEDS_REVIEW).contains(previous)) throw invalid("phase_conflict");
+        operation.setOperationState(ApplicationVersionOperation.State.RUNNING.name()); operation.setErrorCode(null); operation.setErrorDetail(null);
+        save(operation, previous, expected, user); return operation;
+    }
+
+    @Override @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public int recoverInterruptedOperations() {
+        try { operationDao.assertSchemaAvailable(); }
+        catch (RuntimeException error) { throw invalid("migration_required"); }
+        return operationDao.markInterruptedRunning(new Date(), I18nSupport.getMessage("error.project_version_operation.interrupted"));
+    }
+
+    private ApplicationVersionOperation locked(String appId, String id, ApplicationVersionOperation.Phase expected, UserInfo user) {
+        ApplicationInfo app = authorize(applicationInfoDao.getObjectById(appId), user);
+        ApplicationVersionOperation operation = operationDao.findForUpdate(id); assertScope(operation, app, user);
+        if (expected == null || operation.getPhase() != expected) throw invalid("phase_conflict"); return operation;
+    }
+    private void save(ApplicationVersionOperation operation, ApplicationVersionOperation.State state, ApplicationVersionOperation.Phase phase, UserInfo user) {
+        operation.setLastUpdateTime(new Date()); operation.setLastOperator(user.getUserCode());
+        if (operationDao.compareAndSet(operation, state.name(), phase.name()) != 1) throw invalid("cas_conflict");
+    }
+    private static boolean allowed(ApplicationVersionOperation.Type type, ApplicationVersionOperation.Phase from, ApplicationVersionOperation.Phase to) {
+        if (to == null || to == ApplicationVersionOperation.Phase.DB_APPLIED || to == ApplicationVersionOperation.Phase.COMPLETED) return false;
+        if (from == to) return true; // Append more evidence at the same verified stage.
+        return switch (type) {
+            case IMPORT -> from == ApplicationVersionOperation.Phase.PREPARED && to == ApplicationVersionOperation.Phase.ARTIFACT_READY;
+            case SNAPSHOT -> edge(from, to, ApplicationVersionOperation.Phase.PREPARED, ApplicationVersionOperation.Phase.ARTIFACT_READY,
+                ApplicationVersionOperation.Phase.LOCAL_COMMITTED, ApplicationVersionOperation.Phase.BRANCH_PUSHED, ApplicationVersionOperation.Phase.REMOTE_VERIFIED);
+            case RESTORE -> from == ApplicationVersionOperation.Phase.PREPARED && to == ApplicationVersionOperation.Phase.ARTIFACT_READY
+                || edge(from, to, ApplicationVersionOperation.Phase.DB_APPLIED, ApplicationVersionOperation.Phase.LOCAL_COMMITTED,
+                    ApplicationVersionOperation.Phase.BRANCH_PUSHED, ApplicationVersionOperation.Phase.REMOTE_VERIFIED);
+            case RELEASE -> edge(from, to, ApplicationVersionOperation.Phase.PREPARED, ApplicationVersionOperation.Phase.ARTIFACT_READY,
+                ApplicationVersionOperation.Phase.LOCAL_COMMITTED, ApplicationVersionOperation.Phase.TAG_CREATED, ApplicationVersionOperation.Phase.BRANCH_PUSHED,
+                ApplicationVersionOperation.Phase.TAG_PUSHED, ApplicationVersionOperation.Phase.REMOTE_VERIFIED);
+        };
+    }
+    private static boolean edge(ApplicationVersionOperation.Phase from, ApplicationVersionOperation.Phase to, ApplicationVersionOperation.Phase... path) {
+        for (int index = 0; index + 1 < path.length; index++) if (path[index] == from && path[index + 1] == to) return true; return false;
+    }
+
+    private static String immutable(String old, String value, boolean artifact) {
+        if (value == null) return old;
+        if (artifact) {
+            if (value.length() > 255 || !value.matches("[A-Za-z0-9._/-]+") || value.startsWith("/")
+                    || List.of(value.split("/", -1)).stream().anyMatch(part -> part.isEmpty() || part.equals(".") || part.equals(".."))) throw invalid("input");
+        } else validateDigest(value);
+        if (old != null && !old.equals(value)) throw invalid("evidence_conflict"); return value;
+    }
+    private static JSONObject append(JSONObject original, JSONObject patch) {
+        JSONObject result = original == null ? new JSONObject() : copy(original);
+        if (patch == null) return result;
+        for (String field : patch.keySet()) {
+            Object value = patch.get(field);
+            if (!result.containsKey(field)) result.put(field, value);
+            else if (result.get(field) instanceof JSONObject old && value instanceof JSONObject current) result.put(field, append(old, current));
+            else if (!java.util.Arrays.equals(ProjectArchiveSupport.canonicalBytes(result.get(field)), ProjectArchiveSupport.canonicalBytes(value))) throw invalid("evidence_conflict");
+        }
+        if (JSON.toJSONString(result, JSONWriter.Feature.WriteMapNullValue).getBytes(StandardCharsets.UTF_8).length > 256 << 10) throw invalid("input");
+        return result;
+    }
+    private static JSONObject safeCopy(JSONObject value, int maxBytes) {
+        if (value == null) return null;
+        assertSafe(value, 0);
+        if (JSON.toJSONString(value, JSONWriter.Feature.WriteMapNullValue).getBytes(StandardCharsets.UTF_8).length > maxBytes) throw invalid("input"); return copy(value);
+    }
+    private static JSONObject copy(JSONObject value) { return JSON.parseObject(JSON.toJSONString(value, JSONWriter.Feature.WriteMapNullValue)); }
+    private static void assertSafe(Object value, int depth) {
+        if (depth > 64) throw invalid("input");
+        if (value instanceof Map<?, ?> object) for (Map.Entry<?, ?> entry : object.entrySet()) {
+            String key = String.valueOf(entry.getKey()); if (FORBIDDEN.contains(key.replace("_", "").replace("-", "").toLowerCase(java.util.Locale.ROOT))) throw invalid("unsafe_input");
+            if ("repositoryUrl".equals(key) && entry.getValue() != null) {
+                try { URI uri = URI.create(entry.getValue().toString()); if (!Set.of("http", "https").contains(uri.getScheme()) || uri.getHost() == null || uri.getUserInfo() != null || uri.getQuery() != null || uri.getFragment() != null) throw invalid("unsafe_input"); }
+                catch (IllegalArgumentException error) { throw invalid("unsafe_input"); }
+            }
+            assertSafe(entry.getValue(), depth + 1);
+        } else if (value instanceof Collection<?> values) for (Object child : values) assertSafe(child, depth + 1);
+        else if (value != null && !(value instanceof String) && !(value instanceof Number) && !(value instanceof Boolean)) throw invalid("unsafe_input");
+    }
+    private static void validateDetail(String value) {
+        if (value != null && (value.length() > 2000 || value.matches("(?s).*(^|[\\s\"'=])[A-Za-z]:[/\\\\].*")
+                || value.matches("(?s).*(^|[\\s\"'=])/(?:[^\\s/]+/)+[^\\s]*.*") || value.toLowerCase(java.util.Locale.ROOT).contains("bearer "))) throw invalid("unsafe_input");
+    }
+    private static void validateKey(String value) { if (value == null || !value.matches("[!-~]{1,64}")) throw invalid("input"); }
+    private static void validateDigest(String value) { if (value == null || !value.matches("[0-9a-f]{64}")) throw invalid("input"); }
+    private static long revision(String value) {
+        if (value == null || !value.matches("0|[1-9][0-9]*")) throw invalid("input");
+        try { return Long.parseLong(value); } catch (NumberFormatException error) { throw invalid("input"); }
+    }
+    private static ApplicationInfo authorize(ApplicationInfo app, UserInfo user) {
+        if (app == null || user == null || user.getUserCode() == null || user.getUserCode().isBlank() || user.getUserCode().length() > 32) throw invalid("authorization");
+        SecurityMetadata.assertAdminOrDeveloper(app.getTopUnit(), app.getApplicationId(), user.getUserCode());
+        if (!ConstValueRepo.DATA_VALID_STATUS_TRUE.equals(app.getAppStatus())) throw invalid("application_unavailable");
+        if (app.getTopUnit() == null || app.getTopUnit().length() > 32 || app.getApplicationId() == null || app.getApplicationId().length() > 32
+                || app.getProjectIdentity() == null || !app.getProjectIdentity().matches("[A-Za-z0-9_-]{22}")) throw invalid("migration_required"); return app;
+    }
+    private static void assertScope(ApplicationVersionOperation operation, ApplicationInfo app, UserInfo user) {
+        if (operation == null || !app.getTopUnit().equals(operation.getTopUnit()) || !app.getApplicationId().equals(operation.getApplicationId())
+                || !app.getProjectIdentity().equals(operation.getProjectIdentity()) || !user.getUserCode().equals(operation.getCreator())) throw invalid("operation_unavailable");
+        try { operation.getType(); operation.getState(); operation.getPhase(); }
+        catch (RuntimeException error) { throw invalid("operation_unavailable"); }
+    }
+    private static JSONObject view(ApplicationVersionOperation operation) {
+        JSONObject evidence = publicFields(operation.getCheckpointJson(), SAFE_EVIDENCE), result = publicFields(operation.getResultJson(), SAFE_RESULT);
+        JSONObject view = JSONObject.of("operationId", operation.getOperationId(), "operationType", operation.getOperationType(), "state", operation.getOperationState(),
+                "phase", operation.getOperationPhase(), "dbApplied", evidence.getBooleanValue("dbApplied"), "canRetry", Set.of("FAILED", "NEEDS_REVIEW").contains(operation.getOperationState()),
+                "expectedRevision", String.valueOf(operation.getExpectedRevision()), "expectedGeneration", String.valueOf(operation.getExpectedGeneration()),
+                "contentDigest", operation.getContentDigest(), "createTime", operation.getCreateTime(), "lastUpdateTime", operation.getLastUpdateTime(), "checkpoint", evidence, "result", result);
+        for (String field : List.of("commitId", "tagName", "tagObjectId", "counts", "syncStatus", "appliedRevision", "generation")) {
+            if (result.containsKey(field)) view.put(field, result.get(field)); else if (evidence.containsKey(field)) view.put(field, evidence.get(field));
+        }
+        if (operation.getErrorCode() != null) view.put("error", JSONObject.of("code", operation.getErrorCode(), "detail", operation.getErrorDetail())); return view;
+    }
+    private static JSONObject publicFields(JSONObject value, Set<String> fields) {
+        JSONObject result = new JSONObject(); if (value != null) for (String field : fields) if (value.containsKey(field)) result.put(field, copyValue(value.get(field))); return result;
+    }
+    private static Object copyValue(Object value) { return JSON.parse(JSON.toJSONString(value, JSONWriter.Feature.WriteMapNullValue)); }
+    private static ObjectException invalid(String key) { return new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.project_version_operation." + key)); }
+}

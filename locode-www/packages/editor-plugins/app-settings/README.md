@@ -6,7 +6,7 @@ Locode 应用设置工作台插件。
 
 - 左侧活动栏底部的设置入口
 - `settings` workbench view
-- 应用基础信息、资源、字典、规则、角色、版本等设置页 UI
+- 应用基础信息、运行配置、扩展脚本、应用内 IM 和唯一 Git 配置表单
 - 对应的 Locode host command id 常量
 
 ## 边界
@@ -21,6 +21,27 @@ Locode 应用设置工作台插件。
 开启后显示“入口位置”：右下角、左下角、顶部栏，保存为 `appSetUp.im.placement`
 （`right-bottom` / `left-bottom` / `header`）。未配置或非法值按右下角处理。
 关闭开关只隐藏位置选项，保留选择，重新开启后继续使用；手机沿用相同位置。
-后端整字段替换 `appSetUp` / `gitConfig`，保存必须保留表单不负责的字段，
+运行设置只读写 `appSetUp`，保存必须保留表单不负责的字段，
 包括应用入口 `pageCode`、其他扩展配置及 `im` 下的未知字段。
+普通设置保存携带读取时的 `projectRevision` 字符串；宿主只提交普通可编辑字段，
+不回写 `gitConfig` 或后端身份/计数字段。过期修订被拒绝，成功后重新读取设置。
 运行端刷新应用配置后生效；它不是运行端本地保存的外观偏好。
+
+## Git 配置
+
+Git 配置只在此表单编辑，通过既有宿主命令桥接到专用接口：
+
+- `GET /app/git/{applicationId}/config`：公开配置、修订和凭据状态。
+- `PUT /app/git/{applicationId}/config`：公共字段、原 `expectedConfigRevision` 及
+  `credentialAction: KEEP / REPLACE / CLEAR`；只有 REPLACE 提交新 Token。
+- `POST /app/git/{applicationId}/connection-tests`：检测已保存配置，不提交临时凭据。
+
+只支持 HTTP/HTTPS clone URL 和 Token，不提供 SSH 设置。分支、tag 前缀和提交者初值
+使用后端返回的项目默认配置；有未保存改动时须先保存再检测连接。读取验证与写权限验证
+分别展示，连接检测不创建测试提交，写权限在首次受控保存时确认。
+Token 输入只存在于表单内存，提交请求后或切换项目时清空；GET 的凭据状态不回填 Token。
+Git 保存不通过普通 ApplicationInfo 更新，修订冲突不自动取得新修订重放旧请求。
+
+本插件没有旧版本设置页；项目 Git 保存/恢复、正式版本与功能复用由后续版本工作台接入，
+并链接此唯一配置表单。宿主测试位于 preview 的 ApplicationImSettings/ApplicationGitSettings
+和 locode-shell 的 application-im-settings/admin-command-bindings；本包没有独立 test script。

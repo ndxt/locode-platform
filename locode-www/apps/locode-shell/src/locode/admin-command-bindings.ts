@@ -67,6 +67,7 @@ import {
   LOCODE_ADMIN_FORMULA_COMMAND_IDS as LOCODE_ADMIN_FORMULA_COMMAND_IDS_FROM_HOST,
 } from '../../../preview/src/features/admin/rule-formula-admin-host';
 import { MEMBER_COMMAND_IDS } from '@shenbi/editor-plugin-im';
+import { APP_SETTINGS_GIT_COMMAND_IDS } from '@shenbi/editor-plugin-app-settings';
 import { LOCODE_PROJECT_FILE_COMMAND_IDS } from '../../../preview/src/features/project-files/project-files-host';
 import {
   buildApplicationDocumentsEntryUrl,
@@ -180,6 +181,74 @@ export type LocodeAdminCommandBindings = Record<string, LocodeAdminCommandHandle
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function requireApplicationId(payload: Record<string, unknown>): string {
+  if (typeof payload.applicationId !== 'string' || !payload.applicationId.trim()) {
+    throw new Error('缺少应用 ID');
+  }
+  return payload.applicationId.trim();
+}
+
+function requireDecimalRevision(payload: Record<string, unknown>, key: string): string {
+  const revision = payload[key];
+  if (typeof revision !== 'string' || !/^\d+$/.test(revision)) {
+    throw new Error('缺少有效的原始配置修订，请重新读取后保存');
+  }
+  return revision;
+}
+
+function applicationSettingsUpdate(payload: unknown): Record<string, unknown> {
+  const record = isPlainRecord(payload) ? payload : {};
+  const body: Record<string, unknown> = {
+    applicationId: requireApplicationId(record),
+    projectRevision: requireDecimalRevision(record, 'projectRevision'),
+  };
+  for (const key of ['appName', 'applicationDesc', 'logoFileId'] as const) {
+    if (Object.prototype.hasOwnProperty.call(record, key)) {
+      if (typeof record[key] !== 'string') throw new Error('应用设置字段无效');
+      body[key] = record[key];
+    }
+  }
+  if (Object.prototype.hasOwnProperty.call(record, 'appSetUp')) {
+    if (!isPlainRecord(record.appSetUp)) throw new Error('应用运行设置必须是 JSON 对象');
+    body.appSetUp = record.appSetUp;
+  }
+  // Git credentials and backend-owned identity/counters never use the ordinary update route.
+  return body;
+}
+
+function gitConfigurationUpdate(record: Record<string, unknown>): Record<string, unknown> {
+  const body: Record<string, unknown> = {
+    expectedConfigRevision: requireDecimalRevision(record, 'expectedConfigRevision'),
+  };
+  if (typeof record.enabled !== 'boolean') throw new Error('Git 启用状态无效');
+  body.enabled = record.enabled;
+  for (const key of [
+    'repositoryUrl',
+    'developmentBranch',
+    'releaseBranch',
+    'tagPrefix',
+    'authorName',
+    'authorEmail',
+  ] as const) {
+    if (typeof record[key] !== 'string') throw new Error('Git 配置字段无效');
+    body[key] = record[key].trim();
+  }
+  const action = record.credentialAction;
+  if (!['KEEP', 'REPLACE', 'CLEAR'].includes(String(action))) {
+    throw new Error('请选择凭据操作');
+  }
+  body.credentialAction = action;
+  if (action === 'REPLACE') {
+    if (typeof record.token !== 'string' || !record.token.trim()) {
+      throw new Error('请输入新 Token');
+    }
+    body.token = record.token.trim();
+  } else if (record.token !== undefined && record.token !== '') {
+    throw new Error('保留或删除凭据不能同时提交 Token');
+  }
+  return body;
 }
 
 function resolveLocodeRequestUrl(path: string, query?: Record<string, unknown>): string {
@@ -2020,6 +2089,32 @@ export function createLocodeAdminCommandBindings({
     },
 
     // Application
+    [APP_SETTINGS_GIT_COMMAND_IDS.readConfig]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) throw new Error('当前宿主未连接平台 API');
+      const record = isPlainRecord(payload) ? payload : {};
+      const applicationId = encodeURIComponent(requireApplicationId(record));
+      return locodeDatabaseApiClient.request(`/app/git/${applicationId}/config`, {
+        cache: 'no-store',
+      });
+    },
+    [APP_SETTINGS_GIT_COMMAND_IDS.saveConfig]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) throw new Error('当前宿主未连接平台 API');
+      const record = isPlainRecord(payload) ? payload : {};
+      const applicationId = encodeURIComponent(requireApplicationId(record));
+      return locodeDatabaseApiClient.request(`/app/git/${applicationId}/config`, {
+        method: 'PUT',
+        body: gitConfigurationUpdate(record),
+      });
+    },
+    [APP_SETTINGS_GIT_COMMAND_IDS.testConnection]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) throw new Error('当前宿主未连接平台 API');
+      const record = isPlainRecord(payload) ? payload : {};
+      const applicationId = encodeURIComponent(requireApplicationId(record));
+      return locodeDatabaseApiClient.request(`/app/git/${applicationId}/connection-tests`, {
+        method: 'POST',
+        timeoutMs: 60_000,
+      });
+    },
     [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.list]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
       const p = payload as Record<string, unknown>;
@@ -2070,10 +2165,10 @@ export function createLocodeAdminCommandBindings({
       });
     },
     [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.set]: async (payload: unknown) => {
-      if (!locodeDatabaseApiClient) return {};
+      if (!locodeDatabaseApiClient) throw new Error('当前宿主未连接平台 API');
       const result = await locodeDatabaseApiClient.request('/app/info', {
         method: 'PUT',
-        body: payload,
+        body: applicationSettingsUpdate(payload),
       });
       return attachLogoPreviewUrl(result);
     },

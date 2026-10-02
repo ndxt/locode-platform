@@ -1,0 +1,16 @@
+{
+  "tableId": "table-request",
+  "databaseCode": "service-main",
+  "tableName": "dv_oa_leave_request",
+  "normalizedColumns": [
+    {
+      "columnCode": "request_id",
+      "columnName": "request_id"
+    },
+    {
+      "columnCode": "category_id",
+      "columnName": "category_id",
+      "checkRuleId": "rule-main"
+    }
+  ]
+}

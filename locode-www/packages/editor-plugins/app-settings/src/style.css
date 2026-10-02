@@ -181,6 +181,20 @@
   font-weight: 700;
 }
 
+.settings-git-section {
+  margin-top: 20px;
+}
+
+.settings-git-status,
+.settings-git-diagnostics {
+  margin-bottom: 16px;
+}
+
+.settings-git-hint {
+  color: var(--text-muted);
+  margin-bottom: 0;
+}
+
 .settings-basic-section .ant-upload-drag-container {
   display: flex !important;
   flex-direction: column;

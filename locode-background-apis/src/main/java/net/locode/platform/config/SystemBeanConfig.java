@@ -106,7 +106,8 @@ public class SystemBeanConfig {
             "classpath:i18n/messages",
             "classpath:i18n/dde",
             "classpath:i18n/workflow",
-            "classpath:i18n/adaptor"
+            "classpath:i18n/adaptor",
+            "classpath:i18n/migration_messages"
         );
         ms.setDefaultEncoding("UTF-8");
         return ms;

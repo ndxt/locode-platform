@@ -1,0 +1,13 @@
+[
+  {
+    "roleCode": "role-main",
+    "optType": "A",
+    "optApiId": "api-query",
+    "optScopeCodes": "scope-self,all"
+  },
+  {
+    "roleCode": "role-main",
+    "optType": "M",
+    "optApiId": "business"
+  }
+]

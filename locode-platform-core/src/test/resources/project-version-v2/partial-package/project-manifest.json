@@ -1,0 +1,700 @@
+{
+  "formatVersion": 2,
+  "sourceProjectIdentity": "ABCDEFGHIJKLMNOPQRSTUV",
+  "sourceApplicationId": "SourceA",
+  "sourceTopUnit": "TenantA",
+  "snapshotType": "DRAFT",
+  "packageScope": "PARTIAL",
+  "selection": {
+    "mode": "SELECTED",
+    "requestedNodeIds": [
+      "dir-category"
+    ],
+    "requestedObjectKeys": [
+      {
+        "kind": "page",
+        "portableKey": "page-main"
+      }
+    ],
+    "requiredObjectKeys": [
+      {
+        "kind": "api",
+        "portableKey": "api-cycle"
+      },
+      {
+        "kind": "api",
+        "portableKey": "api-query"
+      },
+      {
+        "kind": "catalog",
+        "portableKey": "status"
+      },
+      {
+        "kind": "formula",
+        "portableKey": "formula-main"
+      },
+      {
+        "kind": "module",
+        "portableKey": "business"
+      },
+      {
+        "kind": "ontology",
+        "portableKey": "ontology-project"
+      },
+      {
+        "kind": "rule",
+        "portableKey": "rule-main"
+      },
+      {
+        "kind": "service",
+        "portableKey": "service-main"
+      },
+      {
+        "kind": "table",
+        "portableKey": "table-category"
+      }
+    ],
+    "contextNodeIds": []
+  },
+  "captureRevision": "9007199254740993",
+  "createdAt": "2026-10-02T03:00:00Z",
+  "createdBy": "fixture-author",
+  "objects": [
+    {
+      "objectKey": {
+        "kind": "api",
+        "portableKey": "api-cycle"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "optApiId": "api-cycle"
+      },
+      "definitions": [
+        {
+          "state": "DRAFT",
+          "version": "0",
+          "locations": [
+            {
+              "path": "workspace/公共/循环.api.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "api",
+        "portableKey": "api-query"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "optApiId": "api-query"
+      },
+      "definitions": [
+        {
+          "state": "DRAFT",
+          "version": "0",
+          "locations": [
+            {
+              "path": "workspace/公共/查询.api.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "catalog",
+        "portableKey": "status"
+      },
+      "scope": "TENANT",
+      "sourceKey": {
+        "catalogCode": "status"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/resources/dictionaries/status.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "formula",
+        "portableKey": "formula-main"
+      },
+      "scope": "TENANT",
+      "sourceKey": {
+        "formulaCode": "formula-main"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/resources/formulas/formula-main.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "module",
+        "portableKey": "business"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "moduleId": "business"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/config/modules.json",
+              "role": "BODY",
+              "pointer": "/0"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "ontology",
+        "portableKey": "ontology-project"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "ontologyId": "ontology-project"
+      },
+      "definitions": [
+        {
+          "state": "PUBLISHED",
+          "version": "1",
+          "locations": [
+            {
+              "path": ".locode/ontology/published/ontology-project/1.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "page",
+        "portableKey": "page-main"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "pageId": "page-main"
+      },
+      "definitions": [
+        {
+          "state": "DRAFT",
+          "version": "0",
+          "locations": [
+            {
+              "path": "workspace/请假类别/类别.page.json",
+              "role": "BODY"
+            }
+          ]
+        },
+        {
+          "state": "PUBLISHED",
+          "version": "1",
+          "locations": [
+            {
+              "path": ".locode/design/published/page/page-main.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "rule",
+        "portableKey": "rule-main"
+      },
+      "scope": "TENANT",
+      "sourceKey": {
+        "ruleId": "rule-main"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/resources/rules/rule-main.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "service",
+        "portableKey": "service-main"
+      },
+      "scope": "TENANT",
+      "sourceKey": {
+        "serviceId": "service-main"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/resources/services/service-main.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "table",
+        "portableKey": "table-category"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "tableId": "table-category"
+      },
+      "definitions": [
+        {
+          "state": "DRAFT",
+          "version": "0",
+          "locations": [
+            {
+              "path": ".locode/design/tables/draft/table-category.json",
+              "role": "BODY"
+            }
+          ]
+        },
+        {
+          "state": "FORMAL_BASELINE",
+          "version": "1",
+          "locations": [
+            {
+              "path": ".locode/design/tables/metadata/table-category.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "fromObjectKey": {
+        "kind": "api",
+        "portableKey": "api-cycle"
+      },
+      "toObjectKey": {
+        "kind": "api",
+        "portableKey": "api-query"
+      },
+      "referencePath": "/dataOptDescJson/normalizedReferences/calledApi",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "api",
+        "portableKey": "api-cycle"
+      },
+      "toObjectKey": {
+        "kind": "module",
+        "portableKey": "business"
+      },
+      "referencePath": "/moduleId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "api",
+        "portableKey": "api-query"
+      },
+      "toObjectKey": {
+        "kind": "api",
+        "portableKey": "api-cycle"
+      },
+      "referencePath": "/dataOptDescJson/normalizedReferences/calledApi",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "api",
+        "portableKey": "api-query"
+      },
+      "toObjectKey": {
+        "kind": "table",
+        "portableKey": "table-category"
+      },
+      "referencePath": "/dataOptDescJson/normalizedReferences/metadataTableId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "api",
+        "portableKey": "api-query"
+      },
+      "toObjectKey": {
+        "kind": "service",
+        "portableKey": "service-main"
+      },
+      "referencePath": "/dataOptDescJson/normalizedReferences/serviceId",
+      "dependencyType": "RESOURCE",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "api",
+        "portableKey": "api-query"
+      },
+      "toObjectKey": {
+        "kind": "module",
+        "portableKey": "business"
+      },
+      "referencePath": "/moduleId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "page",
+        "portableKey": "page-main"
+      },
+      "toObjectKey": {
+        "kind": "module",
+        "portableKey": "business"
+      },
+      "referencePath": "/moduleId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "page",
+        "portableKey": "page-main"
+      },
+      "toObjectKey": {
+        "kind": "formula",
+        "portableKey": "formula-main"
+      },
+      "referencePath": "/normalizedBindings/formula",
+      "dependencyType": "RESOURCE",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "page",
+        "portableKey": "page-main"
+      },
+      "toObjectKey": {
+        "kind": "external-file",
+        "portableKey": "source-file-01"
+      },
+      "referencePath": "/normalizedBindings/logoFileId",
+      "dependencyType": "EXTERNAL_FILE",
+      "required": false
+    },
+    {
+      "fromObjectKey": {
+        "kind": "page",
+        "portableKey": "page-main"
+      },
+      "toObjectKey": {
+        "kind": "ontology",
+        "portableKey": "ontology-project"
+      },
+      "referencePath": "/normalizedBindings/ontology",
+      "dependencyType": "PROJECT",
+      "required": true,
+      "version": "1"
+    },
+    {
+      "fromObjectKey": {
+        "kind": "page",
+        "portableKey": "page-main"
+      },
+      "toObjectKey": {
+        "kind": "rule",
+        "portableKey": "rule-main"
+      },
+      "referencePath": "/normalizedBindings/rule",
+      "dependencyType": "RESOURCE",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "page",
+        "portableKey": "page-main"
+      },
+      "toObjectKey": {
+        "kind": "catalog",
+        "portableKey": "status"
+      },
+      "referencePath": "/normalizedBindings/statusCatalog",
+      "dependencyType": "RESOURCE",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "page",
+        "portableKey": "page-main"
+      },
+      "toObjectKey": {
+        "kind": "api",
+        "portableKey": "api-query"
+      },
+      "referencePath": "/pageDefinition/referenceFixture/optApiId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "table",
+        "portableKey": "table-category"
+      },
+      "toObjectKey": {
+        "kind": "service",
+        "portableKey": "service-main"
+      },
+      "referencePath": "/serviceId",
+      "dependencyType": "RESOURCE",
+      "required": true
+    }
+  ],
+  "files": [
+    {
+      "path": ".locode/artifact-index.json",
+      "bytes": 117,
+      "mediaType": "JSON",
+      "sha256": "2eda51f815b60c68aa93a169ba8b31d13eb2d567dbf87e612b0a5c100faa99db"
+    },
+    {
+      "path": ".locode/config/modules.json",
+      "bytes": 101,
+      "mediaType": "JSON",
+      "sha256": "23edbbacb801f46c44f786b267c901dda974b908c716498aa9c4cf9578f12b01"
+    },
+    {
+      "path": ".locode/design/published/page/page-main.json",
+      "bytes": 108,
+      "mediaType": "JSON",
+      "sha256": "6944b199a06a058f7d851ce9eecd3e28ca0df2b25023ce70bace82abf96c619a"
+    },
+    {
+      "path": ".locode/design/tables/draft/table-category.json",
+      "bytes": 160,
+      "mediaType": "JSON",
+      "sha256": "a6081d74dcf59ec6c05ebea2c9fbdfb298cd9714f41c2a2156401a36b87afba9"
+    },
+    {
+      "path": ".locode/design/tables/metadata/table-category.json",
+      "bytes": 162,
+      "mediaType": "JSON",
+      "sha256": "c057eceaa84a30c7e03c87075a381842f551737187ff146288c8b3a95dce62d2"
+    },
+    {
+      "path": ".locode/ontology/published/ontology-project/1.json",
+      "bytes": 148,
+      "mediaType": "JSON",
+      "sha256": "c0fc5b3caa161d481eef9a4277287d84373b3b9318330f2f3fa78d86c444ba86"
+    },
+    {
+      "path": ".locode/resources/dictionaries/status.json",
+      "bytes": 187,
+      "mediaType": "JSON",
+      "sha256": "9ee297b0616a4935dbbe2129cb6b7ad9a68031eba3d8caffdc91863161b0b414"
+    },
+    {
+      "path": ".locode/resources/formulas/formula-main.json",
+      "bytes": 78,
+      "mediaType": "JSON",
+      "sha256": "5393a5b76533dca727e3df4e4742b6871e076f07fb04007dd44e37e0bef9da62"
+    },
+    {
+      "path": ".locode/resources/rules/rule-main.json",
+      "bytes": 64,
+      "mediaType": "JSON",
+      "sha256": "dc3ecb1094aee9f4f402f5a690f4f71f9e5034e07ecb377a35de78c853eaac25"
+    },
+    {
+      "path": ".locode/resources/services/service-main.json",
+      "bytes": 114,
+      "mediaType": "JSON",
+      "sha256": "12cedae5cbf199de3fda464462f5a6714e294c199e2504326bf6c55cc48ab9ec"
+    },
+    {
+      "path": ".locode/workspace.json",
+      "bytes": 890,
+      "mediaType": "JSON",
+      "sha256": "e8078cf7652368c6e12f8beca323316151cd0dd9e0181cc0d2ee612b355e667d"
+    },
+    {
+      "path": "workspace/公共/循环.api.json",
+      "bytes": 151,
+      "mediaType": "JSON",
+      "sha256": "eaf3e6c194d4e75014db72021ee6a502815623ea94cbf06f247424b72e8578b2"
+    },
+    {
+      "path": "workspace/公共/查询.api.json",
+      "bytes": 229,
+      "mediaType": "JSON",
+      "sha256": "97da370631c6ad26f8f7a3102464e167528ecc1da30255861a4969c11119a437"
+    },
+    {
+      "path": "workspace/请假类别/类别.page.json",
+      "bytes": 411,
+      "mediaType": "JSON",
+      "sha256": "7cbbf95d1a6b9680c45636342454fc29946b5502aa92a49568ca93e75e7df79d"
+    }
+  ],
+  "coverage": {
+    "included": [
+      {
+        "kind": "api",
+        "portableKey": "api-cycle"
+      },
+      {
+        "kind": "api",
+        "portableKey": "api-query"
+      },
+      {
+        "kind": "catalog",
+        "portableKey": "status"
+      },
+      {
+        "kind": "formula",
+        "portableKey": "formula-main"
+      },
+      {
+        "kind": "module",
+        "portableKey": "business"
+      },
+      {
+        "kind": "ontology",
+        "portableKey": "ontology-project"
+      },
+      {
+        "kind": "page",
+        "portableKey": "page-main"
+      },
+      {
+        "kind": "rule",
+        "portableKey": "rule-main"
+      },
+      {
+        "kind": "service",
+        "portableKey": "service-main"
+      },
+      {
+        "kind": "table",
+        "portableKey": "table-category"
+      }
+    ],
+    "excluded": [
+      {
+        "objectKey": {
+          "kind": "application",
+          "portableKey": "SourceA"
+        },
+        "reason": "NOT_SELECTED"
+      },
+      {
+        "objectKey": {
+          "kind": "flow",
+          "portableKey": "flow-main"
+        },
+        "reason": "NOT_SELECTED"
+      },
+      {
+        "objectKey": {
+          "kind": "api",
+          "portableKey": "api-orphan"
+        },
+        "reason": "NOT_SELECTED"
+      },
+      {
+        "objectKey": {
+          "kind": "page",
+          "portableKey": "page-formal-only"
+        },
+        "reason": "NOT_SELECTED"
+      },
+      {
+        "objectKey": {
+          "kind": "document",
+          "portableKey": "doc-plan"
+        },
+        "reason": "NOT_SELECTED"
+      },
+      {
+        "objectKey": {
+          "kind": "role",
+          "portableKey": "role-main"
+        },
+        "reason": "NOT_SELECTED"
+      },
+      {
+        "objectKey": {
+          "kind": "data-scope",
+          "portableKey": "scope-self"
+        },
+        "reason": "NOT_SELECTED"
+      },
+      {
+        "objectKey": {
+          "kind": "i18n",
+          "portableKey": "sha256:709a701da6ca897df82d2bbfc17882ce67b71786e79c043909c8bfc31573a9a9"
+        },
+        "reason": "NOT_SELECTED"
+      },
+      {
+        "objectKey": {
+          "kind": "document",
+          "portableKey": "singleton-testStats"
+        },
+        "reason": "NOT_SELECTED"
+      },
+      {
+        "objectKey": {
+          "kind": "document",
+          "portableKey": "singleton-workspace"
+        },
+        "reason": "NOT_SELECTED"
+      }
+    ],
+    "diagnostics": [
+      {
+        "code": "NORMALIZED_FIXTURE_ONLY",
+        "severity": "INFO",
+        "message": "合成契约向量，不能直接创建或运行业务"
+      }
+    ]
+  },
+  "contentDigest": "a7330dfa3256599a564038b4b6418650505dac166753cf39b7b82f6181b24186"
+}

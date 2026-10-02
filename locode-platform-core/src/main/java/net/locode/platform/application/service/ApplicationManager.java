@@ -1,6 +1,7 @@
 package net.locode.platform.application.service;
 
 import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.system.po.UserInfo;
@@ -48,7 +49,8 @@ public interface ApplicationManager {
     /**
      * 6. 修改应用前端相关配置信息
      */
-    void updateApplicationFrontendConfig(String applicationId, String frontendConfig, UserInfo currentUser);
+    void updateApplicationFrontendConfig(String applicationId, JSONObject appSetUp,
+                                         Long expectedProjectRevision, UserInfo currentUser);
 
     /**
      * 7. 更换应用负责人（项目经理）

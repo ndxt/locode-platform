@@ -1,0 +1,18 @@
+{
+  "pageId": "page-main",
+  "moduleId": "business",
+  "pageDefinition": {
+    "referenceFixture": {
+      "optApiId": "api-query"
+    },
+    "text": "api-query 是正文，不替换",
+    "componentId": "api-query"
+  },
+  "normalizedBindings": {
+    "statusCatalog": "status",
+    "rule": "rule-main",
+    "formula": "formula-main",
+    "ontology": "ontology-project",
+    "logoFileId": "source-file-01"
+  }
+}

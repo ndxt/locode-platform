@@ -1,0 +1,1250 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:locode:project-manifest:v2",
+  "title": "Locode project archive format 2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "formatVersion",
+    "sourceProjectIdentity",
+    "sourceApplicationId",
+    "sourceTopUnit",
+    "snapshotType",
+    "packageScope",
+    "selection",
+    "captureRevision",
+    "files",
+    "objects",
+    "dependencies",
+    "coverage",
+    "createdAt",
+    "createdBy",
+    "contentDigest"
+  ],
+  "properties": {
+    "formatVersion": {
+      "const": 2
+    },
+    "sourceProjectIdentity": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{22}$"
+    },
+    "sourceApplicationId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32
+    },
+    "sourceTopUnit": {
+      "type": "string",
+      "minLength": 1
+    },
+    "snapshotType": {
+      "enum": [
+        "DRAFT",
+        "RELEASE"
+      ]
+    },
+    "packageScope": {
+      "enum": [
+        "FULL",
+        "PARTIAL"
+      ]
+    },
+    "selection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "requestedNodeIds",
+        "requestedObjectKeys",
+        "requiredObjectKeys",
+        "contextNodeIds"
+      ],
+      "properties": {
+        "mode": {
+          "enum": [
+            "ALL",
+            "SELECTED"
+          ]
+        },
+        "requestedNodeIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "requestedObjectKeys": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/definitions/objectKey"
+          }
+        },
+        "requiredObjectKeys": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/definitions/objectKey"
+          }
+        },
+        "contextNodeIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "mode": {
+                "const": "ALL"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "requestedNodeIds": {
+                "maxItems": 0
+              },
+              "requestedObjectKeys": {
+                "maxItems": 0
+              }
+            }
+          },
+          "else": {
+            "anyOf": [
+              {
+                "properties": {
+                  "requestedNodeIds": {
+                    "minItems": 1
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "requestedObjectKeys": {
+                    "minItems": 1
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "captureRevision": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)$"
+    },
+    "contentDigest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "files": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "bytes",
+          "mediaType",
+          "sha256"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "mediaType": {
+            "enum": [
+              "JSON",
+              "MARKDOWN",
+              "SOURCE"
+            ]
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        }
+      }
+    },
+    "objects": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "objectKey",
+          "scope",
+          "sourceKey",
+          "definitions"
+        ],
+        "properties": {
+          "objectKey": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/objectKey"
+              },
+              {
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "application",
+                      "module",
+                      "page",
+                      "api",
+                      "flow",
+                      "document",
+                      "ontology",
+                      "table",
+                      "relation",
+                      "role",
+                      "data-scope",
+                      "flow-role",
+                      "flow-organize",
+                      "flow-stage",
+                      "flow-variable",
+                      "i18n",
+                      "service",
+                      "catalog",
+                      "rule",
+                      "formula",
+                      "directory",
+                      "file-node",
+                      "resource-binding"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          "scope": {
+            "enum": [
+              "PROJECT",
+              "TENANT"
+            ]
+          },
+          "sourceKey": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "definitions": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "state",
+                "version",
+                "locations"
+              ],
+              "properties": {
+                "state": {
+                  "enum": [
+                    "DRAFT",
+                    "PUBLISHED",
+                    "CURRENT",
+                    "FORMAL_BASELINE"
+                  ]
+                },
+                "version": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "locations": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "path",
+                      "role"
+                    ],
+                    "properties": {
+                      "path": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "role": {
+                        "enum": [
+                          "BODY",
+                          "METADATA",
+                          "SOURCE"
+                        ]
+                      },
+                      "pointer": {
+                        "type": "string",
+                        "pattern": "^(/|$)"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "objectKey": {
+                  "properties": {
+                    "kind": {
+                      "const": "application"
+                    }
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "sourceKey": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "applicationId"
+                  ],
+                  "properties": {
+                    "applicationId": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "objectKey": {
+                  "properties": {
+                    "kind": {
+                      "const": "module"
+                    }
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "sourceKey": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "moduleId"
+                  ],
+                  "properties": {
+                    "moduleId": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "objectKey": {
+                  "properties": {
+                    "kind": {
+                      "const": "page"
+                    }
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "sourceKey": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "pageId"
+                  ],
+                  "properties": {
+                    "pageId": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "objectKey": {
+                  "properties": {
+                    "kind": {
+                      "const": "api"
+                    }
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "sourceKey": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "optApiId"
+                  ],
+                  "properties": {
+                    "optApiId": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "objectKey": {
+                  "properties": {
+                    "kind": {
+                      "const": "flow"
+                    }
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "sourceKey": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "flowCode"
+                  ],
+                  "properties": {
+                    "flowCode": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "objectKey": {
+                  "properties": {
+                    "kind": {
+                      "const": "document"
+                    }
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "sourceKey": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "docId"
+                  ],
+                  "properties": {
+                    "docId": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "objectKey": {
+                  "properties": {
+                    "kind": {
+                      "const": "ontology"
+                    }
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "sourceKey": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "ontologyId"
+                  ],
+                  "properties": {
+                    "ontologyId": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "objectKey": {
+                  "properties": {
+                    "kind": {
+                      "const": "table"
+                    }
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "sourceKey": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "tableId"
+                  ],
+                  "properties": {
+                    "tableId": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "objectKey": {
+                  "properties": {
+                    "kind": {
+                      "const": "relation"
+                    }
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "sourceKey": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "relationId"
+                  ],
+                  "properties": {
+                    "relationId": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "objectKey": {
+                  "properties": {
+                    "kind": {
+                      "const": "data-scope"
+                    }
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "sourceKey": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "optScopeCode"
+                  ],
+                  "properties": {
+                    "optScopeCode": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "objectKey": {
+                  "properties": {
+                    "kind": {
+                      "const": "flow-role"
+                    }
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "sourceKey": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "moduleId",
+                    "roleCode"
+                  ],
+                  "properties": {
+                    "moduleId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "roleCode": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "objectKey": {
+                  "properties": {
+                    "kind": {
+                      "const": "flow-organize"
+                    }
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "sourceKey": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "moduleId",
+                    "roleCode"
+                  ],
+                  "properties": {
+                    "moduleId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "roleCode": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "objectKey": {
+                  "properties": {
+                    "kind": {
+                      "const": "flow-stage"
+                    }
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "sourceKey": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "moduleId",
+                    "stageCode"
+                  ],
+                  "properties": {
+                    "moduleId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "stageCode": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "objectKey": {
+                  "properties": {
+                    "kind": {
+                      "const": "flow-variable"
+                    }
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "sourceKey": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "moduleId",
+                    "varName"
+                  ],
+                  "properties": {
+                    "moduleId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "varName": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "objectKey": {
+                  "properties": {
+                    "kind": {
+                      "const": "i18n"
+                    }
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "sourceKey": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "applicationId",
+                    "msgKey"
+                  ],
+                  "properties": {
+                    "applicationId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "msgKey": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "objectKey": {
+                  "properties": {
+                    "kind": {
+                      "const": "service"
+                    }
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "sourceKey": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "serviceId"
+                  ],
+                  "properties": {
+                    "serviceId": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "objectKey": {
+                  "properties": {
+                    "kind": {
+                      "const": "catalog"
+                    }
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "sourceKey": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "catalogCode"
+                  ],
+                  "properties": {
+                    "catalogCode": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "objectKey": {
+                  "properties": {
+                    "kind": {
+                      "const": "rule"
+                    }
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "sourceKey": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "ruleId"
+                  ],
+                  "properties": {
+                    "ruleId": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "objectKey": {
+                  "properties": {
+                    "kind": {
+                      "const": "formula"
+                    }
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "sourceKey": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "formulaCode"
+                  ],
+                  "properties": {
+                    "formulaCode": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "objectKey": {
+                  "properties": {
+                    "kind": {
+                      "const": "directory"
+                    }
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "sourceKey": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "objectKey": {
+                  "properties": {
+                    "kind": {
+                      "const": "file-node"
+                    }
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "sourceKey": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "objectKey": {
+                  "properties": {
+                    "kind": {
+                      "const": "resource-binding"
+                    }
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "sourceKey": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "applicationId",
+                    "resourceId"
+                  ],
+                  "properties": {
+                    "applicationId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "resourceId": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "objectKey": {
+                  "properties": {
+                    "kind": {
+                      "const": "role"
+                    }
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "sourceKey": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "roleCode"
+                      ],
+                      "properties": {
+                        "roleCode": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "roleCode",
+                        "optApiId"
+                      ],
+                      "properties": {
+                        "roleCode": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "optApiId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "dependencies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "fromObjectKey",
+          "toObjectKey",
+          "referencePath",
+          "dependencyType",
+          "required"
+        ],
+        "properties": {
+          "fromObjectKey": {
+            "$ref": "#/definitions/objectKey"
+          },
+          "toObjectKey": {
+            "$ref": "#/definitions/objectKey"
+          },
+          "referencePath": {
+            "type": "string",
+            "minLength": 1
+          },
+          "dependencyType": {
+            "enum": [
+              "PROJECT",
+              "RESOURCE",
+              "EXTERNAL_FILE"
+            ]
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "coverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "included",
+        "excluded",
+        "diagnostics"
+      ],
+      "properties": {
+        "included": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/definitions/objectKey"
+          }
+        },
+        "excluded": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "objectKey",
+              "reason"
+            ],
+            "properties": {
+              "objectKey": {
+                "$ref": "#/definitions/objectKey"
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "diagnostics": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "code",
+              "severity",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "minLength": 1
+              },
+              "severity": {
+                "enum": [
+                  "INFO",
+                  "WARN",
+                  "ERROR"
+                ]
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    "createdAt": {
+      "type": "string",
+      "minLength": 1
+    },
+    "createdBy": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "definitions": {
+    "objectKey": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "portableKey"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "application",
+            "module",
+            "page",
+            "api",
+            "flow",
+            "document",
+            "ontology",
+            "table",
+            "relation",
+            "role",
+            "data-scope",
+            "flow-role",
+            "flow-organize",
+            "flow-stage",
+            "flow-variable",
+            "i18n",
+            "service",
+            "catalog",
+            "rule",
+            "formula",
+            "directory",
+            "file-node",
+            "resource-binding",
+            "external-file"
+          ]
+        },
+        "portableKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "packageScope": {
+            "const": "FULL"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "selection": {
+            "properties": {
+              "mode": {
+                "const": "ALL"
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "selection": {
+            "properties": {
+              "mode": {
+                "const": "SELECTED"
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

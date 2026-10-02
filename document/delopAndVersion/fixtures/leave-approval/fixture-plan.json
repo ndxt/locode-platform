@@ -1,0 +1,497 @@
+{
+  "kind": "t01-leave-approval-preparation",
+  "schemaVersion": 1,
+  "artifactDocumentsReady": false,
+  "runnable": false,
+  "sourceProjectName": "TestDB",
+  "rootPath": "版本测试-请假OA",
+  "outsidePath": "公共依赖-版本测试",
+  "modules": [
+    { "key": "category-module", "name": "版本测试-请假类别", "create": true },
+    { "key": "request-module", "name": "版本测试-申请审批", "create": true },
+    {
+      "key": "common-module",
+      "create": false,
+      "note": "只绑定源项目已有通用模块"
+    }
+  ],
+  "roles": [
+    { "key": "applicant-role", "roleName": "OA测试-申请人", "roleType": "S" },
+    { "key": "approver-role", "roleName": "OA测试-审批人", "roleType": "S" }
+  ],
+  "tables": [
+    {
+      "key": "category-table",
+      "tableName": "dv_oa_leave_category",
+      "tableLabelName": "版本测试-请假类别",
+      "tableComment": "T01 请假 OA 隔离测试表；类别行属于业务数据",
+      "columns": [
+        {
+          "columnName": "category_id",
+          "fieldLabelName": "类别主键",
+          "fieldType": "S",
+          "maxLength": 22,
+          "primaryKey": true,
+          "mandatory": true
+        },
+        {
+          "columnName": "category_name",
+          "fieldLabelName": "类别名称",
+          "fieldType": "S",
+          "maxLength": 80,
+          "mandatory": true
+        },
+        {
+          "columnName": "enabled",
+          "fieldLabelName": "启用标记",
+          "fieldType": "S",
+          "maxLength": 1,
+          "mandatory": true
+        }
+      ],
+      "generationDecision": "实际创建前核对目标 DB 字段类型和正式 metadata 主键生成规则；不手填业务行主键"
+    },
+    {
+      "key": "request-table",
+      "tableName": "dv_oa_leave_request",
+      "tableLabelName": "版本测试-请假申请",
+      "tableComment": "T01 请假 OA 隔离测试表；申请行属于业务数据",
+      "columns": [
+        {
+          "columnName": "request_id",
+          "fieldLabelName": "申请主键",
+          "fieldType": "S",
+          "maxLength": 22,
+          "primaryKey": true,
+          "mandatory": true
+        },
+        {
+          "columnName": "category_id",
+          "fieldLabelName": "类别",
+          "fieldType": "S",
+          "maxLength": 22,
+          "mandatory": true
+        },
+        {
+          "columnName": "applicant_code",
+          "fieldLabelName": "申请人",
+          "fieldType": "S",
+          "maxLength": 32,
+          "mandatory": true
+        },
+        {
+          "columnName": "start_time",
+          "fieldLabelName": "开始时间",
+          "fieldType": "D",
+          "mandatory": true
+        },
+        {
+          "columnName": "end_time",
+          "fieldLabelName": "结束时间",
+          "fieldType": "D",
+          "mandatory": true
+        },
+        {
+          "columnName": "days",
+          "fieldLabelName": "请假天数",
+          "fieldType": "N",
+          "maxLength": 8,
+          "scale": 2,
+          "mandatory": true
+        },
+        {
+          "columnName": "reason",
+          "fieldLabelName": "请假原因",
+          "fieldType": "S",
+          "maxLength": 1000,
+          "mandatory": true
+        },
+        {
+          "columnName": "status",
+          "fieldLabelName": "审批状态",
+          "fieldType": "S",
+          "maxLength": 16,
+          "mandatory": true
+        },
+        {
+          "columnName": "approver_code",
+          "fieldLabelName": "审批人",
+          "fieldType": "S",
+          "maxLength": 32,
+          "mandatory": true
+        },
+        {
+          "columnName": "approval_opinion",
+          "fieldLabelName": "审批意见",
+          "fieldType": "S",
+          "maxLength": 1000,
+          "mandatory": false
+        },
+        {
+          "columnName": "flow_inst_id",
+          "fieldLabelName": "流程实例",
+          "fieldType": "S",
+          "maxLength": 32,
+          "mandatory": false
+        }
+      ],
+      "relation": {
+        "parent": "category-table",
+        "parentColumn": "category_id",
+        "childColumn": "category_id"
+      },
+      "states": ["PENDING", "APPROVED", "REJECTED"],
+      "generationDecision": "实际发布后由 native metadata 记录字段 propertyName、主键生成与关系；Gateway 只用正式 metadataTableId"
+    }
+  ],
+  "artifacts": [
+    {
+      "key": "category-page",
+      "fileType": "page",
+      "name": "请假类别",
+      "path": "版本测试-请假OA/请假类别/请假类别.page.json",
+      "module": "category-module",
+      "dependencies": ["category-query", "category-save", "category-table"],
+      "behavior": "表格与名称/启用编辑表单；维护只授审批角色"
+    },
+    {
+      "key": "request-page",
+      "fileType": "page",
+      "name": "申请请假",
+      "path": "版本测试-请假OA/申请与审批/申请请假.page.json",
+      "module": "request-module",
+      "dependencies": [
+        "category-query",
+        "request-mine",
+        "request-submit",
+        "request-table"
+      ],
+      "behavior": "启用类别选项、起止时间/天数/原因表单及本人申请列表"
+    },
+    {
+      "key": "approval-page",
+      "fileType": "page",
+      "name": "审批请假",
+      "path": "版本测试-请假OA/申请与审批/审批请假.page.json",
+      "module": "request-module",
+      "dependencies": [
+        "category-query",
+        "request-pending",
+        "request-approve",
+        "request-table"
+      ],
+      "behavior": "授权待办、详情/意见、通过/驳回；处理成功后刷新"
+    },
+    {
+      "key": "category-query",
+      "fileType": "api",
+      "name": "查询请假类别",
+      "path": "公共依赖-版本测试/查询请假类别.api.json",
+      "module": "common-module",
+      "dependencies": ["category-table"],
+      "contract": {
+        "method": "GET",
+        "routeSuffix": "/categories",
+        "requiredNodes": ["start", "query", "end"],
+        "request": {
+          "enabledOnly": "boolean optional; Applicant scope always filters enabled"
+        },
+        "security": "申请人类别启用数据范围；审批角色显式全量；客户端不能放宽角色范围"
+      }
+    },
+    {
+      "key": "category-save",
+      "fileType": "api",
+      "name": "保存请假类别",
+      "path": "版本测试-请假OA/请假类别/保存请假类别.api.json",
+      "module": "category-module",
+      "dependencies": ["category-table"],
+      "contract": {
+        "method": "POST",
+        "routeSuffix": "/categories/save",
+        "request": {
+          "categoryId": "string optional",
+          "categoryName": "nonblank string",
+          "enabled": "T or F"
+        },
+        "security": "仅审批角色或项目管理员维护；不存在的更新 ID 被拒；不依赖客户端校验"
+      }
+    },
+    {
+      "key": "request-mine",
+      "fileType": "api",
+      "name": "查询本人请假",
+      "path": "版本测试-请假OA/申请与审批/查询本人请假.api.json",
+      "module": "request-module",
+      "dependencies": ["request-table"],
+      "contract": {
+        "method": "GET",
+        "routeSuffix": "/requests/mine",
+        "request": {
+          "pageNo": "positive integer optional",
+          "pageSize": "bounded positive integer optional"
+        },
+        "security": "query applicant property comes from __session_user.userCode, never request applicantCode；另绑定 owner 数据范围"
+      }
+    },
+    {
+      "key": "request-submit",
+      "fileType": "api",
+      "name": "提交请假申请",
+      "path": "版本测试-请假OA/申请与审批/提交请假申请.api.json",
+      "module": "request-module",
+      "dependencies": ["category-table", "request-table", "approval-flow"],
+      "contract": {
+        "method": "POST",
+        "routeSuffix": "/requests/submit",
+        "requiredNodes": ["create-flow"],
+        "request": {
+          "categoryId": "string required",
+          "startTime": "datetime required",
+          "endTime": "datetime required and after start",
+          "days": "number > 0",
+          "reason": "nonblank string"
+        },
+        "security": "当前用户来自 __session_user；服务端核对类别存在/启用；审批人只取已确认测试绑定；创建业务申请和真实流程后核对实例ID；核对跨资源失败结果，禁止直接伪造实例表"
+      }
+    },
+    {
+      "key": "request-pending",
+      "fileType": "api",
+      "name": "查询待审批请假",
+      "path": "版本测试-请假OA/申请与审批/查询待审批请假.api.json",
+      "module": "request-module",
+      "dependencies": ["request-table", "approval-flow"],
+      "contract": {
+        "method": "GET",
+        "routeSuffix": "/requests/pending",
+        "requiredNodes": ["task-list"],
+        "request": {
+          "pageNo": "positive integer optional",
+          "pageSize": "bounded positive integer optional"
+        },
+        "security": "task-list.queryParams.userCode 固定取 __session_user.userCode，限定此真实 flowCode；只返回合法待办对应申请；另绑定 pending 数据范围"
+      }
+    },
+    {
+      "key": "request-approve",
+      "fileType": "api",
+      "name": "处理请假审批",
+      "path": "版本测试-请假OA/申请与审批/处理请假审批.api.json",
+      "module": "request-module",
+      "dependencies": ["request-table", "approval-flow"],
+      "contract": {
+        "method": "POST",
+        "routeSuffix": "/requests/approve",
+        "requiredNodes": ["flow-query", "submit-flow"],
+        "request": {
+          "requestId": "string required",
+          "nodeInstId": "string required",
+          "decision": "APPROVED or REJECTED",
+          "opinion": "string"
+        },
+        "security": "核对申请/实例/节点关系、PENDING及当前合法处理人；userCode来自服务端；decision映射agree/reject；二者都结束本步骤；重复提交必须被拒；仅在真实流程结论可验证时回写，核对不完整跨库结果"
+      }
+    },
+    {
+      "key": "approval-flow",
+      "fileType": "flow",
+      "name": "请假审批",
+      "path": "版本测试-请假OA/申请与审批/请假审批.flow.json",
+      "module": "request-module",
+      "dependencies": ["approval-page"],
+      "topology": {
+        "nodes": [
+          { "key": "start", "type": "start" },
+          {
+            "key": "approve",
+            "type": "commonly",
+            "roleType": "BJ",
+            "caseRole": "dvOaApprover",
+            "optPage": "approval-page",
+            "approval": { "mode": "S", "dedup": false, "reject": "end" }
+          },
+          { "key": "end", "type": "end" }
+        ],
+        "edges": [
+          ["start", "approve"],
+          ["approve", "end"]
+        ],
+        "humanStepCount": 1
+      }
+    },
+    {
+      "key": "category-doc",
+      "fileType": "md",
+      "name": "用例说明",
+      "path": "版本测试-请假OA/请假类别/用例说明.md",
+      "module": "category-module",
+      "dependencies": ["category-table"],
+      "text": "类别页面维护名称及启用标记；类别业务行不进入版本包。目录导出必须补齐目录外查询接口及类别表依赖，不反向带入申请/审批模块。"
+    },
+    {
+      "key": "model-doc",
+      "fileType": "db",
+      "name": "请假数据模型",
+      "path": "版本测试-请假OA/请假数据模型.db.json",
+      "module": "request-module",
+      "dependencies": ["category-table", "request-table"],
+      "behavior": "现有 db codec 文档显式引用两张真实表；并非业务行或 DDL 脚本"
+    },
+    {
+      "key": "requirement-doc",
+      "fileType": "md",
+      "name": "需求与测试说明",
+      "path": "版本测试-请假OA/需求与测试说明.md",
+      "module": "request-module",
+      "dependencies": [],
+      "text": "三个业务页面、六组接口、两张表和一个人工审批步骤。先正常领域发布成B0并验证通过/驳回/待审批，再仅修改草稿成D1。Git/ZIP排除账号、UserRole、任务/实例、业务类别/申请行及文件实体；同包分别导入既有B/C且保留哨兵。"
+    }
+  ],
+  "scopes": [
+    {
+      "key": "category-enabled",
+      "module": "common-module",
+      "scopeName": "OA测试-启用类别",
+      "filterCondition": "[dv_oa_leave_category.enabled] = 'T'"
+    },
+    {
+      "key": "owner",
+      "module": "request-module",
+      "scopeName": "OA测试-本人申请",
+      "filterCondition": "[dv_oa_leave_request.applicant_code] = {currentUser.userCode}"
+    },
+    {
+      "key": "pending",
+      "module": "request-module",
+      "scopeName": "OA测试-本人待办",
+      "filterCondition": "[dv_oa_leave_request.approver_code] = {currentUser.userCode} and [dv_oa_leave_request.status] = 'PENDING'"
+    }
+  ],
+  "permissions": [
+    {
+      "role": "applicant-role",
+      "powerType": "M",
+      "target": "request-module",
+      "scope": null
+    },
+    {
+      "role": "applicant-role",
+      "powerType": "A",
+      "target": "category-query",
+      "scope": "category-enabled"
+    },
+    {
+      "role": "applicant-role",
+      "powerType": "A",
+      "target": "request-mine",
+      "scope": "owner"
+    },
+    {
+      "role": "applicant-role",
+      "powerType": "A",
+      "target": "request-submit",
+      "scope": "owner"
+    },
+    {
+      "role": "approver-role",
+      "powerType": "M",
+      "target": "category-module",
+      "scope": null
+    },
+    {
+      "role": "approver-role",
+      "powerType": "M",
+      "target": "request-module",
+      "scope": null
+    },
+    {
+      "role": "approver-role",
+      "powerType": "A",
+      "target": "category-query",
+      "scope": "all"
+    },
+    {
+      "role": "approver-role",
+      "powerType": "A",
+      "target": "category-save",
+      "scope": "all"
+    },
+    {
+      "role": "approver-role",
+      "powerType": "A",
+      "target": "request-pending",
+      "scope": "pending"
+    },
+    {
+      "role": "approver-role",
+      "powerType": "A",
+      "target": "request-approve",
+      "scope": "pending"
+    }
+  ],
+  "baselines": {
+    "B0": {
+      "method": "normal-domain-publish",
+      "publish": [
+        "category-table",
+        "request-table",
+        "category-query",
+        "category-save",
+        "request-mine",
+        "request-submit",
+        "request-pending",
+        "request-approve",
+        "approval-flow",
+        "category-page",
+        "request-page",
+        "approval-page"
+      ],
+      "runtimeCases": ["one-approved", "one-rejected", "one-pending"],
+      "runtimeEvidenceRequired": true
+    },
+    "D1": {
+      "method": "draft-only",
+      "changes": [
+        { "target": "request-page", "field": "title" },
+        { "target": "request-mine", "field": "description" },
+        { "target": "approval-flow", "field": "approve.nodeName" },
+        { "target": "request-table", "field": "tableComment" }
+      ],
+      "publish": false,
+      "ddl": false
+    }
+  },
+  "excludedRuntime": [
+    "users",
+    "organization",
+    "projectMembers",
+    "userRoles",
+    "flowInstances",
+    "flowTasks",
+    "flowLogs",
+    "fileBodies",
+    "categoryRows",
+    "requestRows"
+  ],
+  "targetChecks": {
+    "targetProjectKeys": ["B", "C"],
+    "samePackageSeparateImports": true,
+    "sentinels": [
+      "unrelatedPage",
+      "applicationConfiguration",
+      "unrelatedRolePowers"
+    ],
+    "importCreatesProject": false,
+    "importExecutesDdl": false
+  },
+  "unverified": [
+    "Source TestDB identity and environment",
+    "Authorized isolated DB service and physical table collision check",
+    "Applicant/reviewer account and role allocation",
+    "Three real JSON page documents and six canonical Gateway documents",
+    "Workflow business-storage consistency and repeat rejection",
+    "Native DB codec and metadata propertyName bindings",
+    "Publication readback and live business results"
+  ]
+}

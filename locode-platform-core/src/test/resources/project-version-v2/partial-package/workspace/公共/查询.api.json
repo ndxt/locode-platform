@@ -1,0 +1,11 @@
+{
+  "optApiId": "api-query",
+  "moduleId": "business",
+  "dataOptDescJson": {
+    "normalizedReferences": {
+      "metadataTableId": "table-category",
+      "serviceId": "service-main",
+      "calledApi": "api-cycle"
+    }
+  }
+}

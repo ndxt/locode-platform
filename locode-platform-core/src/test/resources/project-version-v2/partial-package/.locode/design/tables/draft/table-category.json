@@ -1,0 +1,10 @@
+{
+  "tableId": "table-category",
+  "serviceId": "service-main",
+  "columns": [
+    {
+      "fieldCode": "category_id",
+      "fieldType": "varchar"
+    }
+  ]
+}

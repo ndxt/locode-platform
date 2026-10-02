@@ -1,0 +1,399 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:locode:version-command:v2",
+  "title": "S01 frozen command envelopes",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "commandType": {
+          "const": "EXPORT_PLAN"
+        },
+        "expectedRevision": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$"
+        },
+        "expectedGeneration": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$"
+        },
+        "sourceType": {
+          "enum": [
+            "CURRENT",
+            "RELEASE"
+          ]
+        },
+        "sourceRevision": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$"
+        },
+        "versionId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "selection": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "mode",
+            "nodeIds",
+            "objectKeys"
+          ],
+          "properties": {
+            "mode": {
+              "enum": [
+                "ALL",
+                "SELECTED"
+              ]
+            },
+            "nodeIds": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "objectKeys": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "$ref": "#/definitions/objectKey"
+              }
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "mode": {
+                    "const": "ALL"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "nodeIds": {
+                    "maxItems": 0
+                  },
+                  "objectKeys": {
+                    "maxItems": 0
+                  }
+                }
+              },
+              "else": {
+                "anyOf": [
+                  {
+                    "properties": {
+                      "nodeIds": {
+                        "minItems": 1
+                      }
+                    }
+                  },
+                  {
+                    "properties": {
+                      "objectKeys": {
+                        "minItems": 1
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "required": [
+        "commandType",
+        "sourceType",
+        "selection"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "sourceType": {
+                "const": "CURRENT"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "sourceRevision"
+            ],
+            "not": {
+              "required": [
+                "versionId"
+              ]
+            }
+          },
+          "else": {
+            "required": [
+              "versionId"
+            ],
+            "not": {
+              "required": [
+                "sourceRevision"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "commandType": {
+          "const": "IMPORT_PLAN"
+        },
+        "expectedRevision": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$"
+        },
+        "expectedGeneration": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$"
+        },
+        "uploadId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "selection": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "mode",
+            "nodeIds",
+            "objectKeys"
+          ],
+          "properties": {
+            "mode": {
+              "enum": [
+                "ALL",
+                "SELECTED"
+              ]
+            },
+            "nodeIds": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "objectKeys": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "$ref": "#/definitions/objectKey"
+              }
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "mode": {
+                    "const": "ALL"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "nodeIds": {
+                    "maxItems": 0
+                  },
+                  "objectKeys": {
+                    "maxItems": 0
+                  }
+                }
+              },
+              "else": {
+                "anyOf": [
+                  {
+                    "properties": {
+                      "nodeIds": {
+                        "minItems": 1
+                      }
+                    }
+                  },
+                  {
+                    "properties": {
+                      "objectKeys": {
+                        "minItems": 1
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "targetDirectoryId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "moduleBindings": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "resourceBindings": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "confirmedUpdateKeys": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/definitions/objectKey"
+          }
+        }
+      },
+      "required": [
+        "commandType",
+        "uploadId",
+        "selection",
+        "targetDirectoryId",
+        "moduleBindings",
+        "resourceBindings",
+        "confirmedUpdateKeys",
+        "expectedRevision",
+        "expectedGeneration"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "commandType": {
+          "const": "EXECUTE"
+        },
+        "expectedRevision": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$"
+        },
+        "expectedGeneration": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$"
+        },
+        "operationType": {
+          "enum": [
+            "SNAPSHOT",
+            "RESTORE",
+            "RELEASE",
+            "IMPORT"
+          ]
+        },
+        "planId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "fingerprint": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "idempotencyKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[!-~]{1,64}$"
+        },
+        "expectedHead": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "note": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "commandType",
+        "operationType",
+        "planId",
+        "fingerprint",
+        "idempotencyKey",
+        "expectedRevision",
+        "expectedGeneration"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "operationType": {
+                "const": "SNAPSHOT"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "expectedHead"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "expectedHead"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "definitions": {
+    "objectKey": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "portableKey"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "application",
+            "module",
+            "page",
+            "api",
+            "flow",
+            "document",
+            "ontology",
+            "table",
+            "relation",
+            "role",
+            "data-scope",
+            "flow-role",
+            "flow-organize",
+            "flow-stage",
+            "flow-variable",
+            "i18n",
+            "service",
+            "catalog",
+            "rule",
+            "formula",
+            "directory",
+            "file-node",
+            "resource-binding",
+            "external-file"
+          ]
+        },
+        "portableKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      }
+    }
+  }
+}

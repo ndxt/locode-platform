@@ -1,0 +1,9 @@
+{
+  "optApiId": "api-cycle",
+  "moduleId": "business",
+  "dataOptDescJson": {
+    "normalizedReferences": {
+      "calledApi": "api-query"
+    }
+  }
+}

@@ -18,7 +18,7 @@ class WorkspaceGatewayCodecTest {
             return JSON.parseObject(new String(input.readAllBytes(), StandardCharsets.UTF_8));
         }
     }
-    private JSONObject entry(WorkspaceArchive.Artifact artifact) {
+    private JSONObject entry(WorkspaceArtifact artifact) {
         return JSONObject.of("remoteId", artifact.remoteId(), "fileType", "api", "name", artifact.name(), "metadata", artifact.metadata());
     }
     private JSONObject json(JSONObject object) { return JSON.parseObject(object.toJSONString()); }
@@ -27,7 +27,7 @@ class WorkspaceGatewayCodecTest {
     @ValueSource(booleans = {false, true})
     void matchesFrontendRuntimeAndStoredDocumentFixtures(boolean stored) throws Exception {
         JSONObject fixture = fixture();
-        WorkspaceArchive.Artifact artifact = WorkspaceArtifactCodec.encode("api", fixture.getJSONObject(stored ? "storedSource" : "source"));
+        WorkspaceArtifact artifact = WorkspaceArtifactCodec.encode("api", fixture.getJSONObject(stored ? "storedSource" : "source"));
         Assertions.assertEquals(fixture.getJSONObject(stored ? "storedDocument" : "document"), JSON.parseObject(artifact.content()));
         JSONObject restored = WorkspaceArtifactCodec.decode(entry(artifact), artifact.content());
         Assertions.assertEquals(fixture.getJSONObject(stored ? "storedPersisted" : "persisted"), json(restored.getJSONObject("dataOptDescJson")));
@@ -47,7 +47,7 @@ class WorkspaceGatewayCodecTest {
         graph.getJSONArray("nodes").getJSONObject(2).put("futureNode", 42);
         graph.getJSONArray("edges").getJSONObject(0).put("edgeType", "P");
         graph.getJSONArray("edges").getJSONObject(0).put("futureEdge", true);
-        WorkspaceArchive.Artifact artifact = WorkspaceArtifactCodec.encode("api", source);
+        WorkspaceArtifact artifact = WorkspaceArtifactCodec.encode("api", source);
         JSONObject document = JSON.parseObject(artifact.content());
         document.getJSONArray("nodes").getJSONObject(2).getJSONObject("config").put("scriptText", "return 2");
         document.getJSONObject("meta").put("moduleId", "another-module");
@@ -71,7 +71,7 @@ class WorkspaceGatewayCodecTest {
              "x-agent":{"execution":{"effect":"write"}},"futureExtension":true}
             """);
         source.put("extProps", contract);
-        WorkspaceArchive.Artifact artifact = WorkspaceArtifactCodec.encode("api", source);
+        WorkspaceArtifact artifact = WorkspaceArtifactCodec.encode("api", source);
         JSONObject document = JSON.parseObject(artifact.content());
         Assertions.assertEquals(contract, document.getJSONObject("extProps"));
         document.put("params", JSONObject.of("lines", "debug-only"));
@@ -86,7 +86,7 @@ class WorkspaceGatewayCodecTest {
 
     @Test
     void disabledElseAndDuplicateBranchConditionIdsAreRejected() throws Exception {
-        WorkspaceArchive.Artifact artifact = WorkspaceArtifactCodec.encode("api", fixture().getJSONObject("source"));
+        WorkspaceArtifact artifact = WorkspaceArtifactCodec.encode("api", fixture().getJSONObject("source"));
         JSONObject document = JSON.parseObject(artifact.content());
         document.getJSONArray("nodes").getJSONObject(3).getJSONObject("config").put("elseBranch", false);
         Assertions.assertThrows(ObjectException.class, () -> WorkspaceArtifactCodec.decode(entry(artifact), document.toJSONString()));
@@ -98,7 +98,7 @@ class WorkspaceGatewayCodecTest {
 
     @Test
     void invalidGraphReferencesAndIdentityAreRejected() throws Exception {
-        WorkspaceArchive.Artifact artifact = WorkspaceArtifactCodec.encode("api", fixture().getJSONObject("source"));
+        WorkspaceArtifact artifact = WorkspaceArtifactCodec.encode("api", fixture().getJSONObject("source"));
         JSONObject document = JSON.parseObject(artifact.content()); document.put("id", "wrong");
         Assertions.assertThrows(ObjectException.class, () -> WorkspaceArtifactCodec.decode(entry(artifact), document.toJSONString()));
         JSONObject dangling = JSON.parseObject(artifact.content()); dangling.getJSONArray("edges").getJSONObject(0).put("target", "missing");

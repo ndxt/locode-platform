@@ -1,11 +1,13 @@
 package net.locode.platform.application.dao;
 
 import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.core.dao.CodeBook;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.BooleanBaseOpt;
 import com.centit.support.algorithm.CollectionsOpt;
+import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.database.utils.PageDesc;
@@ -16,11 +18,72 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Repository;
 
 import java.util.HashMap;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
 @Repository("applicationInfoDao")
 public class ApplicationInfoDao extends BaseDaoImpl<ApplicationInfo, String> {
+
+    /** 同一平台库事务内锁定项目，Git配置与运行配置分别更新各自修订号。 */
+    public ApplicationInfo getApplicationForUpdate(String applicationId) {
+        List<ApplicationInfo> rows = listObjectsBySql(
+                "select * from F_APPLICATION_INFO where APPLICATION_ID = ? for update",
+                new Object[]{applicationId});
+        return rows == null || rows.isEmpty() ? null : rows.get(0);
+    }
+
+    /** 仅供专用Git配置Manager调用；不更新项目身份、运行配置或项目revision。 */
+    public int updateGitConfiguration(String applicationId, Long expectedRevision,
+                                      JSONObject gitConfig, String userCode) {
+        if (expectedRevision == null || expectedRevision < 0 || expectedRevision == Long.MAX_VALUE) return 0;
+        return DatabaseOptUtils.doExecuteSql(this,
+                "update F_APPLICATION_INFO set git_config = ?, GIT_CONFIG_REVISION = GIT_CONFIG_REVISION + 1, "
+                        + "LAST_UPDATOR = ?, LAST_UPDATE_TIME = ? where APPLICATION_ID = ? and GIT_CONFIG_REVISION = ?",
+                new Object[]{jsonText(gitConfig), userCode, DatetimeOpt.currentUtilDate(), applicationId, expectedRevision});
+    }
+
+    /** 普通项目更新字段白名单；CAS在SQL中再次检查，不使用整个客户端PO更新。 */
+    public int updateApplicationInfoFields(ApplicationInfo application, List<String> fields,
+                                           Long expectedProjectRevision) {
+        if (expectedProjectRevision == null || expectedProjectRevision < 0
+                || expectedProjectRevision == Long.MAX_VALUE) return 0;
+        List<String> assignments = new ArrayList<>();
+        List<Object> parameters = new ArrayList<>();
+        for (String field : fields) {
+            switch (field) {
+                case "appName" -> { assignments.add("APP_NAME = ?"); parameters.add(application.getAppName()); }
+                case "logoFileId" -> { assignments.add("LOGO_FILE_ID = ?"); parameters.add(application.getLogoFileId()); }
+                case "applicationDesc" -> { assignments.add("APPLICATION_DESC = ?"); parameters.add(application.getApplicationDesc()); }
+                case "appSetUp" -> { assignments.add("APP_SET_UP = ?"); parameters.add(jsonText(application.getAppSetUp())); }
+                default -> throw new IllegalArgumentException("Unsupported application update field");
+            }
+        }
+        if (assignments.isEmpty()) return 0;
+        assignments.add("PROJECT_REVISION = PROJECT_REVISION + 1");
+        assignments.add("LAST_UPDATOR = ?"); parameters.add(application.getLastUpdator());
+        assignments.add("LAST_UPDATE_TIME = ?"); parameters.add(application.getLastUpdateTime());
+        parameters.add(application.getApplicationId()); parameters.add(expectedProjectRevision);
+        return DatabaseOptUtils.doExecuteSql(this, "update F_APPLICATION_INFO set " + String.join(", ", assignments)
+                        + " where APPLICATION_ID = ? and PROJECT_REVISION = ?", parameters.toArray());
+    }
+
+    /** 一次性显式迁移专用CAS，禁止用于普通项目保存。 */
+    public int applyConfigurationMigration(ApplicationInfo application, Long expectedGitRevision,
+                                            Long expectedProjectRevision, Long expectedGeneration) {
+        return DatabaseOptUtils.doExecuteSql(this,
+                "update F_APPLICATION_INFO set PROJECT_IDENTITY = ?, git_config = ?, APP_SET_UP = ?, "
+                        + "GIT_CONFIG_REVISION = ?, PROJECT_REVISION = ?, GENERATION = ?, LAST_UPDATOR = ?, LAST_UPDATE_TIME = ? "
+                        + "where APPLICATION_ID = ? and GIT_CONFIG_REVISION = ? and PROJECT_REVISION = ? and GENERATION = ?",
+                new Object[]{application.getProjectIdentity(), jsonText(application.getGitConfig()), jsonText(application.getAppSetUp()),
+                        application.getGitConfigRevision(), application.getProjectRevision(), application.getGeneration(),
+                        application.getLastUpdator(), application.getLastUpdateTime(), application.getApplicationId(),
+                        expectedGitRevision, expectedProjectRevision, expectedGeneration});
+    }
+
+    private static String jsonText(JSONObject value) {
+        return value == null ? null : value.toJSONString();
+    }
 
     public Map<String, String> getFilterField() {
         Map<String, String> filterField = new HashMap<>();

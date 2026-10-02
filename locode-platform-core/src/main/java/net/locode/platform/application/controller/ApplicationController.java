@@ -11,7 +11,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ApplicationResources;
 import net.locode.platform.application.service.ApplicationManager;
+import net.locode.platform.application.service.ApplicationConfigurationMigrationManager;
 import net.locode.platform.application.service.ApplicationResourcesManager;
+import net.locode.platform.application.utils.ApplicationConfigurationFields;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
@@ -54,6 +56,9 @@ public class ApplicationController  extends BaseController {
     private ApplicationManager applicationManager;
 
     @Autowired
+    private ApplicationConfigurationMigrationManager applicationConfigurationMigrationManager;
+
+    @Autowired
     private WorkGroupManager workGroupManager;
 
     /**
@@ -65,12 +70,15 @@ public class ApplicationController  extends BaseController {
     @PostMapping
     @WrapUpResponseBody
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN, topUnit = "applicationInfo.topUnit")
-    @RecordOperationLog(content = "创建应用：{applicationInfo.appName}", module = "application", method = "create", topUnit = "applicationInfo.topUnit")
     public ApplicationInfo createApplication(
             @Parameter(description = "应用信息") @RequestBody ApplicationInfo applicationInfo,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        return applicationManager.createApplication(applicationInfo, currentUser);
+        ApplicationInfo result = applicationManager.createApplication(applicationInfo, currentUser);
+        OperationLogCenter.log(OperationLog.create().module("application").method("create")
+                .user(currentUser.getUserCode()).topUnit(result.getTopUnit())
+                .loginIp(WebOptUtils.getRequestAddr(request)).content("创建应用：" + result.getApplicationId()));
+        return result;
     }
 
     /**
@@ -79,13 +87,16 @@ public class ApplicationController  extends BaseController {
     @Operation(summary = "修改应用基本信息", description = "更新应用的基本信息")
     @PutMapping
     @WrapUpResponseBody
-    @RecordOperationLog(content = "修改应用：{applicationInfo.appName}", module = "application", method = "update", topUnit = "applicationInfo.topUnit")
     public void updateApplication(
-            @Parameter(description = "应用信息") @RequestBody ApplicationInfo applicationInfo,
+            @Parameter(description = "项目资料、appSetUp及字符串projectRevision") @RequestBody JSONObject input,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        applicationManager.checkApplicationDeveloper(applicationInfo, currentUser.getUserCode());
-        applicationManager.updateApplicationInfo(applicationInfo, currentUser);
+        ApplicationInfo patch = applicationPatch(input);
+        applicationManager.updateApplicationInfo(patch, currentUser);
+        ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(patch.getApplicationId());
+        OperationLogCenter.log(OperationLog.create().module("application").method("update")
+                .user(currentUser.getUserCode()).topUnit(applicationInfo.getTopUnit())
+                .loginIp(WebOptUtils.getRequestAddr(request)).content("修改应用：" + patch.getApplicationId()));
     }
 
     /**
@@ -198,18 +209,64 @@ public class ApplicationController  extends BaseController {
     @WrapUpResponseBody
     public void updateApplicationFrontendConfig(
             @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
-            @Parameter(description = "前端配置信息") @RequestBody String frontendConfig,
+            @Parameter(description = "appSetUp补丁与字符串expectedProjectRevision") @RequestBody JSONObject input,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
         applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
-        applicationManager.updateApplicationFrontendConfig(applicationId, frontendConfig, currentUser);
+        if (input == null || !(input.get("appSetUp") instanceof JSONObject)) throw invalidConfiguration();
+        applicationManager.updateApplicationFrontendConfig(applicationId, input.getJSONObject("appSetUp"),
+                ApplicationConfigurationFields.parseRevision(input, "expectedProjectRevision"), currentUser);
         OperationLogCenter.log(OperationLog.create()
             .module("application").method("update")
             .user(currentUser.getUserCode())
             .topUnit(applicationInfo != null ? applicationInfo.getTopUnit() : null)
             .loginIp(WebOptUtils.getRequestAddr(request))
             .content("修改应用前端配置：" + applicationId));
+    }
+
+    @Operation(summary = "一次性项目配置迁移预检", description = "管理员手动预检字段归属，仅返回字段名与摘要")
+    @PostMapping("/configuration-migrations/{applicationId}/preflight")
+    @WrapUpResponseBody
+    public JSONObject preflightConfigurationMigration(@PathVariable String applicationId,
+            @RequestBody JSONObject input, HttpServletRequest request) {
+        if (input == null || input.keySet().stream().anyMatch(key -> !"fieldOwners".equals(key))
+                || (input.get("fieldOwners") != null && !(input.get("fieldOwners") instanceof JSONObject))) {
+            throw invalidConfiguration();
+        }
+        return applicationConfigurationMigrationManager.preflight(applicationId, input.getJSONObject("fieldOwners"),
+                SessionDataUtils.assertGetSessionUser(request));
+    }
+
+    @Operation(summary = "执行一次性项目配置迁移", description = "管理员核对预检摘要与三个字符串修订号后显式执行")
+    @PostMapping("/configuration-migrations/{applicationId}/apply")
+    @WrapUpResponseBody
+    public JSONObject applyConfigurationMigration(@PathVariable String applicationId,
+            @RequestBody JSONObject input, HttpServletRequest request) {
+        return applicationConfigurationMigrationManager.apply(applicationId, input,
+                SessionDataUtils.assertGetSessionUser(request));
+    }
+
+    private static ApplicationInfo applicationPatch(JSONObject input) {
+        if (input == null || !(input.get("applicationId") instanceof String applicationId)
+                || StringUtils.isBlank(applicationId) || applicationId.length() > 32) throw invalidConfiguration();
+        ApplicationInfo patch = new ApplicationInfo();
+        patch.setApplicationId(applicationId);
+        patch.setProjectRevision(ApplicationConfigurationFields.parseRevision(input, "projectRevision"));
+        for (String field : new String[]{"appName", "logoFileId", "applicationDesc"}) {
+            if (input.get(field) != null && !(input.get(field) instanceof String)) throw invalidConfiguration();
+        }
+        if (input.get("appSetUp") != null && !(input.get("appSetUp") instanceof JSONObject)) throw invalidConfiguration();
+        patch.setAppName(input.getString("appName"));
+        patch.setLogoFileId(input.getString("logoFileId"));
+        patch.setApplicationDesc(input.getString("applicationDesc"));
+        patch.setAppSetUp(input.getJSONObject("appSetUp"));
+        return patch;
+    }
+
+    private static ObjectException invalidConfiguration() {
+        return new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.application_config.invalid_request"));
     }
 
     /**

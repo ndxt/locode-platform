@@ -1,0 +1,62 @@
+{
+  "valid": [
+    {
+      "commandType": "EXPORT_PLAN",
+      "sourceType": "CURRENT",
+      "sourceRevision": "9007199254740993",
+      "selection": {
+        "mode": "SELECTED",
+        "nodeIds": [
+          "dir-category"
+        ],
+        "objectKeys": []
+      }
+    },
+    {
+      "commandType": "EXPORT_PLAN",
+      "sourceType": "RELEASE",
+      "versionId": "release-01",
+      "selection": {
+        "mode": "ALL",
+        "nodeIds": [],
+        "objectKeys": []
+      }
+    },
+    {
+      "commandType": "IMPORT_PLAN",
+      "uploadId": "upload-01",
+      "selection": {
+        "mode": "SELECTED",
+        "nodeIds": [
+          "dir-category"
+        ],
+        "objectKeys": []
+      },
+      "targetDirectoryId": null,
+      "moduleBindings": [],
+      "resourceBindings": [],
+      "confirmedUpdateKeys": [],
+      "expectedRevision": "0",
+      "expectedGeneration": "3"
+    },
+    {
+      "commandType": "EXECUTE",
+      "operationType": "IMPORT",
+      "planId": "plan-01",
+      "fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "idempotencyKey": "request-key-01",
+      "expectedRevision": "0",
+      "expectedGeneration": "3"
+    },
+    {
+      "commandType": "EXECUTE",
+      "operationType": "SNAPSHOT",
+      "planId": "plan-02",
+      "fingerprint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "idempotencyKey": "request-key-02",
+      "expectedRevision": "9",
+      "expectedGeneration": "3",
+      "expectedHead": null
+    }
+  ]
+}

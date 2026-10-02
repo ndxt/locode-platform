@@ -7,8 +7,13 @@ describe('application settings configuration persistence', () => {
     'round trips %s without losing the application entry or unknown fields',
     (placement) => {
       const original = {
-        appSetUp: { pageCode: 'home', custom: { keep: 1 }, im: { futureOption: 2 } },
-        gitConfig: { futureScriptOption: 'keep', cssCode: 'old' },
+        appSetUp: {
+          pageCode: 'home',
+          custom: { keep: 1 },
+          im: { futureOption: 2 },
+          futureScriptOption: 'keep',
+          cssCode: 'old',
+        },
       };
       const enabled = mergeSettingsConfiguration(
         original,
@@ -21,10 +26,12 @@ describe('application settings configuration persistence', () => {
           pageCode: 'home',
           custom: { keep: 1 },
           appName: 'New title',
+          futureScriptOption: 'keep',
+          cssCode: 'new',
           im: { futureOption: 2, enabled: true, placement },
         },
-        gitConfig: { futureScriptOption: 'keep', cssCode: 'new' },
       });
+      expect(enabled).not.toHaveProperty('gitConfig');
       expect(readApplicationImConfig(enabled.appSetUp).enabled).toBe(true);
       const disabled = mergeSettingsConfiguration(enabled, {}, {}, { enabled: false, placement });
       expect(disabled.appSetUp.pageCode).toBe('home');

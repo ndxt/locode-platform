@@ -1,0 +1,96 @@
+# 项目版本与发布实施进度
+
+更新日期：2026-10-02。本记录用于逐会话交接，不记录 Token、密文或其他秘密。
+
+## 当前状态
+
+用户已确认方案并要求连续推进。**S01 契约与范围已完成**；S02 源码、定向测试、结构迁移及有权租户的配置迁移已经完成，TestDB 来源与其 Git 设置仍待核实，不能将 S02 整步标记完成。S03 全量采集、S04 统一归档、S05 Git/持久操作底层、S06 来源映射及 S07 引用转换核心已落源码，集中验证与外部接口接入进行中；T01 离线准备已交付，真实 OA 尚未创建。S07～S15 尚未完成。各阶段的源码、实际服务版本和真实验收分别记录，当前不能称一期已交付。
+
+用户进一步确认：现有 Git/版本接口没有真实投入使用、没有其他调用。两控制器按新目标直接改造，废弃接口及旧合同直接删除，不保留兼容路由、旧格式读取、旧来源映射迁入或双实现。能满足目标的底层 codec、Git 与领域转换实现优先改造复用；其他活动领域行为和用户数据仍须保护。
+
+## S01 交付
+
+| 交付 | 文件及内容 |
+| --- | --- |
+| 归档/API 合同 | [s01-archive-and-api-contract.md](../Description/s01-archive-and-api-contract.md)：全量 Git、CURRENT/RELEASE 交换、选择与依赖闭合、固定计划执行、授权及下载 |
+| 领域/引用矩阵 | [s01-domain-and-reference-matrix.md](../Description/s01-domain-and-reference-matrix.md)：1～4 实体与状态、真实引用路径、复合主键、5/6 排除断言、后续领域验证入口 |
+| 持久化/操作合同 | [s01-persistence-and-operation-contract.md](../Description/s01-persistence-and-operation-contract.md)：identity/revision/generation、状态、幂等回执、来源映射、最小迁移位置与真实长度约束 |
+| 替换/写入清单 | [s01-active-callers-and-write-gates.md](../Description/s01-active-callers-and-write-gates.md)：旧接口替换、活动 Workspace/领域/MCP 写入口、Outbox 门禁、OAuth 独立用途、文档和技能清理 |
+| 机器格式 | [manifest schema](../Description/contracts/project-manifest-v2.schema.json)、[command schema](../Description/contracts/version-command.schema.json)，采用 formatVersion 2 |
+| 合成向量 | [fixtures README](../../../locode-platform-core/src/test/resources/project-version-v2/README.md)、FULL/PARTIAL 两包、commands/expectations；不是 TestDB OA 或生产 codec 输出 |
+| 校验工具 | [validate-s01-contracts.mjs](scripts/validate-s01-contracts.mjs)，使用已有前端 Ajv 8 与 Node 标准库，无新依赖 |
+| 主文档同步 | [详细方案](../Description/project-version-and-release-design.md)、[分会话计划](project-version-and-release-plan.md)，已同步用户确认、直接接口替换与最终状态合同 |
+
+FULL 向量有 29 个对象、33 个清单文件、30 条依赖；PARTIAL 有 10 个对象、14 个文件、14 条依赖。覆盖草稿/正式差异、未引用正式页面、无节点 API/表、循环调用、角色 A/M、scope 特殊值、字典树、本体精确版本、React 源码、表关系、空目录、长节点 ID、普通正文及外部文件引用。外部文件仅记录引用，不归档文件实体或附件字节。B/C 主键独立目前是预期映射向量，真实分配/落库待 S07/S11 验证。
+
+矩阵内的扩充 fixtures 表是 S03/S07 的后续领域验收目标；本次最小向量不能替代完整字段提取、实际 codec 正文验证和运行保护测试。
+
+## 冻结决定与源码发现
+
+1. Git 保存/恢复/正式发布始终 FULL；开发交换支持 ALL/SELECTED，CURRENT 无需 Git，RELEASE 按固定 commit。导入始终向当前目标追加合并，不覆盖应用容器或删除未选内容。同包分别导入 B/C 是一期独立验收要求。
+2. 一个稳定 typed objectKey 只有一个对象，草稿/正式放 definitions。来源身份用独立 projectIdentity，不能由 applicationId、名称或 Git URL 推断。
+3. projectRevision、generation、configRevision 用 BIGINT；HTTP 非负十进制字符串，上界为 9223372036854775807。现有 workspace revision/baseRevision 保持独立语义。门禁必须覆盖实际领域/MCP 直写和持久 Outbox。
+4. 应用 ID 允许现有自定义 32 字符，不能假定总是 UUID22 或七位。通用模块使用 applicationId + `_common`，可达 39 字符；现有 SQL 多处模块/引用列为 32、模块 applicationId 为 8，后续须核实真实 DDL 后统一容量。OptDataScope 注解长度 16 与 UUID22 生成器的差异也需核验，不能猜测已有实库已截断。
+5. Flow 配置和 i18n 的真实复合键可超过 128；Workspace 节点 ID 接受 160。portableKey/targetId 的 128 是索引容器上界。复合、合法长标量及占用保留 `sha256:` 前缀的键用规范 `{kind,sourceKey}` 摘要；同表 sourceKeyJson/targetKeyJson 保留完整原生键，命中后比较完整 tuple，不截断、不把摘要当业务主键。
+6. 版本状态为 PREPARING/SYNC_PENDING/RELEASED/FAILED，操作 state/phase 独立。本地 commit/tag 是操作阶段，不另设版本 LOCAL_READY。
+7. 持久操作只含 SNAPSHOT/RESTORE/RELEASE/IMPORT。EXPORT_PLAN 是 30 分钟只读冻结计划，不建持久操作回执、版本或 Git 动作；未决写操作产物不按此 TTL 清理。
+8. Git 只支持 HTTP/HTTPS Token。gitConfig 保存 Git 专有公开字段及服务端密文，不建设凭据引用表；appSetUp 接收运行字段。现有解码入口不能证明加密写入已完成，S02 必须实证密钥、写入、脱敏输出和一次性迁移。
+9. 正式流程需按现有可运行状态判定；审批页面读取 C 节点 optCode，查看页面读取 optParam.viewPageId；Gateway 字典字段是 config.catalog。不可沿用旧最大正版本或宽泛 JSON 字段搜索。
+
+## 实际验证与环境操作
+
+| 项目 | 结果与范围 |
+| --- | --- |
+| `node document/delopAndVersion/process/scripts/validate-s01-contracts.mjs` | 最终通过 **23 项正向、28 项拒绝断言**。schema、文件 bytes/SHA、封套摘要、引用闭合、精确版本、JSON pointer、范围、复合/长键、BIGINT 溢出及负面命令 |
+| 生成过程 | 首轮扩充发现原合成 modules 文件为单对象，按聚合配置合同统一 FULL/PARTIAL 为数组后生成完成；随后文件 SHA/摘要与全部校验通过 |
+| Python jsonschema 环境探测 | 系统与内置 Python 均未找到该库；未安装，改用仓库已有 Ajv 8 完成 schema 校验 |
+| 文档/格式检查 | 通过：63 个文件的 UTF-8/无 BOM/LF/尾换行/尾空格检查，51 个 JSON 解析、114 个本地 Markdown 链接、代码块闭合；`node --check` 与 `git diff --check` 均 exit 0。格式统计不含既有 task-histories.md |
+| Maven、前端功能测试/构建 | 未运行：未修改业务 Java/活动前端实现。上述契约脚本不代表这些测试通过 |
+| 数据库迁移、GitLab、TestDB | 未执行；没有新增配置、commit/tag、operationId、测试对象、运行行或远端验证结果 |
+| 服务与工作树 | 未 pull/sync/切换分支或重启服务。既有 `document/metadata/process/task-histories.md` 改动保留；本步只改版本文档、schema、脚本和新增测试资源 |
+
+## 下一会话：S02
+
+2026-10-02 S02 已连续开始：并行实现后端配置、一次性迁移及前端唯一表单。真实测试库 MySQL 8.0.30 的 application_id/top_unit 为 varchar(32)、git_config 为 varchar(2000)、app_set_up 为 longtext；88 个项目原始行及列元信息已保存到用户目录受 ACL 保护的私有备份。14 个项目需迁移运行字段，未发现 gitConfig 未知 owner；appSetUp 的 im/mobile/optAgent 等扩展须原样保留。尚未 apply DDL 或数据迁移。
+
+GitLab 项目 API 只读验证成功：项目 703、HTTP clone URL `http://gitlab.centit.com/gitlab/ctm/projects/testlocorepo.git`、默认分支 main、Token 读取有效；没有 commit/tag/push。系统代理访问曾超时，直连请求成功。用户要求不例行检查 VPN，仅在实际 Git 访问必要时检查或重连；不可达可记录并跳过远端验证。
+
+本机 8080/5173 服务尚未启动。浏览器读取 TestDB 被工具安全策略拒绝，原文原因是 URL 协议限制；未换浏览器或绕过限制。继续用后端 API、定向测试及独立测试宿主验证。当前后端所连 locodetest 未找到 TestDB，已异步向用户核实是否在此测试库新建或使用其他后端，等待期间不停止独立实现。S02 尚未完成，真实迁移、TestDB 设置及验证以最终记录为准。
+
+先读本记录及四份 S01 合同，再按计划 S02 实现 HTTP Token 配置、运行字段迁移、唯一配置表单与 TestDB 设置；不重做全仓审计，不受旧公开接口约束。优先完成可验证的秘密保管和单一 appSetUp 运行读取，再设置用户已授权的测试 Git 配置。核实真实 HTTP clone URL；GitLab 页面地址不能直接当 clone URL，不使用 SSH。
+
+最小起点：`ApplicationInfo`、`ApplicationController`、`ApplicationManagerImpl`、`GitRepoManagerImpl`；前端 `app-settings`、shell 的设置命令及应用运行设置消费者。改变活动前端前读取 `locode-www/AGENTS.md`。实际迁移前查询真实表结构并备份受影响 JSON，不使用生产猜测 DDL，不输出 Token 或密文。
+
+T01 可另一个会话独立执行，按 [请假 OA 准备规范](../Description/leave-approval-test-fixture.md) 用现有平台能力创建真实样例，和 S02 协调 TestDB 写入。当前合成包不得上传 TestDB。S05/S09 才开始隔离真实 Git 写入验证。
+
+最小验证入口：本步契约脚本；S02 中受影响 Git/config Java 定向测试显式加 `-DskipTests=false`，前端使用真实测试宿主和实际 package.json 命令，不能以跳过测试的构建充当通过。若后续 pull/sync/切换分支再重启，严格执行根 AGENTS.md 的后端双阶段构建与前端依赖安装流程。
+
+S01 后仍维持 32～50.5 人日的初始总估算，尚无实际导入/联调性能证据可据此缩减。键容量和直写门禁是已明确的实施成本；后续各步按真实修改与验证再校准，不为旧接口兼容或二期框架计费。
+
+## 连续实施记录：S02～S06（2026-10-02）
+
+S02 后端专用配置、AES-GCM、白名单与 CAS、前端唯一 HTTP Token 表单和 appSetUp ownership 已实现。首轮 11 类 Java 定向测试 **33/33 通过，0 跳过**；前端 shell 27＋preview 10，合计 **37/37 通过**，三处类型与插件边界检查通过。首轮 Java 包含之后删除的旧单对象内部测试，只记其当时结果；新接口能力不以这些旧用例代替验收。
+
+真实 MySQL 结构迁移已执行 `20261002_application_git_config_schema.sql`：git_config 扩为 TEXT，新 identity ASCII binary 可空，三个 BIGINT 默认0及 identity unique 索引。先在独立自建 probe 表验证异常定义拒绝、正常执行与重复执行，再清理该 probe；真实执行前按主键逐字段比较私有备份，执行后 **88 行全部原字段不变**。备份实际文件 SHA256 为 `449be7f3401eb3f0ef5fb8c1a814eca0ca3dd410d1488fc16e7388e707fe483e`，早先人工记录摘要不作为执行依据。
+
+后端 core 安装、API 打包和本机启动已成功，PID记录在受保护目录，8080登录和5173 API代理均有真实验证。当前运行的是该次 S02 打包；之后 S03/S04/S05 源码更新尚未再次打包部署。无 pull/sync/切分支。测试进程禁用流程定时执行，不启动旧独立 IM 服务。
+
+当前文档测试管理员只有主租户维护权限。跨租户预检返回403后，没有绕过权限或更换账号越权：显式维护 **5 个有权项目，其中2个运行配置项目**，其余83项目原字段、身份空值和零计数器均保持不变。5个项目 identity 唯一，按实际变更核对计数器；运行 JSON 等价、IM/未知扩展保留、再次apply不变均已通过数据库与HTTP核验。其他租户须由其管理员显式迁移，现有身份列不能据此收紧NOT NULL。
+
+S02 真实 TestDB 设置仍未做：当前连接库无此项目，来源确认问题尚未收到答案。独立配置接口 probe `DVConfig_20261002` 已创建并完成真实 HTTP 验收：REPLACE 密文保存且公开响应无秘密、KEEP 不变、CLEAR 清除、过期/数字修订拒绝、SSH 拒绝、普通设置与扩展保留、runtime secret ownership 拒绝、5173 代理一致均通过。最终清除凭据并禁用 Git，保留隔离 probe 供后续检查；它不是 TestDB OA。连接测试读取 VERIFIED/READ_VERIFIED，写入 NOT_VERIFIED。HTTP GitLab API读取曾验证项目703/main/clone URL/读取权限，无远端commit/tag/push。
+
+S03 新统一采集Manager、只读loader、选择及typed引用扫描已进入源码，mixed collector验证进行中。S04 新统一ProjectArchivePackage/IO/Schema、目录与ZIP完整预检及有效领域codec正在验证；唯一schema通过 Maven resource 引入，无资源副本。旧 ApplicationVersionController/Manager、GitVersionService、WorkspaceVersionArtifacts、GitObjectVersion 及旧格式测试已删除；新应用版本控制器将在新链路接入时建立，没有兼容路由或format1 reader。源码中 WorkspaceArchive 引用已清零，底层有效codec改用WorkspaceArtifact。
+
+S05 Git底层已改为按projectIdentity＋repositoryKey定位的bare仓库、相同物理路径锁、in-core完整树提交及expectedHead CAS，固定完整40位SHA读取/历史/diff不checkout；删除pull/reset/force/文件库克隆通道。4个本地Git测试已通过，覆盖目录内容、旧文件移除、只读状态不变、原操作重试与并发首写单一成功。持久operation和项目Git外部接口尚未完成，不称S05整步完成。S06 typed来源映射实现开始，尚未运行或迁移新表。
+
+第一轮S03～S05集中测试编译成功，**68项执行，56通过、12归档错误、0跳过**；错误均来自schema检查时Fastjson省略required version:null，已修序列化并重测。Node合同脚本在修正真实sourceKey和React类型后 **24正向＋28拒绝**通过。S04实际结果以随后JUnit重测记录为准。
+
+T01已交付[离线准备目录](../fixtures/leave-approval/README.md)：意图清单、环境绑定、只读盘点入口与8个纯Node预检测试；没有真实OA正文、表发布或审批运行记录，不等于TestDB OA验收。
+
+前端依赖曾因vendor子工作区安装而产生错误junction，代理停止手工修复。root发现当前pnpm11.19的optimistic-repeat-install快速检查即使--force也提前退出；正规执行 `pnpm install --frozen-lockfile --force --optimistic-repeat-install=false` 完成1806包安装，schema tsc实体入口再次可用。未手工删除或改写用户目录指针，锁文件未改；恢复后的类型检查与T01入口验证继续执行。
+
+冻结补充：旧archiveSources来源运行映射不进新包、不迁入映射；仅FULL研发快照保留真实tombstones，交换导入不执行删除。appSetUp只按已证明非秘密配置白名单归档，不能整对象导出或把所有配置误当第5类运行数据；PARTIAL追加保留目标全局设置。未分类mobile/optAgent等字段仍须明确诊断和源码核对。
+
+## 本地提交检查点（2026-10-02）
+
+按用户要求保存当前阶段源码与文档，不推送。提交包含 S01 合同、S02 已验证配置实现、S03～S07 已落源码及待集中执行测试、T01 离线准备；并不代表一期全部完成。无关的 metadata 任务历史改动保留在工作区。Token、加密密钥、数据库备份、登录信息与测试私有记录不纳入仓库。提交后继续集中 clean 测试和新 API 接入；不因提交暂停后续工作。

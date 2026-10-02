@@ -1,6 +1,7 @@
 package net.locode.platform.application.po;
 
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONWriter;
 import com.alibaba.fastjson2.annotation.JSONField;
 import com.centit.support.algorithm.BooleanBaseOpt;
 import com.centit.support.database.orm.GeneratorType;
@@ -8,6 +9,7 @@ import com.centit.support.database.orm.ValueGenerator;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
 import lombok.Data;
+import lombok.ToString;
 import net.locode.platform.framework.dictionary.DictionaryMap;
 
 import java.util.Date;
@@ -42,8 +44,29 @@ public class ApplicationInfo {
 
     @Basic(fetch = FetchType.LAZY)
     @Column(name = "git_config")
-    @Schema(title = "代码资源库配置")
+    @Schema(hidden = true)
+    @JSONField(serialize = false)
+    @ToString.Exclude
     private JSONObject gitConfig;
+
+    @Column(name = "PROJECT_IDENTITY", length = 22)
+    @Schema(title = "项目稳定身份", accessMode = Schema.AccessMode.READ_ONLY)
+    private String projectIdentity;
+
+    @Column(name = "GIT_CONFIG_REVISION")
+    @Schema(title = "Git配置修订号", type = "string", accessMode = Schema.AccessMode.READ_ONLY)
+    @JSONField(serializeFeatures = JSONWriter.Feature.WriteLongAsString)
+    private Long gitConfigRevision;
+
+    @Column(name = "PROJECT_REVISION")
+    @Schema(title = "项目内容修订号", type = "string", accessMode = Schema.AccessMode.READ_ONLY)
+    @JSONField(serializeFeatures = JSONWriter.Feature.WriteLongAsString)
+    private Long projectRevision;
+
+    @Column(name = "GENERATION")
+    @Schema(title = "项目写入代数", type = "string", accessMode = Schema.AccessMode.READ_ONLY)
+    @JSONField(serializeFeatures = JSONWriter.Feature.WriteLongAsString)
+    private Long generation;
 
     @Column(name = "IM_GROUP_ID")
     @Schema(title = "即时消息用户组")

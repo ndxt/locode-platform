@@ -1,0 +1,17 @@
+{
+  "flowCode": "flow-main",
+  "flowVersion": 0,
+  "flowJsonDesc": {
+    "firstNode": "n1",
+    "nodeList": [
+      {
+        "nodeId": "n1",
+        "nodeType": "C",
+        "optCode": "page-main",
+        "optParam": {
+          "viewPageId": "page-main"
+        }
+      }
+    ]
+  }
+}

@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONWriter;
 import com.centit.support.common.ObjectException;
+import net.locode.platform.framework.common.I18nSupport;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
@@ -17,7 +18,7 @@ public final class WorkspaceArtifactCodec {
 
     private WorkspaceArtifactCodec() { }
 
-    public static WorkspaceArchive.Artifact encode(String fileType, JSONObject entity) {
+    public static WorkspaceArtifact encode(String fileType, JSONObject entity) {
         if (fileType == null || entity == null) throw invalid("缺少工件类型或数据");
         JSONObject metadata = copy(entity);
         if ("flow".equals(fileType)) return WorkspaceFlowCodec.encode(entity);
@@ -27,15 +28,25 @@ public final class WorkspaceArtifactCodec {
             if (content == null) throw invalid("文档正文缺失：" + entity.getString("docId"));
             if (!"md".equals(fileType)) parseJson(content);
             metadata.remove("docContent");
-            return new WorkspaceArchive.Artifact(required(entity, "docId"), fileType,
+            return new WorkspaceArtifact(required(entity, "docId"), fileType,
                 StringUtils.defaultIfBlank(entity.getString("docName"), required(entity, "docType")),
                 required(entity, "docType"), metadata, content);
         }
         if (!PAGE_TYPES.contains(fileType)) throw invalid("尚未支持该领域的离线规范格式转换：" + fileType);
         String id = required(entity, "pageId");
         String name = required(entity, "pageName");
-        JSONObject definition = object(entity.get("pageDefinition"), "pageDefinition");
+        String definitionField = "pageDefinition";
+        if ("mobile".equals(fileType) && entity.get("appPageDefinition") != null
+                && !object(entity.get("appPageDefinition"), "appPageDefinition").isEmpty()) definitionField = "appPageDefinition";
+        if ("react-page".equals(fileType) && (entity.get("pageDefinition") == null
+                || entity.get("pageDefinition") instanceof String text && text.isBlank()
+                || object(entity.get("pageDefinition"), "pageDefinition").isEmpty())) definitionField = "appPageDefinition";
+        JSONObject definition = object(entity.get(definitionField), definitionField);
+        if ("mobile".equals(fileType) && "pageDefinition".equals(definitionField) && !"mobile".equals(definition.getString("surface"))) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.project_archive.codec", "appPageDefinition"));
+        }
         JSONObject structure = entity.get("dataStructure") == null ? new JSONObject() : object(entity.get("dataStructure"), "dataStructure");
+        metadata.put("archiveDefinitionField", definitionField);
         String content;
         if ("react-page".equals(fileType)) {
             JSONObject config = object(definition.get("config"), "React config");
@@ -49,10 +60,14 @@ public final class WorkspaceArtifactCodec {
             JSONObject portableConfig = copy(config);
             portableConfig.remove("source");
             portableDefinition.put("config", portableConfig);
-            metadata.put("pageDefinition", portableDefinition);
+            metadata.put(definitionField, portableDefinition);
         } else {
             if (!definition.containsKey("body")) throw invalid("页面缺少规范 body：" + id);
             JSONObject schema = copy(definition);
+            metadata.put("archiveDataStructureState", !entity.containsKey("dataStructure") ? "ABSENT" : entity.get("dataStructure") == null ? "NULL" : "OBJECT");
+            JSONObject originalIdentity = new JSONObject();
+            for (String field : List.of("id", "name", "surface")) if (definition.containsKey(field)) originalIdentity.put(field, definition.get(field));
+            metadata.put("archiveViewIdentity", originalIdentity);
             JSONObject shadowed = new JSONObject();
             for (String key : structure.keySet()) if (definition.containsKey(key)) shadowed.put(key, definition.get(key));
             if (!shadowed.isEmpty()) metadata.put("archiveShadowedDefinition", shadowed);
@@ -63,13 +78,13 @@ public final class WorkspaceArtifactCodec {
             schema.put("id", id);
             schema.put("name", name);
             schema.put("surface", "mobile".equals(fileType) ? "mobile" : "page");
-            content = JSON.toJSONString(schema, JSONWriter.Feature.PrettyFormat);
-            metadata.remove("pageDefinition");
+            content = JSON.toJSONString(schema, JSONWriter.Feature.PrettyFormat, JSONWriter.Feature.WriteMapNullValue);
+            metadata.remove(definitionField);
             metadata.remove("dataStructure");
             // 非标准数据定义字段仍按原归属写回，避免未来扩展字段被挪入页面视图定义。
             metadata.put("archiveStructureFields", structure.keySet().stream().sorted().toList());
         }
-        return new WorkspaceArchive.Artifact(id, fileType, name, null, metadata, content);
+        return new WorkspaceArtifact(id, fileType, name, null, metadata, content);
     }
 
     /** 返回来源对象；应用/对象/模块 ID 由导入服务按类型显式映射后写入。 */
@@ -90,14 +105,20 @@ public final class WorkspaceArtifactCodec {
         }
         if (!PAGE_TYPES.contains(fileType)) throw invalid("尚未支持该领域的离线规范格式转换：" + fileType);
         entity.put("pageId", remoteId);
+        String definitionField = entity.getString("archiveDefinitionField");
+        if (!"pageDefinition".equals(definitionField) && !"appPageDefinition".equals(definitionField)
+                || "page".equals(fileType) && !"pageDefinition".equals(definitionField)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.project_archive.codec", "archiveDefinitionField"));
+        }
+        entity.remove("archiveDefinitionField");
         if ("react-page".equals(fileType)) {
-            JSONObject definition = copy(object(entity.get("pageDefinition"), "pageDefinition"));
+            JSONObject definition = copy(object(entity.get(definitionField), definitionField));
             JSONObject config = copy(object(definition.get("config"), "React config"));
             if (!"react-page".equals(config.getString("type"))) throw invalid("React 页面类型不一致");
             validateReactModules(config);
             config.put("source", content);
             definition.put("config", config);
-            entity.put("pageDefinition", definition);
+            entity.put(definitionField, definition);
             entity.put("pageName", required(entry, "name"));
         } else {
             JSONObject schema = object(content, "page schema");
@@ -119,8 +140,18 @@ public final class WorkspaceArtifactCodec {
             if (shadowed instanceof JSONObject original) definition.putAll(original);
             definition.remove("id");
             definition.remove("name");
-            entity.put("pageDefinition", definition);
-            entity.put("dataStructure", structure);
+            definition.remove("surface");
+            Object identity = entity.remove("archiveViewIdentity");
+            if (identity instanceof JSONObject original) definition.putAll(original);
+            entity.put(definitionField, definition);
+            String structureState = entity.getString("archiveDataStructureState");
+            entity.remove("archiveDataStructureState");
+            if (!List.of("ABSENT", "NULL", "OBJECT").contains(StringUtils.defaultString(structureState))) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.project_archive.codec", "archiveDataStructureState"));
+            }
+            if (!structure.isEmpty() || "OBJECT".equals(structureState)) entity.put("dataStructure", structure);
+            else if ("NULL".equals(structureState)) entity.put("dataStructure", null);
+            else entity.remove("dataStructure");
         }
         return entity;
     }
@@ -159,7 +190,7 @@ public final class WorkspaceArtifactCodec {
     }
 
     private static JSONObject copy(JSONObject object) {
-        return JSON.parseObject(object.toJSONString());
+        return JSON.parseObject(object.toJSONString(JSONWriter.Feature.WriteMapNullValue));
     }
 
     private static ObjectException invalid(String message) {

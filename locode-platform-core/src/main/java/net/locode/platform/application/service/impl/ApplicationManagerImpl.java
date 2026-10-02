@@ -14,6 +14,7 @@ import net.locode.platform.application.dao.ModuleInfoDao;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.application.service.ApplicationManager;
+import net.locode.platform.application.utils.ApplicationConfigurationFields;
 import net.locode.platform.dde.dao.RolePowerDao;
 import net.locode.platform.dde.po.RolePower;
 import net.locode.platform.file.po.FileFolderInfo;
@@ -115,6 +116,18 @@ public class ApplicationManagerImpl implements ApplicationManager {
 
     @Override
     public ApplicationInfo createApplication(ApplicationInfo applicationInfo, UserInfo currentUser) {
+        if (StringUtils.length(applicationInfo.getApplicationId()) > 32) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.application_config.application_id_invalid"));
+        }
+        validateApplicationFields(applicationInfo);
+        ApplicationConfigurationFields.validateRuntimePatch(applicationInfo.getAppSetUp());
+        applicationInfo.setGitConfig(null);
+        applicationInfo.setProjectIdentity(UuidOpt.getUuidAsString22());
+        applicationInfo.setGitConfigRevision(0L);
+        applicationInfo.setProjectRevision(0L);
+        applicationInfo.setGeneration(0L);
+        applicationInfo.setImGroupId(null);
         if(StringUtils.isNotBlank(applicationInfo.getApplicationId())){
             if (applicationInfoDao.isExistApplication(applicationInfo.getApplicationId())) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
@@ -229,31 +242,56 @@ public class ApplicationManagerImpl implements ApplicationManager {
 
     @Override
     public void updateApplicationInfo(ApplicationInfo applicationInfo, UserInfo currentUser) {
-        applicationInfo.setLastUpdator(currentUser.getUserCode());
-        applicationInfo.setLastUpdateTime(DatetimeOpt.currentUtilDate());
-        List<String> fields = new ArrayList<>(10);
-        fields.add("lastUpdator"); fields.add( "lastUpdateTime");
-        if(StringUtils.isNotBlank(applicationInfo.getAppName())){
-            fields.add("appName");
+        ApplicationInfo existing = applicationInfoDao.getApplicationForUpdate(applicationInfo.getApplicationId());
+        if (existing == null) {
+            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.application_not_found"));
         }
-        if(StringUtils.isNotBlank(applicationInfo.getLogoFileId())){
-            fields.add("logoFileId");
+        SecurityMetadata.assertAdminOrDeveloper(existing.getTopUnit(), existing.getApplicationId(), currentUser.getUserCode());
+        Long expected = applicationInfo.getProjectRevision();
+        if (expected == null || !Objects.equals(expected, existing.getProjectRevision())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.application_config.revision_conflict"));
         }
-        if(applicationInfo.getGitConfig()!=null && !applicationInfo.getGitConfig().isEmpty()){
-            fields.add("gitConfig");
+        if (!ConstValueRepo.DATA_VALID_STATUS_TRUE.equals(existing.getAppStatus())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.application_deleted_or_unavailable"));
         }
-        if(applicationInfo.getAppSetUp()!=null && !applicationInfo.getAppSetUp().isEmpty()){
-            fields.add("appSetUp");
+        validateApplicationFields(applicationInfo);
+        ApplicationConfigurationFields.validateRuntimePatch(applicationInfo.getAppSetUp());
+        List<String> fields = new ArrayList<>(4);
+        if (applicationInfo.getAppName() != null && !Objects.equals(applicationInfo.getAppName(), existing.getAppName())) {
+            if (StringUtils.isBlank(applicationInfo.getAppName())) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                        I18nSupport.getMessage("error.application_config.app_name_required"));
+            }
+            existing.setAppName(applicationInfo.getAppName()); fields.add("appName");
         }
-        if(StringUtils.isNotBlank(applicationInfo.getApplicationDesc())){
-            fields.add("applicationDesc");
+        if (applicationInfo.getLogoFileId() != null && !Objects.equals(applicationInfo.getLogoFileId(), existing.getLogoFileId())) {
+            existing.setLogoFileId(applicationInfo.getLogoFileId()); fields.add("logoFileId");
         }
-        applicationInfoDao.updateObject(fields,  applicationInfo);
+        if (applicationInfo.getApplicationDesc() != null && !Objects.equals(applicationInfo.getApplicationDesc(), existing.getApplicationDesc())) {
+            existing.setApplicationDesc(applicationInfo.getApplicationDesc()); fields.add("applicationDesc");
+        }
+        if (applicationInfo.getAppSetUp() != null) {
+            JSONObject merged = ApplicationConfigurationFields.merge(existing.getAppSetUp(), applicationInfo.getAppSetUp());
+            ApplicationConfigurationFields.assertRuntimeOwnership(merged);
+            if (!Objects.equals(merged, existing.getAppSetUp())) {
+                existing.setAppSetUp(merged); fields.add("appSetUp");
+            }
+        }
+        if (fields.isEmpty()) return;
+        long next = ApplicationConfigurationFields.nextRevision(expected);
+        existing.setLastUpdator(currentUser.getUserCode()); existing.setLastUpdateTime(DatetimeOpt.currentUtilDate());
+        if (applicationInfoDao.updateApplicationInfoFields(existing, fields, expected) != 1) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.application_config.revision_conflict"));
+        }
+        applicationInfo.setProjectRevision(next);
     }
 
     @Override
     public void deleteApplication(String applicationId, UserInfo currentUser) {
-        ApplicationInfo existingApp = applicationInfoDao.getObjectById(applicationId);
+        ApplicationInfo existingApp = applicationInfoDao.getApplicationForUpdate(applicationId);
         if (existingApp == null) {
             throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.application_not_found"));
         }
@@ -290,6 +328,14 @@ public class ApplicationManagerImpl implements ApplicationManager {
         CodeRepositoryCache.evictCache("RoleUser", existingApp.getTopUnit());
     }
 
+    private static void validateApplicationFields(ApplicationInfo application) {
+        if (StringUtils.length(application.getAppName()) > 200 || StringUtils.length(application.getApplicationDesc()) > 200
+                || StringUtils.length(application.getLogoFileId()) > 32) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.application_config.field_too_long"));
+        }
+    }
+
     @Override
     public JSONArray listApplications(String topUnit, PageDesc pageDesc, Map<String, Object> filterParams) {
         Map<String, Object> filterMap = filterParams != null ? filterParams : CollectionsOpt.createHashMap();
@@ -304,16 +350,12 @@ public class ApplicationManagerImpl implements ApplicationManager {
     }
 
     @Override
-    public void updateApplicationFrontendConfig(String applicationId, String frontendConfig, UserInfo currentUser) {
-        ApplicationInfo existingApp = applicationInfoDao.getObjectById(applicationId);
-        if (existingApp == null) {
-            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.application_not_found"));
-        }
-
-        existingApp.setAppSetUp(JSONObject.parse(frontendConfig));
-        existingApp.setLastUpdator(currentUser.getUserCode());
-        existingApp.setLastUpdateTime(DatetimeOpt.currentUtilDate());
-        applicationInfoDao.updateObject(new String[]{"appSetUp", "lastUpdator", "lastUpdateTime"},  existingApp);
+    public void updateApplicationFrontendConfig(String applicationId, JSONObject appSetUp,
+                                                 Long expectedProjectRevision, UserInfo currentUser) {
+        ApplicationInfo patch = new ApplicationInfo();
+        patch.setApplicationId(applicationId); patch.setAppSetUp(appSetUp);
+        patch.setProjectRevision(expectedProjectRevision);
+        updateApplicationInfo(patch, currentUser);
     }
 
     @Override
@@ -351,13 +393,17 @@ public class ApplicationManagerImpl implements ApplicationManager {
         if (null == applicationInfo) {
             throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, I18nSupport.getMessage("error.604.application_not_found"));
         }
-        SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(), applicationInfo.getApplicationId(), userCode);
+        checkApplicationDeveloper(applicationInfo.getApplicationId(), userCode);
         //return applicationInfo;
     }
 
     @Override
     public void checkApplicationDeveloper(String applicationId, String userCode) {
-        checkApplicationDeveloper(applicationInfoDao.getObjectExcludeLazyById(applicationId), userCode);
+        ApplicationInfo actual = applicationInfoDao.getObjectExcludeLazyById(applicationId);
+        if (actual == null) {
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, I18nSupport.getMessage("error.604.application_not_found"));
+        }
+        SecurityMetadata.assertAdminOrDeveloper(actual.getTopUnit(), actual.getApplicationId(), userCode);
     }
 
     //"1 数据与服务 2 数据字典 3 规则引擎 4 权限表达式"

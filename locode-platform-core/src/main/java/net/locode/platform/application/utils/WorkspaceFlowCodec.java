@@ -25,7 +25,7 @@ final class WorkspaceFlowCodec {
 
     private WorkspaceFlowCodec() { }
 
-    static WorkspaceArchive.Artifact encode(JSONObject source) {
+    static WorkspaceArtifact encode(JSONObject source) {
         JSONObject entity = copy(source);
         String id = required(entity, "flowCode");
         String name = required(entity, "flowName");
@@ -76,8 +76,8 @@ final class WorkspaceFlowCodec {
         // 原图用于还原 iconPos、optParam 包装中的扩展元数据；正文仍是编辑器规范图。
         entity.put("archiveFlowGraph", graph);
         validate(document);
-        return new WorkspaceArchive.Artifact(id, "flow", name, null, entity,
-            JSON.toJSONString(document, JSONWriter.Feature.PrettyFormat));
+        return new WorkspaceArtifact(id, "flow", name, null, entity,
+            JSON.toJSONString(document, JSONWriter.Feature.PrettyFormat, JSONWriter.Feature.WriteMapNullValue));
     }
 
     static JSONObject decode(JSONObject entry, String content) {
@@ -243,6 +243,6 @@ final class WorkspaceFlowCodec {
         return value;
     }
 
-    private static JSONObject copy(JSONObject object) { return JSON.parseObject(object.toJSONString()); }
+    private static JSONObject copy(JSONObject object) { return JSON.parseObject(object.toJSONString(JSONWriter.Feature.WriteMapNullValue)); }
     private static ObjectException invalid(String message) { return new ObjectException(ObjectException.DATA_VALIDATE_ERROR, message); }
 }

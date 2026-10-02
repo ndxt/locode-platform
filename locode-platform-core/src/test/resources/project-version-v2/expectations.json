@@ -1,0 +1,129 @@
+{
+  "partialSeeds": [
+    {
+      "kind": "page",
+      "portableKey": "page-main"
+    }
+  ],
+  "partialIncluded": [
+    {
+      "kind": "api",
+      "portableKey": "api-cycle"
+    },
+    {
+      "kind": "api",
+      "portableKey": "api-query"
+    },
+    {
+      "kind": "catalog",
+      "portableKey": "status"
+    },
+    {
+      "kind": "formula",
+      "portableKey": "formula-main"
+    },
+    {
+      "kind": "module",
+      "portableKey": "business"
+    },
+    {
+      "kind": "ontology",
+      "portableKey": "ontology-project"
+    },
+    {
+      "kind": "page",
+      "portableKey": "page-main"
+    },
+    {
+      "kind": "rule",
+      "portableKey": "rule-main"
+    },
+    {
+      "kind": "service",
+      "portableKey": "service-main"
+    },
+    {
+      "kind": "table",
+      "portableKey": "table-category"
+    }
+  ],
+  "mustNotSelect": [
+    {
+      "kind": "flow",
+      "portableKey": "flow-main"
+    },
+    {
+      "kind": "role",
+      "portableKey": "role-main"
+    },
+    {
+      "kind": "api",
+      "portableKey": "api-orphan"
+    },
+    {
+      "kind": "page",
+      "portableKey": "page-formal-only"
+    },
+    {
+      "kind": "document",
+      "portableKey": "doc-plan"
+    },
+    {
+      "kind": "document",
+      "portableKey": "singleton-workspace"
+    },
+    {
+      "kind": "document",
+      "portableKey": "singleton-testStats"
+    },
+    {
+      "kind": "i18n",
+      "portableKey": "sha256:709a701da6ca897df82d2bbfc17882ce67b71786e79c043909c8bfc31573a9a9"
+    },
+    {
+      "kind": "page",
+      "portableKey": "page-react"
+    },
+    {
+      "kind": "table",
+      "portableKey": "table-request"
+    },
+    {
+      "kind": "relation",
+      "portableKey": "relation-category-request"
+    }
+  ],
+  "preservedText": [
+    "api-query 是正文，不替换",
+    "api-query"
+  ],
+  "mappingVectors": {
+    "sourceA": "ABCDEFGHIJKLMNOPQRSTUV",
+    "sourceD": "ZYXWVUTSRQPONMLKJIHGFE",
+    "targets": {
+      "TargetB": {
+        "page-main": "target-B-page",
+        "api-query": "target-B-api"
+      },
+      "TargetC": {
+        "page-main": "target-C-page",
+        "api-query": "target-C-api"
+      }
+    }
+  },
+  "excludedEntityKinds": [
+    "UserInfo",
+    "UserRole",
+    "UnitInfo",
+    "FlowInst",
+    "FlowTask",
+    "FileInfo",
+    "ImMessage",
+    "BusinessRow"
+  ],
+  "codecFixtures": [
+    "../workspace/gateway-codec.json",
+    "../workspace/workflow-codec.json"
+  ],
+  "longNodeId": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+}

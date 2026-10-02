@@ -25,7 +25,7 @@ final class WorkspaceGatewayCodec {
 
     private WorkspaceGatewayCodec() { }
 
-    static WorkspaceArchive.Artifact encode(JSONObject source) {
+    static WorkspaceArtifact encode(JSONObject source) {
         JSONObject entity = copy(source);
         String id = required(entity, "optApiId");
         String name = required(entity, "optName");
@@ -56,7 +56,7 @@ final class WorkspaceGatewayCodec {
         entity.put("archiveApiGraph", graph);
         schema.remove("gatewayEditorDocument");
         entity.put("schemaProps", schema);
-        return new WorkspaceArchive.Artifact(id, "api", name, null, entity, JSON.toJSONString(document, JSONWriter.Feature.PrettyFormat));
+        return new WorkspaceArtifact(id, "api", name, null, entity, JSON.toJSONString(document, JSONWriter.Feature.PrettyFormat, JSONWriter.Feature.WriteMapNullValue));
     }
 
     static JSONObject decode(JSONObject entry, String content) {
@@ -272,7 +272,7 @@ final class WorkspaceGatewayCodec {
         throw invalid("接口字段必须为 JSON 对象");
     }
     private static JSONArray array(JSONObject object, String key) { Object value = object.get(key); if (value == null) return new JSONArray(); if (value instanceof JSONArray array) return array; throw invalid("接口字段必须为数组：" + key); }
-    private static JSONObject copy(JSONObject object) { return JSON.parseObject(object.toJSONString()); }
+    private static JSONObject copy(JSONObject object) { return JSON.parseObject(object.toJSONString(JSONWriter.Feature.WriteMapNullValue)); }
     private static String required(JSONObject object, String key) { String value = object.getString(key); if (StringUtils.isBlank(value)) throw invalid("接口缺少字段：" + key); return value; }
     private static Object jsonNumber(double value) { return JSON.parse(numberText(value)); }
     private static String numberText(Object value) { return new java.math.BigDecimal(value.toString()).stripTrailingZeros().toPlainString(); }

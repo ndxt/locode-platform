@@ -23,7 +23,11 @@ CREATE TABLE `f_application_info` (
                                       `TOP_UNIT` varchar(32) NOT NULL COMMENT '租户(顶级)机构',
                                       `APP_STATUS` varchar(1) DEFAULT NULL COMMENT '应用状态',
                                       `APP_TYPE` varchar(16) NOT NULL COMMENT '应用类型',
-                                      `git_config` varchar(2000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '代码资源库配置',
+                                      `git_config` text CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT 'Git专用配置，凭据仅密文',
+                                      `PROJECT_IDENTITY` char(22) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '不可变项目身份UUID22',
+                                      `GIT_CONFIG_REVISION` bigint NOT NULL DEFAULT '0' COMMENT 'Git配置修订号',
+                                      `PROJECT_REVISION` bigint NOT NULL DEFAULT '0' COMMENT '项目内容修订号',
+                                      `GENERATION` bigint NOT NULL DEFAULT '0' COMMENT '项目写入代数',
                                       `IM_GROUP_ID` varchar(32) DEFAULT NULL COMMENT '即时消息用户组',
                                       `LOGO_FILE_ID` varchar(32) DEFAULT NULL COMMENT 'LOGO文件',
                                       `APP_SET_UP` longtext COMMENT '应用设置',
@@ -32,7 +36,8 @@ CREATE TABLE `f_application_info` (
                                       `LAST_UPDATOR` varchar(32) DEFAULT NULL COMMENT '最后修改人',
                                       `LAST_UPDATE_TIME` datetime DEFAULT NULL COMMENT '修改时间',
                                       `APPLICATION_DESC` varchar(200) DEFAULT NULL,
-                                      PRIMARY KEY (`APPLICATION_ID`)
+                                      PRIMARY KEY (`APPLICATION_ID`),
+                                      UNIQUE KEY `uk_application_project_identity` (`PROJECT_IDENTITY`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 

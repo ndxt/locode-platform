@@ -2,10 +2,9 @@ import type { ApplicationImConfig } from '@shenbi/im/config';
 
 export interface SettingsConfiguration {
   appSetUp: Record<string, unknown>;
-  gitConfig: Record<string, unknown>;
 }
 
-/** Both backend fields are replaced in full, so preserve unowned settings. */
+/** Runtime settings belong to appSetUp; preserve unowned application and IM settings. */
 export function mergeSettingsConfiguration(
   original: SettingsConfiguration | undefined,
   baseData: Record<string, unknown>,
@@ -17,11 +16,11 @@ export function mergeSettingsConfiguration(
     appSetUp: {
       ...original?.appSetUp,
       ...baseData,
+      ...runtimeSettings,
       im: {
         ...(im && typeof im === 'object' && !Array.isArray(im) ? im : {}),
         ...imConfig,
       },
     },
-    gitConfig: { ...original?.gitConfig, ...runtimeSettings },
   };
 }

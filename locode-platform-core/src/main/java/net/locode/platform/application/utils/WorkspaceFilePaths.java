@@ -63,7 +63,13 @@ public final class WorkspaceFilePaths {
             segment(node.getString("type"), node.getString("fileType"), node.getString("name"));
             if ("file".equals(node.getString("type"))) {
                 String remoteId = node.getString("remoteId");
-                if (StringUtils.isBlank(remoteId) || !remoteIds.add(remoteId)) throw invalid("对象 ID 缺失或重复：" + remoteId);
+                String fileType = node.getString("fileType");
+                String family = switch (fileType) {
+                    case "page", "mobile", "react-page" -> "page";
+                    case "md", "db", "document", "ontology" -> "document";
+                    default -> fileType;
+                };
+                if (StringUtils.isBlank(remoteId) || !remoteIds.add(family + ":" + remoteId)) throw invalid("对象 ID 缺失或重复：" + remoteId);
             }
         }
         Map<String, String> result = new LinkedHashMap<>();

@@ -1,0 +1,1438 @@
+{
+  "formatVersion": 2,
+  "sourceProjectIdentity": "ABCDEFGHIJKLMNOPQRSTUV",
+  "sourceApplicationId": "SourceA",
+  "sourceTopUnit": "TenantA",
+  "snapshotType": "DRAFT",
+  "packageScope": "FULL",
+  "selection": {
+    "mode": "ALL",
+    "requestedNodeIds": [],
+    "requestedObjectKeys": [],
+    "requiredObjectKeys": [],
+    "contextNodeIds": []
+  },
+  "captureRevision": "9007199254740993",
+  "createdAt": "2026-10-02T03:00:00Z",
+  "createdBy": "fixture-author",
+  "objects": [
+    {
+      "objectKey": {
+        "kind": "api",
+        "portableKey": "api-cycle"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "optApiId": "api-cycle"
+      },
+      "definitions": [
+        {
+          "state": "DRAFT",
+          "version": "0",
+          "locations": [
+            {
+              "path": "workspace/公共/循环.api.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "api",
+        "portableKey": "api-orphan"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "optApiId": "api-orphan"
+      },
+      "definitions": [
+        {
+          "state": "DRAFT",
+          "version": "0",
+          "locations": [
+            {
+              "path": ".locode/orphans/api/api-orphan/definition.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "api",
+        "portableKey": "api-query"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "optApiId": "api-query"
+      },
+      "definitions": [
+        {
+          "state": "DRAFT",
+          "version": "0",
+          "locations": [
+            {
+              "path": "workspace/公共/查询.api.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "application",
+        "portableKey": "SourceA"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "applicationId": "SourceA"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/application.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "catalog",
+        "portableKey": "status"
+      },
+      "scope": "TENANT",
+      "sourceKey": {
+        "catalogCode": "status"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/resources/dictionaries/status.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "data-scope",
+        "portableKey": "scope-self"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "optScopeCode": "scope-self"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/config/data-scopes.json",
+              "role": "BODY",
+              "pointer": "/0"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "directory",
+        "portableKey": "sha256:8583296f0fddb69ee30720f1e1f5e9149300139b59acec4d25b9314c047a7470"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "id": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/workspace.json",
+              "role": "BODY",
+              "pointer": "/nodes/12"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "document",
+        "portableKey": "doc-plan"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "docId": "doc-plan"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": "workspace/资料/计划.md",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "document",
+        "portableKey": "singleton-testStats"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "docId": "singleton-testStats"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/documents/singletons/testStats.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "document",
+        "portableKey": "singleton-workspace"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "docId": "singleton-workspace"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/workspace.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "flow",
+        "portableKey": "flow-main"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "flowCode": "flow-main"
+      },
+      "definitions": [
+        {
+          "state": "DRAFT",
+          "version": "0",
+          "locations": [
+            {
+              "path": "workspace/申请审批/一步.flow.json",
+              "role": "BODY"
+            }
+          ]
+        },
+        {
+          "state": "PUBLISHED",
+          "version": "1",
+          "locations": [
+            {
+              "path": ".locode/design/published/flow/flow-main-1.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "flow-organize",
+        "portableKey": "sha256:615d1c5e48106dbc6c9b9f94016f4c27e5ca92d911cc6f8a828b480a85199060"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "moduleId": "business",
+        "roleCode": "applicant"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/config/flow-organize.json",
+              "role": "BODY",
+              "pointer": "/0"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "flow-role",
+        "portableKey": "sha256:e9cf3a4e8d9713adb74dad7032fa7c4f33c94f07131313fb1db1ca1d846867be"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "moduleId": "business",
+        "roleCode": "applicant"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/config/flow-role.json",
+              "role": "BODY",
+              "pointer": "/0"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "flow-stage",
+        "portableKey": "sha256:a80cd77621a9a107850add5328d3bb90142463b367d1a91cee5fe9452eb124a6"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "moduleId": "business",
+        "stageCode": "applicant"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/config/flow-stage.json",
+              "role": "BODY",
+              "pointer": "/0"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "flow-variable",
+        "portableKey": "sha256:8b84a9272b2e8d9f10d501a1166a6b013ba7ef41d2d8e8aa075d1d476cf1c8a6"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "moduleId": "business",
+        "varName": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/config/flow-variable.json",
+              "role": "BODY",
+              "pointer": "/0"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "formula",
+        "portableKey": "formula-main"
+      },
+      "scope": "TENANT",
+      "sourceKey": {
+        "formulaCode": "formula-main"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/resources/formulas/formula-main.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "i18n",
+        "portableKey": "sha256:709a701da6ca897df82d2bbfc17882ce67b71786e79c043909c8bfc31573a9a9"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "applicationId": "SourceA",
+        "msgKey": "oa.leave.title"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/config/i18n.json",
+              "role": "BODY",
+              "pointer": "/0"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "module",
+        "portableKey": "SourceA_common"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "moduleId": "SourceA_common"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/config/modules.json",
+              "role": "BODY",
+              "pointer": "/1"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "module",
+        "portableKey": "business"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "moduleId": "business"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/config/modules.json",
+              "role": "BODY",
+              "pointer": "/0"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "ontology",
+        "portableKey": "ontology-project"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "ontologyId": "ontology-project"
+      },
+      "definitions": [
+        {
+          "state": "PUBLISHED",
+          "version": "1",
+          "locations": [
+            {
+              "path": ".locode/ontology/published/ontology-project/1.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "page",
+        "portableKey": "page-formal-only"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "pageId": "page-formal-only"
+      },
+      "definitions": [
+        {
+          "state": "PUBLISHED",
+          "version": "1",
+          "locations": [
+            {
+              "path": ".locode/design/published/page/page-formal-only.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "page",
+        "portableKey": "page-main"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "pageId": "page-main"
+      },
+      "definitions": [
+        {
+          "state": "DRAFT",
+          "version": "0",
+          "locations": [
+            {
+              "path": "workspace/请假类别/类别.page.json",
+              "role": "BODY"
+            }
+          ]
+        },
+        {
+          "state": "PUBLISHED",
+          "version": "1",
+          "locations": [
+            {
+              "path": ".locode/design/published/page/page-main.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "page",
+        "portableKey": "page-react"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "pageId": "page-react"
+      },
+      "definitions": [
+        {
+          "state": "DRAFT",
+          "version": "0",
+          "locations": [
+            {
+              "path": "workspace/React/sample.page.tsx",
+              "role": "BODY"
+            },
+            {
+              "path": ".locode/artifact-index.json",
+              "role": "METADATA",
+              "pointer": "/entries/0"
+            },
+            {
+              "path": "workspace/React/sample.modules/main.tsx",
+              "role": "SOURCE"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "relation",
+        "portableKey": "relation-category-request"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "relationId": "relation-category-request"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/design/relations/relation-category-request.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "role",
+        "portableKey": "role-main"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "roleCode": "role-main"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/config/roles.json",
+              "role": "BODY",
+              "pointer": "/0"
+            },
+            {
+              "path": ".locode/config/permissions.json",
+              "role": "METADATA"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "rule",
+        "portableKey": "rule-main"
+      },
+      "scope": "TENANT",
+      "sourceKey": {
+        "ruleId": "rule-main"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/resources/rules/rule-main.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "service",
+        "portableKey": "service-main"
+      },
+      "scope": "TENANT",
+      "sourceKey": {
+        "serviceId": "service-main"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/resources/services/service-main.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "table",
+        "portableKey": "table-category"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "tableId": "table-category"
+      },
+      "definitions": [
+        {
+          "state": "DRAFT",
+          "version": "0",
+          "locations": [
+            {
+              "path": ".locode/design/tables/draft/table-category.json",
+              "role": "BODY"
+            }
+          ]
+        },
+        {
+          "state": "FORMAL_BASELINE",
+          "version": "1",
+          "locations": [
+            {
+              "path": ".locode/design/tables/metadata/table-category.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "table",
+        "portableKey": "table-request"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "tableId": "table-request"
+      },
+      "definitions": [
+        {
+          "state": "DRAFT",
+          "version": "0",
+          "locations": [
+            {
+              "path": ".locode/design/tables/draft/table-request.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "fromObjectKey": {
+        "kind": "api",
+        "portableKey": "api-cycle"
+      },
+      "toObjectKey": {
+        "kind": "api",
+        "portableKey": "api-query"
+      },
+      "referencePath": "/dataOptDescJson/normalizedReferences/calledApi",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "api",
+        "portableKey": "api-cycle"
+      },
+      "toObjectKey": {
+        "kind": "module",
+        "portableKey": "business"
+      },
+      "referencePath": "/moduleId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "api",
+        "portableKey": "api-orphan"
+      },
+      "toObjectKey": {
+        "kind": "module",
+        "portableKey": "business"
+      },
+      "referencePath": "/moduleId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "api",
+        "portableKey": "api-query"
+      },
+      "toObjectKey": {
+        "kind": "api",
+        "portableKey": "api-cycle"
+      },
+      "referencePath": "/dataOptDescJson/normalizedReferences/calledApi",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "api",
+        "portableKey": "api-query"
+      },
+      "toObjectKey": {
+        "kind": "table",
+        "portableKey": "table-category"
+      },
+      "referencePath": "/dataOptDescJson/normalizedReferences/metadataTableId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "api",
+        "portableKey": "api-query"
+      },
+      "toObjectKey": {
+        "kind": "service",
+        "portableKey": "service-main"
+      },
+      "referencePath": "/dataOptDescJson/normalizedReferences/serviceId",
+      "dependencyType": "RESOURCE",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "api",
+        "portableKey": "api-query"
+      },
+      "toObjectKey": {
+        "kind": "module",
+        "portableKey": "business"
+      },
+      "referencePath": "/moduleId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "data-scope",
+        "portableKey": "scope-self"
+      },
+      "toObjectKey": {
+        "kind": "api",
+        "portableKey": "api-query"
+      },
+      "referencePath": "/optApiId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "flow",
+        "portableKey": "flow-main"
+      },
+      "toObjectKey": {
+        "kind": "page",
+        "portableKey": "page-main"
+      },
+      "referencePath": "/flowJsonDesc/nodeList/0/optCode",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "flow",
+        "portableKey": "flow-main"
+      },
+      "toObjectKey": {
+        "kind": "page",
+        "portableKey": "page-main"
+      },
+      "referencePath": "/flowJsonDesc/nodeList/0/optParam/viewPageId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "flow",
+        "portableKey": "flow-main"
+      },
+      "toObjectKey": {
+        "kind": "module",
+        "portableKey": "business"
+      },
+      "referencePath": "/moduleId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "flow-organize",
+        "portableKey": "sha256:615d1c5e48106dbc6c9b9f94016f4c27e5ca92d911cc6f8a828b480a85199060"
+      },
+      "toObjectKey": {
+        "kind": "module",
+        "portableKey": "business"
+      },
+      "referencePath": "/moduleId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "flow-role",
+        "portableKey": "sha256:e9cf3a4e8d9713adb74dad7032fa7c4f33c94f07131313fb1db1ca1d846867be"
+      },
+      "toObjectKey": {
+        "kind": "formula",
+        "portableKey": "formula-main"
+      },
+      "referencePath": "/formulaCode",
+      "dependencyType": "RESOURCE",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "flow-role",
+        "portableKey": "sha256:e9cf3a4e8d9713adb74dad7032fa7c4f33c94f07131313fb1db1ca1d846867be"
+      },
+      "toObjectKey": {
+        "kind": "module",
+        "portableKey": "business"
+      },
+      "referencePath": "/moduleId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "flow-stage",
+        "portableKey": "sha256:a80cd77621a9a107850add5328d3bb90142463b367d1a91cee5fe9452eb124a6"
+      },
+      "toObjectKey": {
+        "kind": "module",
+        "portableKey": "business"
+      },
+      "referencePath": "/moduleId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "flow-variable",
+        "portableKey": "sha256:8b84a9272b2e8d9f10d501a1166a6b013ba7ef41d2d8e8aa075d1d476cf1c8a6"
+      },
+      "toObjectKey": {
+        "kind": "module",
+        "portableKey": "business"
+      },
+      "referencePath": "/moduleId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "page",
+        "portableKey": "page-main"
+      },
+      "toObjectKey": {
+        "kind": "module",
+        "portableKey": "business"
+      },
+      "referencePath": "/moduleId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "page",
+        "portableKey": "page-main"
+      },
+      "toObjectKey": {
+        "kind": "formula",
+        "portableKey": "formula-main"
+      },
+      "referencePath": "/normalizedBindings/formula",
+      "dependencyType": "RESOURCE",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "page",
+        "portableKey": "page-main"
+      },
+      "toObjectKey": {
+        "kind": "external-file",
+        "portableKey": "source-file-01"
+      },
+      "referencePath": "/normalizedBindings/logoFileId",
+      "dependencyType": "EXTERNAL_FILE",
+      "required": false
+    },
+    {
+      "fromObjectKey": {
+        "kind": "page",
+        "portableKey": "page-main"
+      },
+      "toObjectKey": {
+        "kind": "ontology",
+        "portableKey": "ontology-project"
+      },
+      "referencePath": "/normalizedBindings/ontology",
+      "dependencyType": "PROJECT",
+      "required": true,
+      "version": "1"
+    },
+    {
+      "fromObjectKey": {
+        "kind": "page",
+        "portableKey": "page-main"
+      },
+      "toObjectKey": {
+        "kind": "rule",
+        "portableKey": "rule-main"
+      },
+      "referencePath": "/normalizedBindings/rule",
+      "dependencyType": "RESOURCE",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "page",
+        "portableKey": "page-main"
+      },
+      "toObjectKey": {
+        "kind": "catalog",
+        "portableKey": "status"
+      },
+      "referencePath": "/normalizedBindings/statusCatalog",
+      "dependencyType": "RESOURCE",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "page",
+        "portableKey": "page-main"
+      },
+      "toObjectKey": {
+        "kind": "api",
+        "portableKey": "api-query"
+      },
+      "referencePath": "/pageDefinition/referenceFixture/optApiId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "page",
+        "portableKey": "page-react"
+      },
+      "toObjectKey": {
+        "kind": "api",
+        "portableKey": "api-query"
+      },
+      "referencePath": "/normalizedReferences/optApiId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "relation",
+        "portableKey": "relation-category-request"
+      },
+      "toObjectKey": {
+        "kind": "table",
+        "portableKey": "table-request"
+      },
+      "referencePath": "/childTableId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "relation",
+        "portableKey": "relation-category-request"
+      },
+      "toObjectKey": {
+        "kind": "table",
+        "portableKey": "table-category"
+      },
+      "referencePath": "/parentTableId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "role",
+        "portableKey": "role-main"
+      },
+      "toObjectKey": {
+        "kind": "api",
+        "portableKey": "api-query"
+      },
+      "referencePath": "/permissions/0/optApiId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "role",
+        "portableKey": "role-main"
+      },
+      "toObjectKey": {
+        "kind": "data-scope",
+        "portableKey": "scope-self"
+      },
+      "referencePath": "/permissions/0/optScopeCodes/0",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "role",
+        "portableKey": "role-main"
+      },
+      "toObjectKey": {
+        "kind": "module",
+        "portableKey": "business"
+      },
+      "referencePath": "/permissions/1/optApiId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "table",
+        "portableKey": "table-category"
+      },
+      "toObjectKey": {
+        "kind": "service",
+        "portableKey": "service-main"
+      },
+      "referencePath": "/serviceId",
+      "dependencyType": "RESOURCE",
+      "required": true
+    }
+  ],
+  "files": [
+    {
+      "path": ".locode/application.json",
+      "bytes": 104,
+      "mediaType": "JSON",
+      "sha256": "f0d701c622e3ec936cc596d8cbeb7d7fb740cf2c1c32dc932ca147ac7f6acfe7"
+    },
+    {
+      "path": ".locode/artifact-index.json",
+      "bytes": 720,
+      "mediaType": "JSON",
+      "sha256": "19672b5097df56cb9eff3b84813cd8eae6c9464d2184102635d09ffed6d28167"
+    },
+    {
+      "path": ".locode/config/data-scopes.json",
+      "bytes": 109,
+      "mediaType": "JSON",
+      "sha256": "c88d97417c82e7781d68dd740c83df9afd12d4e0ce2b5dfdaeb0d983499a1fe5"
+    },
+    {
+      "path": ".locode/config/flow-organize.json",
+      "bytes": 116,
+      "mediaType": "JSON",
+      "sha256": "42c5557436f4bb809c0616596093a29eed55fed5e07af5f4ba1d65da74693af4"
+    },
+    {
+      "path": ".locode/config/flow-role.json",
+      "bytes": 132,
+      "mediaType": "JSON",
+      "sha256": "aa985fea803af3fc5f6a0d585f66cfe9531996cfafc88c32a2417fb0ba454920"
+    },
+    {
+      "path": ".locode/config/flow-stage.json",
+      "bytes": 118,
+      "mediaType": "JSON",
+      "sha256": "4d17e0b6e6e93843e4b0373d4392c5b05d3062ecd84f52beca279c74bba81a01"
+    },
+    {
+      "path": ".locode/config/flow-variable.json",
+      "bytes": 208,
+      "mediaType": "JSON",
+      "sha256": "3bf2a50f0a7adf2315b2c0a5a1ffd39eef29b31409e085457df0ad6716b010dd"
+    },
+    {
+      "path": ".locode/config/i18n.json",
+      "bytes": 117,
+      "mediaType": "JSON",
+      "sha256": "6183a8b613c91175704759da67a049d542e7f401ef06092205a5475ac086b5f0"
+    },
+    {
+      "path": ".locode/config/modules.json",
+      "bytes": 231,
+      "mediaType": "JSON",
+      "sha256": "11f81a61f2572288e67262769ac93d785902aea529a53a67988f767857b77269"
+    },
+    {
+      "path": ".locode/config/permissions.json",
+      "bytes": 213,
+      "mediaType": "JSON",
+      "sha256": "c69bd02d7e48ad15d22541846d930ede79a55501e7c9a47f1098c18ee6ca9cd0"
+    },
+    {
+      "path": ".locode/config/roles.json",
+      "bytes": 93,
+      "mediaType": "JSON",
+      "sha256": "f5b4c8803d7145e9327e750093d787d340a20db76f2bdaf69586e0fcdee450a2"
+    },
+    {
+      "path": ".locode/design/published/flow/flow-main-1.json",
+      "bytes": 111,
+      "mediaType": "JSON",
+      "sha256": "b09608c8c0117f1865a35ad6686ded81a97230cba3192daeb88441b1b4fabad0"
+    },
+    {
+      "path": ".locode/design/published/page/page-formal-only.json",
+      "bytes": 125,
+      "mediaType": "JSON",
+      "sha256": "83c3600df261be87549b721e4a671b99677b3cae8c699cee18411c00eef7c058"
+    },
+    {
+      "path": ".locode/design/published/page/page-main.json",
+      "bytes": 108,
+      "mediaType": "JSON",
+      "sha256": "6944b199a06a058f7d851ce9eecd3e28ca0df2b25023ce70bace82abf96c619a"
+    },
+    {
+      "path": ".locode/design/relations/relation-category-request.json",
+      "bytes": 190,
+      "mediaType": "JSON",
+      "sha256": "fa9bf38031d1db4541ddef0748d271b5fb5d8f83bc1bd2f94f21553dac7ce312"
+    },
+    {
+      "path": ".locode/design/tables/draft/table-category.json",
+      "bytes": 160,
+      "mediaType": "JSON",
+      "sha256": "a6081d74dcf59ec6c05ebea2c9fbdfb298cd9714f41c2a2156401a36b87afba9"
+    },
+    {
+      "path": ".locode/design/tables/draft/table-request.json",
+      "bytes": 330,
+      "mediaType": "JSON",
+      "sha256": "1f0d33f7329c291c09d810b382566a8ceac3631da8b0b1e34bd595aa916db23d"
+    },
+    {
+      "path": ".locode/design/tables/metadata/table-category.json",
+      "bytes": 162,
+      "mediaType": "JSON",
+      "sha256": "c057eceaa84a30c7e03c87075a381842f551737187ff146288c8b3a95dce62d2"
+    },
+    {
+      "path": ".locode/documents/singletons/testStats.json",
+      "bytes": 94,
+      "mediaType": "JSON",
+      "sha256": "e009791c95ef3c186c04d3d9ac6f32f2e8b66efd000f3b27ae78de3ef53cb9e8"
+    },
+    {
+      "path": ".locode/ontology/published/ontology-project/1.json",
+      "bytes": 148,
+      "mediaType": "JSON",
+      "sha256": "c0fc5b3caa161d481eef9a4277287d84373b3b9318330f2f3fa78d86c444ba86"
+    },
+    {
+      "path": ".locode/orphans/api/api-orphan/definition.json",
+      "bytes": 82,
+      "mediaType": "JSON",
+      "sha256": "25c1e00d446c5412cddae8939747ede2e161404a490709c03dc82cedf3bc104e"
+    },
+    {
+      "path": ".locode/resources/dictionaries/status.json",
+      "bytes": 187,
+      "mediaType": "JSON",
+      "sha256": "9ee297b0616a4935dbbe2129cb6b7ad9a68031eba3d8caffdc91863161b0b414"
+    },
+    {
+      "path": ".locode/resources/formulas/formula-main.json",
+      "bytes": 78,
+      "mediaType": "JSON",
+      "sha256": "5393a5b76533dca727e3df4e4742b6871e076f07fb04007dd44e37e0bef9da62"
+    },
+    {
+      "path": ".locode/resources/rules/rule-main.json",
+      "bytes": 64,
+      "mediaType": "JSON",
+      "sha256": "dc3ecb1094aee9f4f402f5a690f4f71f9e5034e07ecb377a35de78c853eaac25"
+    },
+    {
+      "path": ".locode/resources/services/service-main.json",
+      "bytes": 114,
+      "mediaType": "JSON",
+      "sha256": "12cedae5cbf199de3fda464462f5a6714e294c199e2504326bf6c55cc48ab9ec"
+    },
+    {
+      "path": ".locode/workspace.json",
+      "bytes": 2248,
+      "mediaType": "JSON",
+      "sha256": "dbc52794ed176e5f39428bf32ebba04d802cc693ba2c83fb976da23ce7ff09ca"
+    },
+    {
+      "path": "workspace/React/sample.modules/main.tsx",
+      "bytes": 105,
+      "mediaType": "SOURCE",
+      "sha256": "93cc89dc4751176f913005f7b8a33b2b42ff83a633195593ccc8b9cc2f86e33c"
+    },
+    {
+      "path": "workspace/React/sample.page.tsx",
+      "bytes": 123,
+      "mediaType": "SOURCE",
+      "sha256": "387ca568eb462547fc83efd2491651537fd3cc1e6a9cba11826510e52293364b"
+    },
+    {
+      "path": "workspace/公共/循环.api.json",
+      "bytes": 151,
+      "mediaType": "JSON",
+      "sha256": "eaf3e6c194d4e75014db72021ee6a502815623ea94cbf06f247424b72e8578b2"
+    },
+    {
+      "path": "workspace/公共/查询.api.json",
+      "bytes": 229,
+      "mediaType": "JSON",
+      "sha256": "97da370631c6ad26f8f7a3102464e167528ecc1da30255861a4969c11119a437"
+    },
+    {
+      "path": "workspace/申请审批/一步.flow.json",
+      "bytes": 287,
+      "mediaType": "JSON",
+      "sha256": "1bb5c96874838d129d8ed5160e76fd663c1262710e3fd89ae9b8965738079ae1"
+    },
+    {
+      "path": "workspace/请假类别/类别.page.json",
+      "bytes": 411,
+      "mediaType": "JSON",
+      "sha256": "7cbbf95d1a6b9680c45636342454fc29946b5502aa92a49568ca93e75e7df79d"
+    },
+    {
+      "path": "workspace/资料/计划.md",
+      "bytes": 60,
+      "mediaType": "MARKDOWN",
+      "sha256": "775acb8b2ae994688796c6e4e6e9c846cc0534d7161d5a7230de140affabbbf3"
+    }
+  ],
+  "coverage": {
+    "included": [
+      {
+        "kind": "api",
+        "portableKey": "api-cycle"
+      },
+      {
+        "kind": "api",
+        "portableKey": "api-orphan"
+      },
+      {
+        "kind": "api",
+        "portableKey": "api-query"
+      },
+      {
+        "kind": "application",
+        "portableKey": "SourceA"
+      },
+      {
+        "kind": "catalog",
+        "portableKey": "status"
+      },
+      {
+        "kind": "data-scope",
+        "portableKey": "scope-self"
+      },
+      {
+        "kind": "directory",
+        "portableKey": "sha256:8583296f0fddb69ee30720f1e1f5e9149300139b59acec4d25b9314c047a7470"
+      },
+      {
+        "kind": "document",
+        "portableKey": "doc-plan"
+      },
+      {
+        "kind": "document",
+        "portableKey": "singleton-testStats"
+      },
+      {
+        "kind": "document",
+        "portableKey": "singleton-workspace"
+      },
+      {
+        "kind": "flow",
+        "portableKey": "flow-main"
+      },
+      {
+        "kind": "flow-organize",
+        "portableKey": "sha256:615d1c5e48106dbc6c9b9f94016f4c27e5ca92d911cc6f8a828b480a85199060"
+      },
+      {
+        "kind": "flow-role",
+        "portableKey": "sha256:e9cf3a4e8d9713adb74dad7032fa7c4f33c94f07131313fb1db1ca1d846867be"
+      },
+      {
+        "kind": "flow-stage",
+        "portableKey": "sha256:a80cd77621a9a107850add5328d3bb90142463b367d1a91cee5fe9452eb124a6"
+      },
+      {
+        "kind": "flow-variable",
+        "portableKey": "sha256:8b84a9272b2e8d9f10d501a1166a6b013ba7ef41d2d8e8aa075d1d476cf1c8a6"
+      },
+      {
+        "kind": "formula",
+        "portableKey": "formula-main"
+      },
+      {
+        "kind": "i18n",
+        "portableKey": "sha256:709a701da6ca897df82d2bbfc17882ce67b71786e79c043909c8bfc31573a9a9"
+      },
+      {
+        "kind": "module",
+        "portableKey": "SourceA_common"
+      },
+      {
+        "kind": "module",
+        "portableKey": "business"
+      },
+      {
+        "kind": "ontology",
+        "portableKey": "ontology-project"
+      },
+      {
+        "kind": "page",
+        "portableKey": "page-formal-only"
+      },
+      {
+        "kind": "page",
+        "portableKey": "page-main"
+      },
+      {
+        "kind": "page",
+        "portableKey": "page-react"
+      },
+      {
+        "kind": "relation",
+        "portableKey": "relation-category-request"
+      },
+      {
+        "kind": "role",
+        "portableKey": "role-main"
+      },
+      {
+        "kind": "rule",
+        "portableKey": "rule-main"
+      },
+      {
+        "kind": "service",
+        "portableKey": "service-main"
+      },
+      {
+        "kind": "table",
+        "portableKey": "table-category"
+      },
+      {
+        "kind": "table",
+        "portableKey": "table-request"
+      }
+    ],
+    "excluded": [],
+    "diagnostics": [
+      {
+        "code": "NORMALIZED_FIXTURE_ONLY",
+        "severity": "INFO",
+        "message": "合成契约向量，不能直接创建或运行业务"
+      }
+    ]
+  },
+  "contentDigest": "88d4f02af77a0dac799549fbe8737468a97139a27a72955bdde18c70a5564e19"
+}

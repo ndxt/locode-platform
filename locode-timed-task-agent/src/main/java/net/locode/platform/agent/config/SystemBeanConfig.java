@@ -100,7 +100,7 @@ public class SystemBeanConfig {
         // 否则在系统默认语言为英文的服务器上，zh 请求会误中 *_en.properties
         ms.setFallbackToSystemLocale(false);
         //"classpath:org/springframework/security/messages"
-        ms.setBasenames("classpath:i18n/messages");
+        ms.setBasenames("classpath:i18n/messages", "classpath:i18n/migration_messages");
         ms.setDefaultEncoding("UTF-8");
         return ms;
     }
