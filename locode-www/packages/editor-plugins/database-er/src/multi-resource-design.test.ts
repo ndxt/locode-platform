@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeDatabaseDocument } from './document';
+import { createEmptyDatabaseDocument, normalizeDatabaseDocument } from './document';
 import { migrateTableDesign } from './table-design-migration';
 import { aggregateResourceBundles } from './resource-partitions';
 import { syncDocumentWithSchemaBundle } from './adapters';
@@ -54,6 +54,164 @@ const raw = {
   })),
 };
 describe('multi-resource designs', () => {
+  it('uses the current live resource dialects for logical fields without hiding comment or index differences', () => {
+    const definitions = [
+      {
+        resourceId: 'TestDB:H2',
+        tableName: 'TD_20261002_TYPES_ALL',
+        draftColumns: [
+          { name: 'ID', type: 'identity', notNull: true, isPrimaryKey: true },
+          {
+            name: 'STRING_VALUE',
+            type: 'string',
+            length: 100,
+            comment: 'string字段类型验收',
+            defaultValue: "'类型验证'",
+          },
+          { name: 'DECIMAL_VALUE', type: 'decimal', length: 20, scale: 4 },
+        ],
+        metadataColumns: [
+          { name: 'ID', type: 'BIGINT', notNull: true, isPrimaryKey: true, autoIncrement: true },
+          {
+            name: 'STRING_VALUE',
+            type: 'VARCHAR',
+            length: 100,
+            comment: 'string字段类型验收',
+            defaultValue: "U&'\\7c7b\\578b\\9a8c\\8bc1'",
+          },
+          { name: 'DECIMAL_VALUE', type: 'DECIMAL', length: 20, scale: 4 },
+        ],
+        indexes: [
+          { indexName: 'IX_TYPES_STRING', indexType: 'NORMAL', indexFields: ['STRING_VALUE'] },
+        ],
+      },
+      {
+        resourceId: 'TestDB2:H2',
+        tableName: 'TD_20261002_TYPES_GUARD',
+        draftColumns: [
+          { name: 'ID', type: 'identity', notNull: true, isPrimaryKey: true },
+          { name: 'CODE', type: 'string', length: 80 },
+        ],
+        metadataColumns: [
+          { name: 'ID', type: 'BIGINT', notNull: true, isPrimaryKey: true, autoIncrement: true },
+          { name: 'CODE', type: 'VARCHAR', length: 80 },
+        ],
+        indexes: [{ indexName: 'UX_TYPES_CODE', indexType: 'UNIQUE', indexFields: ['CODE'] }],
+      },
+    ];
+    const document = {
+      ...createEmptyDatabaseDocument('types'),
+      docId: 'types-design',
+      resources: definitions.map((definition, index) => ({
+        resourceId: definition.resourceId,
+        resourceName: definition.resourceId,
+        // A valid file may omit the dialect or hold an older connection value.
+        ...(index === 1 ? { databaseType: 'postgresql' } : {}),
+      })),
+      nodes: definitions.map((definition) => ({
+        id: `node-${definition.resourceId}`,
+        type: 'table' as const,
+        position: { x: 0, y: 0 },
+        data: {
+          resourceId: definition.resourceId,
+          tableName: definition.tableName,
+          columns: definition.draftColumns,
+        },
+      })),
+    };
+    const combined = aggregateResourceBundles(
+      document.id,
+      document.name,
+      Object.fromEntries(
+        definitions.map((definition) => {
+          const draftTable = {
+            id: `draft-${definition.resourceId}`,
+            tableName: definition.tableName,
+            position: { x: 0, y: 0 },
+            columns: definition.draftColumns,
+            indexes: definition.indexes,
+            publishStatus: 'S' as const,
+          };
+          const metadata = {
+            id: definition.resourceId,
+            name: definition.resourceId,
+            databaseType: 'h2' as const,
+            tables: [
+              {
+                ...draftTable,
+                id: `meta-${definition.resourceId}`,
+                columns: definition.metadataColumns,
+              },
+            ],
+          };
+          const physical = {
+            ...metadata,
+            tables: [{ ...metadata.tables[0]!, id: `physical-${definition.resourceId}` }],
+          };
+          return [
+            definition.resourceId,
+            {
+              scannedAt: 'fresh-live-read',
+              draft: { ...metadata, tables: [draftTable] },
+              metadata,
+              physical,
+              physicalDrift: computePhysicalDrift(metadata, physical),
+            },
+          ];
+        }),
+      ),
+    );
+    const refreshed = syncDocumentWithSchemaBundle(document, combined);
+    const compare = compareDatabaseSchemas(refreshed, combined.metadata, {
+      draftSnapshot: combined.draft,
+      physicalDrift: combined.physicalDrift,
+    });
+    expect(compare.tables.map((table) => table.compareKind)).toEqual(['synced', 'synced']);
+    expect(refreshed.resources?.map((resource) => resource.databaseType)).toEqual(['h2', 'h2']);
+    expect(document.resources.map((resource) => resource.databaseType)).toEqual([
+      undefined,
+      'postgresql',
+    ]);
+
+    const changedMetadata = {
+      ...combined.metadata,
+      tables: combined.metadata.tables.map((table) => ({
+        ...table,
+        columns: table.columns.map((column) =>
+          column.name === 'STRING_VALUE'
+            ? { ...column, length: 140, comment: '外部更新的备注' }
+            : column,
+        ),
+      })),
+    };
+    const changedPhysicalDrift = {
+      ...combined.physicalDrift,
+      tables: combined.physicalDrift.tables.map((table) =>
+        table.resourceId === 'TestDB2:H2'
+          ? {
+              ...table,
+              physicalTable: {
+                ...table.physicalTable!,
+                indexes: [
+                  { indexName: 'UX_TYPES_CODE', indexType: 'NORMAL', indexFields: ['CODE'] },
+                ],
+              },
+            }
+          : table,
+      ),
+    };
+    const differences = compareDatabaseSchemas(refreshed, changedMetadata, {
+      draftSnapshot: combined.draft,
+      physicalDrift: changedPhysicalDrift,
+    });
+    expect(
+      differences.byResource?.['TestDB:H2']?.tables[0]?.columns.find(
+        (column) => column.columnName === 'STRING_VALUE',
+      )?.changedFields,
+    ).toEqual(['length', 'comment']);
+    expect(differences.byResource?.['TestDB2:H2']?.tables[0]?.changedFields).toEqual(['indexes']);
+  });
+
   it('keeps unsaved members and layouts when creating another draft returns a partial shared bundle', () => {
     const document = { ...normalizeDatabaseDocument(raw), docId: 'doc' };
     document.nodes[1]!.data.groupIds = ['existing-group'];

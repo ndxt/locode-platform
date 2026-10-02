@@ -94,7 +94,8 @@ public final class JdbcTableVerification {
                     unverified.add("column length or precision: " + name);
                 }
                 // FieldType is the platform mapping, while JDBC type/precision remain unchanged.
-                column.put("fieldType", FieldType.mapToFieldType(type));
+                String autoIncrement = rows.getString("IS_AUTOINCREMENT");
+                column.put("fieldType", "YES".equalsIgnoreCase(autoIncrement) ? FieldType.IDENTITY : FieldType.mapToFieldType(type));
                 Integer nullable = nullableInt(rows, "NULLABLE");
                 if (nullable != null && (nullable == DatabaseMetaData.columnNoNulls
                         || nullable == DatabaseMetaData.columnNullable)) {
@@ -110,7 +111,7 @@ public final class JdbcTableVerification {
                 }
                 column.put("defaultDefinition", definition);
                 column.put("columnOrder", nullableInt(rows, "ORDINAL_POSITION"));
-                column.put("autoIncrement", rows.getString("IS_AUTOINCREMENT"));
+                column.put("autoIncrement", autoIncrement);
                 column.put("generatedColumn", rows.getString("IS_GENERATEDCOLUMN"));
                 columns.add(column);
             }

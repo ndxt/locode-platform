@@ -84,7 +84,7 @@ export function TableBatchPatchPanel({
     if (metadata) props[property] = clear ? null : value;
     if (action === 'addColumn') {
       props.fieldType = columnType;
-      if (columnType === 'identity') props.primaryKey = true;
+      if (columnType === 'identity') props.mandatory = true;
       const length = sizing.fixedLength ?? columnLength;
       const scale = sizing.fixedScale ?? columnScale;
       if (sizing.length || sizing.fixedLength !== undefined) {

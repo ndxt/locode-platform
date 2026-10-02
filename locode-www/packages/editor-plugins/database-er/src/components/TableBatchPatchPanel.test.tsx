@@ -22,8 +22,9 @@ describe('TableBatchPatchPanel field types', () => {
     ['decimal', '定点数', { maxLength: 20, scale: 5 }],
     ['money', '金额', { maxLength: 24, scale: 4 }],
     ['fileId', '文件ID', { maxLength: 64 }],
-    ['enum', '枚举', { maxLength: 64 }],
+    ['enum', '枚举名称', { maxLength: 64 }],
     ['bytes', '二进制', {}],
+    ['identity', '自增字段', { mandatory: true }],
   ] as const)('submits %s as the logical type with supported sizes', async (code, label, sizes) => {
     const execute = vi.fn(async () => ({ written: 1 }));
     render(

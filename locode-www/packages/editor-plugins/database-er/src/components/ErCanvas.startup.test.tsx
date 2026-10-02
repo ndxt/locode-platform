@@ -238,6 +238,128 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('ER canvas startup feedback', () => {
+  it('uses fresh resource dialects for forced Diff without replacing dirty fields or layout', async () => {
+    const savedComment = 'string字段类型验收；外部改类型后保存草稿';
+    const columns = [
+      { name: 'ID', type: 'identity', isPrimaryKey: true, notNull: true },
+      { name: 'STRING_VALUE', type: 'string', length: 100, comment: savedComment },
+    ];
+    const initial: DatabaseERDocument = {
+      ...document('字段类型验证'),
+      docId: 'types-design',
+      resources: [
+        { resourceId: 'resource', resourceName: '数据库一', databaseType: 'generic' },
+        { resourceId: 'resource-2', resourceName: '数据库二', databaseType: 'h2' },
+      ],
+      nodes: ['resource', 'resource-2'].map((resourceId, index) => ({
+        id: `types-${index}`,
+        type: 'table',
+        position: { x: 555 + index * 400, y: 666 },
+        data: {
+          resourceId,
+          tableName: index === 0 ? 'TYPES_ALL' : 'TYPES_GUARD',
+          columns: columns.map((column) =>
+            column.name === 'STRING_VALUE'
+              ? { ...column, length: 190, comment: '未保存字段编辑' }
+              : { ...column },
+          ),
+        },
+      })),
+    };
+    const combined = aggregateResourceBundles(
+      initial.id,
+      initial.name,
+      Object.fromEntries(
+        initial.nodes.map((node) => {
+          const resourceId = node.data.resourceId!;
+          const draft = {
+            id: resourceId,
+            name: resourceId,
+            databaseType: 'h2' as const,
+            tables: [
+              {
+                id: `draft-${resourceId}`,
+                tableName: node.data.tableName,
+                columns,
+                publishStatus: 'S' as const,
+              },
+            ],
+          };
+          const metadata = {
+            ...draft,
+            tables: draft.tables.map((table) => ({
+              ...table,
+              id: `metadata-${resourceId}`,
+              columns: [
+                {
+                  name: 'ID',
+                  type: 'BIGINT',
+                  isPrimaryKey: true,
+                  notNull: true,
+                  autoIncrement: true,
+                },
+                { name: 'STRING_VALUE', type: 'VARCHAR', length: 100, comment: savedComment },
+              ],
+            })),
+          };
+          const physical = {
+            ...metadata,
+            tables: metadata.tables.map((table) => ({
+              ...table,
+              id: `physical-${resourceId}`,
+              columns: table.columns.map((column) => ({ ...column, comment: '原物理字段备注' })),
+            })),
+          };
+          return [resourceId, createDatabaseSchemaBundle({ draft, metadata, physical })];
+        }),
+      ),
+    );
+    useDatabaseErStore.getState().setDocument('file', initial);
+    const execute = vi.fn(async (command: string) => {
+      if (command === 'locode.database.openResourceDraft')
+        return { ...loaded(initial), schemaBundle: combined };
+      if (command === 'locode.database.enqueueDiffScan')
+        return { taskId: 'types', status: 'success' };
+      if (command === 'locode.database.readCachedSchemaBundle') return combined;
+      return undefined;
+    });
+    const renderContext = context(initial, execute);
+    renderContext.file.isDirty = true;
+    render(<ERCanvasRenderer context={renderContext} />);
+    await waitFor(() =>
+      expect(useDatabaseErStore.getState().compareResultsByFileId.file).toBeDefined(),
+    );
+    const beforeDiff = useDatabaseErStore.getState().documentsByFileId.file!;
+    fireEvent.click(screen.getByRole('button', { name: 'Diff', exact: true }));
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith('locode.database.enqueueDiffScan', {
+        fileId: 'file',
+        resourceIds: ['resource', 'resource-2'],
+        force: true,
+      }),
+    );
+    await waitFor(() =>
+      expect(
+        useDatabaseErStore
+          .getState()
+          .compareResultsByFileId.file!.tables.map((table) => table.compareKind),
+      ).toEqual(['synced', 'synced']),
+    );
+    expect(useDatabaseErStore.getState().documentsByFileId.file!.nodes).toEqual(beforeDiff.nodes);
+    expect(
+      useDatabaseErStore.getState().documentsByFileId.file!.nodes.map((node) => ({
+        columns: node.data.columns,
+        position: node.position,
+      })),
+    ).toEqual(
+      initial.nodes.map((node) => ({ columns: node.data.columns, position: node.position })),
+    );
+    expect(
+      useDatabaseErStore.getState().compareResultsByFileId.file!.physicalDrift.driftedColumnCount,
+    ).toBe(0);
+    expect(renderContext.document!.markDirty).not.toHaveBeenCalledWith(false);
+  });
+
   it('missing shared draft removes only the current file reference and incident edges', async () => {
     const { initial, opened } = seedMissingSharedDraft();
     initial.edges = [{ id: 'orphan-edge', source: 'users', target: 'other' }];

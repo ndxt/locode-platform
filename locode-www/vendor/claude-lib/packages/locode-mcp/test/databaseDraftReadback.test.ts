@@ -169,3 +169,59 @@ test('draft replacement rejects list before writing even when bypassing the tool
   );
   assert.equal(writes.length, 0);
 });
+
+for (const operation of ['create', 'save'] as const) {
+  test(`identity ${operation} normalizes intrinsic non-null before independent readback without forcing a primary key`, async () => {
+    let stored: Record<string, unknown> = structuredClone(draft);
+    const writes: Record<string, unknown>[] = [];
+    const service = new LocodeArtifactService({
+      applicationId: 'app',
+      baseUrl: 'https://example.test',
+      fetchImpl: async (url, init) => {
+        const path = new URL(String(url)).pathname;
+        let data: unknown = [];
+        if (path.endsWith('/app/info/app')) data = { applicationId: 'app' };
+        else if (path.endsWith('/app/info/resources/services/app')) data = [{ serviceId: 'db' }];
+        else if (path.endsWith('/res/table/draft-1')) data = stored;
+        else if (path.endsWith('/res/table') && ['POST', 'PUT'].includes(init?.method ?? '')) {
+          const body = JSON.parse(String(init?.body));
+          writes.push(body);
+          stored = {
+            ...body,
+            tableId: 'draft-1',
+            metadataJson: {
+              ...body.metadataJson,
+              columns: body.metadataJson.columns.map((column: Record<string, unknown>) =>
+                column.fieldType === 'identity' ? { ...column, mandatory: true } : column,
+              ),
+            },
+          };
+          data = stored;
+        }
+        return Response.json({ code: 0, data });
+      },
+    });
+    const input = {
+      resourceId: 'db',
+      tableId: 'draft-1',
+      tableName: 'EXAMPLE',
+      tableLabelName: 'Identity example',
+      expectedFingerprint: 'opened',
+      columns: [
+        { columnName: 'SEQUENCE', fieldType: 'identity', mandatory: false, primaryKey: false },
+        { columnName: 'CODE', fieldType: 'string', mandatory: false, primaryKey: false },
+      ],
+      confirmWrite: true,
+    };
+    const result =
+      operation === 'create'
+        ? await service.createDatabaseDraftTable(input)
+        : await service.saveDatabaseDraftTableColumns(input);
+    assert.equal(writes.length, 1);
+    const definition = writes[0]!.metadataJson as { columns: Record<string, unknown>[] };
+    assert.equal(definition.columns[0]!.mandatory, true);
+    assert.equal(definition.columns[0]!.primaryKey, false);
+    assert.equal(definition.columns[1]!.mandatory, false);
+    assert.deepEqual(result.draftTable, stored);
+  });
+}

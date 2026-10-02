@@ -30,6 +30,12 @@ import java.util.*;
 @Schema(title = "表结构设计")
 public class TableStruct {
 
+    private static final Set<String> SUPPORTED_FIELD_TYPES = Set.of(FieldType.IDENTITY, FieldType.STRING,
+            FieldType.INTEGER, FieldType.NUMBER, FieldType.FLOAT, FieldType.MONEY, FieldType.DOUBLE,
+            FieldType.LONG, FieldType.BOOLEAN, FieldType.DATE, FieldType.DATETIME, FieldType.TIMESTAMP,
+            FieldType.FILE_ID, FieldType.ENUM_NAME, FieldType.TEXT, FieldType.BYTE_ARRAY,
+            FieldType.FILE, FieldType.JSON_OBJECT);
+
     @Id
     @Column(name = "TABLE_ID")
     @Schema(title = "表ID", description = "表ID")
@@ -173,6 +179,12 @@ public class TableStruct {
             Object raw = colJson.get("fieldType");
             if (!(raw instanceof String type) || StringUtils.isBlank(type)) continue;
             java.util.regex.Matcher matcher = FIELD_TYPE_PRECISION.matcher(type.trim());
+            validateFieldType(matcher.matches() ? matcher.group(1) : type, colJson.getString("columnName"));
+            if (FieldType.IDENTITY.equalsIgnoreCase(type.trim())) {
+                colJson.put("fieldType", FieldType.IDENTITY);
+                colJson.put("mandatory", true);
+                continue;
+            }
             if (!matcher.matches()) continue;
             String semantic = FieldType.normalizeFieldType(matcher.group(1));
             if (semantic == null) continue;
@@ -183,6 +195,14 @@ public class TableStruct {
                 Integer currentScale = colJson.getInteger("scale");
                 if (currentScale == null || currentScale <= 0) colJson.put("scale", Integer.parseInt(matcher.group(3)));
             }
+        }
+    }
+
+    private static void validateFieldType(String type, String columnName) {
+        if (StringUtils.isNotBlank(type) && SUPPORTED_FIELD_TYPES.stream()
+                .noneMatch(supported -> supported.equalsIgnoreCase(FieldType.normalizeFieldType(type)))) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.field_type_unsupported", columnName, type));
         }
     }
 
@@ -242,18 +262,15 @@ public class TableStruct {
                         column.setColumnComment(StringBaseOpt.castObjectToString(colMap.get("columnComment")));
                         column.setMandatory(BooleanBaseOpt.castObjectToBoolean(colMap.get("mandatory"), false));
                         column.setFieldType(StringBaseOpt.castObjectToString(colMap.get("fieldType")));
+                        if (FieldType.IDENTITY.equalsIgnoreCase(column.getFieldType())) column.setMandatory(true);
                         column.setColumnLength(NumberBaseOpt.castObjectToInteger(colMap.get("maxLength"), 0));
                         column.setPrimaryKey(BooleanBaseOpt.castObjectToBoolean(colMap.get("primaryKey"), false));
                         column.setDefaultValue(StringBaseOpt.castObjectToString(colMap.get("defaultValue")));
                         //公用属性
                         column.setScale(NumberBaseOpt.castObjectToInteger(colMap.get("scale"), 0));
                         String designType = column.getFieldType();
+                        validateFieldType(designType, column.getColumnName());
                         String databaseType = FieldType.mapToDatabaseType(designType, dt);
-                        if ((dt == DBType.H2 || dt == DBType.MySql)
-                                && (FieldType.BYTE_ARRAY.equals(designType) || FieldType.FILE.equals(designType)))
-                            databaseType = "BLOB";
-                        if (dt == DBType.H2 && (FieldType.TEXT.equals(designType) || FieldType.JSON_OBJECT.equals(designType)))
-                            databaseType = "CLOB";
                         // 使用方言已有固定参数（money、fileId、enum、boolean），不重复拼括号。
                         if (databaseType != null && databaseType.matches("(?i)[a-z][a-z0-9 ]*\\(\\d+(?:,\\d+)?\\)")) {
                             SimpleTableField definition = new SimpleTableField(); definition.setColumnType(databaseType);

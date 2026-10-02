@@ -2237,6 +2237,7 @@ function normalizeDraftColumns(value: unknown): LocodeDatabaseDraftColumnInput[]
     return {
       ...column,
       fieldType,
+      ...(fieldType === 'identity' ? { mandatory: true } : {}),
       columnName: requireNonEmptyString(
         column.columnName,
         `columns[${index}].columnName`,

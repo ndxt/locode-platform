@@ -244,14 +244,22 @@ export function syncDocumentWithSchemaBundle(
     });
   }
   if (bundle.byResource && document.resources) {
-    const nodes = document.resources.flatMap((resource) => {
+    const resources = document.resources.map((resource) => {
+      const source = bundle.byResource![resource.resourceId];
+      const databaseType =
+        source?.metadata.databaseType ??
+        source?.physical.databaseType ??
+        source?.draft.databaseType;
+      return databaseType ? { ...resource, databaseType } : resource;
+    });
+    const nodes = resources.flatMap((resource) => {
       const partition = resourceDocument(document, resource);
       const source = bundle.byResource![resource.resourceId];
       return (source ? syncDocumentWithSchemaBundle(partition, source) : partition).nodes.map(
         (node) => ({ ...node, data: { ...node.data, resourceId: resource.resourceId } }),
       );
     });
-    return { ...document, nodes };
+    return { ...document, resources, nodes };
   }
   const included = new Set(
     document.nodes.map((node) => normalizeDatabaseIdentifier(node.data.tableName)),

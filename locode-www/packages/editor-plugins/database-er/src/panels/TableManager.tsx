@@ -455,6 +455,7 @@ function normalizeEditableColumn(column: DisplayColumn, index: number): Editable
     type: fieldType,
     fieldType,
     autoIncrement: fieldType === 'identity',
+    notNull: fieldType === 'identity' || Boolean(column.notNull),
     ...(column.length !== undefined || rawLength !== undefined || parsedType.length !== undefined
       ? { length: column.length ?? rawLength ?? parsedType.length }
       : {}),
@@ -596,7 +597,7 @@ function toPersistedColumns(columns: readonly EditableDisplayColumn[]): ColumnDe
         type: fieldType,
         fieldType,
         isPrimaryKey: Boolean(column.isPrimaryKey),
-        notNull: Boolean(column.notNull),
+        notNull: fieldType === 'identity' || Boolean(column.notNull),
         autoIncrement: fieldType === 'identity',
       };
       if (label) nextColumn.label = label;
@@ -1343,18 +1344,14 @@ export function TableManager({
           getStructureCellClass(
             row,
             'isPrimaryKey',
-            isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly) ||
-              row.fieldType === 'identity',
+            isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly),
           ),
         renderCell: ({ row }) => (
           <span className="er-table-drawer__rdg-checkbox-cell">
             <input
               type="checkbox"
               checked={Boolean(row.isPrimaryKey)}
-              disabled={
-                isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly) ||
-                row.fieldType === 'identity'
-              }
+              disabled={isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly)}
               onChange={(event) =>
                 handleUpdateColumn(row.__editId, { isPrimaryKey: event.target.checked })
               }
@@ -1370,14 +1367,18 @@ export function TableManager({
           getStructureCellClass(
             row,
             'notNull',
-            isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly),
+            isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly) ||
+              row.fieldType === 'identity',
           ),
         renderCell: ({ row }) => (
           <span className="er-table-drawer__rdg-checkbox-cell">
             <input
               type="checkbox"
               checked={Boolean(row.notNull)}
-              disabled={isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly)}
+              disabled={
+                isReadonlyColumn(row, hasPersistentSource, effectiveReadOnly) ||
+                row.fieldType === 'identity'
+              }
               onChange={(event) =>
                 handleUpdateColumn(row.__editId, { notNull: event.target.checked })
               }
@@ -1514,7 +1515,7 @@ export function TableManager({
               fieldType,
               type: fieldType,
               autoIncrement: fieldType === 'identity',
-              ...(fieldType === 'identity' ? { isPrimaryKey: true } : {}),
+              ...(fieldType === 'identity' ? { notNull: true } : {}),
             }),
             savedRowsById.get(currentRow.__editId),
           );

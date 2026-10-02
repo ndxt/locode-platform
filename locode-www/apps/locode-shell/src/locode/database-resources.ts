@@ -1,5 +1,9 @@
 import type { DatabaseDraftIndex } from '@shenbi/schema';
-import { normalizeDatabaseDraftIndexes, assertDatabaseDraftReadback } from '@shenbi/schema';
+import {
+  normalizeDatabaseDraftIndexes,
+  assertDatabaseDraftReadback,
+  DATABASE_FIELD_TYPES,
+} from '@shenbi/schema';
 import {
   computePhysicalDrift,
   cloneDatabaseSchemaBundle,
@@ -624,7 +628,13 @@ function normalizeSourceColumnBase(
     value,
     includeBackendAliases ? ['columnName', 'name', 'propertyName', 'fieldName'] : ['name'],
   );
-  const type = includeBackendAliases ? formatLogicalColumnType(value) : pickString(value, ['type']);
+  const logicalFieldType = pickString(value, ['fieldType']);
+  const type =
+    source === 'draft' && DATABASE_FIELD_TYPES.some((fieldType) => fieldType === logicalFieldType)
+      ? logicalFieldType
+      : includeBackendAliases
+        ? formatLogicalColumnType(value)
+        : pickString(value, ['type']);
   if (!name || !type) {
     return undefined;
   }
@@ -3242,7 +3252,7 @@ function serializeDraftColumnForTableStruct(
     maxLength: column.length ?? 0,
     scale: column.scale ?? 0,
     primaryKey: Boolean(column.isPrimaryKey),
-    mandatory: Boolean(column.notNull),
+    mandatory: fieldType.toLowerCase() === 'identity' || Boolean(column.notNull),
     defaultValue: column.defaultValue ?? '',
     columnComment: column.comment ?? '',
     index: index + 1,

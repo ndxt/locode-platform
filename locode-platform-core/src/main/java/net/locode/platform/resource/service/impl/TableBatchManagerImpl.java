@@ -159,7 +159,7 @@ public class TableBatchManagerImpl implements TableBatchManager {
         if (meta == null) return "N";
         try {
             return status(draft, metaTableDao.getObjectWithReferences(meta.getTableId()));
-        } catch (ObjectException error) {
+        } catch (ObjectException | UnsupportedOperationException error) {
             return "W";
         }
     }

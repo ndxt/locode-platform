@@ -1519,9 +1519,19 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
       const canCommitResult = options?.canCommitDocument?.() ?? true;
       const shouldSyncDocument =
         canCommitResult && options?.syncDocument === true && !latestFileDirtyRef.current;
+      const refreshedDocument = syncDocumentWithSchemaBundle(
+        latestDocumentRef.current,
+        schemaBundle,
+      );
       const comparisonDocument = shouldSyncDocument
-        ? syncDocumentWithSchemaBundle(latestDocumentRef.current, schemaBundle)
-        : latestDocumentRef.current;
+        ? refreshedDocument
+        : {
+            ...latestDocumentRef.current,
+            ...(refreshedDocument.databaseType
+              ? { databaseType: refreshedDocument.databaseType }
+              : {}),
+            ...(refreshedDocument.resources ? { resources: refreshedDocument.resources } : {}),
+          };
       const nextResult = compareDatabaseSchemas(comparisonDocument, schemaBundle.metadata, {
         draftSnapshot: schemaBundle.draft,
         physicalDrift: schemaBundle.physicalDrift,

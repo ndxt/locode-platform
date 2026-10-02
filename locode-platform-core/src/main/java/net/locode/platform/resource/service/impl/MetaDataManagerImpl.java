@@ -144,8 +144,6 @@ public class MetaDataManagerImpl implements MetaDataManager {
         try (Connection conn = AbstractDBConnectPools.getDbcpConnect(sourceInfo)) {
             JdbcMetadata jdbcMetadata = jdbcMetadata(sourceInfo, conn);
             List<SimpleTableInfo> tables = jdbcMetadata.listTables(withColumn, tableNames);
-            appendBaseTables(jdbcMetadata, conn, tables, withColumn, tableNames);
-            if (withColumn) for (SimpleTableInfo table : tables) normalizeJdbcColumns(conn, table, sourceInfo.getDBType());
             // 只读元数据查询：显式结束事务，避免连接带未提交事务归还池后被下一个借用者继承。
             conn.commit();
             return tables;
@@ -165,19 +163,6 @@ public class MetaDataManagerImpl implements MetaDataManager {
         return metadata;
     }
 
-    private void normalizeJdbcColumns(Connection connection, SimpleTableInfo table, DBType dbType) throws SQLException {
-        for (SimpleTableField column : table.getColumns())
-            column.setFieldType(TableStructureState.databaseFieldType(column.getColumnType(), dbType));
-        // 自增是 JDBC 事实，不从列名或主键推测；正式元数据也保留通用 identity 类型。
-        try (ResultSet rows = connection.getMetaData().getColumns(connection.getCatalog(), table.getSchema(), table.getTableName(), null)) {
-            while (rows.next()) {
-                SimpleTableField column = table.findFieldByColumn(rows.getString("COLUMN_NAME"));
-                if (column != null && "YES".equalsIgnoreCase(rows.getString("IS_AUTOINCREMENT")))
-                    column.setFieldType(FieldType.IDENTITY);
-            }
-        }
-    }
-
     @Override
     public JSONObject verifyRealTable(String databaseCode, String tableName) {
         try {
@@ -186,75 +171,6 @@ public class MetaDataManagerImpl implements MetaDataManager {
             logger.warn("Physical table verification failed for {}.{}", databaseCode, tableName, e);
             throw new ObjectException(ObjectException.DATABASE_OPERATE_EXCEPTION,
                     I18nSupport.getMessage("error.500.table_verification_failed", tableName), e);
-        }
-    }
-
-    /**
-     * 兼容 JDBC 驱动把普通表报告为 BASE TABLE 的场景。
-     *
-     * <p>H2 2.3.x 的 {@link DatabaseMetaData#getTables} 会将普通表的 TABLE_TYPE 返回为
-     * BASE TABLE。当前公共 JdbcMetadata 只接收 TABLE/VIEW，导致已创建的 H2 表被静默过滤。
-     * 这里补回被过滤的 BASE TABLE；等公共依赖完成兼容后仍会通过表名集合自动去重。</p>
-     */
-    private void appendBaseTables(JdbcMetadata jdbcMetadata, Connection conn,
-                                  List<SimpleTableInfo> tables, boolean withColumn,
-                                  String[] tableNames) throws SQLException {
-        Set<String> requestedTableNames = null;
-        if (tableNames != null) {
-            requestedTableNames = new HashSet<>(tableNames.length * 2);
-            for (String tableName : tableNames) {
-                if (StringUtils.isNotBlank(tableName)) {
-                    requestedTableNames.add(tableName.toUpperCase(Locale.ROOT));
-                }
-            }
-        }
-
-        Set<String> existingTableNames = new HashSet<>(tables.size() * 2 + 1);
-        for (SimpleTableInfo table : tables) {
-            if (table != null && StringUtils.isNotBlank(table.getTableName())) {
-                existingTableNames.add(table.getTableName().toUpperCase(Locale.ROOT));
-            }
-        }
-
-        DatabaseMetaData metadata = conn.getMetaData();
-        Map<String, String> baseTableComments = new LinkedHashMap<>();
-        try (ResultSet rows = metadata.getTables(
-                jdbcMetadata.getDBCatalog(), jdbcMetadata.getDBSchema(), null,
-                new String[]{"BASE TABLE"})) {
-            while (rows.next()) {
-                String tableName = rows.getString("TABLE_NAME");
-                if (StringUtils.isBlank(tableName)) {
-                    continue;
-                }
-                String normalizedTableName = tableName.toUpperCase(Locale.ROOT);
-                if ((requestedTableNames != null && !requestedTableNames.contains(normalizedTableName))
-                        || existingTableNames.contains(normalizedTableName)) {
-                    continue;
-                }
-                baseTableComments.put(tableName, rows.getString("REMARKS"));
-                existingTableNames.add(normalizedTableName);
-            }
-        }
-
-        // 关闭表清单游标后再逐表读取列，避免少数 JDBC 驱动的嵌套元数据查询关闭外层游标。
-        for (Map.Entry<String, String> baseTable : baseTableComments.entrySet()) {
-            String tableName = baseTable.getKey();
-            SimpleTableInfo table = withColumn
-                    ? jdbcMetadata.getTableMetadata(tableName)
-                    : new SimpleTableInfo(tableName);
-            if (table == null) {
-                continue;
-            }
-            table.setTableType("T");
-            String tableComment = baseTable.getValue();
-            table.setTableComment(tableComment);
-            if (StringUtils.isBlank(table.getTableLabelName())) {
-                table.setTableLabelName(StringUtils.substring(tableComment, 0, 80));
-            }
-            if (StringUtils.isNotBlank(jdbcMetadata.getDBSchema())) {
-                table.setSchema(jdbcMetadata.getDBSchema().toUpperCase(Locale.ROOT));
-            }
-            tables.add(table);
         }
     }
 
@@ -420,7 +336,6 @@ public class MetaDataManagerImpl implements MetaDataManager {
             if (tableType == null) return null;
             SimpleTableInfo table = metadata.getTableMetadata(tableName);
             table.setTableType(tableType);
-            normalizeJdbcColumns(connection, table, resource.getDBType());
             // 只投影数据库字段；SimpleTableField 的 BeanField/JavaType 是运行时反射对象。
             JSONObject result = JSONObject.of("tableName", table.getTableName(), "tableType", table.getTableType(),
                     "tableLabelName", table.getTableLabelName(), "tableComment", table.getTableComment(),

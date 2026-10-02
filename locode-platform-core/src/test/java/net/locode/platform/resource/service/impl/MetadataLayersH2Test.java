@@ -829,15 +829,30 @@ class MetadataLayersH2Test {
         assertEquals(FieldType.TEXT, actualColumns.getJSONObject(17).getString("fieldType"));
         JSONArray saved = drafts.getObjectById(d.getTableId()).getMetadataJson().getJSONArray("columns");
         for (int i = 0; i < types.length; i++) assertEquals(types[i], saved.getJSONObject(i).getString("fieldType"));
-        ddl("insert into ALL_TYPES(COL_1, COL_12, COL_13, COL_15, COL_16, COL_17) values('first', 'file-id', 'ACTIVE', X'0102', X'0304', '{\"x\":1}')");
+        ddl("insert into ALL_TYPES(COL_1, COL_2, COL_4, COL_6, COL_7, COL_8, COL_9, COL_10, COL_11, COL_12, COL_13, COL_14, COL_15, COL_16, COL_17)"
+                + " values('first', 123, 1.125, 9.875, 9007199254740991, 'T', DATE '2026-10-02', TIMESTAMP '2026-10-02 12:34:56',"
+                + " TIMESTAMP '2026-10-02 12:34:56.123456', 'file-id', 'ACTIVE', '" + "long-text-".repeat(80) + "', X'0102', X'0304', '{\"x\":1}')");
         ddl("insert into ALL_TYPES(COL_1) values('second')");
-        try (Statement statement = physical.createStatement(); ResultSet rows = statement.executeQuery("select ID, COL_3, COL_5, COL_15, COL_17 from ALL_TYPES order by ID")) {
+        try (Statement statement = physical.createStatement(); ResultSet rows = statement.executeQuery("select * from ALL_TYPES order by ID")) {
             assertTrue(rows.next()); assertEquals(1, rows.getLong("ID"));
+            assertEquals("first", rows.getString("COL_1")); assertEquals(123, rows.getInt("COL_2"));
             assertEquals(new java.math.BigDecimal("1.2500"), rows.getBigDecimal("COL_3"));
+            assertEquals(1.125, rows.getDouble("COL_4")); assertEquals(9.875, rows.getDouble("COL_6"));
             assertEquals(new java.math.BigDecimal("2.0000"), rows.getBigDecimal("COL_5"));
+            assertEquals(9007199254740991L, rows.getLong("COL_7")); assertEquals("T", rows.getString("COL_8"));
+            assertEquals(java.sql.Date.valueOf("2026-10-02"), rows.getDate("COL_9"));
+            assertEquals(java.sql.Timestamp.valueOf("2026-10-02 12:34:56"), rows.getTimestamp("COL_10"));
+            assertEquals(java.sql.Timestamp.valueOf("2026-10-02 12:34:56.123456"), rows.getTimestamp("COL_11"));
+            assertEquals("file-id", rows.getString("COL_12")); assertEquals("ACTIVE", rows.getString("COL_13"));
+            assertEquals("long-text-".repeat(80), rows.getString("COL_14"));
             assertArrayEquals(new byte[]{1, 2}, rows.getBytes("COL_15")); assertEquals("{\"x\":1}", rows.getString("COL_17"));
-            assertTrue(rows.next()); assertEquals(2, rows.getLong("ID")); assertFalse(rows.next());
+            assertArrayEquals(new byte[]{3, 4}, rows.getBytes("COL_16"));
+            assertTrue(rows.next()); assertEquals(2, rows.getLong("ID"));
+            for (int index : new int[]{2, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17}) assertNull(rows.getObject("COL_" + index));
+            assertFalse(rows.next());
         }
+        assertThrows(java.sql.SQLException.class, () -> ddl("insert into ALL_TYPES(COL_1) values('" + "x".repeat(33) + "')"));
+        assertThrows(java.sql.SQLException.class, () -> ddl("insert into ALL_TYPES(COL_12) values('" + "x".repeat(65) + "')"));
         reverse("ALL_TYPES");
         formal = meta.getObjectWithReferences(formal.getTableId());
         for (int i = 0; i < types.length; i++) assertEquals(types[i], formal.findFieldByColumn(i == 0 ? "ID" : "COL_" + i).getFieldType());
@@ -845,18 +860,95 @@ class MetadataLayersH2Test {
         assertTrue(design.previewPublish(d.getTableId()).getJSONArray("sql").isEmpty());
     }
 
-    @Test void changingToAndFromIdentityUsesNativeDdlAndPreservesExistingRows() throws Exception {
+    @Test void publishingAllTypesWithPageDefaultsConvergesAfterStrictPhysicalReadback() throws Exception {
+        String[] types = {FieldType.IDENTITY, FieldType.STRING, FieldType.INTEGER, FieldType.NUMBER,
+                FieldType.FLOAT, FieldType.MONEY, FieldType.DOUBLE, FieldType.LONG, FieldType.BOOLEAN,
+                FieldType.DATE, FieldType.DATETIME, FieldType.TIMESTAMP, FieldType.FILE_ID, FieldType.ENUM_NAME,
+                FieldType.TEXT, FieldType.BYTE_ARRAY, FieldType.FILE, FieldType.JSON_OBJECT};
+        String[] names = {"ID", "STRING_VALUE", "INTEGER_VALUE", "DECIMAL_VALUE", "FLOAT_VALUE", "MONEY_VALUE",
+                "DOUBLE_VALUE", "LONG_VALUE", "BOOLEAN_VALUE", "DATE_VALUE", "DATETIME_VALUE", "TIMESTAMP_VALUE",
+                "FILE_ID_VALUE", "ENUM_VALUE", "TEXT_VALUE", "BYTES_VALUE", "FILE_VALUE", "OBJECT_VALUE"};
+        String[] defaults = {"", "'类型验证'", "42", "123.4500", "1.25", "12.3400", "2.5", "9007199254740991",
+                "'T'", "DATE '2026-10-02'", "CURRENT_TIMESTAMP", "TIMESTAMP '2026-10-02 08:20:00'",
+                "'FILE_20261002'", "'OPEN'", "'大文本类型验证'", "", "", "'{\"type\":\"object\",\"count\":2}'"};
+        TableStruct d = draft("PAGE_DEFAULT_TYPES"); String baseline = d.getDraftFingerprint();
+        JSONArray definitions = new JSONArray();
+        for (int i = 0; i < types.length; i++) {
+            int length = i == 1 ? 100 : i == 3 ? 20 : i == 5 ? 24 : i == 12 || i == 13 ? 64 : 0;
+            definitions.add(JSONObject.of("columnName", names[i], "fieldLabelName", types[i] + "字段类型验收",
+                    "fieldType", types[i], "maxLength", length, "scale", i == 3 || i == 5 ? 4 : 0,
+                    "primaryKey", i == 0, "mandatory", i == 0 || i == 1, "defaultValue", defaults[i],
+                    "columnComment", "", "index", i + 1));
+        }
+        d.setMetadataJson(JSONObject.of("columns", definitions, "orm", JSONObject.of("deleteTagField", "BOOLEAN_VALUE=F",
+                "checkVersionField", "INTEGER_VALUE", "fulltextSearch", "F", "writeOptLog", "T")));
+        d.setTableLabelName("全部字段类型及identity验证");
+        d.setTableComment("20261002字段类型与外部改类型专用；保留业务配置及两行数据");
+        design.updateTableStruct(d, baseline);
+        JSONObject preview = design.previewPublish(d.getTableId());
+        net.locode.platform.system.po.UserInfo user = new net.locode.platform.system.po.UserInfo(); user.setUserCode("tester");
+        var result = design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), user);
+        JSONObject strict = reverse.verifyRealTable(resource.getServiceId(), d.getTableName());
+        assertEquals(18, strict.getJSONArray("columns").size());
+        MetaTable formal = meta.getObjectWithReferences(meta.getMetaTableByName(resource.getServiceId(), d.getTableName()).getTableId());
+        assertEquals(0, result.getCode(), JSON.toJSONString(result)
+                + " pending=" + TableStructureState.canonical(d.toTableInfo(resource.getDBType()), null, resource.getDBType(), false)
+                + " actual=" + TableStructureState.canonical(formal, null, resource.getDBType(), true)
+                + " sql=" + design.makePublishSqlList(d.getTableId()));
+        ddl("insert into PAGE_DEFAULT_TYPES default values");
+        try (Statement statement = physical.createStatement(); ResultSet rows = statement.executeQuery("select * from PAGE_DEFAULT_TYPES")) {
+            assertTrue(rows.next()); assertEquals(1, rows.getLong("ID")); assertEquals("类型验证", rows.getString("STRING_VALUE"));
+            assertEquals("大文本类型验证", rows.getString("TEXT_VALUE"));
+            assertEquals(new java.math.BigDecimal("123.4500"), rows.getBigDecimal("DECIMAL_VALUE"));
+            assertEquals(1.25, rows.getDouble("FLOAT_VALUE")); assertEquals(new java.math.BigDecimal("12.3400"), rows.getBigDecimal("MONEY_VALUE"));
+            assertEquals(9007199254740991L, rows.getLong("LONG_VALUE"));
+            assertEquals(java.sql.Date.valueOf("2026-10-02"), rows.getDate("DATE_VALUE"));
+            assertEquals(java.sql.Timestamp.valueOf("2026-10-02 08:20:00"), rows.getTimestamp("TIMESTAMP_VALUE"));
+            assertEquals("{\"type\":\"object\",\"count\":2}", rows.getString("OBJECT_VALUE")); assertFalse(rows.next());
+        }
+        assertEquals("S", batch.status(drafts.getObjectById(d.getTableId())));
+        assertTrue(design.previewPublish(d.getTableId()).getJSONArray("sql").isEmpty());
+        d = drafts.getObjectById(d.getTableId()); baseline = d.getDraftFingerprint();
+        d.getMetadataJson().getJSONArray("columns").getJSONObject(14).put("defaultValue", "'新的大文本类型验证'");
+        design.updateTableStruct(d, baseline);
+        preview = design.previewPublish(d.getTableId());
+        assertEquals(JSONArray.of("alter table PAGE_DEFAULT_TYPES alter column TEXT_VALUE set default '新的大文本类型验证'"),
+                preview.getJSONArray("sql"));
+        assertEquals(0, design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), user).getCode());
+        ddl("insert into PAGE_DEFAULT_TYPES default values");
+        try (Statement statement = physical.createStatement(); ResultSet rows = statement.executeQuery("select ID, TEXT_VALUE from PAGE_DEFAULT_TYPES order by ID")) {
+            assertTrue(rows.next()); assertEquals(1, rows.getLong("ID")); assertEquals("大文本类型验证", rows.getString("TEXT_VALUE"));
+            assertTrue(rows.next()); assertEquals(2, rows.getLong("ID")); assertEquals("新的大文本类型验证", rows.getString("TEXT_VALUE"));
+            assertFalse(rows.next());
+        }
+        assertEquals("S", batch.status(drafts.getObjectById(d.getTableId())));
+        assertTrue(design.previewPublish(d.getTableId()).getJSONArray("sql").isEmpty());
+    }
+
+    @Test void externalIdentityChangesReverseAndExplicitAdoptionPreserveExistingRows() throws Exception {
         ddl("create table IDENTITY_CHANGE (ID bigint primary key, NAME varchar(40))");
         ddl("insert into IDENTITY_CHANGE values(42, 'existing')");
         TableStruct d = draft("IDENTITY_CHANGE"); reverse("IDENTITY_CHANGE");
         batch.revert(batch.previewRevert(JSONArray.of(ref(d)), "tester"), "tester");
         net.locode.platform.system.po.UserInfo user = new net.locode.platform.system.po.UserInfo(); user.setUserCode("tester");
         for (String type : new String[]{FieldType.IDENTITY, FieldType.LONG}) {
-            d = drafts.getObjectById(d.getTableId()); String baseline = d.getDraftFingerprint();
+            String tableId = d.getTableId();
+            String definition = drafts.getObjectById(tableId).getMetadataJson().toJSONString();
+            ddl("alter table IDENTITY_CHANGE alter column ID " + (FieldType.IDENTITY.equals(type)
+                    ? "bigint generated by default as identity" : "drop identity"));
+            assertThrows(ObjectException.class, () -> design.previewPublish(tableId));
+            reverse("IDENTITY_CHANGE");
+            assertEquals(definition, drafts.getObjectById(tableId).getMetadataJson().toJSONString());
+            assertThrows(UnsupportedOperationException.class, () -> design.previewPublish(tableId));
+            d = drafts.getObjectById(tableId); String baseline = d.getDraftFingerprint();
+            d.setTableComment("saved after external identity change");
+            design.updateTableStruct(d, baseline);
+            assertEquals(definition, drafts.getObjectById(tableId).getMetadataJson().toJSONString());
+            d = drafts.getObjectById(tableId); baseline = d.getDraftFingerprint();
             d.getMetadataJson().getJSONArray("columns").getJSONObject(0).put("fieldType", type);
             design.updateTableStruct(d, baseline);
             JSONObject preview = design.previewPublish(d.getTableId());
-            assertTrue(preview.getJSONArray("sql").stream().noneMatch(x -> x.toString().toLowerCase().contains("rename column")), preview.toJSONString());
+            assertTrue(preview.getJSONArray("sql").isEmpty(), preview.toJSONString());
             var result = design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), user);
             assertEquals(0, result.getCode(), JSON.toJSONString(result));
             assertEquals("S", batch.status(drafts.getObjectById(d.getTableId())));
@@ -873,6 +965,156 @@ class MetadataLayersH2Test {
         try (Statement statement = physical.createStatement(); ResultSet rows = statement.executeQuery("select NAME from IDENTITY_CHANGE where ID=42")) {
             assertTrue(rows.next()); assertEquals("existing", rows.getString(1));
         }
+    }
+
+    @Test void identityNormalizesMandatoryWithoutClaimingAnotherPrimaryKey() throws Exception {
+        TableStruct d = draft("IDENTITY_NULLABILITY");
+        String baseline = d.getDraftFingerprint();
+        d.getMetadataJson().getJSONArray("columns").add(JSONObject.of("columnName", "SEQ",
+                "fieldType", FieldType.IDENTITY, "mandatory", false, "primaryKey", false));
+        design.updateTableStruct(d, baseline);
+        JSONObject saved = drafts.getObjectById(d.getTableId()).getMetadataJson().getJSONArray("columns").getJSONObject(1);
+        assertTrue(saved.getBooleanValue("mandatory"), "identity is intrinsically non-null");
+        assertFalse(saved.getBooleanValue("primaryKey"), "identity must not add a primary key");
+        JSONObject preview = design.previewPublish(d.getTableId());
+        net.locode.platform.system.po.UserInfo user = new net.locode.platform.system.po.UserInfo(); user.setUserCode("tester");
+        assertEquals(0, design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), user).getCode());
+        ddl("insert into IDENTITY_NULLABILITY(ID) values(10), (20)");
+        try (Statement statement = physical.createStatement(); ResultSet rows = statement.executeQuery("select ID, SEQ from IDENTITY_NULLABILITY order by ID")) {
+            assertTrue(rows.next()); assertEquals(10, rows.getLong("ID")); assertEquals(1, rows.getLong("SEQ"));
+            assertTrue(rows.next()); assertEquals(20, rows.getLong("ID")); assertEquals(2, rows.getLong("SEQ")); assertFalse(rows.next());
+        }
+        var actual = reverse.getRealTableWithColumns(resource.getServiceId(), d.getTableName()).findFieldByColumn("SEQ");
+        assertEquals(FieldType.IDENTITY, actual.getFieldType()); assertTrue(actual.isMandatory()); assertFalse(actual.isPrimaryKey());
+        assertThrows(java.sql.SQLException.class, () -> ddl("insert into IDENTITY_NULLABILITY(ID, SEQ) values(30, null)"));
+        assertEquals("S", batch.status(drafts.getObjectById(d.getTableId())));
+        assertTrue(design.previewPublish(d.getTableId()).getJSONArray("sql").isEmpty());
+    }
+
+    @Test void unsupportedFieldTypesRejectDraftWritesAndSqlProjectionWithoutPhysicalChanges() throws Exception {
+        int index = 0;
+        for (String type : new String[]{FieldType.OBJECT_LIST, FieldType.VOID, "unsupported_custom"}) {
+            TableStruct existing = draft("UNSUPPORTED_TYPE_" + ++index);
+            String definition = existing.getMetadataJson().toJSONString();
+            existing.getMetadataJson().getJSONArray("columns").getJSONObject(0).put("fieldType", type);
+            assertThrows(ObjectException.class, () -> design.updateTableStruct(existing,
+                    drafts.getObjectById(existing.getTableId()).getDraftFingerprint()));
+            assertThrows(ObjectException.class, () -> existing.toTableInfo(resource.getDBType()));
+            assertEquals(definition, drafts.getObjectById(existing.getTableId()).getMetadataJson().toJSONString());
+            assertNull(reverse.getRealTableWithColumns(resource.getServiceId(), existing.getTableName()));
+            TableStruct candidate = JSON.parseObject(JSON.toJSONString(existing), TableStruct.class);
+            candidate.setTableId("unsupported-new-" + index); candidate.setTableName("UNSUPPORTED_NEW_" + index);
+            assertThrows(ObjectException.class, () -> design.saveTableStruct(candidate));
+            assertNull(drafts.getObjectById(candidate.getTableId()));
+            assertNull(reverse.getRealTableWithColumns(resource.getServiceId(), candidate.getTableName()));
+        }
+    }
+
+    @Test void boundedBinaryLengthDriftIsDetectedAndNativeBlobRestorationPreservesData() throws Exception {
+        ddl("create table BINARY_LENGTH_DRIFT (ID bigint primary key, PAYLOAD varbinary(16))");
+        ddl("insert into BINARY_LENGTH_DRIFT values(1, X'0102')");
+        assertThrows(java.sql.SQLException.class, () -> ddl("insert into BINARY_LENGTH_DRIFT values(2, X'" + "01".repeat(32) + "')"));
+        TableStruct d = draft("BINARY_LENGTH_DRIFT"); MetaTable formal = reverse(d.getTableName());
+        batch.revert(batch.previewRevert(JSONArray.of(ref(d)), "tester"), "tester");
+        formal = meta.getObjectWithReferences(formal.getTableId());
+        String body = drafts.getObjectById(d.getTableId()).getMetadataJson().toJSONString();
+        ddl("alter table BINARY_LENGTH_DRIFT alter column PAYLOAD set data type varbinary(64)");
+        ddl("insert into BINARY_LENGTH_DRIFT values(2, X'" + "01".repeat(32) + "')");
+        var physicalTable = reverse.getRealTableWithColumns(resource.getServiceId(), d.getTableName());
+        assertEquals(64, physicalTable.findFieldByColumn("PAYLOAD").getMaxLength());
+        assertNotEquals(TableStructureState.physical(formal, resource.getDBType()), TableStructureState.physical(physicalTable, resource.getDBType()));
+        assertThrows(ObjectException.class, () -> design.previewPublish(d.getTableId()));
+        reverse(d.getTableName());
+        assertEquals(body, drafts.getObjectById(d.getTableId()).getMetadataJson().toJSONString());
+        assertEquals("W", batch.status(drafts.getObjectById(d.getTableId())));
+        JSONObject preview = design.previewPublish(d.getTableId());
+        assertTrue(preview.getJSONArray("sql").stream().anyMatch(x -> x.toString().toLowerCase().contains("alter column payload set data type blob")), preview::toJSONString);
+        net.locode.platform.system.po.UserInfo user = new net.locode.platform.system.po.UserInfo(); user.setUserCode("tester");
+        assertEquals(0, design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), user).getCode());
+        assertEquals("BINARY LARGE OBJECT", reverse.getRealTableWithColumns(resource.getServiceId(), d.getTableName()).findFieldByColumn("PAYLOAD").getColumnType());
+        try (Statement statement = physical.createStatement(); ResultSet rows = statement.executeQuery("select ID, PAYLOAD from BINARY_LENGTH_DRIFT order by ID")) {
+            assertTrue(rows.next()); assertEquals(1, rows.getLong("ID")); assertArrayEquals(new byte[]{1, 2}, rows.getBytes("PAYLOAD"));
+            assertTrue(rows.next()); assertEquals(2, rows.getLong("ID")); assertEquals(32, rows.getBytes("PAYLOAD").length);
+            for (byte value : rows.getBytes("PAYLOAD")) assertEquals(1, value);
+            assertFalse(rows.next());
+        }
+        assertEquals("S", batch.status(drafts.getObjectById(d.getTableId())));
+        assertTrue(design.previewPublish(d.getTableId()).getJSONArray("sql").isEmpty());
+    }
+
+    @Test void externalTypeChangesReverseSaveAndRestorePreserveRowsConfigurationAndUnselectedTarget() throws Exception {
+        for (String name : new String[]{"TYPE_SELECTED", "TYPE_UNSELECTED"}) {
+            ddl("create table " + name + " (ID bigint primary key, AMOUNT decimal(12,2) default 1.25 not null, NAME varchar(24) default 'Mixed')");
+            ddl("create unique index UX_" + name + "_NAME on " + name + "(NAME)");
+            ddl("insert into " + name + " values(42, 7.25, 'preserved')");
+            TableStruct d = draft(name); reverse(name);
+            batch.revert(batch.previewRevert(JSONArray.of(ref(d)), "tester"), "tester");
+            d = drafts.getObjectById(d.getTableId()); String baseline = d.getDraftFingerprint();
+            d.setTableComment("business table description");
+            d.getMetadataJson().put("orm", JSONObject.of("deleteTagField", "", "checkVersionField", "", "fulltextSearch", "F", "writeOptLog", "F"));
+            JSONObject amount = d.getMetadataJson().getJSONArray("columns").stream().map(x -> (JSONObject) x)
+                    .filter(x -> "AMOUNT".equals(x.getString("columnName"))).findFirst().orElseThrow();
+            amount.put("fieldLabelName", "Business amount"); amount.put("referenceType", "1"); amount.put("referenceData", "amount_dictionary");
+            design.updateTableStruct(d, baseline);
+            JSONObject preview = design.previewPublish(d.getTableId());
+            net.locode.platform.system.po.UserInfo user = new net.locode.platform.system.po.UserInfo(); user.setUserCode("tester");
+            assertEquals(0, design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), user).getCode());
+        }
+        TableStruct selected = drafts.getTableByName(resource.getServiceId(), "TYPE_SELECTED");
+        String selectedId = selected.getTableId();
+        TableStruct unselected = drafts.getTableByName(resource.getServiceId(), "TYPE_UNSELECTED");
+        String selectedBody = selected.getMetadataJson().toJSONString(), unselectedBody = unselected.getMetadataJson().toJSONString();
+        MetaTable selectedMeta = meta.getObjectWithReferences(meta.getMetaTableByName(resource.getServiceId(), selected.getTableName()).getTableId());
+        String unselectedMeta = TableStructureState.snapshot(meta.getObjectWithReferences(meta.getMetaTableByName(resource.getServiceId(), unselected.getTableName()).getTableId())).toJSONString();
+        for (String name : new String[]{selected.getTableName(), unselected.getTableName()}) {
+            ddl("alter table " + name + " alter column ID set data type integer");
+            ddl("alter table " + name + " alter column AMOUNT set data type decimal(18,4)");
+            ddl("alter table " + name + " alter column NAME set data type varchar(80)");
+        }
+        assertThrows(ObjectException.class, () -> design.previewPublish(selectedId));
+        assertNotEquals(TableStructureState.physical(selectedMeta, resource.getDBType()),
+                TableStructureState.physical(reverse.getRealTableWithColumns(resource.getServiceId(), selected.getTableName()), resource.getDBType()));
+        reverse(selected.getTableName());
+        MetaTable reversed = meta.getObjectWithReferences(selectedMeta.getTableId());
+        assertEquals(selectedMeta.getTableId(), reversed.getTableId());
+        assertEquals(FieldType.INTEGER, reversed.findFieldByColumn("ID").getFieldType());
+        assertEquals(18, reversed.findFieldByColumn("AMOUNT").getMaxLength()); assertEquals(4, reversed.findFieldByColumn("AMOUNT").getScale());
+        assertEquals(80, reversed.findFieldByColumn("NAME").getMaxLength());
+        assertEquals("Business amount", reversed.findFieldByColumn("AMOUNT").getFieldLabelName());
+        assertEquals("amount_dictionary", reversed.findFieldByColumn("AMOUNT").getReferenceData());
+        assertEquals(selectedBody, drafts.getObjectById(selected.getTableId()).getMetadataJson().toJSONString());
+        assertEquals(unselectedBody, drafts.getObjectById(unselected.getTableId()).getMetadataJson().toJSONString());
+        assertEquals(unselectedMeta, TableStructureState.snapshot(meta.getObjectWithReferences(meta.getMetaTableByName(resource.getServiceId(), unselected.getTableName()).getTableId())).toJSONString());
+        selected = drafts.getObjectById(selected.getTableId()); String baseline = selected.getDraftFingerprint();
+        selected.setTableComment("business description saved after external type change"); design.updateTableStruct(selected, baseline);
+        JSONObject preview = design.previewPublish(selected.getTableId());
+        assertEquals(3, preview.getJSONArray("sql").stream().filter(x -> x.toString().toLowerCase().contains("set data type")).count(), preview::toJSONString);
+        assertTrue(preview.getJSONArray("sql").stream().noneMatch(x -> x.toString().toLowerCase().matches(".*(drop column|rename column|drop table).*")), preview::toJSONString);
+        net.locode.platform.system.po.UserInfo user = new net.locode.platform.system.po.UserInfo(); user.setUserCode("tester");
+        assertEquals(0, design.publishReviewed(selected.getTableId(), preview.getString("fingerprint"), user).getCode());
+        MetaTable restored = meta.getObjectWithReferences(selectedMeta.getTableId());
+        assertEquals(FieldType.LONG, restored.findFieldByColumn("ID").getFieldType());
+        assertTrue(restored.findFieldByColumn("ID").isPrimaryKey()); assertTrue(restored.findFieldByColumn("ID").isMandatory());
+        assertEquals(12, restored.findFieldByColumn("AMOUNT").getMaxLength()); assertEquals(2, restored.findFieldByColumn("AMOUNT").getScale());
+        assertEquals(24, restored.findFieldByColumn("NAME").getMaxLength());
+        assertEquals("amount_dictionary", restored.findFieldByColumn("AMOUNT").getReferenceData());
+        assertEquals("business description saved after external type change", restored.getTableComment());
+        assertEquals("F", restored.getFulltextSearch()); assertEquals("F", restored.getWriteOptLog());
+        assertEquals("", restored.getDeleteTagField()); assertEquals("", restored.getCheckVersionField());
+        assertTrue(batch.captureTable(resource.getServiceId(), selected.getTableName()).getJSONArray("indexes").stream()
+                .anyMatch(x -> "UX_TYPE_SELECTED_NAME".equals(((JSONObject) x).getString("indexName"))));
+        for (String name : new String[]{selected.getTableName(), unselected.getTableName()}) {
+            try (Statement statement = physical.createStatement(); ResultSet rows = statement.executeQuery("select ID, AMOUNT, NAME from " + name)) {
+                assertTrue(rows.next()); assertEquals(42, rows.getLong("ID")); assertEquals(0, new java.math.BigDecimal("7.25").compareTo(rows.getBigDecimal("AMOUNT")));
+                assertEquals("preserved", rows.getString("NAME")); assertFalse(rows.next());
+            }
+        }
+        assertEquals("S", batch.status(drafts.getObjectById(selected.getTableId())));
+        assertTrue(design.previewPublish(selected.getTableId()).getJSONArray("sql").isEmpty());
+        assertEquals(FieldType.INTEGER, reverse.getRealTableWithColumns(resource.getServiceId(), unselected.getTableName()).findFieldByColumn("ID").getFieldType());
+        assertThrows(ObjectException.class, () -> design.previewPublish(unselected.getTableId()));
+        assertThrows(java.sql.SQLException.class, () -> ddl("insert into TYPE_SELECTED values(42, 9.25, 'new-name')"));
+        assertThrows(java.sql.SQLException.class, () -> ddl("insert into TYPE_SELECTED values(43, 9.25, 'preserved')"));
     }
 
     @Test void changingPrimaryKeyTypePreservesRowsAndIndexes() throws Exception {

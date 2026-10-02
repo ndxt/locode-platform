@@ -41,8 +41,8 @@ Live draft table tools accept complete column lists using table-structure fields
 - `fieldType`: use exactly one supported logical code: `identity`, `string`, `integer`, `decimal`, `float`, `money`, `double`, `long`, `boolean`, `date`, `datetime`, `timestamp`, `fileId`, `enum`, `text`, `bytes`, `file`, `object`. `NUMBER` is a Java constant whose value is `decimal`; do not send `number`. Stream aliases reuse `bytes`/`text`. `list` is not supported. Keep logical codes distinct from the physical SQL type shown by JDBC.
 - `maxLength`: length where meaningful.
 - `scale`: digits after the decimal point where meaningful; `maxLength` supplies total precision for `decimal`. `money` uses the fixed-point mapping (24,4). Use `identity` for auto-increment fields; do not add database-specific attributes or a conflicting separate auto-increment flag.
-- `primaryKey`: boolean.
-- `mandatory`: boolean.
+- `primaryKey`: boolean, chosen independently from `fieldType`. `identity` does not imply a primary key; follow the current target database restrictions (SQLite requires the sole primary key, MySQL requires an index).
+- `mandatory`: boolean. Set it to `true` for `identity`: native identity columns are non-null, and draft saves normalize this intrinsic constraint.
 - `defaultValue`: optional string/default literal.
 - `columnComment`: business remark.
 - `index`: display/order number.
@@ -93,6 +93,9 @@ Each offline column follows `ColumnDef`:
 - `fieldLabelName`: optional user-facing label.
 - `comment`: optional business description.
 - `isPrimaryKey`, `isForeignKey`, `notNull`, `autoIncrement`, `defaultValue`.
+
+For `identity`, set `notNull: true` and derive `autoIncrement: true` from the type. Keep `isPrimaryKey` independent and do not supply a default value. Changing an existing column into or out of identity is unsupported by the current DDL contract; review an external identity change before adopting the physical definition into the draft.
+
 - `syncState`: optional `added`, `modified`, `deleted`, or `synced`.
 
 `data.tableName` and column `name` follow `[A-Z][A-Z0-9_]*`. `name` is not the PageSchema/API payload field key. Use `propertyName` for generated page fields and API payload fields; do not uppercase it.

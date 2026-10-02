@@ -118,9 +118,10 @@ const TYPE_ALIASES = new Map<string, string>([
   ['NCLOB', 'TEXT'],
   ['CHARACTER LARGE OBJECT', 'TEXT'],
   ['LONGTEXT', 'TEXT'],
-  ['BINARY VARYING', 'BLOB'],
-  ['VARBINARY', 'BLOB'],
+  ['BINARY VARYING', 'VARBINARY'],
   ['BINARY LARGE OBJECT', 'BLOB'],
+  ['BYTEA', 'BLOB'],
+  ['DATETIME2', 'TIMESTAMP'],
 ]);
 
 const VARIABLE_LENGTH_TYPES = new Set(['VARCHAR', 'NVARCHAR', 'VARBINARY']);
@@ -236,11 +237,14 @@ function resolveComparisonTypeParts(
   column: ColumnTypeLike,
   databaseType?: DatabaseType,
 ): NormalizedColumnType {
-  const logical = DATABASE_FIELD_TYPES.find(
-    (value) => value.toUpperCase() === column.type.trim().toUpperCase(),
-  );
-  if (!logical || !databaseType || databaseType === 'generic')
-    return resolveDisplayTypeParts(column);
+  const logical = DATABASE_FIELD_TYPES.find((value) => value === column.type.trim());
+  if (!logical || !databaseType || databaseType === 'generic') {
+    const parts = resolveDisplayTypeParts(column);
+    if (databaseType === 'sqlserver' && parts.base === 'VARBINARY' && parts.args[0] === 'MAX') {
+      return { ...parts, args: ['2147483647'] };
+    }
+    return parts;
+  }
   const oracle = databaseType === 'oracle';
   const sqlserver = databaseType === 'sqlserver';
   let type: string;
@@ -256,7 +260,6 @@ function resolveComparisonTypeParts(
       length = length && length > 0 ? length : 24;
       break;
     case 'money':
-      if (databaseType === 'postgresql') return { base: 'MONEY', args: [] };
       type = 'DECIMAL';
       length = 24;
       scale = 4;
@@ -268,7 +271,7 @@ function resolveComparisonTypeParts(
       scale = undefined;
       break;
     case 'boolean':
-      type = 'VARCHAR';
+      type = databaseType === 'postgresql' ? 'CHAR' : 'VARCHAR';
       length = 1;
       scale = undefined;
       break;
@@ -280,7 +283,7 @@ function resolveComparisonTypeParts(
           ? 'INT'
           : 'BIGINT';
       if (oracle) {
-        length = 18;
+        length = 19;
         scale = 0;
       }
       break;
@@ -318,7 +321,8 @@ function resolveComparisonTypeParts(
       break;
     case 'bytes':
     case 'file':
-      type = 'BLOB';
+      type = sqlserver ? 'VARBINARY' : 'BLOB';
+      if (sqlserver) length = 2147483647;
       break;
   }
   const parts = resolveDisplayTypeParts({
@@ -562,17 +566,6 @@ function resolveComparePresentation(
   };
 }
 
-function isVarcharOneType(type: NormalizedColumnType) {
-  return type.base === 'VARCHAR' && type.args.length === 1 && type.args[0] === '1';
-}
-
-function isCharOneType(type: NormalizedColumnType) {
-  return (
-    type.base === 'CHAR' &&
-    (type.args.length === 0 || (type.args.length === 1 && type.args[0] === '1'))
-  );
-}
-
 function canTreatTypeArgumentsAsOptional(base: string) {
   return !DECIMAL_TYPES.has(base);
 }
@@ -633,10 +626,7 @@ function areColumnTypesEquivalent(
   ) {
     return true;
   }
-  return (
-    (isVarcharOneType(left) && isCharOneType(right)) ||
-    (isCharOneType(left) && isVarcharOneType(right))
-  );
+  return false;
 }
 
 function areDraftMetadataColumnTypesEquivalent(

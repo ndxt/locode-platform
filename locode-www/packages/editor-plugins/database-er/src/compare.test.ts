@@ -745,7 +745,7 @@ describe('database compare helpers', () => {
     );
   });
 
-  it('treats VARCHAR(1) and CHAR as equivalent column types', () => {
+  it('keeps VARCHAR(1) and CHAR physical definitions distinct', () => {
     const document = {
       ...createEmptyDatabaseDocument('demo'),
       nodes: [
@@ -805,16 +805,16 @@ describe('database compare helpers', () => {
     const usersTable = compareResult.tables.find((table) => table.tableName === 'USERS');
 
     expect(physicalDrift).toMatchObject({
-      driftedTableCount: 0,
-      driftedColumnCount: 0,
+      driftedTableCount: 1,
+      driftedColumnCount: 1,
     });
     expect(usersTable).toMatchObject({
-      status: 'synced',
+      status: 'different',
     });
     expect(usersTable?.physicalDriftStatus).toBeUndefined();
     expect(usersTable?.columns[0]).toMatchObject({
       columnName: 'STATUS',
-      status: 'synced',
+      status: 'different',
     });
   });
 

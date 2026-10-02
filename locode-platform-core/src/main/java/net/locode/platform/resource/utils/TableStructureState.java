@@ -57,8 +57,18 @@ public final class TableStructureState {
     public static boolean sameDatabaseType(TableField left, TableField right, DBType dbType) {
         String type = physicalFieldType(left, dbType);
         if (!Objects.equals(type, physicalFieldType(right, dbType))) return false;
-        return !FieldType.precisionMatters(type) || Objects.equals(left.getMaxLength(), right.getMaxLength())
+        boolean boundedBinary = boundedBinary(left, dbType);
+        if (boundedBinary != boundedBinary(right, dbType)) return false;
+        return !(FieldType.precisionMatters(type) || boundedBinary) || Objects.equals(left.getMaxLength(), right.getMaxLength())
                 && Objects.equals(left.getScale(), right.getScale());
+    }
+
+    private static boolean boundedBinary(TableField field, DBType dbType) {
+        String type = key(field.getColumnType());
+        if (type.matches(".*\\(\\s*MAX\\s*\\).*")) return false;
+        if (dbType == DBType.SqlServer && Objects.equals(field.getMaxLength(), Integer.MAX_VALUE)) return false;
+        return Set.of("BINARY", "VARBINARY", "BINARY VARYING")
+                .contains(type.replaceFirst("\\(.*\\)", "").trim());
     }
 
     public static String hash(Object object) {
@@ -149,7 +159,7 @@ public final class TableStructureState {
             if (fieldType == null) item.remove("fieldType"); else item.put("fieldType", fieldType);
             // 定长类型的长度与标度不参与结构对比（与 DDLUtils 的差异判据保持同一规则）：
             // 驱动报告的 COLUMN_SIZE 与设计侧缺省长度不一致，会让发布状态永远无法收敛。
-            if (FieldType.precisionMatters(column.getFieldType())) {
+            if (FieldType.precisionMatters(column.getFieldType()) || boundedBinary(column, dbType)) {
                 if (item.get("columnLength") == null) item.put("columnLength", 0);
                 if (item.get("scale") == null) item.put("scale", 0);
             } else {
@@ -196,7 +206,7 @@ public final class TableStructureState {
                     "type", type,
                     "mandatory", field.isMandatory(), "primaryKey", field.isPrimaryKey(),
                     "default", TableDdlDefaults.normalizeDefaultValue(field.getDefaultValue(), type, dbType, true));
-            if (FieldType.precisionMatters(type)) {
+            if (FieldType.precisionMatters(type) || boundedBinary(field, dbType)) {
                 column.put("length", field.getMaxLength() == null ? 0 : field.getMaxLength());
                 column.put("scale", field.getScale() == null ? 0 : field.getScale());
             }

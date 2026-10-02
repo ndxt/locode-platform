@@ -163,7 +163,10 @@ describe('TableManager', () => {
       );
       const column = save.mock.calls[0]![1][0];
       expect(column.autoIncrement).toBe(fieldType === 'identity');
-      if (fieldType === 'identity') expect(column.isPrimaryKey).toBe(true);
+      if (fieldType === 'identity') {
+        expect(column.isPrimaryKey).toBe(false);
+        expect(column.notNull).toBe(true);
+      }
       if (fieldType === 'money') expect(column).toMatchObject({ length: 24, scale: 4 });
       if (fieldType === 'fileId' || fieldType === 'enum')
         expect(column).toMatchObject({ length: 64 });
@@ -177,6 +180,60 @@ describe('TableManager', () => {
       }
     },
   );
+
+  it('identity keeps an independent primary key choice and intrinsic non-null state', async () => {
+    const documentNode: TableNode = {
+      id: 'identity-non-primary',
+      type: 'table',
+      position: { x: 0, y: 0 },
+      data: {
+        tableName: 'IDENTITY_TEST',
+        draftFingerprint: 'opened',
+        columns: [{ name: 'SEQUENCE', type: 'identity', fieldType: 'identity' }],
+      },
+    };
+    const displayNode: DisplayTableNode = {
+      ...documentNode,
+      data: {
+        ...documentNode.data,
+        columns: documentNode.data.columns.map((column) => ({
+          ...column,
+          schemaStatus: 'different',
+          displayStatus: 'local_only',
+          compareKind: 'draft_only',
+        })),
+        schemaStatus: 'different',
+        displayStatus: 'local_only',
+        compareKind: 'draft_only',
+        statusOrigin: 'both',
+      },
+    };
+    const save = vi.fn();
+    render(
+      <TableManager
+        documentNode={documentNode}
+        displayNode={displayNode}
+        onClose={() => {}}
+        onUpdateColumns={() => {}}
+        onUpdateTableName={() => {}}
+        onSaveColumns={save}
+      />,
+    );
+    const row = screen.getByText('SEQUENCE').closest('[role="row"]')! as HTMLElement;
+    const [primaryKey, notNull, autoIncrement] = within(row).getAllByRole('checkbox');
+    expect(primaryKey).toBeEnabled();
+    expect(primaryKey).not.toBeChecked();
+    expect(notNull).toBeChecked();
+    expect(notNull).toBeDisabled();
+    expect(autoIncrement).toBeChecked();
+    fireEvent.click(primaryKey!);
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    expect(save.mock.calls[0]![1]).toEqual([
+      expect.objectContaining({ fieldType: 'identity', autoIncrement: true, notNull: true }),
+    ]);
+    expect(save.mock.calls[0]![1][0].isPrimaryKey).toBe(true);
+  });
 
   it('saves editable decimal precision and retains existing fixed-type column data', async () => {
     const columns = [

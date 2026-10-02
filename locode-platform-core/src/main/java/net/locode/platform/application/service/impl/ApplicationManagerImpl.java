@@ -32,6 +32,7 @@ import net.locode.platform.resource.dao.DataCatalogDao;
 import net.locode.platform.resource.dao.DataCheckRuleDao;
 import net.locode.platform.resource.dao.DataServiceDao;
 import net.locode.platform.resource.dao.RoleFormulaDao;
+import net.locode.platform.resource.po.DataService;
 import net.locode.platform.system.dao.RoleInfoDao;
 import net.locode.platform.system.dao.UserRoleDao;
 import net.locode.platform.system.dao.WorkGroupDao;
@@ -362,17 +363,25 @@ public class ApplicationManagerImpl implements ApplicationManager {
     //"1 数据与服务 2 数据字典 3 规则引擎 4 权限表达式"
     @Override
     public JSONArray listApplicationDataServices(String applicationId, String serviceType, PageDesc pageDesc) {
+        JSONArray services;
         if(StringUtils.isBlank(serviceType) || "A".equals(serviceType)){
-        return dataServiceDao.listObjectsByFilterAsJson(
+            services = dataServiceDao.listObjectsByFilterAsJson(
                 " where service_id in (select resource_id from f_application_resources" +
                         " where APPLICATION_ID= ? and resource_type = '1') ",  new Object[]{applicationId}, pageDesc);
-
-
-        }
-        return dataServiceDao.listObjectsByFilterAsJson(
+        } else {
+            services = dataServiceDao.listObjectsByFilterAsJson(
                 " where service_type = ? and service_id in (select resource_id from f_application_resources" +
                         " where APPLICATION_ID= ? and resource_type = '1') ",
                 new Object[]{serviceType, applicationId}, pageDesc);
+        }
+        for (int i = 0; i < services.size(); i++) {
+            JSONObject service = services.getJSONObject(i);
+            if (!DataService.TYPE_DATABASE.equals(service.getString("serviceType"))) continue;
+            DataService database = new DataService();
+            database.setServiceUrl(service.getString("serviceUrl"));
+            service.put("dbtype", database.getDBType().name());
+        }
+        return services;
     }
 
     @Override

@@ -2,6 +2,11 @@ import {
   normalizeDatabaseDocument,
   aggregateResourceBundles,
 } from '@shenbi/editor-plugin-database-er';
+import {
+  compareDatabaseSchemas,
+  computePhysicalDrift,
+} from '../../../../packages/editor-plugins/database-er/src/compare';
+import { createEmptyDatabaseDocument } from '../../../../packages/editor-plugins/database-er/src/document';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearLocodeModuleListCache } from './application';
 import type { LocodeApiClient } from './client';
@@ -56,6 +61,87 @@ type ModuleTableDesignBodyForTest = Record<string, unknown> & {
 };
 
 describe('database resources adapters', () => {
+  it('preserves draft money semantics and native PostgreSQL MONEY facts in the current DTO bundle', async () => {
+    const request = vi.fn(async (url: string) => {
+      const native = {
+        columnName: 'AMOUNT',
+        fieldType: 'money',
+        columnType: 'money',
+        maxLength: 19,
+        scale: 2,
+      };
+      if (url === '/res/meta/database/db/T') return { tableName: 'T', columns: [native] };
+      if (url === '/res/meta/tables/db') return { objList: [{ tableId: 'meta', tableName: 'T' }] };
+      if (url === '/res/meta/table/meta') return { tableId: 'meta', tableName: 'T' };
+      if (url === '/res/meta/columns/meta') return { objList: [native] };
+      if (url === '/res/table/list/db') return { objList: [{ tableId: 'draft', tableName: 'T' }] };
+      if (url === '/res/table/draft')
+        return {
+          tableId: 'draft',
+          tableName: 'T',
+          metadataJson: {
+            columns: [{ columnName: 'AMOUNT', fieldType: 'money', maxLength: 24, scale: 4 }],
+          },
+        };
+      throw new Error(`unexpected request: ${url}`);
+    });
+    const bundle = await readLocodeDatabaseSingleTableSchema(
+      { request } as unknown as LocodeApiClient,
+      { serviceId: 'db', serviceName: 'db', dbtype: 'postgresql' },
+      { tableName: 'T' },
+    );
+    expect(bundle.draft?.columns[0]).toMatchObject({
+      type: 'money',
+      fieldType: 'money',
+      length: 24,
+      scale: 4,
+    });
+    expect(bundle.metadata?.columns[0]).toMatchObject({ type: 'MONEY', fieldType: 'money' });
+    expect(bundle.physical?.columns[0]).toMatchObject({
+      type: 'MONEY',
+      fieldType: 'money',
+      columnType: 'money',
+    });
+    const metadata = {
+      id: 'db',
+      name: 'db',
+      databaseType: 'postgresql' as const,
+      tables: [bundle.metadata!],
+    };
+    const document = {
+      ...createEmptyDatabaseDocument('money', 'postgresql'),
+      nodes: [
+        {
+          id: 'T',
+          type: 'table' as const,
+          position: { x: 0, y: 0 },
+          data: { tableName: 'T', columns: bundle.draft!.columns },
+        },
+      ],
+    };
+    expect(compareDatabaseSchemas(document, metadata).tables[0]?.compareKind).toBe('different');
+    expect(
+      computePhysicalDrift(metadata, { databaseType: 'postgresql', tables: [bundle.physical!] }),
+    ).toMatchObject({ driftedTableCount: 0 });
+    const publishedMetadata = {
+      ...metadata,
+      tables: [
+        {
+          ...bundle.metadata!,
+          columns: [{ name: 'AMOUNT', type: 'NUMERIC', fieldType: 'money', length: 24, scale: 4 }],
+        },
+      ],
+    };
+    expect(compareDatabaseSchemas(document, publishedMetadata).tables[0]?.compareKind).toBe(
+      'synced',
+    );
+    expect(
+      computePhysicalDrift(publishedMetadata, {
+        databaseType: 'postgresql',
+        tables: [bundle.physical!],
+      }),
+    ).toMatchObject({ driftedTableCount: 1, driftedColumnCount: 1 });
+  });
   it('reads current shared draft identity directly by stable table ID', async () => {
     const request = vi.fn(async () => ({
       tableId: 'stable-draft-id',
@@ -621,6 +707,70 @@ describe('database resources adapters', () => {
       }),
     );
   });
+
+  it.each(['create', 'save'] as const)(
+    'normalizes identity non-null intent before %s and independent readback',
+    async (operation) => {
+      let stored: Record<string, unknown> = {
+        tableId: 'identity-draft',
+        serviceId: 'db',
+        tableName: 'IDENTITY_TEST',
+        draftFingerprint: 'opened',
+        metadataJson: { columns: [] },
+      };
+      const request = vi.fn(
+        async (_path: string, options?: { method?: string; body?: unknown }) => {
+          if (options?.method === 'POST' || options?.method === 'PUT') {
+            const body = options.body as Record<string, unknown>;
+            const definition = body.metadataJson as { columns: Record<string, unknown>[] };
+            stored = {
+              ...body,
+              tableId: 'identity-draft',
+              publishStatus: 'N',
+              metadataJson: {
+                ...definition,
+                columns: definition.columns.map((column) =>
+                  column.fieldType === 'identity' ? { ...column, mandatory: true } : column,
+                ),
+              },
+            };
+          }
+          return structuredClone(stored);
+        },
+      );
+      const client = { request } as unknown as LocodeApiClient;
+      const columns = [
+        { name: 'SEQUENCE', type: 'identity', fieldType: 'identity', notNull: false },
+        { name: 'CODE', type: 'string', fieldType: 'string', notNull: false },
+      ];
+      const result =
+        operation === 'create'
+          ? await createLocodeDatabaseDraftTable(client, {
+              databaseId: 'db',
+              tableName: 'IDENTITY_TEST',
+              tableLabelName: 'Identity test',
+              columns,
+            })
+          : await saveLocodeDatabaseDraftTableColumns(client, {
+              tableId: 'identity-draft',
+              expectedFingerprint: 'opened',
+              columns,
+            });
+      expect(result?.columns).toEqual([
+        expect.objectContaining({ name: 'SEQUENCE', fieldType: 'identity', notNull: true }),
+        expect.objectContaining({ name: 'CODE', fieldType: 'string' }),
+      ]);
+      const write = request.mock.calls.find(([, options]) => options?.method);
+      expect(write?.[1]?.body).toMatchObject({
+        metadataJson: {
+          columns: [
+            expect.objectContaining({ fieldType: 'identity', mandatory: true, primaryKey: false }),
+            expect.objectContaining({ fieldType: 'string', mandatory: false, primaryKey: false }),
+          ],
+        },
+      });
+    },
+  );
 
   it.each(['create', 'save'] as const)(
     'rejects stale %s index readback without replay',

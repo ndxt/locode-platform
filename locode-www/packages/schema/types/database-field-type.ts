@@ -23,7 +23,7 @@ export const DATABASE_FIELD_TYPES = [
 export type DatabaseFieldType = (typeof DATABASE_FIELD_TYPES)[number];
 
 const labels: Record<DatabaseFieldType, string> = {
-  identity: '自增主键',
+  identity: '自增字段',
   string: '字符串',
   integer: '整型',
   decimal: '定点数',
@@ -36,7 +36,7 @@ const labels: Record<DatabaseFieldType, string> = {
   datetime: '日期时间型',
   timestamp: '时间戳',
   fileId: '文件ID',
-  enum: '枚举',
+  enum: '枚举名称',
   text: '大文本',
   bytes: '二进制',
   file: '文件',
