@@ -2,7 +2,7 @@
 
 当前已恢复研发；此提示供接续，不表示再次暂停。最新事实以进度与交接的恢复段及实际 receipt 为准。
 
-2026-10-03同会话补记：a6079ae7a与f9f873603均已推送。十工件域发布完成；MySQL占用漂移/原operation重试/旧generation/大小写冲突/资源旧map并发全通过。B/C page/node/css哨兵已冻结，各2/0、无绑定/导入。六API九session helper及编辑镜像、pending两分页Bean叶/镜像已由合法PM UserD正常PUT/新票发布全部回读；codefan明确403的原plan保持，不给它新增权限。源projectRevision51/gen0、workspace11。最新OA只读categoryQuery code0，mine被严格范围门禁800/REQUIRED_ANCHOR_MISSING拒绝，仍零业务POST；继续补私有SQL准确required锚点，不能破坏A本人/启用类别、B待办/类别全量原语义。最终B0尚未冻结。列GET完整PageQueryResult guard已修/34项离线通过，表发布不重放；下方原所有失败/完成/未知回执保持。
+2026-10-03同会话补记：a6079ae7a、f9f873603及3bfc3341c均已推送。十工件域发布、SOURCE_ID部署/定向回归、MySQL隔离竞态已完成，B/C哨兵各2/0且无绑定/导入。六API session getter和五API严格锚点修复已正常发布；保留codefan原403/零效果证据，不加权限。三API查询别名修复已按新plan `f88fa1d7bf977db9f9161c08d133cc4d8d03ef2a162539aa6c06f103730d1b21` 完成三次正常PUT/三张新票发布，source67/gen0、workspace19，最终回读SHA `0b51008b860f808288898ab53242ec000544babf51068cb096cfac6e530b5d68`。原category_personal成功POST仅readback确认，没有重发CREATE；随后病假创建、禁用类别提交拒绝/业务不变、启用病假均已确认。当前两类别启用，首submit_pass一次POST明确code0，申请 `6feef9eaf6304e52944f00bfc501d9e0` / 流程 `fa02a264e45c4a75b55baf764e43a939` 已创建。原intent `7b9c82bf47fa4264e6bb0b74c4970b0f169006b61757a6d1785cd7a00300af3c` 不得重发；当前待办response误用Bean getter，真实QuerySql分页结果为JSONObject，正在只修response两处字段读取及镜像，taskScope的真实Bean getter保持。原成功响应/失败读回不可变证据SHA `bcf173465eb27f6b23033fc32d9e61b37ed62579b6536f9970058f54f392a523`。修后只回读原submit_pass再续原后13步，最终OA/B0尚未冻结。 所有旧plan/tickets/未知回执保留，不重标generation。
 
 ~~~text
 继续 D:\projects\centit\locode-platform 的“项目版本与发布”。先读根 AGENTS.md、document/delopAndVersion/process/session-handoff-20261002.md、project-version-and-release-progress.md；改前端前读 locode-www/AGENTS.md。按完整交接接续，不重新审计或设计。最新提交/推送核git log/status，恢复起点08e030bf7已推送。保留全部未提交/未跟踪文件，两份task-histories.md保持原样且绝不提交。已授权持续实现、提交、推送，只在必须用户决策时提问。
@@ -21,9 +21,9 @@ SOURCE_ID已实现/部署：原生BODY导出null→自身PK（流程flowCode）�
 
 当前core install/API package/pnpm frozen install成功，skipTests非测试。Java17 API PID13660完整Started、登录/5173认证service/workspace/project代理通过；停服务先核实际PID/命令，pull/sync/切分支重启严格按AGENTS双构建及pnpm安装。不启动5180旧IM/定时agent。
 
-原发布preview40GET/0发布POST的3page引用误报已修：SDK使用既有context-aware validation，25/25定向/typecheck过，缺失/403/网络错误/跨项目/方法不符无写拒绝。原failed preview保留，严格0写证明后新preview67GET/0写与十票正常发布完成；六API后续getter修复用独立新票全部发布，原新旧票均保持。当前运行预检为SQL required锚点缺失，零业务POST，不能先freeze旧B0。
+原发布preview40GET/0发布POST的3page引用误报已修：SDK使用既有context-aware validation，25/25定向/typecheck过，缺失/403/网络错误/跨项目/方法不符无写拒绝。原failed preview保留，严格0写证明后新preview67GET/0写与十票正常发布完成；六API后续getter修复用独立新票全部发布，原新旧票均保持。原SQL required锚点失败已修，当前实际接续点见首段；不能先freeze未验收的B0。
 
-接续：私有OA严格SQL修复/新hash发布→OA通过/驳回/待审批与负例→完整第5/6类基线/B0→仅草稿D1/Git FULL原键/正式Release tag→源独占Restore→B/C REUSE绑定、整体/部分APPEND、独立键/哨兵/重复/确认更新→原阶段Git故障重试→产品HTTP Token远端commit/tag/download验收。D1/B冲突页正常DRAFT使用显式UserD，版本/Restore用codefan，intent冻结actor且前置本地校验在登录前；不并发同账号登录。Restore单登录窗口于登录后采before、同client execute/readback、after严格全行/全schema对照，零变更豁免。MySQL竞态已真实通过；Git pending私有plan/11离线守卫尚未执行。Git配置revision1，开发dv-version-local-t01-20261002、发布dv-release-local-t01-20261002、tag前缀dv-local-t01-，产品commit/tag未验。
+接续：私有OA严格SQL修复/新hash发布→OA通过/驳回/待审批与负例→完整第5/6类基线/B0→仅草稿D1/Git FULL原键/正式Release tag→源独占Restore→B/C REUSE绑定、整体/部分APPEND、独立键/哨兵/重复/确认更新→原阶段Git故障重试→产品HTTP Token远端commit/tag/download验收。D1/B冲突页正常DRAFT使用显式UserD，版本/Restore用codefan，intent冻结actor且前置本地校验在登录前；不并发同账号登录。Restore单登录窗口于登录后采before、同client execute/readback、after严格全行/全schema对照，零变更豁免。MySQL竞态已真实通过；Git pending私有plan/13离线守卫尚未执行。Git配置revision1，开发dv-version-local-t01-20261002、发布dv-release-local-t01-20261002、tag前缀dv-local-t01-，产品commit/tag未验。
 
 保持原生JSON、统一PrettyFormat、Git全量、交换部分追加和B/C独立键；未知写保留原请求/幂等键只读原receipt，不能重标旧generation。浏览器协议安全拒绝不可绕过，实际UI验收未验证，S15未完成。约60秒简短进展，明确实现/测试/部署/验收；持续执行，不自动创建新会话或停止研发。
 ~~~
