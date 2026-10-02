@@ -4,6 +4,45 @@
 
 更新日期：2026-10-03（同一连续实施会话）。本记录用于逐会话交接，不记录 Token、密文或其他秘密。
 
+## 最新实施、测试、部署与验收（2026-10-03）
+
+本节优先于下方历史状态。代码 `6ff759ff51f06a3e5cd152580d0967e49d52eac2` 已推送；两份 task-histories.md 保持原样且未提交。OA、源独占 Restore、B0/tag/下载及 EX01–04 的原回执保持，不重建类别或申请表、不重放发布、不重标旧 generation。
+
+| 范围 | 最新事实与边界 |
+| --- | --- |
+| 引用实现 | task-list/taskList、flow-query/flowQuery 的静态 `queryParams.flowCode` 按已声明工作流引用转换；后端正文和 editorDocument 镜像同时覆盖。动态表达式、模板及脚本文字不做替换；动态不可解析引用仍阻断。SOURCE_ID 与 typed mapping/CAS/显式覆盖确认保持 |
+| 导入计划实现 | 对已存在的 module/page/api/flow，先核 FULL native 定义摘要的原 CAS，再比较转换后的实际写入草稿；source/lastTarget 摘要未变不能掩盖转换正文的差异。正式对象缺草稿时明确 UPDATE 创建草稿，正式定义不写；共享资源及 common KEEP_TARGET 保持 |
+| 实际测试 | 新引用提取及相关回归 48/48；转换后计划、writer、Apply H2、NativeLoader H2 回归 37/37，合计 9 类 85/85，失败/错误/跳过均 0，显式 `-DskipTests=false`。首轮 48 的 fixture 失败/错误及首轮 37 的 5 个 fixture 错误保留，按真实原生合同修正后通过，没有放宽生产门禁；不是全仓测试 |
+| 实际部署 | 核停旧 API 后 core reactor install/API package 成功（skipTests，不算测试），58 workspace 的 `pnpm install --frozen-lockfile` 成功。Java17 API PID20960 完整 Started；JAR SHA `81ab282261851aeedcab26aa0144de0d6173267e616c07403e64a61ca171156a`，嵌入/target/installed core SHA 均 `6f8c3ebc8b5ac9ecbd3dcf819487640b60be36afc30e215c826805231991ee4f`。正常登录/currentUser 与 5173 的 service/workspace/project/page/api/flow 代理通过，proofDigest `12f8813606874d2c64ad28d41cceae3b1a1fd2ace9b624781629f1343a9d50a3`；启动前后全部85对象 schema/typed rows 精确不变，正常登录增量单列；UI未验收。PID仅为记录，停服务仍核实际命令 |
+| 新 Git 故障夹具 | 原缺 workspace 的失败夹具 `Vgb81879` 保留。独立新夹具 `Vg0b625d` 在第一次 A snapshot 前正常创建实际 workspace singleton 与一个目录；真实 CURRENT FULL 原生 ZIP、SQL/GET/workspace 内容核齐，A commit `77fb09ee310f619009141a5ff922f2068b97b5d6` 已远端验证。未补写旧 A 或重放旧失败请求 |
+| 故障与原重试 | 新 original Restore operation `OVVdpSVERVidwLKtMmaPtA` 保持 expected revision `"3"`/generation `"0"`。首次 receive-pack 到达上游前只注入一次503，数据库恢复到4/gen1；正常独立 C CONTENT 修改随后到5/gen1。只重试该原操作 Git 阶段后 SUCCEEDED/COMPLETED/REMOTE_VERIFIED，固定 commit `8decc3a2bed78b6839f009933286b2a58cb9ba48`，仍用原 ZIP/树/CAS，无二次 Apply/采集，数据库仍 C |
+| 故障窗口验证 | 原私有验证 helper 在成功 retry 后把 manifest 发给仅提供 payload 的 `/files` GET，得到 path_invalid；这不是恢复、认证或推送失败，原记录保持，没有再发 execute/retry。新独立窗口正常登录增量单列，以5份 payload GET、原冻结 ZIP 和 refs只读回核；此前未发送的原七字段幂等验证首次发送后返回完全相同成功回执，完整85对象零行/schema差异。proofDigest `6627a11ed69321bcb9fbdd0a60f37c20de0ea2827883ea919be316d9bfefb29b`，原窗口全保护/Source+B+C+旧夹具完整闭包 proof `666a9316e1d72dbfb13b4d9bb70d52ae5e67bc9190a33fbd55c73ced597d4a86`。随后独立 bare fetch 实际核齐全部6个远端 blob（含manifest）与原 applied ZIP 的精确文件集及字节/SHA，所有 refs 前后等于原冻结值，proof `aa86937736c0ea8c62c8b8b9c77466b398b416d362763ce31ba4b4c28fdb3d35`。只有一次固定commit fetch及前后ls-remote，应用认证/DB/远端写均0；临时proxy16664核实原creation/命令hash/端口后已关闭，原pid/log/history保持 |
+| B/C 修复起点（历史） | 新 core 从 EX04 保存投影提取110声明引用，其中98匹配、12待修（B/C各6）；40处 opaque 原文保持，历史SQL proof `c882dee824e40dca5564c98b3da4f580e20cdc8358d7494b8397559252d04aa6`。此时 B7/gen3、C5/gen2，不冒充 fresh HTTP 或已修复；后续实际闭合见下表 |
+| 新修复的真实预检 | 第一新窗口的 fresh Source/B/C 各10原生 GET 已验证110路径、98匹配、恰12待修、40 opaque精确保持，proof `9a056946a9ee4b88d2c02557393eda9d424c93c9e0793c2a6cdfbd4f3ac36f5e`。新 CURRENT FULL ZIP SHA `2feaf4d7bd6acb332718ace9e69f75422dd36e50ef98a2ae5788e8b9a318b083`，61对象/54文件；申请 PARTIAL ZIP SHA `69417442ad7dc30e90e0a04c531bb1cfb051338185abf1aae95c42cdd9927fc4`，27对象/26文件，均 source75。B原预检只有两API的 `update_confirmation_required`，未确认的动作仍REUSE24/KEEP_TARGET3；私有guard误期望UPDATE2而停止，import执行0。初始到停止后完整85对象全部typed rows/schema精确不变，review `506f486cae7fe6a216a0cce264694e070072b60fb27ca7f92291fcaf784fde59`，原window已finish。旧helper/ready/包/upload/预检保留；新私有验证按实际未确认动作与正常API更新审计字段合同接续，不能重发旧预检或把它记成已导入 |
+
+### B/C 声明引用修复的实际闭合
+
+以下均来自真实原生 GET、原操作回执及完整85对象 SQL 快照。两个目标使用各自原对象与 mapping 主键；没有 CREATE、表发布、业务提交或旧操作重放。新申请 PARTIAL 的 contentDigest 为 `cc3e237cace7b8c312567a737b44222624ffc1ddee96af64f7bf562420aaf6c7`。
+
+| 实际阶段 | 原 operation 与结果 | 完整数据库 reviewDigest |
+| --- | --- | --- |
+| B 两 API 显式确认更新 | `8QRvVMLkTA-iTjlZa2ORpw`，SUCCEEDED/COMPLETED；UPDATE2/REUSE22/KEEP_TARGET3，7/gen3→8/gen4，workspace6→7 | `1f1b7f104d2694889f516f8968340af550e3d8ec01bb25ab92d74b10d6f1c215` |
+| B 新计划重复导入 | `QHe_FT8GSyqChXouTaFz8A`，SUCCEEDED/COMPLETED；REUSE24/KEEP_TARGET3、changed=false，仍8/gen4/workspace7 | `79ff6cd7a633f3a9c08f9c13e7ff1c380d729425ae498e56e9239dfc870a9d57` |
+| C 两 API 显式确认更新 | `kzyV2N-xSTWRyIfa5RHTog`，SUCCEEDED/COMPLETED；UPDATE2/REUSE22/KEEP_TARGET3，5/gen2→6/gen3，workspace4→5 | `f24181f79da29a6c78bbfdcac250c8963479a82e569e28b42918975097f6f3d0` |
+| C 新计划重复导入 | `0n7LpgiERXOrzkoT3Sit2g`，SUCCEEDED/COMPLETED；REUSE24/KEEP_TARGET3、changed=false，仍6/gen3/workspace5 | `bd3b423bb5957dc685d548b7c75ae98969b54e20ec74a4829f104cf483aebf17` |
+
+B 原成功 upload/未确认预检没有重发。C 新 upload/预检准确只有两 API 的 typed `update_confirmation_required`；加入这两个 kind/portableKey 后才生成新的可执行计划。C 上传/预检前后完整85对象零行/schema变化，review `3a2a76f0a8f8deb91c9cc815730ce2347ad54a31752830ecc786401664eeed7e`。四笔执行分别冻结自己的原五字段、独立幂等键及当时 revision/generation，未用后续计数改写旧意图。
+
+两个更新阶段的实际增量仅为本目标两 API 的 `data_opt_desc_json`/`schema_props` 六处声明 flowCode 叶及正常 LAST_UPDATE_TIME、本目标 workspace、revision/generation、24 mapping 的操作审计（两条另有 target digest）及各自新增 operation。两轮 REUSE 只有 mapping 操作审计与新增 operation，原生正文/Date/键、workspace、计数不变；changed=false 不等于日志零写。每阶段 root 按实际 PK/列/typed hash 审完全部增量再批准，未自动放行。API 更新时间以原 dispatch、实际 operation SQL/HTTP 和真实捕获时窗核齐，updater保持原 actor；不是泛化删除审计字段、null 或日期豁免。
+
+四阶段均重新核验：全 schema、第5类运行/派生视图、第6类业务、正式对象、完整源项目所属91行/83平台表（含共享资源）及对端项目闭包严格保持。B/C 两 API 继续使用原主键、SOURCE_ID、portableKey 和 mapping tuple。四份独立 pure-file proof 分别为 `6dda00269712f72cd3dbe738a4135b21ce3f65f9b28343a7f5a892c0f02a654e`、`eda023c5106c5b70255f71d24523c64ca0ba43179d3cfe883d646a0b1d422a1a`、`90bb27b486fc3188a09670853690b1e98f86a7b8a7a9742e891d04d9817737b3`、`724ee52459f9b5aaa2c0b119bf4d98f9d4d5fb2c170cfe06dd16b04dbf5dd4ab`。
+
+最终 fresh `wfr-aligned-final` 及30份原生 GET 的引用 proof `7a15b02689912a8fcc0d5b961deca8072248ecab071eabcd11f87f8368898879` 为 **110/110匹配、0残留，40处 opaque 原字节保持**。最终只读回核相对 C repeat after 的完整85对象零行/schema差异，review `95da81344d3b4161d7d11bf93158c0c022572139888961186e7be388df5469a2`。Source仍75/gen1/workspace25/config1/head `028ced498fb4692b1fd54395ea1af68f4d8ba9b8`；B8/gen4/workspace7、C6/gen3/workspace5。
+
+私有原guard因未确认计划动作及正常API更新时间两处合同假设停下的历史保留；新 alignment 只接续新意图，原 helper/ready/ZIP/upload/blocked/dispatch 不改，不增加产品兼容分支。alignment14项及窄审计guard6项离线检查与85项产品测试分别记录。单账号窗口 `wfr-aligned-20261003` 已finish，单次正常认证/同一client、恰4笔imports POST、无自动写重放、允许其他账号恢复；finished文件SHA `85ac6d5ebe7f110101d0fe4c8977e84e10c7d1d535674b8e15a0447c6609fcf0`。该窗口起始正常登录只改变原既有登录行的两列，单列 proof `2cc94a9b2b5cad29583514c0849ec6546c387d4352ca331d28f66460b3b73236`，不冒称跨窗口 runtime 全零变化。独立最终原链复核 proof `478fd2ce27564b2c822d5f08f272e66a82027fcafab2ab8c69ba9648e4510b00` 核四原intent/dispatch/receipt/capture及root review逐值相同、alignment冻结的原exports/ZIP/upload/blocked/finished SHA逐一保持，本次核验零认证/HTTP/SQL。
+
+测试 proof `b6a73738b3a34f7beb777404cadba228aa0abe0f81ed54cffd19b40e22ef2ca5` 及上述私有证据仍在独立本机目录。原未知状态只读原回执，不换 generation/删历史。任意 JavaScript 跨项目可运行未验证；本次按冻结合同只转换声明引用、保留 opaque 原文。浏览器 URL/协议安全拒绝不可绕过，实际 UI 未验证，S15 未完成；已关闭 API 窗口并向用户提供只读人工 UI 清单，等待实际逐项结果。
+
 ## 恢复研发记录（2026-10-02）
 
 本轮先保持原公司库 T01 的工件身份、服务绑定及 generation `"0"` 接续并完成申请表。随后公司 MySQL 再次导致完整后端启动失败，用户明确允许转到 H2 或本机 MySQL 从头建立测试环境；当前选择本机 `locotest/testapp`，使用独立私有目录及新项目身份，不迁改原 T01 的 stage、回执、绑定或 generation。原类别不重建、不重放。暂停检查点之后的事实以本节及[交接记录](session-handoff-20261002.md)恢复段为准；下方保留历史验证边界。下表保留原公司T01阶段及当时离线准备；当前本机事实见后续“独立本机环境”表。
@@ -72,7 +111,7 @@
 
 用户已明确批准在开发平台 locodetest 创建隔离 TestDB/B/C，并使用专用 test 库存放 OA 业务表；不再等待测试位置决策。代码检查点 `12746d1af`、`6c36664e4`、`76fdd8cba` 已推送，本次暂停提交以 Git log 为准。三类版本 DDL 已实际应用于 locodetest，当前 Java17 API 使用 local-mysql/H2 session 在本地 8080 部署，7 账号登录通过；结构化 generation header 的 XSS 转义缺陷已修复，20 项 Java 测试通过并重新部署。MCP 页面模块归属修复的相关 80 项测试及 type-check 通过。TestDB 模块、角色、用户角色、流程上下文、资源和 Git 配置已真实创建，类别表发布已由只读回读核实成功；申请表和十个 OA 工件尚未真实提交。完整 MySQL B/C、真实恢复及第5/6类运行基线、产品远端 commit/tag 与浏览器验收尚未完成，不能称一期交付。**以本页及[交接记录](session-handoff-20261002.md)为当前事实入口**；[新会话首条提示词](next-session-prompt.md)用于恢复研发。历史切片结果按当时记录保留，各轮有重叠，不代表当前全仓通过。
 
-## S0～S15 当前状态（2026-10-02）
+## S0～S15 当前状态（2026-10-03）
 
 S0 为方案确认，原实施表从 S01 开始。源码、测试、部署和验收分别记录；步骤未满足实际验收前不标为整步完成。
 
@@ -80,20 +119,20 @@ S0 为方案确认，原实施表从 S01 开始。源码、测试、部署和验
 | --- | --- | --- |
 | S0 方案 | 完成：一期范围及核心规则已确认 | 无待决策业务规则 |
 | S01 契约 | 完成：原生包/命令/持久化合同及执行向量，恢复七字段已同步 | 随实现维护 |
-| S02 配置 | HTTP Token、设置及配置测试通过；5项目迁移和隔离probe验证；本机TestDB Git正常保存/FULLDRAFT推送/正式tag已有真实成功receipt | 其余完整联调 |
-| S03 采集 | 原生全量/部分及typed依赖测试通过；OA正式B0与FULLDRAFT固定commit实际BODY对照已确认 | PARTIAL/B-C真实包对照 |
-| S04 项目包 | PrettyFormat、FULL/PARTIAL、统一预检测试通过 | 正式B0 FULL ZIP逐BODY实际验收已完成；CURRENT FULL/PARTIAL尚待 |
-| S05 Git | 保存/历史/固定读取/原产物重试/冷缓存原父链测试通过；本机产品HTTP FULLDRAFT commit远端验证及固定BODY字节/D1值已确认 | Restore前向commit、原阶段Git故障重试 |
-| S06 映射 | 持久映射、同包 B/C 独立分配/DAO测试通过 | 完整 MySQL B/C 独立键对照 |
-| S07 引用/资源 | 依赖、转换、授权和配置测试通过；TestDB 实际绑定专用 test 数据服务 | 完整真实绑定/引用闭合 |
-| S08 恢复/门禁 | 门禁、同事务结果/DB_APPLIED、恢复编排/原重试/no-op已接并测试；真实header缺陷部署、MySQL竞态/占用/资源并发已实际验证；原生日期/运行回执68项及同阶段登记30项修复测试、新部署通过，原611预览零变化已核；真实Restore单POST已DB_APPLIED，原operation单次Git-stage retry已SUCCEEDED/COMPLETED/REMOTE_VERIFIED，source75/gen1不再推进、两窗口完整保护已核 | 浏览器恢复验收；独立Git故障probe原预览WORKSPACE_MISSING，尚未armed/Restore执行 |
-| S09 发布 | 正式包/tag/失败重试测试通过；本机正式B0发布commit/tag真实SUCCEEDED且remoteVerified=true、固定release ZIP逐字节验收完成 | 原阶段故障重试 |
-| S10 交换 | 整体/部分导出、上传冻结/预检测试通过 | 真实下载/交换 |
-| S11 追加 | Apply8、配置 DAO2、同包 B/C H2测试通过；原七项已复跑 | 完整 MySQL/UI 追加、sentinel保护 |
+| S02 配置 | HTTP Token/设置测试、迁移和MySQL门禁通过；TestDB Git配置、FULLDRAFT、B0/tag与固定远端读取实际通过 | 实际设置 UI 交互 |
+| S03 采集 | 原生/typed依赖测试；正式B0、FULLDRAFT、CURRENT FULL/PARTIAL真实包及B/C原生回读已核 | 浏览器采集交互 |
+| S04 项目包 | PrettyFormat、FULL/PARTIAL/ZIP严格守卫通过；B0固定ZIP逐BODY及新CURRENT包真实下载通过 | 实际导出 UI |
+| S05 Git | 产品FULLDRAFT/B0/Restore固定远端字节通过；真实503后原Git阶段retry、后来C保持、幂等零变化和6blob独立fetch全部闭合 | 实际历史/diff/恢复 UI |
+| S06 映射 | SOURCE_ID/typed mapping/CAS测试及真实MySQL占用/并发通过；B/C原生与mapping独立键、来源和重复保持已核 | 实际导入 UI |
+| S07 引用/资源 | 实际服务/table绑定和授权保持；补充查询flowCode后真实110声明引用全匹配、40 opaque原文保持 | 实际编辑器呈现；任意脚本跨项目运行不在已验证声明范围 |
+| S08 恢复/门禁 | 门禁及原重试测试通过；源独占Restore到75/gen1、原Git阶段retry远端闭合，完整保护通过；独立新workspace夹具503/DB_APPLIED/后来C/原retry/幂等验证已闭合，旧WORKSPACE_MISSING失败保持 | 实际恢复 UI |
+| S09 发布 | 正式包/tag/失败重试测试通过；B0 commit/tag真实SUCCEEDED/remoteVerified、43文件固定release ZIP验收通过 | 实际发布/下载 UI |
+| S10 交换 | 整体/部分导出、上传冻结/预检测试与真实CURRENT FULL/PARTIAL下载、目标独立上传/计划通过 | 实际交换 UI |
+| S11 追加 | EX01–04 MySQL追加/差异阻断/确认更新、B/C独立键与sentinel保护通过；新两API修复及各自REUSE24重复导入无计数/workspace推进，完整SQL保护通过 | 实际追加/范围选择 UI |
 | S12 Git 工作台 | Restore/diff/真实 clean replacement 已接；旧在线 GitLab VFS 同步入口已移除 | 实际浏览器恢复交互 |
 | S13 发布/导出 UI | 面板/依赖/最终绑定已接；受影响应用构建与定向测试通过 | 实际发布/交换交互 |
 | S14 导入 UI | 资源/包外依赖/精确版本/更新确认/缓存替换/no-op已接并测试 | 实际 B/C、范围选择和浏览器交互 |
-| S15 全链路 | 部分完成：本机初始化/部署/代理、两表3+11列与十工件正式发布、OA18步/三真实流程与完整85对象SQL基线、正式B0/四D1/D2、FULLDRAFT远端commit及正式B0 tag/release ZIP逐字节下载、原Restore Git补偿闭合与完整保护、B/C REUSE及EX01–03追加/重复/独立键/sentinel均已确认 | EX04最终verify失败诊断/完整增量报告、独立Git故障probe WORKSPACE_MISSING及浏览器全链路 |
+| S15 全链路 | 部分完成：OA18步/三流程与全85对象基线、B0/D1/D2、源Restore、实际Git/tag/固定下载、EX01–04与新B/C修复/重复/独立键/sentinel/110引用、真实Git故障原retry及6blob远端验收均通过；实现、85项测试、实际部署分别留证 | 实际浏览器全链路；已提供人工只读清单，未收到结果，不标整步完成 |
 
 用户进一步确认：现有 Git/版本接口没有真实投入使用、没有其他调用。两控制器按新目标直接改造，废弃接口及旧合同直接删除，不保留兼容路由、旧格式读取、旧来源映射迁入或双实现。能满足目标的 Git 与原生领域读取、导入主键替换实现优先改造复用；归档不使用业务 codec 格式转换，其他活动领域行为和用户数据仍须保护。
 

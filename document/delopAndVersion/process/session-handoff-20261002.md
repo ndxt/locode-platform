@@ -1,5 +1,32 @@
 # 项目版本与发布：会话交接（2026-10-02）
 
+## 最新切片（2026-10-03，持续实施）
+
+代码 `6ff759ff51f06a3e5cd152580d0967e49d52eac2` 已推送；本节覆盖后文更早状态。两份 task-histories.md 保持原样且不提交，原公司未知stage、原发布及失败记录仍保留。当前本机环境不等于公司原回执已解决。
+
+实现已补 task-list/taskList、flow-query/flowQuery 的静态 `queryParams.flowCode` 工作流引用（包含 editorDocument 镜像），动态表达式/模板仍严格拒绝、脚本及local节点原文不改。导入计划先验证已有对象 FULL native CAS，再比较实际转换后写入草稿，以免“source/lastTarget摘要不变”误判 REUSE；missing DRAFT 明确 UPDATE创建草稿，正式定义、common KEEP_TARGET和共享资源规则不改。SOURCE_ID仍沿用用户说明的源追溯逻辑。真实9类85/85、零失败/错误/跳过，首轮fixture错误按原生合同修正后通过，原失败日志保持。测试 proof `b6a73738b3a34f7beb777404cadba228aa0abe0f81ed54cffd19b40e22ef2ca5`，未称全仓测试。
+
+实际部署：核停旧API后core install/API package成功（skipTests，不计测试），pnpm frozen install成功58 workspace。Java17 API PID20960完整Started，JAR SHA `81ab282261851aeedcab26aa0144de0d6173267e616c07403e64a61ca171156a`、嵌入/target/installed core SHA均 `6f8c3ebc8b5ac9ecbd3dcf819487640b60be36afc30e215c826805231991ee4f`；一次正常登录/currentUser及5173 service/workspace/project/page/api/flow代理通过，启动全部85对象无行/schema差异、登录增量独立，smoke proof `12f8813606874d2c64ad28d41cceae3b1a1fd2ace9b624781629f1343a9d50a3`。停服务仍核实进程，不照记录PID直接停止。
+
+新独立Git故障夹具 `Vg0b625d` 在第一次A前正常写实际workspace singleton/目录，原生FULL及SQL/HTTP/workspace核齐；原失败 `Vgb81879` 不补写、不重放。A commit `77fb09ee310f619009141a5ff922f2068b97b5d6` 已远端验证；原Restore operation `OVVdpSVERVidwLKtMmaPtA` expected3/gen0，单次503发生于receive-pack上游前，DB一次恢复到4/gen1，独立正常C修改到5/gen1。原一次Git retries POST 已 SUCCEEDED/COMPLETED/REMOTE_VERIFIED，固定commit `8decc3a2bed78b6839f009933286b2a58cb9ba48`；原frozen ZIP/tree/CAS不变，未二次Apply/采后来C，DB仍C。
+
+原私有helper之后误把manifest传给payload `/files`，GET明确 path_invalid；这是验证helper合同误用，非产品Restore/token故障。原所有文件保持，禁止重跑execute-and-hold/execute/retry。新正常登录窗口只读reconcile proof `6627a11ed69321bcb9fbdd0a60f37c20de0ea2827883ea919be316d9bfefb29b`，原window全85 runtime/business/schema及Source/B/C/旧夹具完整闭包 proof `666a9316e1d72dbfb13b4d9bb70d52ae5e67bc9190a33fbd55c73ced597d4a86`；登录差异单列。此前未发送的原七字段幂等检查首次返回完全同receipt，完整85对象零差异；窗口已释放。5payload GET/SHA已核，随后独立 bare fetch 实际核齐全部6远端blob（含manifest）与原applied ZIP精确文件集/字节/SHA，所有refs前后等原冻结值，proof `aa86937736c0ea8c62c8b8b9c77466b398b416d362763ce31ba4b4c28fdb3d35`；只固定commit fetch及前后ls-remote，应用认证/DB/远端写0，临时proxy16664核creation/命令hash/端口后已关闭，原日志/pid/history保持。
+
+B/C真实修复已闭合：新CURRENT FULL/申请PARTIAL ZIP SHA分别 `2feaf4d7bd6acb332718ace9e69f75422dd36e50ef98a2ae5788e8b9a318b083` / `69417442ad7dc30e90e0a04c531bb1cfb051338185abf1aae95c42cdd9927fc4`；每目标只有原pending/approve两个typed API确认 UPDATE2/REUSE22/KEEP3。B原成功upload及未确认blocked不重发，C新blocked准确2typed确认诊断，上传/预检全85对象零变化。原guard动作/正常API时间两处假设的停止史与原ready/ZIP/intent/dispatch/response保持；新私有alignment只接续新意图、14+6离线检查独立记录，未增加产品兼容路径。
+
+| 阶段 | 原 operation | 真实计数与完整SQL reviewDigest |
+| --- | --- | --- |
+| B confirmed | `8QRvVMLkTA-iTjlZa2ORpw` | 7/gen3→8/gen4/workspace7；UPDATE2/REUSE22/KEEP3；`1f1b7f104d2694889f516f8968340af550e3d8ec01bb25ab92d74b10d6f1c215` |
+| B repeat | `QHe_FT8GSyqChXouTaFz8A` | REUSE24/KEEP3、changed=false，仍8/gen4/ws7；`79ff6cd7a633f3a9c08f9c13e7ff1c380d729425ae498e56e9239dfc870a9d57` |
+| C confirmed | `kzyV2N-xSTWRyIfa5RHTog` | 5/gen2→6/gen3/workspace5；UPDATE2/REUSE22/KEEP3；`f24181f79da29a6c78bbfdcac250c8963479a82e569e28b42918975097f6f3d0` |
+| C repeat | `0n7LpgiERXOrzkoT3Sit2g` | REUSE24/KEEP3、changed=false，仍6/gen3/ws5；`bd3b423bb5957dc685d548b7c75ae98969b54e20ec74a4829f104cf483aebf17` |
+
+四笔均 SUCCEEDED/COMPLETED。root审实际全85对象每PK/typed列增量后才批准，独立pure-file逐重算native audit/SQL/reference通过；完整Source91所属行/83平台表及共享资源、对端闭包、正式定义、全schema、第5类runtime/derived与第6类business均严格保持。原B/C native/SOURCE_ID/portableKey/mapping tuple保持；每更新只有两API六声明叶与实际actor原dispatch→SQL/HTTPoperation→capture时窗的正常LAST_UPDATE_TIME，及目标workspace/counter/mapping/journal。repeat只有mapping审计/journal变化，native Date/body/workspace/counter不变，不将changed=false称为全库无日志写。
+
+最终fresh `wfr-aligned-final` 原生GET证明 `7a15b02689912a8fcc0d5b961deca8072248ecab071eabcd11f87f8368898879`：110/110声明引用匹配、0残留，40 opaque原字节保持；最终读回相对C repeat after全85对象零差异 review `95da81344d3b4161d7d11bf93158c0c022572139888961186e7be388df5469a2`。Source仍75/gen1/ws25/config1/head `028ced498fb4692b1fd54395ea1af68f4d8ba9b8`；B8/gen4/ws7、C6/gen3/ws5。四笔新原五字段与独立幂等键使用当时真实计数，未重标旧generation；旧EX01–04/原all-string失败史不改。
+
+单账号窗口 `workflow-reference-repair-state/run/windows/wfr-aligned-20261003.finished.json` 已finish，单认证/同一client、允许其他账号恢复，SHA `85ac6d5ebe7f110101d0fe4c8977e84e10c7d1d535674b8e15a0447c6609fcf0`。起始正常登录只原登录行两列变化，proof `2cc94a9b2b5cad29583514c0849ec6546c387d4352ca331d28f66460b3b73236`，跨窗口不虚称runtime全零。任意脚本跨项目运行未验证，本次仅声明转换及opaque原文保持。当前继续点是实际UI：浏览器URL/协议安全拒绝不可绕过，S15未完成；窗口已释放并发用户只读人工清单，等待逐项结果，不重放既有发布/恢复/导入/OA业务。最新S0–S15状态及四份独立stage proof见进度最新节。
+
 ## 恢复研发：当前覆盖事实
 
 用户已明确恢复研发，继续已推送 `08e030bf7` 的 T01；下文暂停记录保留历史意义。本轮保留两份 task-histories.md，原公司库类别不重建、不重放，旧任务 generation 不改。公司 MySQL 在 VPN 已稳定答复后仍再次中断启动，用户随后明确授权转用 H2 或本机 MySQL 从头建立测试环境；当前选择本机 `locotest/testapp`，新私有目录为 `C:/Users/codef/.locode/version-work/2026-10-02-local-mysql/`，使用独立 app home 和新项目身份。原 T01 的 pending stage/回执保持原样，不将新环境当作旧回执解决。
