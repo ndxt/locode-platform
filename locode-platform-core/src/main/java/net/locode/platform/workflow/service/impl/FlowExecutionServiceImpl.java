@@ -1694,6 +1694,9 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
         conditions.put("flowCode", options.getFlowCode());
         conditions.put("instState", "N");
         conditions.put("topUnit", options.getTopUnit());
+        if (StringUtils.isNotBlank(options.getFlowOptId())) {
+            conditions.put("flowOptId", options.getFlowOptId());
+        }
         boolean hasCondition = false;
         if (StringUtils.isNotBlank(options.getFlowInstId())) {
             conditions.put("flowInstId", options.getFlowInstId());

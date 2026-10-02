@@ -1,5 +1,6 @@
 package net.locode.platform.workflow.service.impl;
 
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.LeftRightPair;
 import com.centit.support.common.ObjectException;
@@ -168,6 +169,121 @@ class FlowExecutionServiceImplTest {
         ObjectException e = assertThrows(ObjectException.class,
             () -> flowExecutionService.createInstance(options, context));
         assertTrue(e.getMessage().contains("flow_tenant_mismatch"));
+    }
+
+    @Test
+    void createInstanceKeepsTaggedBusinessInstancesIndependent() {
+        FlowInstance first = taggedBusinessInstance("fi-first", "request-first", "t1");
+        List<FlowInstance> stored = new ArrayList<>(List.of(first));
+        stubDuplicateLookup(stored);
+        CreateFlowOptions options = taggedBusinessOptions("request-second");
+        FlowInstance second = taggedBusinessInstance("fi-second", "request-second", "t1");
+        doAnswer(invocation -> {
+            stored.add(second);
+            return second;
+        }).when(flowExecutionService).createInstanceInside(eq(options), any(VariableTranslate.class));
+
+        FlowInstance result = flowExecutionService.createInstance(options,
+            WorkflowExecutionContext.builder().topUnit("t1").build());
+
+        assertSame(second, result);
+        assertNotSame(first, result);
+        assertEquals(List.of(first, second), stored);
+        assertEquals("request-first", first.getFlowOptId());
+        assertEquals("LEAVE", options.getFlowOptTag());
+        verify(flowInstanceDao).getObjectByProperties(Map.of(
+            "flowCode", "f1", "instState", "N", "topUnit", "t1",
+            "flowOptTag", "LEAVE", "flowOptId", "request-second"));
+        verify(flowExecutionService).createInstanceInside(eq(options), any(VariableTranslate.class));
+    }
+
+    @Test
+    void createInstanceReusesTaggedInstanceOnlyForSameBusiness() {
+        FlowInstance first = taggedBusinessInstance("fi-first", "request-first", "t1");
+        FlowInstance second = taggedBusinessInstance("fi-second", "request-second", "t1");
+        List<FlowInstance> stored = new ArrayList<>(List.of(first, second));
+        stubDuplicateLookup(stored);
+        CreateFlowOptions options = taggedBusinessOptions("request-second");
+
+        FlowInstance result = flowExecutionService.createInstance(options,
+            WorkflowExecutionContext.builder().topUnit("t1").build());
+
+        assertSame(second, result);
+        assertEquals(2, stored.size());
+        verify(flowExecutionService, never()).createInstanceInside(any(), any(VariableTranslate.class));
+    }
+
+    @Test
+    void createInstanceDuplicateLookupUsesTrustedTenant() {
+        FlowInstance otherTenant = taggedBusinessInstance("fi-other", "request-first", "other-tenant");
+        FlowInstance trustedTenant = taggedBusinessInstance("fi-trusted", "request-first", "t1");
+        stubDuplicateLookup(List.of(otherTenant, trustedTenant));
+        CreateFlowOptions options = taggedBusinessOptions("request-first");
+        options.setTopUnit("other-tenant");
+
+        FlowInstance result = flowExecutionService.createInstance(options,
+            WorkflowExecutionContext.builder().topUnit("t1").build());
+
+        assertSame(trustedTenant, result);
+        assertEquals("t1", options.getTopUnit());
+        verify(flowInstanceDao).getObjectByProperties(Map.of(
+            "flowCode", "f1", "instState", "N", "topUnit", "t1",
+            "flowOptTag", "LEAVE", "flowOptId", "request-first"));
+        verify(flowExecutionService, never()).createInstanceInside(any(), any(VariableTranslate.class));
+    }
+
+    @Test
+    void createInstanceDoesNotReuseExplicitInstanceForAnotherBusiness() {
+        FlowInstance first = taggedBusinessInstance("fi-explicit", "request-first", "t1");
+        stubDuplicateLookup(List.of(first));
+        CreateFlowOptions options = taggedBusinessOptions("request-second");
+        options.setFlowOptTag(null);
+        options.setFlowInstId("fi-explicit");
+        ObjectException occupied = new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+            "explicit instance ID is occupied in the creation fixture");
+        // A mismatched explicit ID must reach normal creation validation, never return
+        // the existing instance for another business object or replace the supplied ID.
+        doThrow(occupied).when(flowExecutionService).createInstanceInside(eq(options), any(VariableTranslate.class));
+
+        ObjectException rejected = assertThrows(ObjectException.class,
+            () -> flowExecutionService.createInstance(options,
+                WorkflowExecutionContext.builder().topUnit("t1").build()));
+
+        assertSame(occupied, rejected);
+        assertEquals("fi-explicit", options.getFlowInstId());
+        assertEquals("request-first", first.getFlowOptId());
+        verify(flowInstanceDao).getObjectByProperties(Map.of(
+            "flowCode", "f1", "instState", "N", "topUnit", "t1",
+            "flowInstId", "fi-explicit", "flowOptId", "request-second"));
+    }
+
+    @Test
+    void createInstanceBusinessIdAloneDoesNotTriggerDuplicateLookup() {
+        CreateFlowOptions options = taggedBusinessOptions("request-first");
+        options.setFlowOptTag(null);
+        FlowInstance created = taggedBusinessInstance("fi-new", "request-first", "t1");
+        doReturn(created).when(flowExecutionService).createInstanceInside(eq(options), any(VariableTranslate.class));
+
+        FlowInstance result = flowExecutionService.createInstance(options,
+            WorkflowExecutionContext.builder().topUnit("t1").build());
+
+        assertSame(created, result);
+        verifyNoInteractions(flowInstanceDao);
+    }
+
+    @Test
+    void createInstanceBlankBusinessIdKeepsTaggedLookupContract() {
+        FlowInstance existing = taggedBusinessInstance("fi-existing", "request-first", "t1");
+        stubDuplicateLookup(List.of(existing));
+        CreateFlowOptions options = taggedBusinessOptions("  ");
+
+        FlowInstance result = flowExecutionService.createInstance(options,
+            WorkflowExecutionContext.builder().topUnit("t1").build());
+
+        assertSame(existing, result);
+        verify(flowInstanceDao).getObjectByProperties(Map.of(
+            "flowCode", "f1", "instState", "N", "topUnit", "t1", "flowOptTag", "LEAVE"));
+        verify(flowExecutionService, never()).createInstanceInside(any(), any(VariableTranslate.class));
     }
 
     @Test
@@ -657,6 +773,40 @@ class FlowExecutionServiceImplTest {
     }
 
     // ==== 构造助手 ====
+
+    /** Selects fixture rows by every supplied PO property, instead of returning a
+     * duplicate unconditionally. Missing business or tenant conditions alter behavior. */
+    private void stubDuplicateLookup(List<FlowInstance> stored) {
+        when(flowInstanceDao.getObjectByProperties(anyMap())).thenAnswer(invocation -> {
+            Map<String, Object> conditions = invocation.getArgument(0);
+            for (FlowInstance instance : stored) {
+                JSONObject fields = JSONObject.from(instance);
+                if (conditions.entrySet().stream().allMatch(entry ->
+                    Objects.equals(fields.get(entry.getKey()), entry.getValue()))) {
+                    return instance;
+                }
+            }
+            return null;
+        });
+    }
+
+    private static CreateFlowOptions taggedBusinessOptions(String businessId) {
+        CreateFlowOptions options = new CreateFlowOptions();
+        options.setFlowCode("f1");
+        options.setFlowVersion(1);
+        options.setFlowOptId(businessId);
+        options.setFlowOptTag("LEAVE");
+        return options;
+    }
+
+    private static FlowInstance taggedBusinessInstance(String instanceId, String businessId, String tenant) {
+        FlowInstance instance = newFlowInstance();
+        instance.setFlowInstId(instanceId);
+        instance.setFlowOptId(businessId);
+        instance.setFlowOptTag("LEAVE");
+        instance.setTopUnit(tenant);
+        return instance;
+    }
 
     private static FlowInstance newFlowInstance() {
         FlowInstance flowInst = new FlowInstance();
