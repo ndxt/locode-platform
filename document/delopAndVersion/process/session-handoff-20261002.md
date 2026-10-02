@@ -1,5 +1,9 @@
 # 项目版本与发布：会话交接（2026-10-02）
 
+## GitLab 恢复后的仓库推送（2026-10-03）
+
+用户确认 GitLab 恢复可达后，`git push origin master` 成功（exit 0），现有 `560e69acaede137ffaa201893adc06ac42564dfa` 与 `ca8781f0ada91efa6479dc51bf336fef7526e225` 两笔提交已推送。随后再次实际执行 `git ls-remote origin refs/heads/master`，返回 `ca8781f0ada91efa6479dc51bf336fef7526e225`，与本地 HEAD/origin/master 一致。本节覆盖下方首次失败的当前状态；原失败记录保持，新增私有成功记录 `s15-browser-readonly-observed-20261003/repository-push.succeeded.json` SHA `2affd8cb72e99bc33e35f197aded0710b4fdb3e0eed1f8fddf1726e20481b0e1`。本次仅仓库推送与三份交接文档接续，没有新增测试、服务重启或应用写操作；两份 task-histories.md 字节保持且排除提交，S15 仍部分完成。后续文档接续提交的同步状态以实际 Git HEAD 与新读取的远端 refs 核实。
+
 ## 最新 UI 只读验核切片（2026-10-03）
 
 UI修复与三份文档本地提交为 `560e69acaede137ffaa201893adc06ac42564dfa`。首次push因公司GitLab SSH22连接超时失败，随后22/80/443均不可达；该时点本地origin/master仍 `2c6041d1fc28ba15817cef22ea3ce335c0ee9d5c`，远端refs无法新读，推送未完成。原失败证据 `s15-browser-readonly-observed-20261003/repository-push.failed.json` SHA `13a447e6fb3705765a63ec87eb89f582c4f23caf7a376e10a6057dbdd53250a4` 保持。网络恢复后只push现有分支提交，不重新执行发布/恢复/导入/OA；是否已同步以实际Git状态为准。

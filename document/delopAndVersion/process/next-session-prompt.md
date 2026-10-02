@@ -2,6 +2,8 @@
 
 当前已恢复研发；此提示供接续，不表示再次暂停。最新事实以进度与交接的恢复段及实际 receipt 为准。
 
+2026-10-03 推送接续：用户确认 GitLab 已恢复可达后，`git push origin master` 成功（exit 0），将现有 `560e69acaede137ffaa201893adc06ac42564dfa` 与 `ca8781f0ada91efa6479dc51bf336fef7526e225` 两笔提交推送至远端。随后再次实际执行 `git ls-remote origin refs/heads/master`，返回 `ca8781f0ada91efa6479dc51bf336fef7526e225`，与本地 HEAD/origin/master 一致。本段覆盖下方首次失败的当前状态；首次失败原证据保持。私有成功记录 `s15-browser-readonly-observed-20261003/repository-push.succeeded.json` SHA `2affd8cb72e99bc33e35f197aded0710b4fdb3e0eed1f8fddf1726e20481b0e1`。本次仅仓库推送与交接记录更新，没有新增测试、服务重启或应用写操作；S15 仍部分完成。后续文档接续提交的同步状态以实际 Git HEAD 与新读取的远端 refs 核实。
+
 本轮 UI 修复与三份文档已本地提交 `560e69acaede137ffaa201893adc06ac42564dfa`。首次 `git push origin master` 因 GitLab SSH22连接超时失败，随后22/80/443只读连通探测均失败；该时点未能新读远端refs，本地origin/master仍 `2c6041d1fc28ba15817cef22ea3ce335c0ee9d5c`，不能称已推送。原失败记录为私有 `s15-browser-readonly-observed-20261003/repository-push.failed.json`，SHA `13a447e6fb3705765a63ec87eb89f582c4f23caf7a376e10a6057dbdd53250a4`。公司Git恢复可达后仅推送现有分支提交，是否已同步核实际HEAD/远端；不重放应用写操作。
 
 2026-10-03最新 UI 切片：用户已在右侧 IAB 的原 TestDB 页面登录并明确授权工具检查；根代理正常获取同一 existing IAB tab3，实际身份为 UserD/Tydmpovh。本次没有 URL/协议拒绝，没有绕过；旧拒绝仅保留为历史，当前不再等待用户人工清单结果。以下是只读界面验核，不是 S15 全部写交互完成。
