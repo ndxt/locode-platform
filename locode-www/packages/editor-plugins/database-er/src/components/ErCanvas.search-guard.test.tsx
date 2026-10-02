@@ -10,6 +10,8 @@ import { compareDatabaseSchemas, computePhysicalDrift, createMockRemoteSnapshot 
 import { createDatabaseSchemaBundle } from '../adapters';
 import { useDatabaseErStore } from '../store';
 import { serializeDesignDocument } from '../design-document-save';
+import { DatabaseEditSessions } from '../edit-sessions';
+import { EDITOR_UNSAVED_TAB_REASON, readWorkspaceProtection } from '@shenbi/editor-core';
 import type { DatabaseERDocument, MetadataRelationSnapshot } from '../types';
 
 type SaveRequestCallback = () => void | Promise<void>;
@@ -623,6 +625,58 @@ afterEach(() => {
 });
 
 describe('ER canvas search guard', () => {
+  it('keeps dirty design protection separate from a pending shared table buffer', async () => {
+    const fileId = 'db-search-guard-file';
+    const scope = 'canvas-dirty-design-table-protection';
+    const source = createDocument();
+    const document = {
+      ...source,
+      protectionScope: scope,
+      resources: [{ resourceId: 'resource-1', resourceName: source.name }],
+      nodes: source.nodes.map((node) => ({
+        ...node,
+        data: { ...node.data, resourceId: 'resource-1' },
+      })),
+    };
+    const sessions = new DatabaseEditSessions(
+      () => new Set([fileId]),
+      vi.fn(),
+      () => true,
+    );
+    const disposeSessions = sessions.connect(() => () => {});
+    sessions.trackDesign(fileId, document);
+    const buffer = sessions.acquire(fileId, 'resource-1', 'BLANK_CERT', scope);
+    buffer.report('structure', { dirty: true, saving: false });
+    const view = render(
+      <ERCanvasRenderer
+        context={createContext(document, { isDirty: true })}
+        editSessions={sessions}
+      />,
+    );
+    const inspect = async () => {
+      let protection: Record<string, string> = {};
+      await act(async () => {
+        protection = await readWorkspaceProtection(scope);
+      });
+      return protection;
+    };
+    try {
+      expect(await inspect()).toEqual({
+        [fileId]: EDITOR_UNSAVED_TAB_REASON,
+        'dbresource:resource-1': EDITOR_UNSAVED_TAB_REASON,
+        'dbtable:["resource-1","BLANK_CERT"]': '表编辑器有未保存或保存中的修改，已跳过',
+      });
+      act(() => buffer.report('structure', { dirty: false, saving: false }));
+      expect(await inspect()).toEqual({
+        [fileId]: EDITOR_UNSAVED_TAB_REASON,
+        'dbresource:resource-1': EDITOR_UNSAVED_TAB_REASON,
+      });
+    } finally {
+      view.unmount();
+      disposeSessions();
+    }
+  });
+
   it('keeps toolbar actions accessible and hides database filtering for a single database', () => {
     const { document } = seedPublishedRelationFixture();
     renderCanvas({ document });

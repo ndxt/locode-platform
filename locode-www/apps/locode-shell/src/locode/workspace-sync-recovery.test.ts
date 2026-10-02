@@ -155,6 +155,11 @@ async function fixture(react = false, api = false) {
         commits.push(command);
         if (receipts.has(command.operationId)) return receipts.get(command.operationId);
         if (network) throw new TypeError('offline');
+        if (BigInt(command.baseRevision) > BigInt(revision))
+          throw new LocodeApiError('客户端版本高于服务端版本', 409, {
+            message: '客户端版本高于服务端版本',
+            data: { object: { code: 'WORKSPACE_REVISION_AHEAD' } },
+          });
         for (const operation of command.operations) {
           if (operation.nodeId === 'page' && operation.expectedContentRevision !== String(revision))
             throw new LocodeApiError('版本冲突', 409);
@@ -224,6 +229,10 @@ async function fixture(react = false, api = false) {
     },
     setRemote: (marker: string) => {
       revision++;
+      content = { ...content, marker };
+    },
+    restoreRemote: (marker: string) => {
+      revision = 1;
       content = { ...content, marker };
     },
     setNetwork: (value: boolean) => {
@@ -458,6 +467,103 @@ describe('equivalent external saves', () => {
 });
 
 describe('workspace recovery and causal acknowledgments', () => {
+  async function restoredWorkspaceConflict() {
+    const f = await fixture();
+    await f.adapter.writeFile(f.project, 'page', { ...f.content(), marker: 'before-restore' });
+    await f.adapter.flushPendingChanges(f.project);
+    f.restoreRemote('restored-remote');
+    await f.adapter.writeFile(f.project, 'page', { ...f.content(), marker: 'retained-local' });
+    await expect(f.adapter.flushPendingChanges(f.project)).rejects.toMatchObject({
+      code: 'WORKSPACE_SYNC_INCOMPLETE',
+      summary: { blocked: { code: 'WORKSPACE_REVISION_AHEAD' } },
+    });
+    return f;
+  }
+
+  it('adopts a compared restored workspace baseline only during explicit recovery', async () => {
+    const f = await restoredWorkspaceConflict();
+    const compared = await f.adapter.inspectSyncRecovery(f.project, 'page');
+    const original = f.base.applyWorkspaceRecovery.bind(f.base);
+    vi.spyOn(f.base, 'applyWorkspaceRecovery').mockImplementation(async (project, request) => {
+      for (const file of request.files)
+        if (file.node?.type === 'file') file.node.contentCached = false;
+      return original(project, request);
+    });
+    await f.adapter.resolveFileConflict(f.project, 'page', 'keep-local', {
+      expectedRemoteRevisions: compared.remoteRevisions,
+    });
+    expect(f.commits.at(-1)?.baseRevision).toBe('1');
+    expect(f.content().marker).toBe('retained-local');
+    expect(await f.base.readFile(f.project, 'page')).toMatchObject({ marker: 'retained-local' });
+    expect(await f.adapter.getNode(f.project, 'page')).toMatchObject({ contentCached: true });
+    const backup = (await f.adapter.listSyncRecoveryBackups(f.project))[0]!;
+    expect(backup.files[0]?.local).toMatchObject({ marker: 'retained-local' });
+    expect(backup.files[0]?.remote).toMatchObject({ marker: 'restored-remote' });
+    await f.adapter.writeFile(f.project, 'page', { ...f.content(), marker: 'after-recovery' });
+    await f.adapter.flushPendingChanges(f.project);
+    expect(f.content().marker).toBe('after-recovery');
+    expect(await f.base.getWorkspaceMeta(f.project, 'workspace-sync:revision')).toBe('3');
+    expect(await f.base.listOutboxRecords(f.project)).toEqual([]);
+  });
+
+  it('rejects a workspace revision advanced by another tab before the recovery transaction', async () => {
+    const f = await restoredWorkspaceConflict();
+    const original = f.base.applyWorkspaceRecovery.bind(f.base);
+    vi.spyOn(f.base, 'applyWorkspaceRecovery').mockImplementation(async (project, request) => {
+      await f.base.advanceWorkspaceRevision(project, '3');
+      return original(project, request);
+    });
+    await expect(
+      f.adapter.resolveFileConflict(f.project, 'page', 'keep-local'),
+    ).rejects.toMatchObject({
+      code: 'WORKSPACE_RECOVERY_LOCAL_CHANGED',
+    });
+    expect(await f.base.getWorkspaceMeta(f.project, 'workspace-sync:revision')).toBe('3');
+    expect(await f.base.readFile(f.project, 'page')).toMatchObject({ marker: 'retained-local' });
+    expect(f.content().marker).toBe('restored-remote');
+    expect(await f.adapter.listSyncRecoveryBackups(f.project)).toEqual([]);
+    expect(await f.base.listWorkspaceConflicts(f.project)).toHaveLength(1);
+  });
+
+  it('keeps the restored baseline and confirmed local body readable while recovery sync is offline', async () => {
+    const f = await restoredWorkspaceConflict();
+    f.setNetwork(true);
+    await expect(
+      f.adapter.resolveFileConflict(f.project, 'page', 'keep-local'),
+    ).rejects.toMatchObject({
+      code: 'WORKSPACE_RECOVERY_PENDING',
+      applied: true,
+    });
+    expect(await f.base.getWorkspaceMeta(f.project, 'workspace-sync:revision')).toBe('1');
+    expect(await f.adapter.readFile(f.project, 'page')).toMatchObject({ marker: 'retained-local' });
+    expect(await f.adapter.getNode(f.project, 'page')).toMatchObject({ contentCached: true });
+    expect((await f.base.getWorkspaceSnapshot(f.project)).nodes[0]).toMatchObject({
+      contentCached: true,
+    });
+    const backup = (await f.adapter.listSyncRecoveryBackups(f.project))[0]!;
+    expect(backup.files[0]?.local).toMatchObject({ marker: 'retained-local' });
+    expect(backup.files[0]?.remote).toMatchObject({ marker: 'restored-remote' });
+    expect((await f.base.listOutboxRecords(f.project))[0]?.state).toBe('retry');
+  });
+
+  it('rolls back the restored baseline and backup when the recovery guard rejects the decision', async () => {
+    const f = await restoredWorkspaceConflict();
+    await expect(
+      f.adapter.resolveFileConflict(f.project, 'page', 'keep-local', {
+        beforeApply: () => {
+          throw new Error('recovery cancelled');
+        },
+      }),
+    ).rejects.toThrow('recovery cancelled');
+    expect(await f.base.getWorkspaceMeta(f.project, 'workspace-sync:revision')).toBe('2');
+    expect(await f.base.readFile(f.project, 'page')).toMatchObject({ marker: 'retained-local' });
+    expect(f.content().marker).toBe('restored-remote');
+    expect(await f.adapter.listSyncRecoveryBackups(f.project)).toEqual([]);
+    expect((await f.base.listOutboxRecords(f.project))[0]?.blockedCode).toBe(
+      'WORKSPACE_REVISION_AHEAD',
+    );
+  });
+
   it.each([
     ['folder (本地冲突) (本地冲突)', 'folder'],
     ['folder (本地冲突-deadbeef)', 'folder'],

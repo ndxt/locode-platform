@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createEmptyDatabaseDocument } from './document';
 import { DatabaseEditSessions } from './edit-sessions';
-import { readWorkspaceProtection } from '@shenbi/editor-core';
+import { EDITOR_UNSAVED_TAB_REASON, readWorkspaceProtection } from '@shenbi/editor-core';
 
 describe('workspace database edit sessions', () => {
   it('retains inactive buffers and protects the exact database/table, then releases on close', async () => {
@@ -50,7 +50,8 @@ describe('workspace database edit sessions', () => {
     store.trackDesign('file', document);
     notify();
     expect(await readWorkspaceProtection('unsaved-resource-test')).toMatchObject({
-      'dbresource:new-db': expect.any(String),
+      file: EDITOR_UNSAVED_TAB_REASON,
+      'dbresource:new-db': EDITOR_UNSAVED_TAB_REASON,
     });
     open.clear();
     notify();

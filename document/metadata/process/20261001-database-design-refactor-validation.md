@@ -1,14 +1,48 @@
 # 数据库设计重构验证记录
 
-日期：2026-10-01。状态：实现与核心验收完成。扩展场景的实际覆盖及限制见下文。
+## 最新补充：2026-10-02 08:20 +08:00 孤立引用验收通过
+
+用户新增范围仅三层均缺的文件引用：创建前结构/属性只读，允许移除当前文件引用；正常 Save/reload 后原三成员及布局保持。正常导入已有保全文件恢复同四成员，显式创建共享草稿成功，描述/字段标签保存及文件刷新通过。新服务器 ID `eVjCo29BTY6uzwedmUqiZQ` / N、独立回读指纹和原 node/352,352/groups/字段 raw/四 ORM 保留，旧 `lW0` 未恢复，sources 仅 draft。确认端口及原 H2 锁释放后离线新草稿唯一1、正式0、两库目标物理0，未执行 DDL。用户决定不继续追溯旧缺记录原因，历史失败不删除；不扩展已有 physical/meta-only 导入、non-T/view 或暂停的类型专题。
+
+TableManager 3/3、Canvas 最新5/5、Shell14/14为各自筛选定向，分别42/23/156跳过，不累计历史或写成全包。ER/Shell类型及9文件格式/diff通过。原IAB旧标签焦点timeout与saved permission拒绝不同，正常同IAB新tab操作成功；没有换浏览器或绕过。后端20416于08:18:42.109 ready，前端12148复用，08:19–08:20正常reload恢复管理员登录态/实际设计四成员，REFRESH可编辑、无创建按钮、保存描述保留且仍N。截图 `assets/20261001-database-design/closeout-orphan-readonly-actions.jpg` / `closeout-orphan-created-editable-reload.jpg`，JSON、离线及最终自动日志见收尾报告末节。tab4保留交接，旧tab1/tab3未关闭或主动刷新，00:51 B输入现态不可确认。HEAD/index/task-histories hash再次核对不变，未暂存、提交或推送。
+
+## 截至 00:51 的验收历史
+
+以下状态是新增孤立引用需求之前的快照，不将此前“未创建同名草稿”“仍禁Save”或旧B留置状态作为当前结论。
+
+日期：2026-10-01。本报告记录首次实现与核心验收的历史结果；本轮指定非类型收尾已完成；额外F03/F04未实测及S10暂缓等限制见收尾报告。扩展场景的实际覆盖及限制见下文。
+
+最新状态（2026-10-02 00:51）：S01–S09 本轮非类型范围已完成，S10 及外部改类型组合继续暂缓。S04 23:53 真实 A/B 旧编辑保存拒绝且当时保留 B 原输入、跨文件实时共享 A 新描述；S02/S08 页面及离线唯一身份/目标物理回读通过。S07 多文件/多组独立布局、两库外加列/删列分别选择反向工程/未选保护、缺表重建/配置和身份锁保留、最终物理与正常刷新均通过。实跑 Diff 两目标 synced，发布只读预览无待发布变更；全局2项确认为原 PARENT 与本轮有意未发布 S04，不能写全局0。后文接续失败、权限拒绝和阶段未完成状态保留为当时快照，不代表当前仍受权限阻断。
 
 对应计划：20261001-database-design-refactor-plan.md。用户澄清已落实：新建且从未发布时表代码及关联数据库可改，首次发布后两者只读，缺表待重建也不解锁；表代码与字段代码自动大写。
+
+S04 输入保留证据限23:53真实拒绝旧编辑时的DOM原值及截图；后续开发测试文件修改触发Vite自动page reload，开发reload后原冲突输入现态不可确认。源码稳定后已正常读A新描述并重新键入同文、未Save，两次DOM与 `assets/20261001-database-design/closeout-b-final-unsaved-input.jpg` 确认最终新留置（基线A新版本），不当成原冲突测试/新增次数；未主动刷新/关闭B，不扩展开发期刷新修复。
+
+00:43:25 canonical-save 缓存不完整时保留现代文件成员的窄修已稳定：新 single/multi 回归先红丢 missing-a，最终定向 5/5（56 skip）、Shell 类型/两文件格式/diff exit0，证据 `.metadata/closeout-canonical-members-{targeted,typecheck,format}-final.log`。保留旧文件 source/extensions 的纯转换/helper不写共享草稿/数据库或扩大资格；正常UI仅保存已有设计文件、不写共享草稿、不执行DDL，恢复REFRESH文件引用、Save到后台、reload及跨文件重开已通过（4成员/身份/完整graph与布局一致），共享行仍缺失、原REFRESH详情Save/Publish仍禁用；仅保全文件snapshot、不创建同名草稿或资格扩大。证据 `.metadata/closeout-auto-reference-after-{save,reload}.json`、`assets/20261001-database-design/closeout-refresh-reference-restored.jpg` / `closeout-refresh-reference-disabled.jpg`；不累加00:41同5项重复。
+
+最终已授权页面收尾无待继续项；S10/外部改类型继续暂缓，F03/F04额外重复页面步骤明确未做，非H2实测边界与历史共享记录变化原因未证实的限制保留。
 
 本记录对应首次完整验收及提交 `d35b3a853`。随后代码梳理的删除依据、数据保留回归与最终页面复查见 [数据库设计代码梳理与简化记录](20261001-database-design-simplification.md)。
 
 后续共享草稿 CAS、自动 Diff、通用字段类型及新增分组切换的验收见 [审计收尾验证](20261001-database-design-closeout-validation.md)。以下为当时历史结果；T02 的原 H2 用例只覆盖改列长度/非空/默认值，不能代替已有表增、改、删列完整发布，补测结果以收尾记录为准。
 
+本次接续已补齐 T02 的真实 TestDB ALTER/ADD/DROP 与 TestDB2 同名表首次 CREATE：同批成功 2 项，20:08 离线物理回读保留主键，两库各有一份共享草稿。用户随后清空会话 denied，正常 IAB 读取/操作已恢复，已有登录态、代理实际读取及 ER 模块确认成功。22:51–23:08 已有 REFRESH 冷刷新详情仍禁用；23:09–23:11 停服只读核对发现当前平台库 CLOSEOUT 草稿/正式记录为 0，两资源全量仅有一条 PARENT 草稿、正式记录为 0。物理两库 CLOSEOUT_UI 列及主键仍同 20:08；平台数据变化原因未证实，不能直接归因源码。历史证据及失败截图保留，S02/S04/S07/S08/S09 尚未完成，自动计数未增加，字段类型专题继续暂缓。最新运行及核对日志见收尾报告。
+
 ## 实现结论
+
+保存权限历史补充：本轮只读找到 `.codex/browser/sessions/01a0f7d8-34ec-7680-932e-73f41d1cdf57.toml` 中 `denied = ["http://localhost:5173"]`，本机实现确认会话拒绝优先于全局允许。用户手动清空后正常访问已恢复，当前不再以权限拒绝标记页面受阻；条目为何此前写入仍未证实。代理未修改权限记录。完整路径、恢复及当前数据核对见最新交接顶部和收尾报告末节。
+
+新的独立 `TD_20261001_CLOSEOUT_S02_R` 已在 TestDB2 自动文件中指向 TestDB 创建，未保存文件时切换返回后可保存字段标签“刷新后字段”。首次预览为单表 CREATE，但确认发布被“设计文件有未保存修改”拒绝，成功 0、失败 1，未执行 DDL。该真实失败与旧 REFRESH 缺记录分开保留；最小 host 修复及修复后真实复测尚未完成，不能将结构保存成功写成 S02 全部通过。
+
+最新补充：表发布的未保存保护及成员回填已窄修；未保存保护为 ER/Shell 合计 3 文件 8/8（各 4 项），ER 成员保留为 3 文件 7/7，证据见本轮工具记录，未生成磁盘日志。正常 UI 比较、确认后显式恢复工作区基线及正文缓存标记已修复，Shell recovery/outbox 51/51、core IndexedDB 55/55、core/Shell 类型与格式检查通过。23:45:29 真实“保留本地并同步”成功，主文件两组/S02_R 保留、同步计数全部 0；随后正常保存、冷刷新、三组切换、跨文件返回重开及图标提示全部通过，S09 完成。S02 实际发布、S04/S07/S08 仍待验收，S10 暂缓。新定向范围与历史总数分开记录，不将自动回归写成页面通过，先前失败保留。
+
+跨日补充（2026-10-02）：TestDB2 自动文件尚未首次保存时，唯一的 TestDB:H2 S02_R 正常页面首发成功（1 成功、0 失败、0 待核实），显示已发布/已完成并核对；随后才 Ctrl+S 文件。正常刷新、切主文件再重开自动文件通过，3 成员及布局不变；S02 draft ID `2ny2drvWR9iWZVzyyW0Amw` 保留，正式 ID `q9FYs6-vSwhtyl6Sx-ll1w`，draft/metadata/physical 来源齐全。证据 `.metadata/closeout-s02-r-after-refresh.json`、`assets/20261001-database-design/closeout-s02-r-publish-success.jpg`、`closeout-s02-r-refresh-reopen.jpg`。S02 页面闭环已通过，原 H2 离线物理回读仍待完成；此前两次阻断及旧 REFRESH 失败继续保留。
+
+S08 真实迁库保存及冷刷新保留 `JRDG1MSeQIm_MfnA0bmczQ`，来源为 TestDB2:H2，原节点及 288,352 布局、字段标签/flags 均保留，状态 N（`.metadata/closeout-s08-r-after-migration.json`）。目标首次发布被“本地尚未稳定同步”拒绝、失败 1，Files 自动文件有同步冲突（`assets/20261001-database-design/closeout-s08-r-sync-blocked.jpg`）；实际原因及恢复后首发尚待核对，S08 未完成。
+
+00:06:41 正常 UI 核实自动文件原因为“文件版本已经变化”；比较本地完整 3 成员/迁库与远端空正文，再保留本地确认成功，同步计数全部 0、备份 3。随后只选 S08_R，TestDB2 首次 CREATE 页面成功 1、失败 0，正式 ID `d_rA7quzlj8qK8wfbRZOgQ`，首发后所属库/表名均禁用。截图 `closeout-s08-r-sync-compare.jpg`、`closeout-s08-r-sync-recovered.jpg`、`closeout-s08-r-publish-success.jpg`、`closeout-s08-r-identity-locked.jpg` 位于同一 assets 目录。即时 JSON 状态仍 N/未回填 physical，冷刷新及原 H2 物理核对待完成；不提前结项，不将此次文件版本冲突写成工作区 revision ahead，旧拒绝保留。
+
+2026-10-02 00:13:42/43 补齐原 H2 离线核对：核实并停止18396后端、确认8080及原3个 mv.db 锁释放后，S02/S08 各唯一共享草稿 S 与正式 ID q9/d_r 对应，物理只在各自目标库（TestDB:S02、TestDB2:S08），源库无 S08、另一库无 S02；均 BIGINT 非空主键、记录 0。日志 `.metadata/closeout-0017-{Platform,TestDB,TestDB2}-baseline.log` 及 `closeout-0017-testdb{,2}-count.log`（0017 是文件标签，内部实际时间00:13）。S02/S08 已完成，上述即时状态保留为历史。00:14 对两新专用表各外部 ADD `CLOSEOUT_EXTERNAL INTEGER DEFAULT 0` 并回读两列，S07 进行中；此阶段未改字段类型。服务7284恢复尚待ready，不计新增自动测试。
 
 - 自动绑定文件与 IDE 新建“表结构”使用相同 V2 文件格式。已确认的错误空文件修复保留资源及扩展字段，未知内容不当作空文件覆盖。
 - 同库同表只有一份共享 F_TABLE_STRUCT。文件保存资源、成员、分组、布局和连线；groupIds 支持多分组，draftTableId 跟踪新建草稿改名或迁库。

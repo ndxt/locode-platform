@@ -3976,6 +3976,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         )
           throw createLocalContentMissingError(fileId);
       }
+      const expectedWorkspaceRevision =
+        (await this.syncPersistence.getWorkspaceMeta<string>(
+          projectId,
+          'workspace-sync:revision',
+        )) ?? '0';
       const snapshot = await this.workspaceSyncClient.getSnapshot(options.signal);
       if (resolution === 'accept-deletion') {
         const deletion = await this.inspectRecoveryDeletion(
@@ -4435,6 +4440,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         }
       }
       const replacementOutbox: WorkspaceOutboxRecord[] = [];
+      const adoptRestoredRevision = records.some(
+        (record) => record.blockedCode === 'WORKSPACE_REVISION_AHEAD',
+      );
       if (operations.length) {
         const operationId = this.createWorkspaceOperationId(),
           transactionId = this.createWorkspaceOperationId();
@@ -4478,6 +4486,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       }
       await this.syncPersistence.applyWorkspaceRecovery!(projectId, {
         expectedLocalRevisions: expected,
+        ...(adoptRestoredRevision
+          ? { expectedWorkspaceRevision, workspaceRevision: snapshot.revision }
+          : {}),
         ...(renamedConflictPath ? { expectedNodes: treeNodes } : {}),
         expectedOutbox: records,
         backup,
@@ -4492,6 +4503,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       });
       appliedBackupId = backup.id;
       appliedFileIds = files.map((file) => file.fileId);
+      if (adoptRestoredRevision) outbox.adoptRecoveryRevision(snapshot.revision);
       // Draft links are a rebuildable mirror of the committed sync-state transaction.
       for (const file of files) {
         if (file.remove) {

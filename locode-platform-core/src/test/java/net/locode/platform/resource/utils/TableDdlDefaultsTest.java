@@ -11,6 +11,8 @@ import net.locode.platform.resource.po.TableStruct;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 class TableDdlDefaultsTest {
     private String h2(String value) {
         return TableDdlDefaults.normalizeDefaultValue(value, FieldType.STRING, DBType.H2, true);
@@ -32,6 +34,28 @@ class TableDdlDefaultsTest {
         Assertions.assertEquals(h2("'O''Brien'"), h2("U&'O''Brien'"));
         Assertions.assertEquals(h2("'C:\\files'"), h2("U&'C:\\\\files'"));
         Assertions.assertNotEquals(h2("'升'"), h2("升"));
+    }
+
+    @Test
+    void equivalentDefaultSqlKeepsLabelChangesAndDoesNotMutateEitherDefinition() {
+        MetaColumn oldColumn = new MetaColumn(); oldColumn.setColumnName("UNIT");
+        oldColumn.setFieldType(FieldType.STRING); oldColumn.setColumnType("VARCHAR");
+        oldColumn.setColumnLength(16); oldColumn.setScale(0);
+        oldColumn.setFieldLabelName("旧名称"); oldColumn.setDefaultValue("U&'\\5347'");
+        MetaColumn newColumn = new MetaColumn(); newColumn.setColumnName("UNIT");
+        newColumn.setFieldType(FieldType.STRING); newColumn.setColumnType("VARCHAR");
+        newColumn.setColumnLength(16); newColumn.setScale(0);
+        newColumn.setFieldLabelName("新名称"); newColumn.setDefaultValue("'升'");
+        var ddl = TableDdlDefaults.wrap(GeneralDDLOperations.createDDLOperations(DBType.H2), DBType.H2);
+        Assertions.assertEquals(List.of("comment on column SAMPLE.UNIT is '新名称'"),
+                ddl.makeModifyColumnSqls("SAMPLE", oldColumn, newColumn));
+        Assertions.assertEquals("U&'\\5347'", oldColumn.getDefaultValue());
+        Assertions.assertEquals("旧名称", oldColumn.getFieldLabelName());
+        Assertions.assertEquals("'升'", newColumn.getDefaultValue());
+        newColumn.setDefaultValue("'桶'");
+        Assertions.assertEquals(List.of("alter table SAMPLE alter column UNIT set default '桶'",
+                "comment on column SAMPLE.UNIT is '新名称'"),
+                ddl.makeModifyColumnSqls("SAMPLE", oldColumn, newColumn));
     }
 
     @Test

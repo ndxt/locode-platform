@@ -123,6 +123,9 @@ export interface WorkspaceSyncRecoveryOptions {
 /** One durable decision: backup, replace content/queue and clear covered conflicts together. */
 export interface WorkspaceRecoveryTransaction {
   beforeApply?: () => void;
+  /** A confirmed recovery may adopt a restored server baseline; reject another tab's advance. */
+  expectedWorkspaceRevision?: string;
+  workspaceRevision?: string;
   /** A directory identity migration must reject newly created/moved children as well. */
   expectedNodes?: FSNodeMetadata[];
   expectedLocalRevisions: Record<string, number>;

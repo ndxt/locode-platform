@@ -3,27 +3,54 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   CanvasRendererRenderContext,
+  PluginFileSystemService,
+  PluginPersistenceService,
   SidebarTabRenderContext,
 } from '@shenbi/editor-plugin-api';
 import { ERCanvasRenderer } from './ErCanvas';
+import { waitForErCanvasPaint } from './er-canvas-startup';
 import { DatabaseGroupPanel } from '../panels/DatabaseGroupPanel';
 import { useDatabaseErStore } from '../store';
 import { createEmptyDatabaseDocument } from '../document';
 import { createDatabaseSchemaBundle } from '../adapters';
-import { compareDatabaseSchemas } from '../compare';
+import { compareDatabaseSchemas, computePhysicalDrift } from '../compare';
 import { serializeDesignDocument } from '../design-document-save';
 import { normalizeDatabaseDocument } from '../document';
+import { aggregateResourceBundles } from '../resource-partitions';
 import type {
   DatabaseDraftTableCreateInput,
+  DatabaseDraftTableColumnsSaveInput,
   DatabaseERDocument,
   DatabaseResourceDraftOpenResult,
   DatabaseSchemaBundle,
+  DatabaseSchemaBundleReadInput,
 } from '../types';
+
+if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = vi.fn();
+if (!globalThis.IntersectionObserver) {
+  globalThis.IntersectionObserver = class {
+    readonly root = null;
+    readonly rootMargin = '0px';
+    readonly thresholds = [];
+    disconnect() {}
+    observe() {}
+    takeRecords() {
+      return [];
+    }
+    unobserve() {}
+  };
+}
 
 vi.mock('@xyflow/react', async () => ({
   ...(await vi.importActual<typeof import('@xyflow/react')>('@xyflow/react')),
-  ReactFlow: ({ nodes }: { nodes: Array<{ id: string }> }) => (
-    <div data-testid="canvas-nodes">{nodes.map((node) => node.id).join(',')}</div>
+  ReactFlow: ({ nodes }: { nodes: Array<{ id: string; data: { onEditTable?: () => void } }> }) => (
+    <div data-testid="canvas-nodes">
+      {nodes.map((node) => (
+        <button key={node.id} aria-label={`编辑 ${node.id}`} onClick={node.data.onEditTable}>
+          {node.id}
+        </button>
+      ))}
+    </div>
   ),
 }));
 vi.mock('@shenbi/editor-ui', () => ({
@@ -44,8 +71,10 @@ vi.mock('@shenbi/editor-ui', () => ({
   CanvasToolRail: () => null,
   CanvasZoomHud: () => null,
   exportElementAsPng: vi.fn(),
-  useBackgroundTaskStore: (selector: (state: { tasks: Record<string, unknown> }) => unknown) =>
-    selector({ tasks: {} }),
+  useBackgroundTaskStore: Object.assign(
+    (selector: (state: { tasks: Record<string, unknown> }) => unknown) => selector({ tasks: {} }),
+    { getState: () => ({ tasks: {}, removeTask: vi.fn() }) },
+  ),
 }));
 
 function document(name = '大型数据库'): DatabaseERDocument {
@@ -165,6 +194,36 @@ function seedNewTableDesign() {
   );
   return { initial, bundle };
 }
+function seedMissingSharedDraft() {
+  const { initial } = seedNewTableDesign();
+  const node = initial.nodes[0]!;
+  node.position = { x: 352, y: 208 };
+  node.data = {
+    ...node.data,
+    tableLabelName: '缺失草稿引用',
+    tableComment: '原文件说明',
+    draftFingerprint: 'missing-old-fingerprint',
+    deleteTagField: '',
+    checkVersionField: '',
+    fulltextSearch: 'F',
+    writeOptLog: 'F',
+  };
+  const bundle = createDatabaseSchemaBundle({
+    draft: { id: 'resource', name: initial.name, tables: [] },
+    metadata: { id: 'resource', name: initial.name, tables: [] },
+    physical: { id: 'resource', name: initial.name, tables: [] },
+  });
+  useDatabaseErStore.getState().setDocument('file', initial);
+  useDatabaseErStore.getState().setCompareResult(
+    'file',
+    compareDatabaseSchemas(initial, bundle.metadata, {
+      draftSnapshot: bundle.draft,
+      physicalDrift: bundle.physicalDrift,
+    }),
+  );
+  const opened = { ...loaded(initial), schemaBundle: bundle };
+  return { initial, bundle, opened };
+}
 beforeEach(() => {
   useDatabaseErStore.setState({
     activeDatabaseId: undefined,
@@ -179,6 +238,617 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('ER canvas startup feedback', () => {
+  it('missing shared draft removes only the current file reference and incident edges', async () => {
+    const { initial, opened } = seedMissingSharedDraft();
+    initial.edges = [{ id: 'orphan-edge', source: 'users', target: 'other' }];
+    useDatabaseErStore.getState().setDocument('other-file', initial);
+    const execute = vi.fn((command: string) =>
+      command === 'locode.database.openResourceDraft' ? opened : undefined,
+    );
+    const renderContext = context(initial, execute);
+    render(<ERCanvasRenderer context={renderContext} />);
+    fireEvent.click(await screen.findByRole('button', { name: '编辑 users' }));
+    await screen.findByText('共享草稿不存在，当前表仅可查看。创建草稿后才能修改。');
+    fireEvent.click(screen.getByRole('tab', { name: '属性' }));
+    expect(screen.getByLabelText('中文名')).toBeDisabled();
+    expect(screen.getByRole('button', { name: '保存属性' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: '移除当前文件引用' }));
+    await waitFor(() =>
+      expect(useDatabaseErStore.getState().documentsByFileId.file!.nodes).toEqual([]),
+    );
+    expect(useDatabaseErStore.getState().documentsByFileId.file!.edges).toEqual([]);
+    expect(useDatabaseErStore.getState().documentsByFileId['other-file']!.nodes).toHaveLength(1);
+    expect(renderContext.document.markDirty).toHaveBeenCalled();
+    expect(execute.mock.calls.some(([command]) => /delete|createDraftTable/.test(command))).toBe(
+      false,
+    );
+  });
+
+  it('missing shared draft retains its snapshot on failed explicit creation and does not replay', async () => {
+    const { initial, opened } = seedMissingSharedDraft();
+    const pending = deferred<DatabaseSchemaBundle>();
+    const execute = vi.fn((command: string) => {
+      if (command === 'locode.database.openResourceDraft') return opened;
+      if (command === 'locode.database.createDraftTable') return pending.promise;
+      return undefined;
+    });
+    render(<ERCanvasRenderer context={context(initial, execute)} />);
+    fireEvent.click(await screen.findByRole('button', { name: '编辑 users' }));
+    fireEvent.click(await screen.findByRole('button', { name: '创建共享草稿' }));
+    expect(screen.getByRole('button', { name: '移除当前文件引用' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /创建共享草稿/ })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: /创建共享草稿/ }));
+    await act(async () => pending.reject(new Error('实时读取失败，没有创建')));
+    await screen.findByText('实时读取失败，没有创建');
+    const retained = useDatabaseErStore.getState().documentsByFileId.file!.nodes[0]!;
+    expect(retained.position).toEqual({ x: 352, y: 208 });
+    expect(retained.data.draftTableId).toBe('shared-users');
+    expect(retained.data.groupIds).toEqual(['business']);
+    expect(retained.data.tableComment).toBe('原文件说明');
+    expect(
+      execute.mock.calls.filter(([command]) => command === 'locode.database.createDraftTable'),
+    ).toHaveLength(1);
+    fireEvent.click(screen.getByRole('tab', { name: '属性' }));
+    expect(screen.getByLabelText('中文名')).toBeDisabled();
+  });
+
+  it('missing shared draft keeps creation busy across selected table switches', async () => {
+    const { initial, opened } = seedMissingSharedDraft();
+    initial.nodes.push({
+      ...initial.nodes[0]!,
+      id: 'orders',
+      data: { ...initial.nodes[0]!.data, tableName: 'ORDERS' },
+    });
+    const pending = deferred<DatabaseSchemaBundle>();
+    const execute = vi.fn((command: string) => {
+      if (command === 'locode.database.openResourceDraft') return opened;
+      if (command === 'locode.database.createDraftTable') return pending.promise;
+      return undefined;
+    });
+    render(<ERCanvasRenderer context={context(initial, execute)} />);
+    fireEvent.click(await screen.findByRole('button', { name: '编辑 users' }));
+    fireEvent.click(await screen.findByRole('button', { name: '创建共享草稿' }));
+    fireEvent.click(screen.getByRole('button', { name: '编辑 orders' }));
+    const secondCreate = await screen.findByRole('button', { name: /创建共享草稿/ });
+    expect(secondCreate).toBeDisabled();
+    expect(screen.getByRole('button', { name: '移除当前文件引用' })).toBeDisabled();
+    fireEvent.click(secondCreate);
+    expect(
+      execute.mock.calls.filter(([command]) => command === 'locode.database.createDraftTable'),
+    ).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: '编辑 users' }));
+    expect(screen.getByRole('button', { name: /创建共享草稿/ })).toBeDisabled();
+    await act(async () => pending.reject(new Error('创建读取未确认')));
+    await screen.findByText('创建读取未确认');
+    fireEvent.click(screen.getByRole('button', { name: '编辑 orders' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: '创建共享草稿' })).toBeEnabled());
+    expect(
+      execute.mock.calls.filter(([command]) => command === 'locode.database.createDraftTable'),
+    ).toHaveLength(1);
+    expect(
+      useDatabaseErStore.getState().documentsByFileId.file!.nodes.map((node) => node.id),
+    ).toEqual(['users', 'orders']);
+  });
+
+  it('missing shared draft refuses creation for an existing physical table only in its owner database', async () => {
+    const { initial, bundle, opened } = seedMissingSharedDraft();
+    const node = initial.nodes[0]!;
+    initial.resources!.push({ resourceId: 'other-resource', resourceName: '数据库二' });
+    initial.nodes.push({
+      ...node,
+      id: 'other-users',
+      data: { ...node.data, resourceId: 'other-resource' },
+    });
+    const physical = {
+      ...bundle.physical,
+      tables: [
+        {
+          id: 'physical-users',
+          tableName: 'USERS',
+          position: node.position,
+          columns: node.data.columns,
+        },
+      ],
+    };
+    const ownerBundle = createDatabaseSchemaBundle({
+      draft: bundle.draft,
+      metadata: bundle.metadata,
+      physical,
+      physicalDrift: computePhysicalDrift(bundle.metadata, physical),
+    });
+    const otherBundle = createDatabaseSchemaBundle({
+      draft: { id: 'other-resource', name: '数据库二', tables: [] },
+      metadata: { id: 'other-resource', name: '数据库二', tables: [] },
+      physical: { id: 'other-resource', name: '数据库二', tables: [] },
+    });
+    const complete = aggregateResourceBundles(initial.id, initial.name, {
+      resource: ownerBundle,
+      'other-resource': otherBundle,
+    });
+    useDatabaseErStore.getState().setCompareResult(
+      'file',
+      compareDatabaseSchemas(initial, complete.metadata, {
+        draftSnapshot: complete.draft,
+        physicalDrift: complete.physicalDrift,
+      }),
+    );
+    const execute = vi.fn((command: string) => {
+      if (command === 'locode.database.openResourceDraft')
+        return { ...opened, schemaBundle: complete };
+      if (command === 'locode.database.readCachedSchemaBundle') return complete;
+      return undefined;
+    });
+    render(<ERCanvasRenderer context={context(initial, execute)} />);
+    fireEvent.click(await screen.findByRole('button', { name: '编辑 users' }));
+    const create = await screen.findByRole('button', { name: '创建共享草稿' });
+    expect(create).toBeDisabled();
+    expect(screen.getByRole('button', { name: '移除当前文件引用' })).toBeEnabled();
+    fireEvent.click(create);
+    expect(
+      execute.mock.calls.some(([command]) => command === 'locode.database.createDraftTable'),
+    ).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: '编辑 other-users' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: '创建共享草稿' })).toBeEnabled());
+    expect(
+      useDatabaseErStore.getState().documentsByFileId.file!.nodes.map((item) => item.id),
+    ).toEqual(['users', 'other-users']);
+    expect(
+      execute.mock.calls.some(([command]) => command === 'locode.database.createDraftTable'),
+    ).toBe(false);
+  });
+
+  it('missing shared draft creates status N and then saves with the new server identity', async () => {
+    const { initial, opened, bundle } = seedMissingSharedDraft();
+    const node = initial.nodes[0]!;
+    const created = createDatabaseSchemaBundle({
+      draft: {
+        ...bundle.draft,
+        tables: [
+          {
+            ...node.data,
+            id: 'new-server-draft',
+            resourceId: undefined,
+            draftFingerprint: 'new-server-fingerprint',
+            publishStatus: 'N',
+          },
+        ],
+      },
+      metadata: bundle.metadata,
+      physical: bundle.physical!,
+    });
+    const execute = vi.fn((command: string) => {
+      if (command === 'locode.database.openResourceDraft') return opened;
+      if (
+        command === 'locode.database.createDraftTable' ||
+        command === 'locode.database.saveTableProperties'
+      )
+        return created;
+      return undefined;
+    });
+    render(<ERCanvasRenderer context={context(initial, execute)} />);
+    fireEvent.click(await screen.findByRole('button', { name: '编辑 users' }));
+    fireEvent.click(await screen.findByRole('button', { name: '创建共享草稿' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: '创建共享草稿' })).not.toBeInTheDocument(),
+    );
+    expect(execute).toHaveBeenCalledWith(
+      'locode.database.createDraftTable',
+      expect.objectContaining({
+        tableName: 'USERS',
+        tableLabelName: '缺失草稿引用',
+        tableComment: '原文件说明',
+        position: { x: 352, y: 208 },
+        deleteTagField: '',
+        checkVersionField: '',
+        fulltextSearch: 'F',
+        writeOptLog: 'F',
+      }),
+    );
+    const createInput = execute.mock.calls.find(
+      ([command]) => command === 'locode.database.createDraftTable',
+    )![1];
+    expect(createInput).not.toHaveProperty('draftTableId');
+    expect(createInput).not.toHaveProperty('publishStatus');
+    const freshNode = useDatabaseErStore.getState().documentsByFileId.file!.nodes[0]!;
+    expect(freshNode.id).toBe(node.id);
+    expect(freshNode.position).toEqual(node.position);
+    expect(freshNode.data.groupIds).toEqual(['business']);
+    expect(freshNode.data.draftTableId).toBe('new-server-draft');
+    expect(
+      useDatabaseErStore.getState().compareResultsByFileId.file!.draftSnapshot.tables[0]!
+        .publishStatus,
+    ).toBe('N');
+    fireEvent.click(screen.getByRole('tab', { name: '属性' }));
+    expect(screen.getByLabelText('中文名')).toBeEnabled();
+    fireEvent.change(screen.getByLabelText('中文名'), { target: { value: '创建后修改' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存属性' }));
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith(
+        'locode.database.saveTableProperties',
+        expect.objectContaining({
+          draftTableId: 'new-server-draft',
+          expectedFingerprint: 'new-server-fingerprint',
+          values: expect.objectContaining({ tableLabelName: '创建后修改' }),
+        }),
+      ),
+    );
+  });
+
+  it('preserves edits made while reading the unsaved database partition', async () => {
+    const { initial, bundle } = seedNewTableDesign();
+    delete initial.locodeResource;
+    const secondBundle = createDatabaseSchemaBundle({
+      draft: {
+        id: 'resource-2',
+        name: '数据库二',
+        tables: [
+          {
+            ...bundle.draft.tables[0]!,
+            id: 'shared-second-users',
+            resourceId: 'resource-2',
+            draftFingerprint: 'second-start',
+          },
+        ],
+      },
+      metadata: { id: 'resource-2', name: '数据库二', tables: [] },
+      physical: { id: 'resource-2', name: '数据库二', tables: [] },
+    });
+    initial.resources!.push({ resourceId: 'resource-2', resourceName: '数据库二' });
+    initial.nodes.push({
+      ...initial.nodes[0]!,
+      id: 'second-users',
+      data: {
+        ...initial.nodes[0]!.data,
+        resourceId: 'resource-2',
+        draftTableId: 'shared-second-users',
+      },
+    });
+    const complete = aggregateResourceBundles(initial.id, initial.name, {
+      resource: bundle,
+      'resource-2': secondBundle,
+    });
+    const comparison = compareDatabaseSchemas(initial, complete.metadata, {
+      draftSnapshot: complete.draft,
+    });
+    useDatabaseErStore.getState().setCompareResult('file', comparison);
+    const pending = deferred<DatabaseSchemaBundle>();
+    const execute = vi.fn((command: string) => {
+      if (command === 'locode.database.openResourceDraft')
+        return {
+          ...loaded(initial),
+          schemaBundle: aggregateResourceBundles(initial.id, initial.name, { resource: bundle }),
+        };
+      if (command === 'locode.database.readCachedSchemaBundle') return pending.promise;
+      return undefined;
+    });
+    const renderContext = context(initial, execute);
+    renderContext.file.isDirty = true;
+    render(<ERCanvasRenderer context={renderContext} />);
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith('locode.database.readCachedSchemaBundle', {
+        fileId: 'file',
+        resourceIds: ['resource', 'resource-2'],
+      }),
+    );
+    const latest = {
+      ...useDatabaseErStore.getState().documentsByFileId.file!,
+      nodes: initial.nodes.map((node) => ({ ...node, position: { x: 900, y: 800 } })),
+    };
+    await act(async () => {
+      useDatabaseErStore.getState().setDocument('file', latest);
+    });
+    await act(async () => pending.resolve(complete));
+    expect(useDatabaseErStore.getState().documentsByFileId.file).toBe(latest);
+    expect(useDatabaseErStore.getState().compareResultsByFileId.file).toBe(comparison);
+    expect(screen.queryByText('正在加载数据库结构')).not.toBeInTheDocument();
+  });
+  it.each([
+    { emptySource: false, predeclared: false },
+    { emptySource: true, predeclared: false },
+    { emptySource: true, predeclared: true },
+  ])(
+    'keeps a new cross-database draft saveable after focus reads the old saved membership (empty source: $emptySource, predeclared target: $predeclared)',
+    async ({ emptySource, predeclared }) => {
+      const {
+        createLocodeDatabaseDraftTable,
+        openLocodeDatabaseResourceDraft,
+        readCachedLocodeDatabaseSchemaBundle,
+        saveLocodeDatabaseDraftTableColumns,
+      } = await import('../../../../../apps/locode-shell/src/locode/database-resource-host');
+      const {
+        createLocodeDatabaseModuleTableDesignContent,
+        parseLocodeDatabaseModuleTableDesignContent,
+      } = await import('../../../../../apps/locode-shell/src/locode/database-resources');
+      type ResourceApi =
+        import('../../../../../apps/locode-shell/src/locode/database-resources').LocodeDatabaseResourceApi;
+      const { initial, bundle } = seedNewTableDesign();
+      delete initial.locodeResource;
+      if (emptySource) {
+        initial.nodes = [];
+        bundle.draft.tables = [];
+        useDatabaseErStore
+          .getState()
+          .setCompareResult(
+            'file',
+            compareDatabaseSchemas(initial, bundle.metadata, { draftSnapshot: bundle.draft }),
+          );
+      } else {
+        bundle.draft.tables[0]!.draftFingerprint = 'original-start';
+        initial.nodes[0]!.position = { x: 555, y: 666 };
+      }
+      const resources = [
+        { serviceId: 'resource', serviceName: '数据库一' },
+        { serviceId: 'resource-2', serviceName: '数据库二' },
+      ];
+      const empty = createDatabaseSchemaBundle({
+        draft: { id: 'resource-2', name: '数据库二', tables: [] },
+        metadata: { id: 'resource-2', name: '数据库二', tables: [] },
+        physical: { id: 'resource-2', name: '数据库二', tables: [] },
+      });
+      const shared = new Map([
+        ['resource', bundle],
+        ['resource-2', empty],
+      ]);
+      if (predeclared)
+        initial.resources!.push({ resourceId: 'resource-2', resourceName: '数据库二' });
+      const savedContent = createLocodeDatabaseModuleTableDesignContent(
+        resources[0]!,
+        predeclared
+          ? aggregateResourceBundles(initial.id, initial.name, {
+              resource: bundle,
+              'resource-2': empty,
+            })
+          : bundle,
+        initial,
+      );
+      expect(savedContent.version).toBe(2);
+      const files = new Map<string, { name: string; content: Record<string, unknown> }>([
+        [
+          'file',
+          { name: 'design.db.json', content: savedContent as unknown as Record<string, unknown> },
+        ],
+      ]);
+      const filesystem: PluginFileSystemService = {
+        queryFileOptions: () =>
+          [...files].map(([rawValue, file]) => ({ rawValue, label: file.name })),
+        readFile: async (fileId) => files.get(fileId)!.content,
+        writeFile: async (fileId, content) => {
+          files.get(fileId)!.content = content;
+        },
+        createFile: async (name, _type, content) => {
+          const fileId = `context-${files.size}`;
+          files.set(fileId, { name, content });
+          return fileId;
+        },
+        deleteFile: async (fileId) => {
+          files.delete(fileId);
+        },
+      };
+      const persistenceValues = new Map<string, unknown>();
+      const persistence: PluginPersistenceService = {
+        getJSON: async <T,>(namespace: string, key: string) =>
+          persistenceValues.get(`${namespace}:${key}`) as T | undefined,
+        setJSON: async (namespace, key, value) => {
+          persistenceValues.set(`${namespace}:${key}`, value);
+        },
+        remove: async (namespace, key) => {
+          persistenceValues.delete(`${namespace}:${key}`);
+        },
+      };
+      const hostContext = {
+        applicationId: `cross-database-focus-regression-${emptySource}-${predeclared}`,
+        filesystem,
+        persistence,
+      };
+      const api = {
+        listResources: vi.fn(async () => resources),
+        readResourceSchemaSnapshot: vi.fn(
+          async ({ resource }) =>
+            parseLocodeDatabaseModuleTableDesignContent(
+              createLocodeDatabaseModuleTableDesignContent(
+                resource,
+                shared.get(resource.serviceId)!,
+              ),
+            )!,
+        ),
+        readSingleTableSchema: vi.fn(async (resource, { tableName }) => ({
+          draft: shared
+            .get(resource.serviceId)!
+            .draft.tables.find((table) => table.tableName === tableName),
+        })),
+        createDraftTable: vi.fn(async (input) => {
+          const created = {
+            id: 'shared-second-users',
+            tableName: input.tableName,
+            tableLabelName: input.tableLabelName,
+            columns: input.columns,
+            position: input.position!,
+            publishStatus: 'N' as const,
+            draftFingerprint: 'second-start',
+          };
+          shared.get(input.databaseId)!.draft.tables.push(created);
+          return created;
+        }),
+        saveDraftTableColumns: vi.fn(async (input) => {
+          const draft = shared.get('resource-2')!.draft.tables[0]!;
+          expect(input.tableId).toBe(draft.id);
+          expect(input.expectedFingerprint).toBe('second-start');
+          const saved = { ...draft, columns: input.columns, draftFingerprint: 'second-saved' };
+          shared.get('resource-2')!.draft.tables[0] = saved;
+          return saved;
+        }),
+      } satisfies Partial<ResourceApi>;
+      const execute = vi.fn(async (command: string, args: unknown) => {
+        switch (command) {
+          case 'locode.database.listResources':
+            return { resources };
+          case 'locode.database.openResourceDraft':
+            return openLocodeDatabaseResourceDraft(
+              hostContext,
+              api as ResourceApi,
+              args as { fileId: string; openTab: boolean },
+            );
+          case 'locode.database.createDraftTable':
+            return createLocodeDatabaseDraftTable(
+              hostContext,
+              api as ResourceApi,
+              args as DatabaseDraftTableCreateInput,
+            );
+          case 'locode.database.readCachedSchemaBundle':
+            return readCachedLocodeDatabaseSchemaBundle(
+              hostContext,
+              api as ResourceApi,
+              args as DatabaseSchemaBundleReadInput,
+            );
+          case 'locode.database.saveDraftTableColumns':
+            return saveLocodeDatabaseDraftTableColumns(
+              hostContext,
+              api as ResourceApi,
+              args as DatabaseDraftTableColumnsSaveInput,
+            );
+          default:
+            return undefined;
+        }
+      });
+      const renderContext = context(initial, execute);
+      function EchoingCanvas() {
+        const [hostContent, setHostContent] =
+          React.useState<CanvasRendererRenderContext['content']>(savedContent);
+        const [isDirty, setIsDirty] = React.useState(false);
+        const documentBridge = React.useMemo<CanvasRendererRenderContext['document']>(
+          () => ({
+            ...renderContext.document!,
+            replaceDocument: (content) => {
+              renderContext.document!.replaceDocument?.(content);
+              setHostContent(content);
+            },
+            markDirty: (dirty) => {
+              renderContext.document!.markDirty(dirty);
+              setIsDirty(dirty);
+            },
+          }),
+          [],
+        );
+        return (
+          <ERCanvasRenderer
+            context={{
+              ...renderContext,
+              content: hostContent,
+              file: { ...renderContext.file, isDirty },
+              document: documentBridge,
+            }}
+          />
+        );
+      }
+      render(<EchoingCanvas />);
+      await waitFor(() =>
+        expect(execute).toHaveBeenCalledWith('locode.database.openResourceDraft', {
+          fileId: 'file',
+          openTab: false,
+        }),
+      );
+      await waitFor(() => expect(screen.queryByText('正在加载数据库结构')).not.toBeInTheDocument());
+      fireEvent.click(screen.getByRole('button', { name: '新建表' }));
+      const modal = await screen.findByRole('dialog', { name: '新建表结构草稿' });
+      await within(modal).findByRole('option', { name: '数据库二' });
+      fireEvent.change(within(modal).getByRole('combobox', { name: '新表所属数据库' }), {
+        target: { value: 'resource-2' },
+      });
+      fireEvent.change(within(modal).getByRole('textbox', { name: '表名' }), {
+        target: { value: 'users' },
+      });
+      fireEvent.change(within(modal).getByRole('textbox', { name: '中文名' }), {
+        target: { value: '第二库用户' },
+      });
+      fireEvent.click(within(modal).getByRole('button', { name: '创建草稿' }));
+      await waitFor(() =>
+        expect(useDatabaseErStore.getState().documentsByFileId.file!.nodes).toHaveLength(
+          emptySource ? 1 : 2,
+        ),
+      );
+      await waitFor(() => expect(renderContext.document!.replaceDocument).toHaveBeenCalled());
+      await waitFor(() =>
+        expect(
+          execute.mock.calls.filter(([command]) => command === 'locode.database.openResourceDraft')
+            .length,
+        ).toBeGreaterThan(1),
+      );
+      await waitFor(() => expect(screen.queryByText('正在加载数据库结构')).not.toBeInTheDocument());
+      await act(waitForErCanvasPaint);
+      expect(
+        parseLocodeDatabaseModuleTableDesignContent(files.get('file')!.content)!.resources,
+      ).toHaveLength(predeclared ? 2 : 1);
+      const beforeFocus = useDatabaseErStore.getState().documentsByFileId.file!;
+      expect(
+        beforeFocus.nodes.map((node) => ({
+          id: node.id,
+          resourceId: node.data.resourceId,
+          tableName: node.data.tableName,
+        })),
+      ).toEqual([
+        ...(emptySource
+          ? []
+          : [expect.objectContaining({ resourceId: 'resource', tableName: 'USERS' })]),
+        expect.objectContaining({ resourceId: 'resource-2', tableName: 'USERS' }),
+      ]);
+      const openedBeforeFocus = execute.mock.calls.filter(
+        ([command]) => command === 'locode.database.openResourceDraft',
+      ).length;
+      fireEvent(window, new Event('focus'));
+      await waitFor(() =>
+        expect(
+          execute.mock.calls.filter(([command]) => command === 'locode.database.openResourceDraft'),
+        ).toHaveLength(openedBeforeFocus + 1),
+      );
+      await waitFor(() =>
+        expect(
+          useDatabaseErStore
+            .getState()
+            .compareResultsByFileId.file!.tables.find((table) => table.resourceId === 'resource-2')
+            ?.draftTableId,
+        ).toBe('shared-second-users'),
+      );
+      expect(
+        useDatabaseErStore.getState().documentsByFileId.file!.nodes.map((node) => ({
+          id: node.id,
+          position: node.position,
+          groupIds: node.data.groupIds,
+        })),
+      ).toEqual(
+        beforeFocus.nodes.map((node) => ({
+          id: node.id,
+          position: node.position,
+          groupIds: node.data.groupIds,
+        })),
+      );
+      if (!emptySource) {
+        expect(useDatabaseErStore.getState().documentsByFileId.file!.nodes[0]!.position).toEqual({
+          x: 555,
+          y: 666,
+        });
+      }
+      const secondNode = beforeFocus.nodes.find((node) => node.data.resourceId === 'resource-2')!;
+      fireEvent.click(screen.getByRole('button', { name: `编辑 ${secondNode.id}`, exact: true }));
+      expect(await screen.findByRole('button', { name: '发布', exact: true })).not.toBeDisabled();
+      fireEvent.click(screen.getByRole('button', { name: '新增字段' }));
+      expect(await screen.findByDisplayValue('NEW_COLUMN')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: '保存', exact: true })).not.toBeDisabled();
+      fireEvent.click(screen.getByRole('button', { name: '保存', exact: true }));
+      await waitFor(() => expect(api.saveDraftTableColumns).toHaveBeenCalledTimes(1));
+      expect(execute).toHaveBeenCalledWith(
+        'locode.database.saveDraftTableColumns',
+        expect.objectContaining({
+          resourceId: 'resource-2',
+          tableName: 'USERS',
+          expectedFingerprint: 'second-start',
+        }),
+      );
+      if (emptySource) expect(shared.get('resource')!.draft.tables).toHaveLength(0);
+      else expect(shared.get('resource')!.draft.tables[0]!.columns).toHaveLength(1);
+      expect(shared.get('resource-2')!.draft.tables[0]!.columns).toHaveLength(2);
+      expect(renderContext.document!.markDirty).not.toHaveBeenCalledWith(false);
+    },
+  );
   it('switches an existing sidebar group and the canvas together using the ordinary file id', async () => {
     const doc = document();
     doc.docId = 'layout-document-id';

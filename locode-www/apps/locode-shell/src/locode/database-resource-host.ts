@@ -13,6 +13,7 @@ import {
   aggregateResourceBundles,
   normalizeDatabaseDocument,
   normalizeDatabaseIdentifier,
+  readTableBusinessProperties,
   tableIdentityKey,
   cloneDraftDatabaseSnapshot,
   computePhysicalDrift,
@@ -1208,10 +1209,12 @@ async function readResourceSchemaBundle(
   if (!context.applicationId || !api.readResourceSchemaSnapshot) {
     return undefined;
   }
+  const version = getSchemaVersion(context, resource.serviceId);
   const tableDesign = await api.readResourceSchemaSnapshot({
     applicationId: context.applicationId,
     resource,
   });
+  assertSchemaVersion(context, resource.serviceId, version);
   if (!tableDesign) {
     return undefined;
   }
@@ -1227,12 +1230,13 @@ async function readResourceSchemaBundle(
     resource,
     schemaBundle,
     document,
+    version,
   );
   if (backfilled) {
     schemaBundle = backfilled.schemaBundle;
     document = backfilled.document;
   } else {
-    schemaBundle = await writeSchemaBundleContext(context, resource, schemaBundle);
+    schemaBundle = await writeSchemaBundleContext(context, resource, schemaBundle, version);
   }
   return {
     schemaBundle,
@@ -2972,6 +2976,7 @@ async function backfillMetadataRelationsFromBackend(
   resource: DatabaseResourceSummary,
   schemaBundle: DatabaseSchemaBundle,
   document: DatabaseERDocument,
+  expectedSchemaVersion: number,
 ): Promise<{ schemaBundle: DatabaseSchemaBundle; document: DatabaseERDocument } | undefined> {
   if (
     !api.listMetadataRelations ||
@@ -2997,7 +3002,12 @@ async function backfillMetadataRelationsFromBackend(
     nextSchemaBundle = upsertMetadataRelationInSchemaBundle(nextSchemaBundle, relation);
     nextDocument = upsertMetadataRelationEdge(nextDocument, relation);
   }
-  const persistedBundle = await writeSchemaBundleContext(context, resource, nextSchemaBundle);
+  const persistedBundle = await writeSchemaBundleContext(
+    context,
+    resource,
+    nextSchemaBundle,
+    expectedSchemaVersion,
+  );
   return {
     schemaBundle: persistedBundle,
     document: nextDocument,
@@ -3675,24 +3685,17 @@ export async function createLocodeDatabaseDraftTable(
     cachedSchemaBundle ??
     moduleResult?.schemaBundle ??
     buildSchemaBundleFromSnapshots(resource, baseDocument);
-  const normalizedTableName = normalizeDatabaseIdentifier(tableName);
-  const hasDuplicateTable = [
-    baseSchemaBundle.draft.tables,
-    baseSchemaBundle.metadata.tables,
-    baseSchemaBundle.physical.tables,
-  ].some((tables) =>
-    tables.some((table) => normalizeDatabaseIdentifier(table.tableName) === normalizedTableName),
-  );
-  if (hasDuplicateTable) {
-    throw new Error(`表「${tableName}」已存在`);
-  }
-
   const createdDraftTable = await withDatabaseWriteLease(
     context,
     resource.serviceId,
     [tableName],
-    () =>
-      api.createDraftTable!({
+    async () => {
+      const current = await api.readSingleTableSchema(resource, { tableName });
+      assertDatabaseContextActive(context);
+      if (current.draft || current.metadata || current.physical) {
+        throw new Error(`表「${tableName}」已存在，请刷新查看`);
+      }
+      return api.createDraftTable!({
         databaseId: resource.serviceId,
         tableName,
         tableLabelName,
@@ -3700,7 +3703,9 @@ export async function createLocodeDatabaseDraftTable(
         columns,
         ...(input.indexes !== undefined ? { indexes: input.indexes } : {}),
         ...(input.position ? { position: input.position } : {}),
-      }),
+        ...readTableBusinessProperties(input as unknown as Record<string, unknown>),
+      });
+    },
   ).finally(() => {
     bumpSchemaVersion(context, resource.serviceId);
     clearPhysicalSchemaCache(context, resource.serviceId);
@@ -3718,11 +3723,11 @@ export async function createLocodeDatabaseDraftTable(
       ...createdDraftTable,
       ...(input.position ? { position: input.position } : {}),
     };
-    const mergedSchemaBundle = applyDraftTableToSchemaBundle(
+    const mergedSchemaBundle = applySingleTableSchemaToBundle(
       resource,
       baseSchemaBundle,
       tableName,
-      draftTable,
+      { draft: draftTable },
     );
     const document = buildResourceDocumentFromSchemaBundle(
       applicationId,

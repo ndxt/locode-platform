@@ -4478,6 +4478,210 @@ describe('database resource host helpers', () => {
     );
   });
 
+  it.each(['draft', 'metadata', 'physical'] as const)(
+    'refuses missing-reference creation when latest %s identity already exists',
+    async (source) => {
+      const resource = { serviceId: `latest-create-${source}`, serviceName: '当前数据库' };
+      const table = {
+        id: `existing-${source}`,
+        tableName: 'REFRESH',
+        position: { x: 10, y: 20 },
+        columns: [{ name: 'ID', type: 'BIGINT' }],
+      };
+      const createDraftTable = vi.fn(
+        async (
+          input: Parameters<NonNullable<LocodeDatabaseResourceApi['createDraftTable']>>[0],
+        ) => ({
+          ...table,
+          id: 'must-not-create',
+          tableName: input.tableName,
+        }),
+      );
+      const api = createApi({
+        listResources: vi.fn(async () => [resource]),
+        readSingleTableSchema: vi.fn(async () => ({ [source]: table })),
+        createDraftTable,
+      });
+      const context = {
+        applicationId: `latest-create-app-${source}`,
+        persistence: createMemoryPersistence(),
+      };
+      await expect(
+        createLocodeDatabaseDraftTable(context, api, {
+          resourceId: resource.serviceId,
+          tableName: 'refresh',
+          tableLabelName: '原文件引用',
+          columns: [{ name: 'ID', type: 'long' }],
+        }),
+      ).rejects.toThrow('已存在');
+      expect(api.readSingleTableSchema).toHaveBeenCalledExactlyOnceWith(resource, {
+        tableName: 'refresh',
+      });
+      expect(createDraftTable).not.toHaveBeenCalled();
+      expect(api.syncTables).not.toHaveBeenCalled();
+      expect(api.publishTable).not.toHaveBeenCalled();
+    },
+  );
+
+  it('creates a missing reference only after current target lookup clears retired cached identity', async () => {
+    const resource = { serviceId: 'missing-reference-a', serviceName: '目标数据库' };
+    const other = { serviceId: 'missing-reference-b', serviceName: '同名表的另一数据库' };
+    const retired = {
+      id: 'retired-draft-id',
+      tableName: 'REFRESH',
+      position: { x: 352, y: 352 },
+      columns: [{ name: 'ID', type: 'long' }],
+      publishStatus: 'N' as const,
+    };
+    const unrelated = { ...retired, id: 'unrelated-draft-id', tableName: 'OTHER_TABLE' };
+    const cached = createSchemaBundle(resource, {
+      draftTables: [retired, unrelated],
+      metadataTables: [{ ...retired, id: 'retired-metadata-id' }],
+      physicalTables: [{ ...retired, id: 'retired-physical-id' }],
+    });
+    const businessProperties = {
+      deleteTagField: 'DELETED',
+      checkVersionField: '',
+      fulltextSearch: 'F',
+      writeOptLog: 'T',
+    };
+    const createDraftTable = vi.fn(
+      async (input: Parameters<NonNullable<LocodeDatabaseResourceApi['createDraftTable']>>[0]) => ({
+        ...retired,
+        id: 'new-shared-draft-id',
+        tableName: input.tableName,
+        tableLabelName: input.tableLabelName,
+        draftFingerprint: 'new-shared-fingerprint',
+        columns: input.columns,
+        ...businessProperties,
+      }),
+    );
+    const calls: string[] = [];
+    const api = createApi({
+      listResources: vi.fn(async () => [resource, other]),
+      scanSchemaBundle: vi.fn(async () => cached),
+      readSingleTableSchema: vi.fn(async (owner, input) => {
+        calls.push(`read:${owner.serviceId}:${input.tableName}`);
+        return owner.serviceId === other.serviceId ? { draft: retired } : {};
+      }),
+      createDraftTable: vi.fn(async (input) => {
+        calls.push(`create:${input.databaseId}:${input.tableName}`);
+        return createDraftTable(input);
+      }),
+    });
+    const filesystem = createMemoryFilesystem();
+    const context = {
+      applicationId: 'missing-reference-create-app',
+      filesystem,
+      persistence: createMemoryPersistence(),
+    };
+    const opened = await openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+    });
+    await enqueueLocodeDatabaseDiffScan(context, api, { fileId: opened!.fileId, force: true });
+    const originalFile = {
+      ...createLocodeDatabaseModuleTableDesignContent(resource, cached),
+    };
+    const designFileId = 'orphan-reference-design-file';
+    filesystem.files.set(designFileId, { name: '用户设计文件', content: originalFile });
+    const result = await createLocodeDatabaseDraftTable(context, api, {
+      fileId: designFileId,
+      resourceId: resource.serviceId,
+      tableName: 'REFRESH',
+      tableLabelName: '显式创建草稿',
+      position: retired.position,
+      columns: retired.columns,
+      ...businessProperties,
+    });
+    expect(calls).toEqual([
+      'read:missing-reference-a:REFRESH',
+      'create:missing-reference-a:REFRESH',
+    ]);
+    expect(createDraftTable).toHaveBeenCalledExactlyOnceWith({
+      databaseId: resource.serviceId,
+      tableName: 'REFRESH',
+      tableLabelName: '显式创建草稿',
+      position: retired.position,
+      columns: expect.any(Array),
+      ...businessProperties,
+    });
+    expect(result?.draft.tables).toEqual([
+      expect.objectContaining({
+        id: 'new-shared-draft-id',
+        draftFingerprint: 'new-shared-fingerprint',
+        ...businessProperties,
+      }),
+      expect.objectContaining({ id: unrelated.id }),
+    ]);
+    expect(result?.metadata.tables).toEqual([]);
+    expect(result?.physical.tables).toEqual([]);
+    expect(filesystem.files.get(designFileId)?.content).toEqual(originalFile);
+    expect(api.syncTables).not.toHaveBeenCalled();
+    expect(api.publishTable).not.toHaveBeenCalled();
+  });
+
+  it('does not create a missing reference when current identity lookup fails', async () => {
+    const resource = { serviceId: 'failed-lookup-db', serviceName: '读取失败数据库' };
+    const createDraftTable = vi.fn();
+    const api = createApi({
+      listResources: vi.fn(async () => [resource]),
+      readSingleTableSchema: vi.fn(async () => {
+        throw new Error('读取失败，不能确定表身份');
+      }),
+      createDraftTable,
+    });
+    await expect(
+      createLocodeDatabaseDraftTable(
+        { applicationId: 'failed-lookup-app', persistence: createMemoryPersistence() },
+        api,
+        {
+          resourceId: resource.serviceId,
+          tableName: 'REFRESH',
+          tableLabelName: '缺失引用',
+          columns: [],
+        },
+      ),
+    ).rejects.toThrow('读取失败，不能确定表身份');
+    expect(createDraftTable).not.toHaveBeenCalled();
+  });
+
+  it('does not create a missing reference after the workspace changes during identity lookup', async () => {
+    const resource = { serviceId: 'changed-lookup-db', serviceName: '切换数据库' };
+    const reading = createDeferred<void>();
+    const lookup = createDeferred<{}>();
+    let active = true;
+    const createDraftTable = vi.fn();
+    const api = createApi({
+      listResources: vi.fn(async () => [resource]),
+      readSingleTableSchema: vi.fn(() => {
+        reading.resolve();
+        return lookup.promise;
+      }),
+      createDraftTable,
+    });
+    const creating = createLocodeDatabaseDraftTable(
+      {
+        applicationId: 'changed-lookup-app',
+        persistence: createMemoryPersistence(),
+        isActive: () => active,
+      },
+      api,
+      {
+        resourceId: resource.serviceId,
+        tableName: 'REFRESH',
+        tableLabelName: '缺失引用',
+        columns: [],
+      },
+    );
+    const rejected = expect(creating).rejects.toThrow('工作区已切换');
+    await reading.promise;
+    active = false;
+    lookup.resolve({});
+    await rejected;
+    expect(createDraftTable).not.toHaveBeenCalled();
+  });
+
   it('saves draft table columns without rescanning the whole schema bundle', async () => {
     const persistence = createMemoryPersistence();
     const filesystem = createMemoryFilesystem();
@@ -5853,6 +6057,92 @@ it('returns protected reverse targets explicitly and refreshes only executed tab
     skipped: [{ resourceId: resource.serviceId, tableName: 'USERS', reason: '未保存' }],
   });
   expect(api.readSingleTableSchema).not.toHaveBeenCalledWith(resource, { tableName: 'USERS' });
+});
+
+it('does not overwrite a created draft with a late resource read before opening an empty multi-database file', async () => {
+  const resources = [
+    { serviceId: 'late-empty-source', serviceName: 'Empty source' },
+    { serviceId: 'late-empty-target', serviceName: 'Empty target' },
+  ];
+  const source = resources[0]!,
+    target = resources[1]!;
+  const emptySource = createSchemaBundle(source),
+    emptyTarget = createSchemaBundle(target);
+  const filesystem = createMemoryFilesystem(),
+    persistence = createMemoryPersistence();
+  const document: DatabaseERDocument = {
+    id: 'empty-automatic-design',
+    name: 'Empty automatic design',
+    nodes: [],
+    edges: [],
+    groups: [],
+    resources: resources.map((resource) => ({
+      resourceId: resource.serviceId,
+      resourceName: resource.serviceName,
+    })),
+  };
+  const content = createLocodeDatabaseModuleTableDesignContent(
+    source,
+    aggregateResourceBundles(document.id, document.name, {
+      [source.serviceId]: emptySource,
+      [target.serviceId]: emptyTarget,
+    }),
+    document,
+  );
+  filesystem.files.set('empty-file', {
+    name: 'empty.db.json',
+    content: content as unknown as Record<string, unknown>,
+  });
+  const snapshotBeforeCreate = createModuleTableDesignSnapshot(target, emptyTarget);
+  const pendingRead = createDeferred<LocodeDatabaseModuleTableDesignSnapshot | undefined>();
+  let readCount = 0;
+  const api = createApi({
+    listResources: vi.fn(async () => resources),
+    readResourceSchemaSnapshot: vi.fn(async () =>
+      readCount++ === 0 ? pendingRead.promise : snapshotBeforeCreate,
+    ),
+    createDraftTable: vi.fn(async (input) => ({
+      id: 'created-after-read-start',
+      tableName: input.tableName,
+      tableLabelName: input.tableLabelName,
+      columns: input.columns,
+      position: { x: 100, y: 200 },
+      publishStatus: 'N' as const,
+      draftFingerprint: 'created-start',
+    })),
+  });
+  const context = { applicationId: 'late-empty-design-app', filesystem, persistence };
+  const staleRead = readCachedLocodeDatabaseSchemaBundle(context, api, {
+    resourceId: target.serviceId,
+  }).catch((error: unknown) => error);
+  await vi.waitFor(() => expect(api.readResourceSchemaSnapshot).toHaveBeenCalledTimes(1));
+  const created = await createLocodeDatabaseDraftTable(context, api, {
+    resourceId: target.serviceId,
+    tableName: 'REFRESH',
+    tableLabelName: 'Refresh',
+    columns: [{ name: 'ID', type: 'long' }],
+  });
+  expect(created!.draft.tables[0]!.id).toBe('created-after-read-start');
+  pendingRead.resolve(snapshotBeforeCreate);
+  expect(await staleRead).toEqual(
+    expect.objectContaining({ message: '数据库结构读取结果已失效，请刷新后重试' }),
+  );
+  const opened = await openLocodeDatabaseResourceDraft(context, api, {
+    fileId: 'empty-file',
+    openTab: false,
+  });
+  expect(Object.keys(opened!.schemaBundle!.byResource!)).toEqual(
+    resources.map((resource) => resource.serviceId),
+  );
+  expect(opened!.schemaBundle!.byResource![target.serviceId]!.draft.tables).toEqual([
+    expect.objectContaining({
+      id: 'created-after-read-start',
+      tableName: 'REFRESH',
+      draftFingerprint: 'created-start',
+    }),
+  ]);
+  expect(opened!.document.nodes).toHaveLength(0);
+  expect(filesystem.files.get('empty-file')!.content).toBe(content);
 });
 
 it('acknowledges a persisted V2 after interrupted migration without rewriting either document', async () => {

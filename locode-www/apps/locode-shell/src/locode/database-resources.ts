@@ -13,6 +13,7 @@ import {
   type DatabaseTableRevertInput,
   type DatabaseTableBatchInput,
   readTableBusinessProperties,
+  type TableBusinessProperties,
   type TablePropertyValues,
   type DatabaseDesignResource,
   cloneDraftDatabaseSnapshot,
@@ -1266,7 +1267,7 @@ export interface LocodeDatabaseMetadataRelationSaveInput {
   relationComment?: string;
 }
 
-export interface CreateLocodeDatabaseDraftTableInput {
+export interface CreateLocodeDatabaseDraftTableInput extends TableBusinessProperties {
   databaseId: string;
   tableName: string;
   tableLabelName: string;
@@ -1853,6 +1854,69 @@ export function createLocodeDatabaseModuleTableDesignContent(
   schemaBundle: DatabaseSchemaBundle,
   document?: DatabaseERDocument,
 ): LocodeDatabaseModuleTableDesignContent {
+  if (document?.docId) {
+    // The file owns references and layout; shared snapshots only refresh their sources.
+    const content = serializeDesignDocument(
+      document,
+    ) as unknown as LocodeDatabaseModuleTableDesignContent;
+    const liveTables = schemaBundle.byResource
+      ? (document.resources ?? []).flatMap((ref) => {
+          const bundle = schemaBundle.byResource![ref.resourceId];
+          if (!bundle) throw new Error(`数据库 ${ref.resourceName} 缺少设计快照，不能覆盖保存`);
+          return createUnifiedTableDesignTables(bundle).map((table) => ({
+            ...table,
+            resourceId: ref.resourceId,
+          }));
+        })
+      : createUnifiedTableDesignTables(schemaBundle).map((table) => ({
+          ...table,
+          resourceId: resource.serviceId,
+        }));
+    const liveByIdentity = new Map(
+      liveTables.map((table) => [tableIdentityKey(table.resourceId, table.tableName), table]),
+    );
+    return {
+      ...content,
+      resourceId: content.resources.length === 1 ? content.resources[0]!.resourceId : '',
+      resourceName: document.name,
+      scannedAt: schemaBundle.scannedAt,
+      tables: content.tables.map((member) => {
+        const live = liveByIdentity.get(tableIdentityKey(member.resourceId, member.tableName));
+        const original = Array.isArray(document.tableDesignSource?.tables)
+          ? document.tableDesignSource.tables.find(
+              (table) =>
+                isRecord(table) &&
+                table.resourceId === member.resourceId &&
+                typeof table.tableName === 'string' &&
+                normalizeDatabaseIdentifier(table.tableName) ===
+                  normalizeDatabaseIdentifier(member.tableName),
+            )
+          : undefined;
+        const sources: Record<string, unknown> = {
+          ...(isRecord(original) && isRecord(original.sources) ? original.sources : member.sources),
+        };
+        return {
+          ...member,
+          ...live,
+          id: member.id,
+          resourceId: member.resourceId,
+          tableName: member.tableName,
+          sources: {
+            ...sources,
+            ...Object.fromEntries(
+              Object.entries(live?.sources ?? {}).map(([key, value]) => [
+                key,
+                {
+                  ...(isRecord(sources[key]) ? sources[key] : {}),
+                  ...(isRecord(value) ? value : {}),
+                },
+              ]),
+            ),
+          },
+        };
+      }),
+    };
+  }
   if (schemaBundle.byResource && document?.resources) {
     const parts = document.resources.map((ref) => {
       const bundle = schemaBundle.byResource![ref.resourceId];
@@ -1922,17 +1986,6 @@ export function createLocodeDatabaseModuleTableDesignContent(
   }
   const bundle = cloneDatabaseSchemaBundle(schemaBundle);
   const graph = createUnifiedTableDesignGraph(bundle, document);
-  if (document?.docId) {
-    const included = new Set(
-      document.nodes.map((node) =>
-        tableIdentityKey(node.data.resourceId ?? resource.serviceId, node.data.tableName),
-      ),
-    );
-    graph.tables = graph.tables.filter((table) =>
-      included.has(tableIdentityKey(resource.serviceId, table.tableName)),
-    );
-    graph.tableIds = graph.tables.map((table) => table.id);
-  }
   const layout = new Map(graph.tables.map((table) => [table.tableName.toUpperCase(), table]));
   const oldTables = Array.isArray(document?.tableDesignSource?.tables)
     ? document.tableDesignSource.tables
@@ -3231,6 +3284,7 @@ export async function createLocodeDatabaseDraftTable(
     throw new Error('缺少表中文名');
   }
 
+  const orm = readTableBusinessProperties(input as unknown as Record<string, unknown>);
   const metadataJson = {
     columns: input.columns.map((column, index) =>
       serializeDraftColumnForTableStruct(column, index),
@@ -3243,6 +3297,7 @@ export async function createLocodeDatabaseDraftTable(
           ),
         }
       : {}),
+    ...(Object.keys(orm).length ? { orm } : {}),
   };
   const createBody = {
     serviceId: databaseId,

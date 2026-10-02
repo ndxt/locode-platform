@@ -193,7 +193,7 @@ public class TableBatchManagerImpl implements TableBatchManager {
         DBType dbType = databaseInfo.getDBType();
         MetaTable pendingDdl = TableStructureState.ddlProjection(pendingMetaTable, dbType);
         MetaTable existingDdl = TableStructureState.ddlProjection(metaTable, dbType);
-        DDLOperations ddlOpt = TableDdlDefaults.wrap(GeneralDDLOperations.createDDLOperations(dbType), existingDdl);
+        DDLOperations ddlOpt = TableDdlDefaults.wrap(GeneralDDLOperations.createDDLOperations(dbType), dbType);
         List<String> sqlList;
         if (VIEW.equals(struct.getTableType())) {
             sqlList = new ArrayList<>();

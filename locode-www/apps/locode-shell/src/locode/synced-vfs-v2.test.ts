@@ -6,6 +6,10 @@ import {
   workspaceArchivedAliasKey,
 } from '@shenbi/editor-core';
 import type { PluginFileSystemService, PluginPersistenceService } from '@shenbi/editor-plugin-api';
+import {
+  createEmptyDatabaseDocument,
+  DatabaseEditSessions,
+} from '@shenbi/editor-plugin-database-er';
 import { IDBFactory, IDBKeyRange, IDBRequest } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocodeApiError, type LocodeApiClient, type LocodeRequestOptions } from './client';
@@ -105,6 +109,181 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
     } finally {
       protection.dispose();
       adapter.dispose();
+    }
+  });
+
+  it('allows saved table operations in an unsaved cross-database design while protecting table buffers', async () => {
+    const projectId = 'database-protection-unsaved-membership';
+    const fileId = 'unsaved-design';
+    const baseVfs = new IndexedDBFileSystemAdapter({ scopeKey: projectId });
+    await baseVfs.initialize(projectId);
+    const savedContent = { resources: [{ resourceId: 'db-b' }], tables: [] };
+    await baseVfs.createFile(projectId, null, fileId, 'db', savedContent, { id: fileId });
+    const request = vi.fn(async () => {
+      throw new Error('No network allowed');
+    });
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: projectId,
+      baseVfs,
+      client: { request } as unknown as LocodeApiClient,
+      scopeKey: projectId,
+    });
+    const scope = adapter.databaseDesignProtectionScope(projectId);
+    const dirtyFiles = new Set([fileId]);
+    const sessions = new DatabaseEditSessions(
+      () => new Set([fileId]),
+      (id) => dirtyFiles.add(id),
+      (id) => dirtyFiles.has(id),
+    );
+    const disposeSessions = sessions.connect(() => () => {});
+    const document = createEmptyDatabaseDocument('unsaved design');
+    document.id = fileId;
+    document.protectionScope = scope;
+    document.resources = [
+      { resourceId: 'db-b', resourceName: 'Original' },
+      { resourceId: 'db-a', resourceName: 'New table database' },
+    ];
+    sessions.trackDesign(fileId, document);
+    const buffer = sessions.acquire(fileId, 'db-a', 'NEW_TABLE', scope);
+    const targets = [
+      { resourceId: 'db-a', tableName: 'NEW_TABLE' },
+      { resourceId: 'db-b', tableName: 'NEW_TABLE' },
+    ];
+    const read = vi.spyOn(baseVfs, 'readFile');
+    const write = vi.spyOn(baseVfs, 'writeFile');
+    const inspect = () =>
+      adapter.withDatabaseDesignProtection(projectId, targets, async (blocked) => blocked);
+    try {
+      buffer.report('structure', { dirty: false, saving: false });
+      expect(await inspect()).toEqual({});
+      for (const [key, state] of [
+        ['structure', { dirty: true, saving: false }],
+        ['properties', { dirty: true, saving: false }],
+        ['structure', { dirty: false, saving: true }],
+      ] as const) {
+        buffer.report(key, state);
+        expect(await inspect()).toEqual({
+          '["db-a","NEW_TABLE"]': '表编辑器有未保存或保存中的修改，已跳过',
+        });
+        buffer.report(key, { dirty: false, saving: false });
+      }
+      expect(await inspect()).toEqual({});
+      expect(dirtyFiles.has(fileId)).toBe(true);
+      expect(read).not.toHaveBeenCalled();
+      expect(write).not.toHaveBeenCalled();
+      expect(request).not.toHaveBeenCalled();
+      await baseVfs.putFileSyncState(projectId, {
+        fileId,
+        fileType: 'db',
+        status: 'local-only',
+        localRevision: 1,
+        updatedAt: Date.now(),
+      });
+      expect(await inspect()).toEqual({
+        '["db-b","NEW_TABLE"]': '本地草稿尚未稳定同步，已跳过',
+      });
+      expect(await baseVfs.readFile(projectId, fileId)).toEqual(savedContent);
+    } finally {
+      disposeSessions();
+      adapter.dispose();
+      baseVfs.dispose();
+    }
+  });
+
+  it('keeps conflicted and uncertain design sync protected during saved table operations', async () => {
+    const projectId = 'database-protection-sync-conflict';
+    const fileId = 'conflicted-design';
+    const baseVfs = new IndexedDBFileSystemAdapter({ scopeKey: projectId });
+    await baseVfs.initialize(projectId);
+    await baseVfs.createFile(
+      projectId,
+      null,
+      fileId,
+      'db',
+      { resources: [{ resourceId: 'db-a' }], tables: [] },
+      { id: fileId },
+    );
+    const request = vi.fn(async () => {
+      throw new Error('No network allowed');
+    });
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: projectId,
+      baseVfs,
+      client: { request } as unknown as LocodeApiClient,
+      scopeKey: projectId,
+    });
+    const inspect = () =>
+      adapter.withDatabaseDesignProtection(
+        projectId,
+        [{ resourceId: 'db-a', tableName: 'NEW_TABLE' }],
+        async (blocked) => blocked,
+      );
+    const putState = (
+      status: 'local-only' | 'pending' | 'syncing' | 'conflict' | 'error' | 'recovery' | 'clean',
+    ) =>
+      baseVfs.putFileSyncState(projectId, {
+        fileId,
+        fileType: 'db',
+        status,
+        localRevision: 1,
+        updatedAt: Date.now(),
+      });
+    try {
+      for (const status of [
+        'local-only',
+        'pending',
+        'syncing',
+        'conflict',
+        'error',
+        'recovery',
+      ] as const) {
+        await putState(status);
+        expect(await inspect()).toEqual({
+          '["db-a","NEW_TABLE"]': '本地草稿尚未稳定同步，已跳过',
+        });
+      }
+      await putState('clean');
+      for (const state of [
+        'pending',
+        'sending',
+        'preparing',
+        'retry',
+        'conflict',
+        'failed',
+      ] as const) {
+        await baseVfs.putOutboxRecord(projectId, {
+          id: 'design-save',
+          projectId,
+          transactionId: 'design-save',
+          aggregateIds: [fileId],
+          state,
+          payload: {},
+          localRevisions: { [fileId]: 1 },
+          attempts: 0,
+          nextAttemptAt: 0,
+          createdAt: 1,
+          updatedAt: 1,
+        });
+        expect(await inspect()).toEqual({
+          '["db-a","NEW_TABLE"]': '有待同步、冲突或结果未确认的操作，已跳过',
+        });
+      }
+      await baseVfs.deleteOutboxRecord(projectId, 'design-save');
+      await baseVfs.putWorkspaceConflict(projectId, {
+        id: 'design-conflict',
+        projectId,
+        fileId,
+        operationId: 'design-save',
+        reason: 'Remote design changed',
+        createdAt: 1,
+      });
+      expect(await inspect()).toEqual({
+        '["db-a","NEW_TABLE"]': '文件存在同步冲突，已跳过',
+      });
+      expect(request).not.toHaveBeenCalled();
+    } finally {
+      adapter.dispose();
+      baseVfs.dispose();
     }
   });
 

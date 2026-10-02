@@ -1664,6 +1664,7 @@ export class IndexedDBFileSystemAdapter
       applied = true;
       updatedNode = {
         ...currentNode,
+        contentCached: true,
         updatedAt: Math.max(currentNode.updatedAt, now),
         size: JSON.stringify(content).length,
       };
@@ -2537,6 +2538,19 @@ export class IndexedDBFileSystemAdapter
           'workspace-reconciliation:unavailable',
         ),
       ]);
+      if (request.workspaceRevision !== undefined) {
+        const revision = await getByKey<WorkspaceMetaRecord>(
+          transaction.objectStore(WORKSPACE_META_STORE),
+          'workspace-sync:revision',
+        );
+        if (
+          request.expectedWorkspaceRevision === undefined ||
+          (revision?.value ?? '0') !== request.expectedWorkspaceRevision
+        )
+          throw Object.assign(new Error('恢复期间工作区版本发生变化，请重新核对'), {
+            code: 'WORKSPACE_RECOVERY_LOCAL_CHANGED',
+          });
+      }
       const currentStates = new Map(states.map((state) => [state.fileId, state]));
       if (request.expectedNodes) {
         const nodes = await getAll<FSNodeMetadata>(transaction.objectStore('fs_nodes'));
@@ -2616,7 +2630,13 @@ export class IndexedDBFileSystemAdapter
             unavailable[file.fileId] = request.removedAtRevision;
           continue;
         }
-        if (file.node) transaction.objectStore('fs_nodes').put(file.node);
+        if (file.node)
+          transaction.objectStore('fs_nodes').put({
+            ...file.node,
+            ...(file.node.type === 'file' && file.content !== undefined
+              ? { contentCached: true }
+              : {}),
+          });
         if (file.content !== undefined) {
           transaction
             .objectStore('fs_content')
@@ -2662,6 +2682,12 @@ export class IndexedDBFileSystemAdapter
         transaction.objectStore(WORKSPACE_META_STORE).put({
           key: workspaceArchivedAliasKey(marker.fileId),
           value: marker,
+          updatedAt: Date.now(),
+        });
+      if (request.workspaceRevision !== undefined)
+        transaction.objectStore(WORKSPACE_META_STORE).put({
+          key: 'workspace-sync:revision',
+          value: request.workspaceRevision,
           updatedAt: Date.now(),
         });
       await completed;
@@ -3037,6 +3063,7 @@ export class IndexedDBFileSystemAdapter
       }
       updatedNode = {
         ...existingNode,
+        contentCached: true,
         updatedAt: now,
         size,
       };

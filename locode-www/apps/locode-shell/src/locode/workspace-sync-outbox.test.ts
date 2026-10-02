@@ -74,6 +74,48 @@ function committed(
 }
 
 describe('WorkspaceSyncOutbox', () => {
+  it('uses the durable confirmed recovery baseline when an older tab sends its replacement', async () => {
+    const { persistence, records } = createPersistence();
+    const replacement = createRecord('confirmed-recovery', 'page-1', 1);
+    records.set(replacement.id, replacement);
+    vi.mocked(persistence.getWorkspaceMeta).mockResolvedValue('1');
+    const commit = vi.fn(async (command: WorkspaceSyncCommitCommand) => committed(command, '2'));
+    const outbox = new WorkspaceSyncOutbox('project-1', persistence, {
+      commit,
+    } as unknown as LocodeWorkspaceSyncClient);
+    outbox.configure('5', Date.now(), false, false);
+    outbox.configure('1', Date.now(), false, false);
+    expect(outbox.getRevision()).toBe('5');
+    await outbox.flush();
+    expect(commit.mock.calls[0]?.[0].baseRevision).toBe('1');
+    expect(records.size).toBe(0);
+    outbox.dispose();
+  });
+
+  it.each(['sending', 'retry'] as const)(
+    'preserves an uncertain %s request when the durable recovery baseline is lower',
+    async (state) => {
+      const { persistence, records } = createPersistence();
+      const original = createRecord('uncertain-request', 'page-1', 1);
+      original.state = state;
+      original.attempts = 1;
+      (original.payload as WorkspaceSyncCommitCommand).baseRevision = '5';
+      records.set(original.id, original);
+      vi.mocked(persistence.getWorkspaceMeta).mockResolvedValue('1');
+      const commit = vi.fn(async (command: WorkspaceSyncCommitCommand) => committed(command, '6'));
+      const outbox = new WorkspaceSyncOutbox('project-1', persistence, {
+        commit,
+      } as unknown as LocodeWorkspaceSyncClient);
+      outbox.configure('5', Date.now(), false, false);
+      await outbox.flush();
+      expect(commit.mock.calls[0]?.[0]).toEqual(original.payload);
+      expect(commit.mock.calls[0]?.[0].operationId).toBe(original.id);
+      expect(commit.mock.calls[0]?.[0].transactionId).toBe(original.transactionId);
+      expect(commit.mock.calls[0]?.[0].baseRevision).toBe('5');
+      outbox.dispose();
+    },
+  );
+
   it('blocks business validation 611 once and identifies the actual artifact instead of retrying forever', async () => {
     const { persistence, records } = createPersistence();
     const record = createRecord('operation-module', 'page-1', 1);

@@ -1,6 +1,10 @@
 import { serializeDesignDocument } from '../design-document-save';
 import type { DatabaseEditSessions } from '../edit-sessions';
-import { assertWorkspaceWritable, registerWorkspaceProtection } from '@shenbi/editor-core';
+import {
+  assertWorkspaceWritable,
+  EDITOR_UNSAVED_TAB_REASON,
+  registerWorkspaceProtection,
+} from '@shenbi/editor-core';
 import {
   TableBatchPatchPanel,
   tableBatchLabels,
@@ -88,7 +92,7 @@ import {
 } from '../panels/TableManager';
 import { TableOperationPanel, type TableOperationPanelProps } from './TableOperationPanel';
 import { addDesignMembers } from '../design-members';
-import { toTablePropertyValues } from '../table-properties';
+import { readTableBusinessProperties, toTablePropertyValues } from '../table-properties';
 import {
   buildTableOperationRows,
   normalizeTablePublishPreview,
@@ -587,11 +591,17 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
   const [newDraftTableForm, setNewDraftTableForm] = useState(createDefaultNewDraftTableForm);
   const [newDraftTableSubmitError, setNewDraftTableSubmitError] = useState<string | undefined>();
   const [isCreatingDraftTable, setIsCreatingDraftTable] = useState(false);
+  const [missingDraftCreation, setMissingDraftCreation] = useState<{
+    nodeId: string;
+    busy: boolean;
+    error?: string | undefined;
+  } | null>(null);
   useEffect(() => {
     setNewDraftTableModalOpen(false);
     setNewTableResourceId('');
     setNewDraftTableSubmitError(undefined);
     setIsCreatingDraftTable(false);
+    setMissingDraftCreation(null);
   }, [fileId]);
   const [pendingRelationAutoLayoutSignature, setPendingRelationAutoLayoutSignature] = useState<
     string | null
@@ -1255,21 +1265,48 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
               result.scanError &&
               (compareResultRef.current || latestDocumentRef.current.nodes.length > 0),
             );
+          const documentAtCommit = latestDocumentRef.current;
           const comparisonDocument = preserveDocumentAtCommit
             ? {
-                ...latestDocumentRef.current,
-                ...(!latestDocumentRef.current.docId && nextDocument.docId
+                ...documentAtCommit,
+                ...(!documentAtCommit.docId && nextDocument.docId
                   ? { docId: nextDocument.docId }
                   : {}),
-                ...(latestDocumentRef.current.localRevision === undefined &&
+                ...(documentAtCommit.localRevision === undefined &&
                 nextDocument.localRevision !== undefined
                   ? { localRevision: nextDocument.localRevision }
                   : {}),
-                ...(!latestDocumentRef.current.protectionScope && nextDocument.protectionScope
+                ...(!documentAtCommit.protectionScope && nextDocument.protectionScope
                   ? { protectionScope: nextDocument.protectionScope }
                   : {}),
               }
             : nextDocument;
+          let schemaBundle = result.schemaBundle;
+          if (preserveDocumentAtCommit && schemaBundle && comparisonDocument.resources?.length) {
+            const coveredResourceIds = new Set(
+              schemaBundle.byResource
+                ? Object.keys(schemaBundle.byResource)
+                : [result.resource.serviceId],
+            );
+            const resourceIds = comparisonDocument.resources.map((ref) => ref.resourceId);
+            // The file can still contain the saved single-database membership while the
+            // dirty canvas has a newly created table in another database.
+            if (resourceIds.some((resourceId) => !coveredResourceIds.has(resourceId))) {
+              schemaBundle = (await commandAccess.execute(
+                'locode.database.readCachedSchemaBundle',
+                {
+                  fileId,
+                  resourceIds,
+                },
+              )) as DatabaseSchemaBundle | undefined;
+              if (!isCurrentRequest()) return { kind: 'scan-failed' };
+              if (latestDocumentRef.current !== documentAtCommit) {
+                updateLoadState('ready');
+                return { kind: 'scan-failed' };
+              }
+              if (!schemaBundle) throw new Error('共享表结构读取未返回结果，请重试');
+            }
+          }
           if (preserveDocumentAtCommit) setDocument(result.fileId, comparisonDocument);
           if (!preserveDocumentAtCommit) {
             setDocument(result.fileId, nextDocument);
@@ -1285,14 +1322,14 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
             }
           }
 
-          if (result.schemaBundle) {
+          if (schemaBundle) {
             const nextCompareResult = compareDatabaseSchemas(
               comparisonDocument,
-              result.schemaBundle.metadata,
+              schemaBundle.metadata,
               {
-                draftSnapshot: result.schemaBundle.draft,
-                physicalDrift: result.schemaBundle.physicalDrift,
-                scannedAt: result.schemaBundle.scannedAt,
+                draftSnapshot: schemaBundle.draft,
+                physicalDrift: schemaBundle.physicalDrift,
+                scannedAt: schemaBundle.scannedAt,
                 debugDifferences: true,
                 debugSource: `openResourceDraft:${result.schemaBundleSource ?? 'unknown'}`,
               },
@@ -1680,19 +1717,21 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
     const scope = document.protectionScope;
     const registration = registerWorkspaceProtection(scope, () => {
       const state = tableEditStateRef.current;
-      const reason = state.saving
+      const tableReason = state.saving
         ? '表字段正在保存，已跳过'
-        : state.dirty || latestFileDirtyRef.current
-          ? '设计文件有未保存内容，已跳过'
+        : state.dirty
+          ? '表编辑器有未保存或保存中的修改，已跳过'
           : undefined;
       const protectedFiles: Record<string, string> = {};
-      if (reason) {
-        protectedFiles[fileId] = reason;
-        for (const node of latestDocumentRef.current.nodes)
-          if (node.data.resourceId)
-            protectedFiles[
-              `dbtable:${tableIdentityKey(node.data.resourceId, node.data.tableName)}`
-            ] = reason;
+      if (latestFileDirtyRef.current) protectedFiles[fileId] = EDITOR_UNSAVED_TAB_REASON;
+      if (tableReason) {
+        protectedFiles[fileId] = tableReason;
+        const node = latestDocumentRef.current.nodes.find(
+          (item) => item.id === selectedNodeIdRef.current,
+        );
+        if (node?.data.resourceId)
+          protectedFiles[`dbtable:${tableIdentityKey(node.data.resourceId, node.data.tableName)}`] =
+            tableReason;
       }
       return protectedFiles;
     });
@@ -3317,6 +3356,17 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
 
   const handleUpdateColumns = useCallback(
     (nodeId: string, nextColumns: ColumnDef[]) => {
+      const target = document.nodes.find((node) => node.id === nodeId);
+      if (
+        isLocodeResourceFile &&
+        !compareResult?.tables.some(
+          (table) =>
+            table.resourceId === target?.data.resourceId &&
+            normalizeDatabaseIdentifier(table.tableName) ===
+              normalizeDatabaseIdentifier(target?.data.tableName ?? ''),
+        )
+      )
+        return;
       replaceDocument({
         ...document,
         nodes: document.nodes.map((node: PersistedTableNode) =>
@@ -3332,7 +3382,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
         ),
       });
     },
-    [document, replaceDocument],
+    [document, replaceDocument, isLocodeResourceFile, compareResult?.tables],
   );
 
   const handleSaveColumns = useCallback(
@@ -3412,6 +3462,17 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
 
   const handleUpdateTableName = useCallback(
     (nodeId: string, name: string) => {
+      const target = document.nodes.find((node) => node.id === nodeId);
+      if (
+        isLocodeResourceFile &&
+        !compareResult?.tables.some(
+          (table) =>
+            table.resourceId === target?.data.resourceId &&
+            normalizeDatabaseIdentifier(table.tableName) ===
+              normalizeDatabaseIdentifier(target?.data.tableName ?? ''),
+        )
+      )
+        return;
       replaceDocument({
         ...document,
         nodes: document.nodes.map((node: PersistedTableNode) =>
@@ -3427,7 +3488,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
         ),
       });
     },
-    [document, replaceDocument],
+    [document, replaceDocument, isLocodeResourceFile, compareResult?.tables],
   );
 
   const applyVisibleAutoLayout = useCallback(
@@ -3673,10 +3734,149 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
         ...(selectedNode.data.resourceId ? { resourceId: selectedNode.data.resourceId } : {}),
       }
     : undefined;
+  const isSelectedOrphanReference = Boolean(
+    isLocodeResourceFile &&
+    document.docId &&
+    selectedDocumentNode &&
+    compareResult &&
+    !selectedCompareTable &&
+    !selectedMetadataTableId,
+  );
+  const isCreatingMissingDraft = Boolean(missingDraftCreation?.busy);
+  const selectedResourceComparison = selectedNode?.data.resourceId
+    ? (compareResult?.byResource?.[selectedNode.data.resourceId] ?? compareResult)
+    : compareResult;
+  const hasSelectedPhysicalTable = Boolean(
+    selectedResourceComparison?.physicalDrift.tables.some(
+      (table) =>
+        table.physicalTable &&
+        normalizeDatabaseIdentifier(table.tableName) ===
+          normalizeDatabaseIdentifier(selectedNode?.data.tableName ?? ''),
+    ),
+  );
+  const handleRemoveOrphanReference = useCallback(() => {
+    if (
+      !isSelectedOrphanReference ||
+      !selectedDocumentNode ||
+      designLocked ||
+      isCreatingMissingDraft
+    )
+      return;
+    try {
+      const source = latestDocumentRef.current;
+      replaceDocument({
+        ...source,
+        nodes: source.nodes.filter((node) => node.id !== selectedDocumentNode.id),
+        edges: source.edges.filter(
+          (edge) =>
+            edge.source !== selectedDocumentNode.id && edge.target !== selectedDocumentNode.id,
+        ),
+      });
+      updateSelectedNodeId(null);
+    } catch (error) {
+      feedbackAccess?.notifications?.error?.(
+        error instanceof Error ? error.message : String(error),
+      );
+    }
+  }, [
+    isSelectedOrphanReference,
+    selectedDocumentNode,
+    designLocked,
+    isCreatingMissingDraft,
+    replaceDocument,
+    updateSelectedNodeId,
+    feedbackAccess,
+  ]);
+  const handleCreateMissingDraft = useCallback(async () => {
+    if (
+      !isSelectedOrphanReference ||
+      !selectedDocumentNode ||
+      !commandAccess ||
+      designLocked ||
+      isCreatingMissingDraft ||
+      hasSelectedPhysicalTable ||
+      (selectedDocumentNode.data.tableType !== undefined &&
+        selectedDocumentNode.data.tableType !== 'T')
+    )
+      return;
+    const node = selectedDocumentNode;
+    const identity = operationIdentity;
+    const lifecycle = rendererLifecycleRef.current;
+    const isCurrentFile = () =>
+      activeResourceRef.current === identity && rendererLifecycleRef.current === lifecycle;
+    setMissingDraftCreation({ nodeId: node.id, busy: true });
+    try {
+      let bundle = (await commandAccess.execute('locode.database.createDraftTable', {
+        fileId,
+        resourceId: node.data.resourceId,
+        tableName: node.data.tableName,
+        tableLabelName:
+          typeof node.data.tableLabelName === 'string'
+            ? node.data.tableLabelName.trim() || node.data.tableName
+            : node.data.tableName,
+        tableComment: node.data.tableComment,
+        columns: node.data.columns,
+        indexes: node.data.indexes,
+        position: node.position,
+        ...readTableBusinessProperties(node.data),
+      })) as DatabaseSchemaBundle | undefined;
+      if (!isCurrentFile()) return;
+      if (!bundle) throw new Error('草稿已创建，但读取结果失败，请刷新后核对，不要重复创建。');
+      const source = latestDocumentRef.current;
+      if (source.resources && source.resources.length > 1) {
+        bundle = (await commandAccess.execute('locode.database.readCachedSchemaBundle', {
+          fileId,
+          resourceIds: source.resources.map((resource) => resource.resourceId),
+        })) as DatabaseSchemaBundle | undefined;
+        if (!isCurrentFile()) return;
+        if (!bundle) throw new Error('草稿已创建，但读取结果失败，请刷新后核对，不要重复创建。');
+      }
+      const createdDraft = bundle.draft.tables.find(
+        (table) =>
+          (table.resourceId ?? bundle.draft.id) === node.data.resourceId &&
+          normalizeDatabaseIdentifier(table.tableName) ===
+            normalizeDatabaseIdentifier(node.data.tableName),
+      );
+      if (!createdDraft?.id || !createdDraft.draftFingerprint || createdDraft.publishStatus !== 'N')
+        throw new Error('草稿已创建，但读取结果未确认新建状态，请刷新后核对，不要重复创建。');
+      const next = syncDocumentWithSchemaBundle(latestDocumentRef.current, bundle);
+      replaceDocument(next, { markDirty: true });
+      setCompareResult(
+        fileId,
+        compareDatabaseSchemas(next, bundle.metadata, {
+          draftSnapshot: bundle.draft,
+          physicalDrift: bundle.physicalDrift,
+          scannedAt: bundle.scannedAt,
+        }),
+      );
+      setMissingDraftCreation(null);
+      feedbackAccess?.notifications?.success?.('共享草稿已创建，可以修改表结构和属性。');
+    } catch (error) {
+      if (!isCurrentFile()) return;
+      setMissingDraftCreation({
+        nodeId: node.id,
+        busy: false,
+        error: error instanceof Error ? error.message : '创建共享草稿失败，请刷新后核对。',
+      });
+    }
+  }, [
+    isSelectedOrphanReference,
+    selectedDocumentNode,
+    commandAccess,
+    designLocked,
+    isCreatingMissingDraft,
+    hasSelectedPhysicalTable,
+    operationIdentity,
+    fileId,
+    replaceDocument,
+    setCompareResult,
+    feedbackAccess,
+  ]);
   const handleSaveTableProperties = useCallback(
     async (values: TablePropertyValues, expectedFingerprint: string) => {
       if (!commandAccess || !selectedNode || !hasFileId)
         throw new Error('当前环境不支持保存表属性');
+      if (!selectedCompareTable) throw new Error('共享草稿不存在，请先创建共享草稿。');
       const identity = operationIdentity;
       const sourceResourceId = selectedNode.data.resourceId ?? document.locodeResource?.serviceId;
       const targetResourceId = values.resourceId ?? sourceResourceId;
@@ -3744,6 +3944,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
       document.locodeResource?.serviceId,
       fileId,
       selectedCompareTable?.draftTableId,
+      selectedCompareTable,
       selectedMetadataTableId,
       tableResourceOptions,
       replaceDocument,
@@ -3755,6 +3956,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
       if (!hasFileId || !selectedNode || !selectedMetadataTableId) {
         throw new Error('当前字段尚未纳入元数据，暂时无法保存配置。');
       }
+      if (!selectedCompareTable) throw new Error('共享草稿不存在，请先创建共享草稿。');
       if (!commandAccess) {
         throw new Error('当前工作区命令不可用，请稍后重试。');
       }
@@ -3802,6 +4004,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
       replaceDocument,
       selectedMetadataTableId,
       selectedNode,
+      selectedCompareTable,
       setCompareResult,
       setFocusedCompareTable,
     ],
@@ -4658,7 +4861,31 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
           )}
           documentNode={selectedDocumentNode}
           displayNode={selectedNode}
-          readOnly={designLocked || Boolean(selectedNode.data.isReadonly)}
+          readOnly={
+            designLocked ||
+            Boolean(selectedNode.data.isReadonly) ||
+            (isLocodeResourceFile && !selectedCompareTable)
+          }
+          missingDraftActions={
+            isSelectedOrphanReference
+              ? {
+                  creating: isCreatingMissingDraft,
+                  disabled: designLocked || !commandAccess,
+                  error:
+                    missingDraftCreation?.nodeId === selectedNode.id
+                      ? missingDraftCreation.error
+                      : undefined,
+                  createDisabledReason: hasSelectedPhysicalTable
+                    ? '物理表已存在，请使用已有的同步或反向工程流程。'
+                    : selectedDocumentNode?.data.tableType !== undefined &&
+                        selectedDocumentNode.data.tableType !== 'T'
+                      ? '该引用不是普通表，不能直接创建表结构草稿。'
+                      : undefined,
+                  onCreate: handleCreateMissingDraft,
+                  onRemove: handleRemoveOrphanReference,
+                }
+              : undefined
+          }
           tableDataMode={isLocodeResourceFile ? 'remote' : 'mock'}
           tableDataResult={selectedTableData}
           tableDataLoading={selectedTableDataLoading}

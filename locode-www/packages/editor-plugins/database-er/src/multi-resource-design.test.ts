@@ -5,6 +5,8 @@ import { aggregateResourceBundles } from './resource-partitions';
 import { syncDocumentWithSchemaBundle } from './adapters';
 import { compareDatabaseSchemas, buildDisplayNodes, computePhysicalDrift } from './compare';
 import { buildTableOperationRows } from './table-operations';
+import { addDesignMembers } from './design-members';
+import { serializeDesignDocument } from './design-document-save';
 import type { DatabaseSchemaBundle } from './types';
 
 function bundle(id: string): DatabaseSchemaBundle {
@@ -52,6 +54,89 @@ const raw = {
   })),
 };
 describe('multi-resource designs', () => {
+  it('keeps unsaved members and layouts when creating another draft returns a partial shared bundle', () => {
+    const document = { ...normalizeDatabaseDocument(raw), docId: 'doc' };
+    document.nodes[1]!.data.groupIds = ['existing-group'];
+    const west = bundle('west');
+    const created = {
+      ...west,
+      draft: {
+        ...west.draft,
+        tables: [
+          {
+            ...west.draft.tables[0]!,
+            id: 'draft-new-west',
+            tableName: 'NEW_DRAFT',
+            publishStatus: 'N' as const,
+            draftFingerprint: 'new-fingerprint',
+          },
+        ],
+      },
+      metadata: { ...west.metadata, tables: [] },
+      physical: { ...west.physical, tables: [] },
+      physicalDrift: computePhysicalDrift(
+        { ...west.metadata, tables: [] },
+        { ...west.physical, tables: [] },
+      ),
+    };
+    const withNewMember = addDesignMembers(
+      document,
+      { serviceId: 'west', serviceName: 'west' },
+      ['NEW_DRAFT'],
+      created,
+      'new-group',
+    );
+    const newNodeId = withNewMember.nodes[2]!.id;
+    const partial = aggregateResourceBundles('doc', 'design', {
+      east: bundle('east'),
+      west: created,
+    });
+    const refreshed = syncDocumentWithSchemaBundle(withNewMember, partial);
+    expect(refreshed.nodes.map((node) => node.id)).toEqual(['node-east', 'node-west', newNodeId]);
+    expect(refreshed.nodes[1]).toEqual(document.nodes[1]);
+    expect(refreshed.nodes[2]?.data).toMatchObject({
+      draftTableId: 'draft-new-west',
+      draftFingerprint: 'new-fingerprint',
+      groupIds: ['new-group'],
+    });
+    expect(refreshed.edges).toEqual(document.edges);
+    const reopened = normalizeDatabaseDocument(serializeDesignDocument(refreshed));
+    expect(reopened.nodes.map((node) => [node.id, node.position, node.data.groupIds])).toEqual(
+      refreshed.nodes.map((node) => [node.id, node.position, node.data.groupIds]),
+    );
+    const comparison = compareDatabaseSchemas(refreshed, partial.metadata, {
+      draftSnapshot: partial.draft,
+      physicalDrift: partial.physicalDrift,
+    });
+    // Keeping a file reference does not turn its stale source into an authoritative shared draft.
+    expect(
+      comparison.byResource?.west?.tables.find((table) => table.tableName === 'ORDERS'),
+    ).toBeUndefined();
+    expect(
+      buildTableOperationRows(comparison, 'publish').find(
+        (row) => row.resourceId === 'west' && row.tableName === 'ORDERS',
+      ),
+    ).toBeUndefined();
+    const complete = aggregateResourceBundles('doc', 'design', {
+      east: bundle('east'),
+      west: {
+        ...west,
+        draft: {
+          ...west.draft,
+          tables: [
+            { ...west.draft.tables[0]!, draftFingerprint: 'old-refreshed' },
+            ...created.draft.tables,
+          ],
+        },
+      },
+    });
+    const rehydrated = syncDocumentWithSchemaBundle(refreshed, complete);
+    expect(rehydrated.nodes.map((node) => node.id)).toEqual(refreshed.nodes.map((node) => node.id));
+    expect(rehydrated.nodes[1]?.data.draftFingerprint).toBe('old-refreshed');
+    expect(rehydrated.nodes[1]?.position).toEqual(document.nodes[1]?.position);
+    expect(rehydrated.nodes[1]?.data.groupIds).toEqual(['existing-group']);
+  });
+
   it('keeps node, draft and metadata identities separate for same-name tables', () => {
     const document = { ...normalizeDatabaseDocument(raw), docId: 'doc' };
     const combined = aggregateResourceBundles('doc', 'design', {

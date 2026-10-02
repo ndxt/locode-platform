@@ -538,9 +538,12 @@ class MetadataLayersH2Test {
         // set default、执行成功后回读仍是转义形态，状态永远停在 W（publish_unverified）。
         ddl("create table CJK (ID bigint primary key, UNIT varchar(16) default '升')");
         TableStruct d = draft("CJK"); reverse("CJK");
-        d.getMetadataJson().getJSONArray("columns")
-                .add(JSONObject.of("columnName", "UNIT", "fieldType", FieldType.STRING,
-                        "maxLength", 16, "defaultValue", "'升'"));
+        batch.revert(batch.previewRevert(JSONArray.of(ref(d)), "tester"), "tester");
+        d = drafts.getObjectById(d.getTableId());
+        for (Object value : d.getMetadataJson().getJSONArray("columns")) {
+            JSONObject column = (JSONObject) value;
+            if ("UNIT".equals(column.getString("columnName"))) column.put("defaultValue", "'升'");
+        }
         drafts.updateObject(new String[]{"metadataJson"}, d);
         JSONObject preview = design.previewPublish(d.getTableId());
         assertEquals(0, preview.getJSONArray("sql").size(), () -> "SQL was: " + preview.getJSONArray("sql"));
@@ -667,7 +670,15 @@ class MetadataLayersH2Test {
         ddl("create view PREVIEW_VIEW as select ID from PREVIEW_BASE");
         net.locode.platform.system.po.UserInfo user = new net.locode.platform.system.po.UserInfo(); user.setUserCode("tester");
         for (String name : new String[]{"PREVIEW_BASE", "PREVIEW_VIEW"}) {
-            TableStruct d = draft(name); reverse(name);
+            TableStruct d = draft(name);
+            if ("PREVIEW_VIEW".equals(name)) {
+                d.setTableType("V");
+                d.setViewSql("select ID from PREVIEW_BASE");
+                d.getMetadataJson().put("viewSql", d.getViewSql());
+                d.getMetadataJson().getJSONArray("columns").getJSONObject(0).put("primaryKey", false);
+                drafts.updateObject(d);
+            }
+            reverse(name);
             batch.revert(batch.previewRevert(JSONArray.of(ref(d)), "tester"), "tester");
             JSONObject preview = design.previewPublish(d.getTableId());
             if ("PREVIEW_BASE".equals(name)) ddl("create index EXTERNAL_IX on PREVIEW_BASE(ID)");

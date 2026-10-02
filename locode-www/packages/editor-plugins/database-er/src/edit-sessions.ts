@@ -1,6 +1,10 @@
 import type { DatabaseERDocument } from './types';
 import { useCallback, useState, useSyncExternalStore } from 'react';
-import { assertWorkspaceWritable, registerWorkspaceProtection } from '@shenbi/editor-core';
+import {
+  assertWorkspaceWritable,
+  EDITOR_UNSAVED_TAB_REASON,
+  registerWorkspaceProtection,
+} from '@shenbi/editor-core';
 import { useDatabaseErStore } from './store';
 import { tableIdentityKey } from './table-identity';
 
@@ -69,7 +73,7 @@ export class DatabaseEditSessions {
             }
           for (const [id, design] of this.designs)
             if (design.scope === scope && this.isDirty(id)) {
-              blocked[id] = '设计文件有未保存修改，已跳过';
+              blocked[id] = EDITOR_UNSAVED_TAB_REASON;
               for (const resource of design.resources)
                 blocked[`dbresource:${resource}`] = blocked[id]!;
             }

@@ -135,6 +135,12 @@ export class WorkspaceSyncOutbox {
     return this.revision;
   }
 
+  /** Called only after the confirmed recovery transaction committed under the send lock. */
+  adoptRecoveryRevision(revision: string): void {
+    if (this.recoveryDepth === 0) throw new Error('恢复基线只能在恢复发送锁内更新');
+    this.revision = revision;
+  }
+
   async enqueue(record: WorkspaceOutboxRecord, alreadyPersisted = false): Promise<void> {
     if (!alreadyPersisted) await this.persistence.putOutboxRecord(this.projectId, record);
     this.callbacks.onChanged?.();
@@ -303,7 +309,9 @@ export class WorkspaceSyncOutbox {
       'workspace-sync:revision',
     );
     if (this.disposed || this.paused) return;
-    if (storedRevision && compareRevision(storedRevision, this.revision) > 0) {
+    // Durable writes are monotonic except a confirmed recovery. Other tabs must
+    // adopt that decision before sending its replacement instead of reviving an old baseline.
+    if (storedRevision !== undefined) {
       this.revision = storedRevision;
     }
     const records = (await readOutboxMetadata(this.persistence, this.projectId)).sort(

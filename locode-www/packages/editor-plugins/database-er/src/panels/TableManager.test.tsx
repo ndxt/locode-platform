@@ -645,6 +645,184 @@ describe('TableManager', () => {
     expect(onUpdateColumns).not.toHaveBeenCalled();
   });
 
+  function createMissingSharedDraftProps() {
+    const documentNode: TableNode = {
+      id: 'missing-shared-draft',
+      type: 'table',
+      position: { x: 0, y: 0 },
+      data: {
+        resourceId: 'db',
+        tableName: 'MISSING_DRAFT',
+        tableLabelName: '文件快照',
+        columns: [{ name: 'ID', type: 'long', fieldType: 'long', label: '文件字段' }],
+      },
+    };
+    const displayNode = withCompareKinds({
+      ...documentNode,
+      data: {
+        ...documentNode.data,
+        columns: documentNode.data.columns.map((column) => ({
+          ...column,
+          schemaStatus: 'different',
+          displayStatus: 'local_only',
+        })),
+        schemaStatus: 'different',
+        displayStatus: 'local_only',
+        statusOrigin: 'local',
+      },
+    } as DisplayTableNode);
+    return {
+      documentNode,
+      displayNode,
+      onClose: vi.fn(),
+      onUpdateColumns: vi.fn(),
+      onUpdateTableName: vi.fn(),
+      onSaveColumns: vi.fn(async () => undefined),
+      onSaveProperties: vi.fn(async () => undefined),
+      onConfigureMetadataColumn: vi.fn(async () => undefined),
+      metadataColumns: documentNode.data.columns,
+      canEditTableIdentity: true,
+    };
+  }
+
+  it('keeps missing shared drafts read-only while exposing both explicit recovery actions', () => {
+    const props = createMissingSharedDraftProps();
+    const onRemove = vi.fn();
+    const onCreate = vi.fn();
+    render(
+      <TableManager
+        {...props}
+        readOnly
+        missingDraftActions={{ creating: false, disabled: false, onRemove, onCreate }}
+      />,
+    );
+
+    expect(
+      screen.getByText('共享草稿不存在，当前表仅可查看。创建草稿后才能修改。'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '新增字段' })).not.toBeInTheDocument();
+    const labelCell = within(screen.getByRole('grid'))
+      .getByText('文件字段')
+      .closest('[role="gridcell"]')!;
+    expect(labelCell).toHaveClass('er-table-drawer__rdg-cell--readonly');
+    fireEvent.click(labelCell);
+    expect(screen.queryByDisplayValue('文件字段')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '配置字段 ID' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: '配置字段 ID' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: '属性' }));
+    for (const label of ['表名', '中文名', '逻辑删除标识', '更新版本标识', '描述']) {
+      expect(screen.getByLabelText(label)).toBeDisabled();
+    }
+    expect(screen.getByRole('checkbox', { name: '操作日志' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '保存属性' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: '保存属性' }));
+    fireEvent.click(screen.getByRole('button', { name: '移除当前文件引用' }));
+    fireEvent.click(screen.getByRole('button', { name: '创建共享草稿' }));
+    expect(onRemove).toHaveBeenCalledTimes(1);
+    expect(onCreate).toHaveBeenCalledTimes(1);
+    expect(props.onUpdateColumns).not.toHaveBeenCalled();
+    expect(props.onSaveColumns).not.toHaveBeenCalled();
+    expect(props.onSaveProperties).not.toHaveBeenCalled();
+    expect(props.onConfigureMetadataColumn).not.toHaveBeenCalled();
+  });
+
+  it('blocks missing shared draft recovery while busy and enables edits after creation', async () => {
+    const props = createMissingSharedDraftProps();
+    const onRemove = vi.fn();
+    const onCreate = vi.fn();
+    const actions = { creating: false, disabled: false, onRemove, onCreate };
+    const view = render(<TableManager {...props} readOnly missingDraftActions={actions} />);
+    fireEvent.click(screen.getByRole('button', { name: '创建共享草稿' }));
+    expect(onCreate).toHaveBeenCalledTimes(1);
+
+    view.rerender(
+      <TableManager {...props} readOnly missingDraftActions={{ ...actions, creating: true }} />,
+    );
+    expect(screen.getByRole('button', { name: '移除当前文件引用' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: '移除当前文件引用' }));
+    fireEvent.click(screen.getByRole('button', { name: /创建共享草稿/ }));
+    expect(onRemove).not.toHaveBeenCalled();
+    expect(onCreate).toHaveBeenCalledTimes(1);
+
+    const createdNode: TableNode = {
+      ...props.documentNode,
+      data: {
+        ...props.documentNode.data,
+        draftTableId: 'created-draft',
+        draftFingerprint: 'created-fingerprint',
+      },
+    };
+    view.rerender(
+      <TableManager
+        {...props}
+        documentNode={createdNode}
+        displayNode={{
+          ...props.displayNode,
+          data: {
+            ...props.displayNode.data,
+            draftTableId: createdNode.data.draftTableId,
+            draftFingerprint: createdNode.data.draftFingerprint,
+          },
+        }}
+        readOnly={false}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: '创建共享草稿' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: '属性' }));
+    expect(screen.getByLabelText('中文名')).toBeEnabled();
+    fireEvent.change(screen.getByLabelText('中文名'), { target: { value: '已创建草稿' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存属性' }));
+    await waitFor(() =>
+      expect(props.onSaveProperties).toHaveBeenCalledWith(
+        expect.objectContaining({ tableLabelName: '已创建草稿' }),
+        'created-fingerprint',
+      ),
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: '表结构' }));
+    fireEvent.click(screen.getByRole('button', { name: '新增字段' }));
+    await screen.findByDisplayValue('NEW_COLUMN');
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    await waitFor(() =>
+      expect(props.onSaveColumns).toHaveBeenCalledWith(
+        'missing-shared-draft',
+        expect.arrayContaining([expect.objectContaining({ name: 'NEW_COLUMN' })]),
+        'created-fingerprint',
+      ),
+    );
+  });
+
+  it('prevents an already open metadata configuration from saving a missing shared draft', async () => {
+    const props = createMissingSharedDraftProps();
+    const view = render(<TableManager {...props} />);
+    fireEvent.click(screen.getByRole('button', { name: '配置字段 ID' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('中文名'), {
+      target: { value: '尚未提交的配置' },
+    });
+
+    view.rerender(
+      <TableManager
+        {...props}
+        readOnly
+        missingDraftActions={{
+          creating: false,
+          disabled: false,
+          onRemove: vi.fn(),
+          onCreate: vi.fn(),
+        }}
+      />,
+    );
+    expect(screen.getByRole('button', { name: '配置字段 ID' })).toBeDisabled();
+    fireEvent.click(within(dialog).getByRole('button', { name: '保存配置' }));
+    await waitFor(() => expect(dialog).not.toBeVisible());
+    expect(props.onConfigureMetadataColumn).not.toHaveBeenCalled();
+    expect(props.onSaveProperties).not.toHaveBeenCalled();
+    expect(props.onSaveColumns).not.toHaveBeenCalled();
+  });
+
   it('shows a sync-only structure view for locode metadata sync targets', () => {
     const displayNode: DisplayTableNode = {
       id: 'table-sync-1',

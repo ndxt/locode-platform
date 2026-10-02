@@ -7,8 +7,13 @@ import com.centit.support.database.metadata.TableField;
 import com.centit.support.database.metadata.TableInfo;
 import com.centit.support.database.utils.DBType;
 import com.centit.support.database.utils.FieldType;
+
+import net.locode.platform.resource.po.MetaColumn;
+
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
+
+import org.springframework.beans.BeanUtils;
 
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -31,8 +36,8 @@ public final class TableDdlDefaults {
             Pattern.compile("(\\s+comment\\s+'(?:''|[^'])*')\\s+(default\\s+[^,\\r\\n)]+)", Pattern.CASE_INSENSITIVE);
 
     /** 包装方言 DDL 生成器：create/modify/rename 语句自动补齐默认值子句并规整注释顺序。 */
-    public static DDLOperations wrap(DDLOperations delegate, TableInfo oldTable) {
-        return new DefaultValueDDLOperations(delegate, oldTable);
+    public static DDLOperations wrap(DDLOperations delegate, DBType dbType) {
+        return new DefaultValueDDLOperations(delegate, dbType);
     }
 
     /** 对比草稿与正式元数据的列默认值，为仅默认值变化的列追加 modify 语句。 */
@@ -203,11 +208,11 @@ public final class TableDdlDefaults {
 
     private static class DefaultValueDDLOperations implements DDLOperations {
         private final DDLOperations delegate;
-        private final TableInfo oldTable;
+        private final DBType dbType;
 
-        private DefaultValueDDLOperations(DDLOperations delegate, TableInfo oldTable) {
+        private DefaultValueDDLOperations(DDLOperations delegate, DBType dbType) {
             this.delegate = delegate;
-            this.oldTable = oldTable;
+            this.dbType = dbType;
         }
 
         @Override
@@ -242,6 +247,15 @@ public final class TableDdlDefaults {
 
         @Override
         public List<String> makeModifyColumnSqls(String tableName, TableField oldColumn, TableField newColumn) {
+            // 方言按原始文本比较默认值；仅对语义相同的旧定义副本对齐文本，不改元数据或新 SQL。
+            if (!StringUtils.equals(oldColumn.getDefaultValue(), newColumn.getDefaultValue())
+                    && !isDefaultValueChanged(oldColumn, newColumn, dbType)) {
+                MetaColumn normalizedOld = new MetaColumn();
+                BeanUtils.copyProperties(oldColumn, normalizedOld);
+                normalizedOld.setColumnLength(oldColumn.getMaxLength());
+                normalizedOld.setDefaultValue(newColumn.getDefaultValue());
+                oldColumn = normalizedOld;
+            }
             if (delegate instanceof H2DDLOperations
                     && (FieldType.IDENTITY.equals(oldColumn.getFieldType()) || FieldType.IDENTITY.equals(newColumn.getFieldType()))) {
                 SimpleTableField definition = new SimpleTableField();
@@ -282,25 +296,6 @@ public final class TableDdlDefaults {
         }
 
         @Override
-        public List<String> makeReconfigurationColumnSqls(String tableName, String oldColumnName, TableField newColumn) {
-            // H2 原生类型变更保留列的数据、主键与索引；不能套用 MySQL 的 rename/add/copy/drop。
-            if (delegate instanceof H2DDLOperations) {
-                return makeModifyColumnSqls(tableName, oldTable.findFieldByColumn(oldColumnName), newColumn);
-            }
-            List<String> sqlList = delegate.makeReconfigurationColumnSqls(tableName, oldColumnName, newColumn);
-            if (sqlList == null || sqlList.isEmpty()) {
-                return sqlList;
-            }
-            List<String> fixedSqlList = new ArrayList<>(sqlList.size());
-            for (String sql : sqlList) {
-                fixedSqlList.add(isColumnDefinitionSql(sql)
-                        ? appendDefaultValueSql(sql, newColumn)
-                        : normalizeDefaultBeforeInlineComment(sql));
-            }
-            return fixedSqlList;
-        }
-
-        @Override
         public void createSequence(String s) throws SQLException {
             delegate.createSequence(s);
         }
@@ -338,11 +333,6 @@ public final class TableDdlDefaults {
         @Override
         public void renameColumn(String tableName, String oldColumnName, TableField newColumn) throws SQLException {
             delegate.renameColumn(tableName, oldColumnName, newColumn);
-        }
-
-        @Override
-        public void reconfigurationColumn(String tableName, String oldColumnName, TableField newColumn) throws SQLException {
-            delegate.reconfigurationColumn(tableName, oldColumnName, newColumn);
         }
     }
 }

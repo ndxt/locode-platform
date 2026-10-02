@@ -309,13 +309,20 @@ export function syncDocumentWithSchemaBundle(
       },
     };
   });
-  const validNodeIds = new Set(nextNodes.map((node) => node.id));
+  const refreshedByName = new Map(nextNodes.map((node) => [node.data.tableName, node]));
+  // File membership and layout survive a partial shared-schema response.
+  const nodes = document.docId
+    ? document.nodes.map(
+        (node) => refreshedByName.get(normalizeDatabaseIdentifier(node.data.tableName)) ?? node,
+      )
+    : nextNodes;
+  const validNodeIds = new Set(nodes.map((node) => node.id));
 
   return {
     ...document,
     name: nextName,
     ...(nextDatabaseType ? { databaseType: nextDatabaseType } : {}),
-    nodes: nextNodes,
+    nodes,
     edges: document.edges.filter(
       (edge) => validNodeIds.has(edge.source) && validNodeIds.has(edge.target),
     ),

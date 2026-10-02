@@ -633,7 +633,8 @@ export interface DatabaseTablePublishInput extends DatabaseSchemaBundleReadInput
   tableName?: string;
 }
 
-export interface DatabaseDraftTableCreateInput extends DatabaseSchemaBundleReadInput {
+export interface DatabaseDraftTableCreateInput
+  extends DatabaseSchemaBundleReadInput, TableBusinessProperties {
   tableName: string;
   tableLabelName: string;
   tableComment?: string;

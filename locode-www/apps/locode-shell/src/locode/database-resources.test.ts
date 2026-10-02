@@ -566,6 +566,62 @@ describe('database resources adapters', () => {
     );
   });
 
+  it('preserves orphan-reference ORM and column behavior when explicitly creating a draft', async () => {
+    let saved: Record<string, unknown>;
+    const request = vi.fn(async (path: string, options?: { method?: string; body?: unknown }) => {
+      if (path === '/res/table/new-orphan-draft') return saved;
+      expect(path).toBe('/res/table');
+      expect(options?.method).toBe('POST');
+      saved = {
+        ...(options?.body as Record<string, unknown>),
+        tableId: 'new-orphan-draft',
+        draftFingerprint: 'created-fingerprint',
+        publishStatus: 'N',
+      };
+      return saved;
+    });
+    const businessProperties = {
+      deleteTagField: 'DELETED',
+      checkVersionField: '',
+      fulltextSearch: 'F',
+      writeOptLog: 'T',
+    };
+    const behavior = {
+      fieldConfig: { lazyFetch: true },
+      referenceData: 'departments',
+      propertyName: 'departmentCode',
+    };
+    const result = await createLocodeDatabaseDraftTable({ request } as unknown as LocodeApiClient, {
+      databaseId: 'owner-db',
+      tableName: 'refresh',
+      tableLabelName: '原文件引用',
+      ...businessProperties,
+      columns: [{ name: 'DEPARTMENT', type: 'string', fieldType: 'string', raw: behavior }],
+    });
+    expect(request).toHaveBeenNthCalledWith(1, '/res/table', {
+      method: 'POST',
+      body: expect.objectContaining({
+        serviceId: 'owner-db',
+        tableName: 'REFRESH',
+        tableType: 'T',
+        metadataJson: {
+          orm: businessProperties,
+          columns: [expect.objectContaining({ columnName: 'DEPARTMENT', ...behavior })],
+        },
+      }),
+    });
+    expect(request).toHaveBeenNthCalledWith(2, '/res/table/new-orphan-draft');
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(result).toEqual(
+      expect.objectContaining({
+        id: 'new-orphan-draft',
+        draftFingerprint: 'created-fingerprint',
+        ...businessProperties,
+        columns: [expect.objectContaining({ raw: expect.objectContaining(behavior) })],
+      }),
+    );
+  });
+
   it.each(['create', 'save'] as const)(
     'rejects stale %s index readback without replay',
     async (operation) => {
@@ -3089,6 +3145,137 @@ it('preserves graph, source extensions and viewport when saving a multi-database
   expect(saved.graph.tables[1]).toMatchObject({ id: 'node-b', layoutExtra: true });
   expect(saved.graph.relations[0]).toMatchObject({ customRelation: 'keep' });
 });
+
+it.each([false, true])(
+  'preserves modern file members when shared snapshots are partial (multi-resource=%s)',
+  (multiResource) => {
+    const resources = (multiResource ? ['b', 'a'] : ['a']).map((resourceId) => ({
+      resourceId,
+      resourceName: resourceId,
+      available: true,
+    }));
+    const members = [
+      { id: 'missing-a', resourceId: 'a', tableName: 'USERS' },
+      ...(multiResource ? [{ id: 'live-b', resourceId: 'b', tableName: 'USERS' }] : []),
+      { id: 'new-a', resourceId: 'a', tableName: 'NEW_DRAFT' },
+    ];
+    const raw = {
+      type: 'database-er-module-table-design',
+      format: 'unified',
+      version: 2,
+      resources,
+      tables: members.map((member) => ({
+        ...member,
+        memberExtension: member.id,
+        sources: {
+          customSource: { owner: member.resourceId },
+          draft: {
+            id: `draft-${member.id}`,
+            tableName: member.tableName,
+            draftFingerprint: 'file-fingerprint',
+            publishStatus: 'N',
+            columns: [{ name: 'ID', type: 'BIGINT', raw: { fileColumn: true } }],
+            sourceExtension: member.id,
+          },
+        },
+      })),
+      graph: {
+        id: 'design',
+        name: 'design',
+        graphExtension: true,
+        viewport: { x: 8, y: 9, zoom: 0.5 },
+        groups: [{ id: 'g', name: '验证分组', order: 0 }],
+        tables: members.map((member, index) => ({
+          ...member,
+          position: { x: 100 + index, y: 200 + index },
+          groupIds: ['g'],
+          layoutExtension: member.id,
+        })),
+        relations: [
+          { id: 'same-db', source: 'missing-a', target: 'new-a', edgeExtension: true },
+          ...(multiResource
+            ? [{ id: 'cross-db', source: 'missing-a', target: 'live-b', edgeExtension: true }]
+            : []),
+        ],
+      },
+    };
+    const live = {
+      ...raw,
+      tables: [
+        ...raw.tables.filter((member) => member.id !== 'missing-a'),
+        {
+          id: 'outside-file',
+          resourceId: 'a',
+          tableName: 'OUTSIDE_FILE',
+          sources: { draft: { id: 'draft-outside', tableName: 'OUTSIDE_FILE', columns: [] } },
+        },
+      ].map((member) => ({
+        ...member,
+        sources: {
+          draft: { ...member.sources.draft, draftFingerprint: 'live-fingerprint' },
+        },
+      })),
+    };
+    const parsed = parseLocodeDatabaseModuleTableDesignContent(live)!;
+    for (const part of Object.values(parsed.byResource)) {
+      part.draft.tables = part.draft.tables.map((table) => ({
+        ...table,
+        draftFingerprint: 'live-fingerprint',
+      }));
+    }
+    const bundle = multiResource
+      ? aggregateResourceBundles('design', 'design', parsed.byResource)
+      : parsed.byResource.a!;
+    const document = { ...normalizeDatabaseDocument(raw), docId: 'file-design' };
+    const original = structuredClone({ raw, bundle, document });
+    const saved = createLocodeDatabaseModuleTableDesignContent(
+      { serviceId: multiResource ? '' : 'a', serviceName: 'design' },
+      bundle,
+      document,
+    );
+
+    expect(saved.tables.map((member) => member.id)).toEqual(members.map((member) => member.id));
+    expect(saved.resources).toEqual(resources);
+    expect(saved.graph.tableIds).toEqual(members.map((member) => member.id));
+    expect(saved.graph.tables).toEqual(raw.graph.tables);
+    expect(saved.graph.relations).toMatchObject(raw.graph.relations);
+    expect(saved.graph.groups).toEqual(raw.graph.groups);
+    expect(saved.graph).toMatchObject({ graphExtension: true, viewport: raw.graph.viewport });
+    expect(saved.tables[0]).toEqual(raw.tables[0]);
+    for (const member of saved.tables.slice(1)) {
+      expect(member.sources).toMatchObject({
+        customSource: { owner: member.resourceId },
+        draft: {
+          id: `draft-${member.id}`,
+          draftFingerprint: 'live-fingerprint',
+          sourceExtension: member.id,
+        },
+      });
+    }
+    const reopened = normalizeDatabaseDocument(saved);
+    expect(reopened.nodes.map((node) => node.id)).toEqual(members.map((member) => member.id));
+    expect(reopened.nodes[0]).toMatchObject({
+      id: 'missing-a',
+      position: { x: 100, y: 200 },
+      data: { resourceId: 'a', draftTableId: 'draft-missing-a', groupIds: ['g'] },
+    });
+    expect(reopened.edges.map((edge) => edge.id)).toEqual(
+      raw.graph.relations.map((edge) => edge.id),
+    );
+    expect(bundle.draft.tables.some((table) => table.id === 'draft-missing-a')).toBe(false);
+    expect({ raw, bundle, document }).toEqual(original);
+
+    const removed = createLocodeDatabaseModuleTableDesignContent(
+      { serviceId: multiResource ? '' : 'a', serviceName: 'design' },
+      bundle,
+      { ...document, nodes: document.nodes.slice(1), edges: [] },
+    );
+    expect(removed.tables.map((member) => member.id)).toEqual(
+      members.slice(1).map((member) => member.id),
+    );
+    expect(removed.graph.relations).toEqual([]);
+  },
+);
 
 it('recognizes runtime-shaped design documents written back without docId', () => {
   const canonical = {

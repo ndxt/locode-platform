@@ -70,6 +70,16 @@ export interface TableManagerProps {
   documentNode: TableNode | null;
   displayNode: DisplayTableNode;
   readOnly?: boolean;
+  missingDraftActions?:
+    | {
+        creating: boolean;
+        disabled: boolean;
+        error?: string | undefined;
+        createDisabledReason?: string | undefined;
+        onCreate: () => void | Promise<void>;
+        onRemove: () => void;
+      }
+    | undefined;
   tableDataMode?: 'mock' | 'remote';
   tableDataResult?: DatabaseTableDataReadResult | null;
   tableDataLoading?: boolean | undefined;
@@ -683,6 +693,7 @@ export function TableManager({
   documentNode,
   displayNode,
   readOnly,
+  missingDraftActions,
   tableDataMode = 'mock',
   tableDataResult,
   tableDataLoading,
@@ -1430,14 +1441,20 @@ export function TableManager({
         resizable: false,
         renderCell: ({ row }) => {
           const metadataColumn = metadataColumnsByName.get(normalizeDatabaseIdentifier(row.name));
-          const enabled = Boolean(metadataColumn && onConfigureMetadataColumn);
+          const enabled = Boolean(metadataColumn && onConfigureMetadataColumn && !readOnly);
           return (
             <span className="er-table-drawer__rdg-checkbox-cell">
               <Button
                 type="text"
                 size="small"
                 aria-label={`配置字段 ${row.name}`}
-                title={enabled ? '配置生成规则与引用数据' : '该字段尚未纳入元数据，暂不可配置'}
+                title={
+                  readOnly
+                    ? '当前表只读，不能修改字段配置'
+                    : enabled
+                      ? '配置生成规则与引用数据'
+                      : '该字段尚未纳入元数据，暂不可配置'
+                }
                 icon={<Settings2 size={14} />}
                 disabled={!enabled}
                 onMouseDown={(event) => event.stopPropagation()}
@@ -1459,6 +1476,7 @@ export function TableManager({
       hasPersistentSource,
       metadataColumnsByName,
       onConfigureMetadataColumn,
+      readOnly,
       savedRowsById,
     ],
   );
@@ -2013,6 +2031,39 @@ export function TableManager({
         activeTab={activeTab}
         onTabChange={setActiveTab}
       >
+        {missingDraftActions ? (
+          <Alert
+            type="warning"
+            message="共享草稿不存在，当前表仅可查看。创建草稿后才能修改。"
+            description={
+              <div className="flex flex-col gap-2">
+                <div className="flex gap-2">
+                  <Button
+                    danger
+                    disabled={missingDraftActions.disabled || missingDraftActions.creating}
+                    onClick={missingDraftActions.onRemove}
+                  >
+                    移除当前文件引用
+                  </Button>
+                  <Button
+                    type="primary"
+                    loading={missingDraftActions.creating}
+                    disabled={
+                      missingDraftActions.disabled ||
+                      missingDraftActions.creating ||
+                      Boolean(missingDraftActions.createDisabledReason)
+                    }
+                    title={missingDraftActions.createDisabledReason}
+                    onClick={() => void missingDraftActions.onCreate()}
+                  >
+                    创建共享草稿
+                  </Button>
+                </div>
+                {missingDraftActions.error ?? missingDraftActions.createDisabledReason}
+              </div>
+            }
+          />
+        ) : null}
         <div
           hidden={activeTab !== 'properties'}
           style={{
@@ -2059,7 +2110,7 @@ export function TableManager({
         column={metadataConfigColumn}
         onCancel={() => setMetadataConfigColumn(null)}
         onSave={async (column, values) => {
-          if (!onConfigureMetadataColumn) return;
+          if (readOnly || !onConfigureMetadataColumn) return;
           await onConfigureMetadataColumn(column, values);
         }}
       />
