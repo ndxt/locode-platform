@@ -18,16 +18,22 @@ SOURCE_ID 合同已实现并部署：导出在原生 BODY 内存中将 null 填�
 
 ### 当前本机精确接续点
 
-- 代码 `a6079ae7a`（51 文件）已提交并推送 origin/master；两份 task-histories 保留当前外部并行修改且未提交。发布路径修复尚在随后单独验证，按实际 Git status 接续。
+- 同会话已跨至2026-10-03；`f9f873603`（7文件）已推送，十工件实际新preview67GET/0写后均正常发布并独立核齐正式摘要。原failed preview与原completed tickets仍保留，不将域发布当运行验收。
+- MySQL实际隔离probe原operation `fdGp2BJJQ66pi0mG8EWreA` 已完成SOURCE_ID占用漂移零写拒绝/原阶段重试恢复、原幂等receipt、旧generation/大小写目标冲突、共享资源旧map并发拒绝；SQL锁仅测试调度，无SQL DML/DDL/OA业务连接。原setup超实际varchar8的确定拒绝核37原生列作用域零残留，保留旧plan后新准确probe IDs完成。TestDB/B/C/OA全部保护hash一致，codefan窗口已释放。
+- B/C真实UserD哨兵已完成：页面/节点B `pTocXuv_SnmwgvUFTplxOQ`、C `lgb-jM5DSZigRbiaaN840w`，各page+css单次confirmed并freeze，两项目revision2/gen0，未绑定源资源/未导入，证据 `bc-sentinel-acceptance.json`。manager事实来自独立GET `/app/info/manager/{app}`，不猜运行详情瞬态PM字段。
+- OA session 修复已实际完成：九处运行 helper及九处编辑镜像使用 UserInfo.getUserCode；待办 taskScope/response 两叶及镜像使用实际 PageQueryResult/PageDesc getter，普通 JSONObject/Map read 保持。原 codefan 首 PUT 明确403且零效果，原 plan/dispatch/proof 保留；合法 PM UserD 新 plan `d83f565ea622ca7b80bb55c45163ff958ae6e3aa8298795a27327c40ab40e45c` 下六次正常 PUT及六次新票发布均独立确认，原keys/gen0，workspace6→11、projectRevision39→51。最终 raw proof `oa-userd-session-repair-state/final-real-readback.json` SHA `782b65ab960afd76c646dc37968b19f840053157d7f78978bf4461cbf8c4dd80`。私有 publisher 旧entry路径 ENOENT发生于Client前、零ticket/dispatch/POST，失败原文件保留后新准确entry preview/pub成功，不复制旧phase确认。
+- 最新 A/B 只读 OA preflight：categoryQuery已code0空数组，requestMine明确800/REQUIRED_ANCHOR_MISSING，仍零业务POST。原响应不可变保存 `oa-baseline-state/preflight-scope-anchor-failure-original.json`，摘要 `28e75dff20079ad6e7d59bb42db245c43c79df99dab4d20fe4237de8127ac2d6`。需按实际严格数据范围合同补齐私有query/run SQL锚点及编辑镜像；保留A本人/启用类别与B待办/类别全量原语义，不放宽scope或重放成功发布。最终有效B0尚未冻结。
+- freeze-b0私有helper原列GET数组断言已修为完整PageQueryResult，34/34离线守卫通过，真实两表3/11列/S/IDs/service与JDBC unquoted-case-fold证据均已保护保存。formal物理小写与draft请求大写只能按真实driverproof接受，不凭字符串忽略大小写；该helper修复没有重放表发布。
+- 代码 `a6079ae7a`（51 文件）与发布路径修复 `f9f873603`（7文件）均已推送 origin/master；两份 task-histories 保留当前外部并行修改且未提交。
 - 初始化仅一次：82 表+1原视图、十项核对全true；bootstrap planDigest `352cd7afcfdcac4c8b7ea699e38c7bd92bc16ad77a4809c43dda2a65059c1b81`。不要重放初始化。两库已经有正常测试配置和业务表，不能再按空库处理。
 - 新租户 `Tydmpovh`，TestDB/B/C identity `SYKIIOc8S0KWxPoQ4AEXtw` / `lrly6iD3R4SjTYadmkep8w` / `MSytx2QWRh6qQ1R9ZEEFBw`。七账号 actual identity 在新私有 `identity-bootstrap-receipt.json`，密码不输出；新私有 client 拒绝原公司租户。
 - 服务 `XUXxHkbcRa6ZzkZ0bmtX4w` 仅TestDB W，冻结 map `{TestDB:"0"}`。类别 draft/formal `rhLX5w_sRom_FSV8SOkyNg` / `rPH06bCfTzZQCY51VDLYNw`，申请 `Uzd4jTskRX2BMbpgJm7BOQ` / `jAY1eHD222z-2EgTC59KWg`，物理两表3+11列已核实成功。读新 `t01-table-live.json`，禁止已成功类别发布重放。
-- 两业务 module、角色/成员及 flow context、3 scope/3 M、7 A、正式 MetaRelation、三份原生文档已正常创建/回读。TestDB projectRevision29/gen0，B/C 0/0；实际新十键见 `t01-artifact-bindings.json`，不得重新分配。
+- 两业务 module、角色/成员及 flow context、3 scope/3 M、7 A、正式 MetaRelation、三份原生文档已正常创建/回读。十工件域发布和六API修正后TestDB projectRevision51/gen0；B/C哨兵后各2/0。实际十键见 `t01-artifact-bindings.json`，不得重新分配。
 - 本机一次成功 commit：stage `locode-stage-mur4fmu5-b858b24ea7924`，previewDigest `2aa9d787bc21496594db53cb155057a2fdd1e2390fae024f02e61837f306772c`，preparedRequestDigest `aacb7d388656fc2adcaa45353e148a1ac94e618d6a84a8ce9d61676e0c630e05`；`resume-t01-stage-commit.json` completed/replayed=false/10committed/published=false/workspace1→2/gen0。前一本机preview因同账号登录使原认证失效，commit未调用、0写；十键未落库和workspace1/gen0只读证明保存在 `readonly-stage-aborted.*.json`，重新preview沿用相同十键，不改generation。原公司未知stage仍保留。
 - SOURCE_ID core安装/API重新打包、pnpm frozen install成功；新独立app-home API PID13660已完整Started，七账号及5173认证代理验证通过。登录同账号会替换原session；交互stage/publish期间不可另行并发登录codefan。PID仅历史记录，停服务先核实际命令。
-- 实际发布preview40GET/0发布POST，6API/flow通过，3page合计8个引用误报；SDK保存后publish路径已改用既有context-aware校验调用，25/25定向测试/typecheck通过，缺失/403/网络错误/跨项目/方法不符均拒绝无写。原failed `publication-preview.json`保留，私有 `resume_publication_context.py --check` 严格核原failed/独立十对象0写诊断/无ticket-dispatch。probe释放codefan后执行该helper `--preview`、审核准确十tickets、`--publish`；十工件仍未正式发布。
+- 原发布preview40GET/0发布POST的三page引用误报已修：SDK使用既有context-aware校验，25/25定向/typecheck通过，缺失/403/网络错误/跨项目/方法不符无写拒绝。原failed preview保留；严格核独立0写证据后新preview67GET/0写，十原tickets正常发布完成。随后六API运行修正使用独立新票，新旧所有成功/失败记录均保留，不重发已完成票。
 - 新Git配置revision1，开发 `dv-version-local-t01-20261002`、发布 `dv-release-local-t01-20261002`、tag前缀 `dv-local-t01-`；远端读已验证，产品写/tag未验收。私有 `version_acceptance_runner.py`、`db_baseline.py`、`bc_append_runner.py` 以最新usage/原intent为准；20项版本runner离线通过不代替线上。
-- 接续正常发布→OA通过/驳回/待审批和负例→完整第5/6类基线/B0→仅草稿D1/Git FULL/正式Release→源独占Restore→B/C绑定REUSE及APPEND/独立键/哨兵/重复/更新确认→真实MySQL竞态/原阶段故障重试与产品远端验收。当前S15未完成；既有浏览器安全拒绝不可绕过，实际UI验收未验证。
+- 接续私有OA严格SQL修正/新票发布→真实OA通过/驳回/待审批和负例→完整第5/6类基线/B0→仅草稿D1/Git FULL/正式Release→源独占Restore→B/C绑定REUSE及APPEND/独立键/哨兵/重复/更新确认→原阶段Git故障重试与产品远端验收。MySQL竞态已实际完成；Git pending独立probe目前仅私有离线11守卫/plan准备，不是实际故障验收。D1和B冲突页正常草稿PUT须显式UserD，版本/Restore保持codefan；同账号登录替换session，Restore前后完整DB快照用单一登录窗口，正常登录增量单独报告，不豁免旧行变化。当前S15未完成；既有浏览器安全拒绝不可绕过，实际UI验收未验证。
 
 ## 原暂停交接（保留历史）
 

@@ -2,7 +2,7 @@
 
 用户最新指示（2026-10-02）：从已推送暂停检查点 `08e030bf7` 恢复研发，按完整交接从 T01 申请表接续；类别表禁止重建或重放发布。继续提交、推送相关代码与文档，两份既有 task-histories.md 保持原样并排除提交。
 
-更新日期：2026-10-02。本记录用于逐会话交接，不记录 Token、密文或其他秘密。
+更新日期：2026-10-03（同一连续实施会话）。本记录用于逐会话交接，不记录 Token、密文或其他秘密。
 
 ## 恢复研发记录（2026-10-02）
 
@@ -27,11 +27,13 @@
 | 初始化 | MySQL 8.0.46、lower_case_table_names=1；原空 `locotest/testapp` 仅一次执行原建表/初始数据及四份版本迁移，82 表+1原视图，十项只读核对全 true。补 canonical 建表缺失的 `f_tenant_transfer_log`，未复制公司身份/用户密码散列；首次只读核对漏计视图已修，不重放初始化 |
 | 新身份 | 租户 `Tydmpovh`；TestDB/B/C identity 为 `SYKIIOc8S0KWxPoQ4AEXtw` / `lrly6iD3R4SjTYadmkep8w` / `MSytx2QWRh6qQ1R9ZEEFBw`，generation 均 0。七账号通过正常创建、管理员重设及仅新测试账号的受控有效期初始化，七次真实登录/currentUser 通过 |
 | 独占业务服务/表 | `XUXxHkbcRa6ZzkZ0bmtX4w` 仅 TestDB 默认 W 绑定，B/C 未绑定。类别 draft `rhLX5w_sRom_FSV8SOkyNg` / formal `rPH06bCfTzZQCY51VDLYNw`，申请 draft `Uzd4jTskRX2BMbpgJm7BOQ` / formal `jAY1eHD222z-2EgTC59KWg`；实际发布两表并只读核齐 3+11 列，未重放已成功类别发布 |
-| 正常配置 | 两业务模块、角色/成员、流程角色/阶段、3 scope/3 M 已实际回读。十工件提交后补 7 A、正式关系和三份原生文档，TestDB projectRevision 当前 29、generation 0；B/C 当前 revision/generation 0/0。关系/doc 写入不执行物理 DDL |
+| 正常配置 | 两业务模块、角色/成员、流程角色/阶段、3 scope/3 M、7 A、正式关系和三份原生文档已实际回读。十工件域发布及六 API 正常修正/发布后，TestDB projectRevision 51、generation 0；B/C 哨兵已冻结，各 revision/generation 2/0。关系/doc 写入不执行物理 DDL |
 | 十工件提交 | 本机首次只读 preview 因后续同账号登录使认证失效，未调用 commit、0 写，原 stage 保存。只读证明十键均未落库、workspace 1/gen0 后，沿用相同十键/绑定/正文重新预览。stage `locode-stage-mur4fmu5-b858b24ea7924` 一次 commit completed、replayed=false，10 committed、published=false，workspace 1→2、gen0。此过程不处理或替代公司未知 stage |
 | SOURCE_ID 实现/测试 | 原生 BODY 导出 null 追溯 ID、scoped 唯一复用/键冲突分配、mapping/CAS/锁内证据已实现；Restore 业务比较也投影 null→自身 PK，旧冻结包字节及实际漂移校验不变。直接 Java 83/83、下游 Git/Release/Exchange/Restore 等 63/63，均 0 跳过；最初下游失败已修后复测，不宣称全仓通过。向量 40 正例/46 拒绝通过 |
 | 当前部署 | core reactor install/API package 与 pnpm frozen install 成功；构建均 skipTests，不算测试。Java17 API PID13660 完整 Started，8080 登录及 5173 service/workspace/project 认证代理通过；停服务前重新核实际 PID/命令 |
-| 发布预检/修复 | 实际 40 GET、0发布 POST；6 API/flow 通过，3 页面合计 8 个引用误报。SDK 保存后 publish 路径遗漏已有 context-aware 引用读取，已改为该既有校验调用，25/25定向测试及包typecheck通过，真实缺失/403/网络错误/跨项目/方法不符均无发布写。原failed preview保留，严格0写证明通过后再预览未发送发布；十工件尚未正式发布，OA/第5～6类/B0/D1/Restore/B/C/产品远端验收均待继续 |
+| 发布预检/修复 | 原 40 GET/0发布POST 的引用误报已修：25/25定向、typecheck/目标格式通过，缺失/403/网络错误/跨项目/方法不符均无写拒绝。`f9f873603`（7文件）已推送。原failed preview保留，严格0写证明后新preview67GET/0写、十对象validation true；六API→三page→flow各一次正常发布，独立status核齐draft/published摘要。此为域发布证明，OA/第5～6类/B0/D1/Restore/B/C/产品远端仍待后续 |
+| 真实MySQL门禁/原阶段 | 隔离probe三项目完成占用true→false的原execute/原retry FAILED/ARTIFACT_READY、target零计数/零mapping；恢复原ID大小写别名占用后，同operation `fdGp2BJJQ66pi0mG8EWreA`成功，目标仅一次revision/gen0→1，native sourceId和CREATED完整tuple核齐。原旧0/0幂等命令返回原成功receipt；旧native generation及fresh目标大小写冲突拒绝。共享资源绑定并发后原冻结map拒绝、table0、仅binding目标revision+1。SQL行锁仅测试调度，无SQL DML/DDL；TestDB/B/C/OA保护hash不变。首setup ID超实际varchar8的确定拒绝已核37原生列作用域零残留，保留旧证据后用新准确≤8字符probe IDs完成 |
+| OA/基线当前阻点 | 六 API 的九处运行 session helper及对应编辑镜像已改为实际 UserInfo.getUserCode；待办两处分页 Bean 也按实际 Jar 证明用 getter。codefan 草稿 PUT 明确 403/零效果原证据保留，现有合法 PM UserD 六次正常 PUT/六次新票发布全部回读确认，workspace6→11、projectRevision39→51、gen0。最新真实只读预检 categoryQuery 已 code0，requestMine 被数据范围门禁以 800/REQUIRED_ANCHOR_MISSING 拒绝，仍零业务 POST；正在为私有 OA SQL 补齐严格锚点，不能放宽原权限。失败预检原证据摘要 28e75dff20079ad6e7d59bb42db245c43c79df99dab4d20fe4237de8127ac2d6。列 GET 的完整 PageQueryResult 私有 guard 已修/34项离线通过；有效正式 B0 尚未冻结 |
 
 本机 Git configRevision1、读取 READ_VERIFIED，开发分支 `dv-version-local-t01-20261002`、发布分支 `dv-release-local-t01-20261002`、tag 前缀 `dv-local-t01-`。当前尚无产品远端 commit/tag；代码 origin 提交推送另行核实。
 
@@ -45,7 +47,7 @@
 | 公司 MySQL | `application.yaml`；既有 `TestOnt01`，见 `document/model-design/process/test-ontplogy-case.md` | 常规复用既有接口/页面/流程，依赖 Centit VPN。本 T01 是此前明确批准并已创建的公司库隔离 TestDB/B/C，按原交接接续，不覆盖 TestOnt01/02 |
 | 本机 MySQL | 3306；开发库 `locotest`、业务库 `testapp`；utf8mb4 / utf8mb4_0900_ai_ci | 用户已授权公司连接再中断时从头重建。已初始化并正常建立新 TestDB/B/C、两业务表和十工件；当前真实事实见上表，不作为原公司库未知回执解决的证据 |
 
-用户补充 SOURCE_ID 合同已实现并定向测试、部署：导出只在原生 BODY 内存中将 null 填成自身 ID（流程为 flowCode），不回写源库、不改 Git objectKey；导入先核 typed mapping，再在目标项目/租户内按唯一 sourceId 复用，未命中则保留未占用入包 ID、有真实键冲突才生成新 ID，落库保留入包 sourceId。差异覆盖仍需明确确认，共享资源仍 REUSE，反向映射及锁内证据不能绕过。实际 B/C/MySQL 竞态验收仍待完成。
+用户补充 SOURCE_ID 合同已实现并定向测试、部署：导出只在原生 BODY 内存中将 null 填成自身 ID（流程为 flowCode），不回写源库、不改 Git objectKey；导入先核 typed mapping，再在目标项目/租户内按唯一 sourceId 复用，未命中则保留未占用入包 ID、有真实键冲突才生成新 ID，落库保留入包 sourceId。差异覆盖仍需明确确认，共享资源仍 REUSE，反向映射及锁内证据不能绕过。MySQL 占用/大小写/资源并发已实际验证，完整 OA B/C 追加仍待源独占 Restore 后完成。
 
 ## 暂停检查点状态（保留历史）
 
