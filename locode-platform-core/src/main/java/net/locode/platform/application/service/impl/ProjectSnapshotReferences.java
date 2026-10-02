@@ -185,6 +185,7 @@ final class ProjectSnapshotReferences {
                     collector.add("flow", config.get("flowCode"), path + ".flowCode", version);
                     flowModuleOption(config.get("optParams"), path + ".optParams", collector);
                 }
+                case "task-list", "flow-query" -> workflowQueryFlow(config.get("queryParams"), path + ".queryParams", collector);
                 case "user-filter", "unit-filter" -> collector.add("formula", config.get("formulaCode"), path + ".formulaCode", null);
                 case "check" -> {
                     JSONArray rules = config.get("checkRules") instanceof JSONArray array ? array : null;
@@ -199,6 +200,37 @@ final class ProjectSnapshotReferences {
                 default -> { }
             }
         }
+    }
+
+    /** These query DTOs filter native FLOW_CODE; other query values are not inferred references. */
+    private static void workflowQueryFlow(Object parameters, String path, RefCollector collector) {
+        if (parameters == null) return;
+        if (legalDynamic(parameters)) { collector.dynamic(path); return; }
+        if (!(parameters instanceof JSONObject map)) { collector.error("dynamic_reference", path); return; }
+        if (!map.containsKey("__type__")) {
+            workflowQueryFlowValue(map.get("flowCode"), path + ".flowCode", collector);
+        } else if ("list-as-map".equals(map.getString("__type__")) && map.get("value") instanceof JSONArray entries) {
+            boolean found = false;
+            for (int i = 0; i < entries.size(); i++) {
+                if (!(entries.get(i) instanceof JSONObject pair)) { collector.error("dynamic_reference", path + ".value[" + i + "]"); continue; }
+                if (!"flowCode".equals(pair.getString("key"))) continue;
+                String valuePath = path + ".value[" + i + "]";
+                if (found) collector.error("dynamic_reference", valuePath);
+                found = true;
+                Object template = pair.get("template");
+                if (template != null) {
+                    // OptNodeParamUtil transforms this explicit template; do not guess its runtime flow identity.
+                    if (!(template instanceof String text) || !text.isBlank()) collector.dynamic(valuePath + ".template");
+                } else workflowQueryFlowValue(pair.get("value"), valuePath + ".value", collector);
+            }
+        } else collector.error("dynamic_reference", path);
+    }
+
+    private static void workflowQueryFlowValue(Object value, String path, RefCollector collector) {
+        // flowCode is an optional filter, including an explicitly empty typed constant.
+        if (value instanceof JSONObject wrapped && "constant".equals(wrapped.getString("__type__"))
+                && wrapped.containsKey("value") && (wrapped.get("value") == null || wrapped.get("value") instanceof String text && text.isBlank())) return;
+        collector.add("flow", value, path, null);
     }
 
     private static void flow(JSONObject body, RefCollector collector) {

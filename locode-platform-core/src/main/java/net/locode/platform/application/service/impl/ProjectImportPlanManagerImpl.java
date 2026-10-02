@@ -141,6 +141,17 @@ public class ProjectImportPlanManagerImpl implements ProjectImportPlanManager {
         ProjectImportReferenceManager.Preflight checked = references.prepareReferences(appId, app.getProjectIdentity(), ProjectImportDraftSource.forPreflight(candidates, index), index, sourceVerifier, user);
         Map<TypedKey, ProjectImportReferenceManager.ConvertedDefinition> converted = new LinkedHashMap<>();
         checked.definitions().forEach(value -> converted.put(value.sourceKey(), value));
+        Map<TypedKey, Boolean> convertedDraftChanges = new LinkedHashMap<>();
+        List<TypedKey> draftSources = converted.keySet().stream().filter(key -> Set.of("module", "page", "api", "flow").contains(key.kind())
+                && "EXISTING".equals(index.get(key).mode())
+                && !("module".equals(key.kind()) && "C".equals(converted.get(key).body().getString("moduleType")))).toList();
+        List<TypedKey> draftTargets = draftSources.stream().map(key -> index.get(key).target()).distinct().toList();
+        if (!draftTargets.isEmpty()) {
+            Map<TypedKey, ProjectImportNativeTargetLoader.NativeTarget> nativeTargets = targets.loadNativeTargets(app, draftTargets);
+            for (TypedKey key : draftSources) {
+                convertedDraftChanges.put(key, convertedDraftChanged(converted.get(key), index.get(key), nativeTargets.get(index.get(key).target())));
+            }
+        }
         List<ObjectAction> actions = new ArrayList<>();
         for (TypedKey key : selected) {
             if (!writes.contains(key)) { actions.add(new ObjectAction(key, Decision.KEEP_TARGET, null, null, false, null)); continue; }
@@ -153,14 +164,18 @@ public class ProjectImportPlanManagerImpl implements ProjectImportPlanManager {
             Decision decision; String mode;
             if (prior == null) {
                 decision = bound.contains(key) ? Decision.REUSE : Decision.CREATE; mode = bound.contains(key) ? ApplicationImportMapping.MODE_BOUND : ApplicationImportMapping.MODE_CREATED;
-                if (sourceIdentity != null && sourceIdentity.matchedExisting() && !"table".equals(key.kind()) && converted.containsKey(key)
-                        && !ProjectImportDraftWriter.expectedDraftDigest(converted.get(key)).equals(index.get(key).expectedTargetDigest())) {
+                if (sourceIdentity != null && sourceIdentity.matchedExisting() && Boolean.TRUE.equals(convertedDraftChanges.get(key))) {
                     if (confirmed.contains(key)) decision = Decision.UPDATE;
                     else diagnostic(diagnostics, "update_confirmation_required", key);
                 }
             }
             else {
-                mode = prior.mapping().getMappingMode(); boolean changed = prior.targetChanged() || !ProjectImportNativeTargetLoader.sourceDefinitionDigest(definitions.get(key)).equals(prior.mapping().getLastSourceDigest());
+                mode = prior.mapping().getMappingMode();
+                // 当前引用转换可能改变正文，即使来源及上次映射的目标都未漂移。
+                boolean convertedContentChanged = Boolean.TRUE.equals(convertedDraftChanges.get(key));
+                boolean changed = prior.targetChanged()
+                        || !ProjectImportNativeTargetLoader.sourceDefinitionDigest(definitions.get(key)).equals(prior.mapping().getLastSourceDigest())
+                        || convertedContentChanged;
                 boolean referenceOnly = ApplicationImportMapping.MODE_BOUND.equals(mode) && Set.of("table", "relation").contains(key.kind());
                 decision = changed && !referenceOnly ? Decision.UPDATE : Decision.REUSE;
                 if (referenceOnly && prior.targetChanged()) diagnostic(diagnostics, "binding_target_changed", key);
@@ -186,6 +201,16 @@ public class ProjectImportPlanManagerImpl implements ProjectImportPlanManager {
                 "expectedGeneration", Long.toString(generation), "targetProjectIdentity", app.getProjectIdentity(), "sourceProjectIdentity", archive.manifest().getString("sourceProjectIdentity"),
                 "contentDigest", archive.manifest().getString("contentDigest"), "packageScope", archive.manifest().getString("packageScope"), "selection", archive.manifest().get("selection"),
                 "targetDirectoryId", directory, "bindings", plan.toFacts().get("bindings"), "actions", plan.toFacts().get("actions"), "diagnostics", diagnostics, "changeCounts", counts, "canExecute", executable);
+    }
+
+    /** Full native definition digest remains the CAS proof; only the current draft is compared with the writer projection. */
+    private static boolean convertedDraftChanged(ProjectImportReferenceManager.ConvertedDefinition converted, Binding binding,
+                                                 ProjectImportNativeTargetLoader.NativeTarget actual) {
+        if (actual == null || !Objects.equals(binding.expectedTargetDigest(), actual.contentDigest())) throw error("binding_conflict");
+        String state = "module".equals(converted.sourceKey().kind()) ? "CURRENT" : "DRAFT";
+        List<ProjectImportDefinition> drafts = actual.definitions().stream().filter(value -> state.equals(value.state())).toList();
+        return drafts.isEmpty() || !ProjectImportDraftWriter.expectedDraftDigest(converted)
+                .equals(ProjectImportNativeTargetLoader.portableDigest(converted.sourceKey().kind(), drafts));
     }
 
     @Override

@@ -7,8 +7,10 @@ import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.application.dto.ProjectArchivePackage;
 import net.locode.platform.application.dto.ProjectImportBindingIndex;
 import net.locode.platform.application.dto.ProjectImportBindingIndex.TypedKey;
+import net.locode.platform.application.dto.ProjectImportDefinition;
 import net.locode.platform.application.dto.ProjectSnapshotRequest;
 import net.locode.platform.application.po.ApplicationInfo;
+import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.application.service.ProjectExchangeManager;
 import net.locode.platform.application.service.ProjectImportApplyManager.FrozenPlan;
 import net.locode.platform.application.service.ProjectImportApplyManager.SourceIdentity;
@@ -27,6 +29,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** Selection/conversion/frozen facts are real. Existing-target database proofs are tested separately with H2. */
 class ProjectImportPlanManagerTest {
@@ -145,6 +148,19 @@ class ProjectImportPlanManagerTest {
         SourceIdentity evidence = new SourceIdentity("business", true, true);
         Mockito.when(targets.sourceIdentityTarget(Mockito.same(app), Mockito.eq(source), Mockito.anyList(), Mockito.eq(false)))
                 .thenReturn(new ProjectImportNativeTargetLoader.SourceIdentityTarget(evidence, target));
+        ModuleInfo existing = new ModuleInfo(); existing.setModuleId("local-business"); existing.setApplicationId("B");
+        existing.setModuleType("O"); existing.setModuleName("Current local business"); existing.setSourceId("business");
+        List<ProjectImportDefinition> actual = List.of(ProjectImportDefinition.of("module", target.key(), "CURRENT", null, "PROJECT", null, ProjectImportNativeKeys.entity(existing)));
+        String actualDigest = ProjectImportNativeTargetLoader.portableDigest("module", actual);
+        Mockito.when(targets.loadNativeTargets(Mockito.same(app), Mockito.anyList())).thenReturn(Map.of(target,
+                new ProjectImportNativeTargetLoader.NativeTarget(target, true, true, true, false, "W", actualDigest, actual, Set.of(), false)));
+        Mockito.when(verifier.proveBindings(Mockito.any(), Mockito.any(), Mockito.anyList(), Mockito.anyList())).thenAnswer(call -> {
+            Map<TypedKey, BindingProof> result = new LinkedHashMap<>();
+            for (var binding : call.<List<ProjectImportBindingIndex.Binding>>getArgument(3)) result.put(binding.source(), new BindingProof(binding.target(),
+                    app.getTopUnit(), app.getApplicationId(), app.getProjectIdentity(), true, true, true, !"NEW".equals(binding.mode()), false,
+                    target.equals(binding.target()) ? actualDigest : "NEW".equals(binding.mode()) ? null : "a".repeat(64), "W", binding.exactVersions()));
+            return result;
+        });
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
             JSONObject unconfirmed = manager.plan("B", moduleCommand(), user);
             Assertions.assertFalse(unconfirmed.getBooleanValue("canExecute"));

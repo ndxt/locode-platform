@@ -161,7 +161,7 @@ public class ProjectImportDraftWriter {
         if (decision == Decision.CREATE && existing != null) throw invalid();
     }
 
-    /** Same native draft projection as write(), for first SOURCE_ID matches without a prior mapping. */
+    /** Same native draft projection as write(), for first SOURCE_ID matches and converted content in existing mappings. */
     static String expectedDraftDigest(ConvertedDefinition definition) {
         String kind = definition.sourceKey().kind(); JSONObject body = definition.body(); Object nativeDraft;
         switch (kind) {
