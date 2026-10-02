@@ -1,13 +1,16 @@
 package net.locode.platform.application.service.impl;
 
+import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.application.dto.GitConnectionTestResult;
+import net.locode.platform.application.dto.ProjectArchivePackage;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.service.GitRepoManager;
 import net.locode.platform.application.utils.GitConfigCrypto;
 import net.locode.platform.application.utils.GitConfigValidator;
+import net.locode.platform.application.utils.ProjectArchiveIO;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.framework.common.I18nSupport;
 import org.apache.commons.lang3.StringUtils;
@@ -85,6 +88,13 @@ public class GitRepoManagerImpl implements GitRepoManager {
                 .setCredentialsProvider(credentials).setTimeout(15).call();
     }
 
+    /** HTTP/HTTPS transport seam. Source-only refspecs fetch objects without changing branch refs or HEAD. */
+    protected FetchResult fetchRemote(Repository repository, String url, CredentialsProvider credential, List<RefSpec> refs) throws GitAPIException {
+        try (Git git = new Git(repository)) {
+            return git.fetch().setRemote(url).setRefSpecs(refs).setTagOpt(TagOpt.NO_TAGS).setCredentialsProvider(credential).setTimeout(15).call();
+        }
+    }
+
     private CredentialsProvider credentials(JSONObject config, String identity) {
         if (gitConfigCrypto == null || !GitConfigCrypto.ENCRYPTION_VERSION.equals(config.getString("encryptionVersion")))
             throw GitConfigValidator.error("credential_unavailable");
@@ -121,8 +131,11 @@ public class GitRepoManagerImpl implements GitRepoManager {
     @Override
     public JSONObject getRepositoryStatus(ApplicationInfo app, String branch) throws Exception {
         validateBranch(branch);
-        return locked(app, false, repo -> JSONObject.of("initialized", repo != null, "branch", branch,
-                "head", repo == null ? null : head(repo, branch), "repositoryKey", repositoryKey(app)));
+        return locked(app, config(app).getBooleanValue("enabled"), repo -> {
+            if (repo != null && head(repo, branch) == null) refresh(app, repo, List.of(branch), false);
+            return JSONObject.of("initialized", repo != null, "branch", branch, "head", repo == null ? null : readHead(repo, branch),
+                    "localHead", repo == null ? null : head(repo, branch), "repositoryKey", repositoryKey(app));
+        });
     }
 
     @Override
@@ -257,10 +270,22 @@ public class GitRepoManagerImpl implements GitRepoManager {
         validateBranch(branch); validateSha(expectedHead, true);
         if (operationId == null || !operationId.matches("[A-Za-z0-9_-]{22}")) throw error("operation_invalid");
         if (StringUtils.isBlank(message) || message.length() > 2000 || message.indexOf('\u0000') >= 0) throw error("message_invalid");
-        Map<String, byte[]> frozen = validatedFiles(files);
+        Map<String, byte[]> nativeFiles = validatedFiles(files);
+        if (!nativeFiles.keySet().equals(controlledTree(app, nativeFiles).keySet())) throw error("tree_invalid");
         JSONObject configuration = config(app);
         return locked(app, true, repo -> {
-            String current = head(repo, branch);
+            String localHead = head(repo, branch);
+            if (localHead == null) refresh(app, repo, List.of(branch), false);
+            String current = readHead(repo, branch);
+            Map<String, byte[]> frozen = new LinkedHashMap<>(nativeFiles);
+            if (current != null) {
+                Map<String, byte[]> previous = rawTree(repo, current), owned = controlledTree(app, previous);
+                for (Map.Entry<String, byte[]> file : previous.entrySet()) if (!owned.containsKey(file.getKey())) {
+                    if (frozen.containsKey(file.getKey())) throw error("tree_invalid");
+                    frozen.put(file.getKey(), file.getValue());
+                }
+                frozen = validatedFiles(frozen);
+            }
             try (ObjectInserter inserter = repo.newObjectInserter(); RevWalk walk = new RevWalk(repo)) {
                 DirCache cache = DirCache.newInCore();
                 DirCacheBuilder builder = cache.builder();
@@ -291,7 +316,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
                 commit.setAuthor(author); commit.setCommitter(author); commit.setMessage(message + footer);
                 ObjectId commitId = inserter.insert(commit); inserter.flush();
                 RefUpdate update = repo.updateRef("refs/heads/" + branch);
-                update.setExpectedOldObjectId(current == null ? ObjectId.zeroId() : ObjectId.fromString(current));
+                update.setExpectedOldObjectId(localHead == null ? ObjectId.zeroId() : ObjectId.fromString(localHead));
                 update.setNewObjectId(commitId); update.setRefLogMessage("Locode operation " + operationId, false);
                 RefUpdate.Result updated = update.update();
                 if (updated != RefUpdate.Result.NEW && updated != RefUpdate.Result.FAST_FORWARD && updated != RefUpdate.Result.NO_CHANGE)
@@ -305,12 +330,14 @@ public class GitRepoManagerImpl implements GitRepoManager {
     public JSONArray getCommits(ApplicationInfo app, String branch, int count) throws Exception {
         validateBranch(branch);
         if (count < 1 || count > 100) throw error("history_limit");
-        return locked(app, false, repo -> {
+        return locked(app, config(app).getBooleanValue("enabled"), repo -> {
             JSONArray result = new JSONArray();
-            if (repo == null || head(repo, branch) == null) return result;
+            if (repo != null && head(repo, branch) == null) refresh(app, repo, List.of(branch), false);
+            if (repo == null || readHead(repo, branch) == null) return result;
             try (RevWalk walk = new RevWalk(repo)) {
-                walk.markStart(walk.parseCommit(ObjectId.fromString(head(repo, branch))));
+                walk.markStart(walk.parseCommit(ObjectId.fromString(readHead(repo, branch))));
                 for (RevCommit commit : walk) {
+                    controlledTree(app, rawTree(repo, commit.name()));
                     result.add(commitResult(commit, branch, false));
                     if (result.size() == count) break;
                 }
@@ -322,37 +349,26 @@ public class GitRepoManagerImpl implements GitRepoManager {
     @Override
     public Map<String, byte[]> readCommit(ApplicationInfo app, String commitId) throws Exception {
         validateSha(commitId, false);
-        return locked(app, false, repo -> {
+        return locked(app, config(app).getBooleanValue("enabled"), repo -> {
             if (repo == null) throw error("commit_missing");
-            Map<String, byte[]> result = new LinkedHashMap<>();
-            long total = 0;
-            try (RevWalk walk = new RevWalk(repo); TreeWalk tree = new TreeWalk(repo)) {
-                RevCommit commit = walk.parseCommit(ObjectId.fromString(commitId));
-                tree.addTree(commit.getTree()); tree.setRecursive(true);
-                while (tree.next()) {
-                    if (!FileMode.REGULAR_FILE.equals(tree.getFileMode(0))) throw error("tree_invalid");
-                    validatePath(tree.getPathString());
-                    ObjectLoader loader = repo.open(tree.getObjectId(0), Constants.OBJ_BLOB);
-                    if (loader.getSize() > MAX_FILE_BYTES || (total += loader.getSize()) > MAX_TREE_BYTES || result.size() >= MAX_ENTRIES)
-                        throw error("tree_too_large");
-                    result.put(tree.getPathString(), loader.getBytes((int) MAX_FILE_BYTES));
-                }
-            }
-            return Collections.unmodifiableMap(result);
+            ensureCommit(app, repo, commitId);
+            return Collections.unmodifiableMap(controlledTree(app, rawTree(repo, commitId)));
         });
     }
 
     @Override
     public JSONArray getDiff(ApplicationInfo app, String oldId, String newId) throws Exception {
         validateSha(oldId, false); validateSha(newId, false);
-        return locked(app, false, repo -> {
+        return locked(app, config(app).getBooleanValue("enabled"), repo -> {
             if (repo == null) throw error("commit_missing");
+            ensureCommit(app, repo, oldId); ensureCommit(app, repo, newId);
+            Set<String> managed = new HashSet<>(controlledTree(app, rawTree(repo, oldId)).keySet()); managed.addAll(controlledTree(app, rawTree(repo, newId)).keySet());
             try (RevWalk walk = new RevWalk(repo); ObjectReader reader = repo.newObjectReader(); Git git = new Git(repo)) {
                 CanonicalTreeParser oldTree = new CanonicalTreeParser(), newTree = new CanonicalTreeParser();
                 oldTree.reset(reader, walk.parseCommit(ObjectId.fromString(oldId)).getTree());
                 newTree.reset(reader, walk.parseCommit(ObjectId.fromString(newId)).getTree());
                 JSONArray result = new JSONArray();
-                for (DiffEntry entry : git.diff().setOldTree(oldTree).setNewTree(newTree).call())
+                for (DiffEntry entry : git.diff().setOldTree(oldTree).setNewTree(newTree).call()) if (managed.contains(entry.getOldPath()) || managed.contains(entry.getNewPath()))
                     result.add(JSONObject.of("changeType", entry.getChangeType().name(), "oldPath", entry.getOldPath(), "newPath", entry.getNewPath()));
                 return result;
             }
@@ -408,6 +424,77 @@ public class GitRepoManagerImpl implements GitRepoManager {
         } finally { lock.unlock(); }
     }
 
+    private void ensureCommit(ApplicationInfo app, Repository repo, String commitId) throws Exception {
+        if (!repo.getObjectDatabase().has(ObjectId.fromString(commitId))) {
+            JSONObject config = config(app);
+            refresh(app, repo, List.of(config.getString("developmentBranch"), config.getString("releaseBranch")), true);
+        }
+        if (!repo.getObjectDatabase().has(ObjectId.fromString(commitId))) throw error("commit_missing");
+    }
+
+    private void refresh(ApplicationInfo app, Repository repo, List<String> branches, boolean tags) throws Exception {
+        JSONObject config = config(app); if (!config.getBooleanValue("enabled")) return;
+        for (String branch : branches) if (!Set.of(config.getString("developmentBranch"), config.getString("releaseBranch")).contains(branch)) throw error("branch_invalid");
+        try {
+            CredentialsProvider credential = credentials(config, app.getProjectIdentity());
+            Collection<Ref> advertised = readRemoteRefs(config.getString("repositoryUrl"), credential);
+            List<String> sources = new ArrayList<>();
+            for (String branch : branches) {
+                if (find(advertised, "refs/heads/" + branch) != null) sources.add("refs/heads/" + branch);
+                else if (repo.exactRef("refs/locode-cache/heads/" + branch) != null) throw error("remote_head_changed");
+            }
+            if (tags) for (Ref ref : advertised) if (ref.getName().startsWith("refs/tags/" + config.getString("tagPrefix")) && !ref.getName().endsWith("^{}")) sources.add(ref.getName());
+            if (sources.isEmpty()) return;
+            FetchResult fetched = fetchRemote(repo, config.getString("repositoryUrl"), credential, sources.stream().map(RefSpec::new).toList());
+            Map<String, ObjectId> verified = new LinkedHashMap<>();
+            for (String source : sources) {
+                Ref actual = fetched.getAdvertisedRef(source); if (actual == null || actual.getObjectId() == null) throw error("remote_unavailable");
+                String commitId; try (RevWalk walk = new RevWalk(repo)) { commitId = walk.parseCommit(actual.getObjectId()).name(); }
+                ProjectArchivePackage archive = ProjectArchiveIO.readTree(controlledTree(app, rawTree(repo, commitId)));
+                String type = source.equals("refs/heads/" + config.getString("developmentBranch")) ? "DRAFT" : "RELEASE";
+                if (!type.equals(archive.manifest().getString("snapshotType"))) throw error("archive_invalid");
+                verified.put("refs/locode-cache/" + source.substring("refs/".length()), actual.getObjectId());
+            }
+            // Only verified native heads become visible cache refs. Local branch refs and HEAD
+            // never participate in this refresh; non-fast-forward remote moves are rejected.
+            for (Map.Entry<String, ObjectId> ref : verified.entrySet()) {
+                Ref old = repo.exactRef(ref.getKey()); RefUpdate update = repo.updateRef(ref.getKey());
+                update.setExpectedOldObjectId(old == null ? ObjectId.zeroId() : old.getObjectId()); update.setNewObjectId(ref.getValue());
+                RefUpdate.Result result = update.update();
+                if (!Set.of(RefUpdate.Result.NEW, RefUpdate.Result.FAST_FORWARD, RefUpdate.Result.NO_CHANGE).contains(result)) throw error("remote_head_changed");
+            }
+        } catch (ObjectException known) { throw known; }
+        catch (Exception failure) { throw error("remote_unavailable"); }
+    }
+
+    private static Map<String, byte[]> rawTree(Repository repo, String commitId) throws IOException {
+        Map<String, byte[]> result = new LinkedHashMap<>(); long total = 0;
+        try (RevWalk walk = new RevWalk(repo); TreeWalk tree = new TreeWalk(repo)) {
+            RevCommit commit = walk.parseCommit(ObjectId.fromString(commitId)); tree.addTree(commit.getTree()); tree.setRecursive(true);
+            while (tree.next()) {
+                if (!FileMode.REGULAR_FILE.equals(tree.getFileMode(0))) throw error("tree_invalid"); validatePath(tree.getPathString());
+                ObjectLoader loader = repo.open(tree.getObjectId(0), Constants.OBJ_BLOB);
+                if (loader.getSize() > MAX_FILE_BYTES || (total += loader.getSize()) > MAX_TREE_BYTES || result.size() >= MAX_ENTRIES) throw error("tree_too_large");
+                result.put(tree.getPathString(), loader.getBytes((int) MAX_FILE_BYTES));
+            }
+        } return result;
+    }
+
+    private static Map<String, byte[]> controlledTree(ApplicationInfo app, Map<String, byte[]> raw) {
+        try {
+            byte[] bytes = raw.get(ProjectArchiveIO.MANIFEST_PATH); if (bytes == null) throw error("archive_invalid");
+            JSONObject manifest = JSON.parseObject(bytes); if (manifest == null || !(manifest.get("files") instanceof JSONArray files)) throw error("archive_invalid");
+            Map<String, byte[]> managed = new LinkedHashMap<>(); managed.put(ProjectArchiveIO.MANIFEST_PATH, bytes);
+            for (Object value : files) { if (!(value instanceof JSONObject file) || !(file.get("path") instanceof String path) || !raw.containsKey(path) || managed.putIfAbsent(path, raw.get(path)) != null) throw error("archive_invalid"); }
+            ProjectArchivePackage archive = ProjectArchiveIO.readTree(managed); JSONObject identity = archive.manifest();
+            if (!"FULL".equals(identity.getString("packageScope")) || !Objects.equals(app.getApplicationId(), identity.getString("sourceApplicationId"))
+                    || !Objects.equals(app.getTopUnit(), identity.getString("sourceTopUnit")) || !Objects.equals(app.getProjectIdentity(), identity.getString("sourceProjectIdentity"))) throw error("archive_invalid");
+            ProjectArchiveIO.decodeDefinitions(archive);
+            return managed;
+        } catch (ObjectException known) { throw known; }
+        catch (RuntimeException malformed) { throw error("archive_invalid"); }
+    }
+
     private static JSONObject config(ApplicationInfo app) {
         if (app == null || StringUtils.isBlank(app.getApplicationId())) throw error("application_invalid");
         return GitConfigValidator.readStored(app.getGitConfig(), app.getProjectIdentity());
@@ -420,6 +507,10 @@ public class GitRepoManagerImpl implements GitRepoManager {
     private static String head(Repository repo, String branch) throws IOException {
         Ref ref = repo.exactRef("refs/heads/" + branch);
         return ref == null || ref.getObjectId() == null ? null : ref.getObjectId().name();
+    }
+    private static String readHead(Repository repo, String branch) throws IOException {
+        String local = head(repo, branch); if (local != null) return local;
+        Ref remote = repo.exactRef("refs/locode-cache/heads/" + branch); return remote == null || remote.getObjectId() == null ? null : remote.getObjectId().name();
     }
     private static String find(Collection<Ref> refs, String name) {
         for (Ref ref : refs) if (ref.getName().equals(name) && ref.getObjectId() != null) return ref.getObjectId().name();
@@ -444,10 +535,12 @@ public class GitRepoManagerImpl implements GitRepoManager {
             result.put(entry.getKey(), entry.getValue().clone());
         }
         List<String> paths = new ArrayList<>(result.keySet());
+        Set<String> folded = new HashSet<>();
+        for (String path : paths) if (!folded.add(path.toLowerCase(Locale.ROOT))) throw error("path_invalid");
         for (String path : paths) {
             int index = path.indexOf('/');
             while (index >= 0) {
-                if (result.containsKey(path.substring(0, index))) throw error("path_invalid");
+                if (folded.contains(path.substring(0, index).toLowerCase(Locale.ROOT))) throw error("path_invalid");
                 index = path.indexOf('/', index + 1);
             }
         }

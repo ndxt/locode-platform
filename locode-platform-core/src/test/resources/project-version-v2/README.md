@@ -50,3 +50,12 @@ Run from the repository root using the existing frontend Ajv 8 dependency:
 
 This checks schemas and vectors only; it does not exercise DB, remote Git, restore/import
 transactions or prove that the examples are runnable application data.
+
+`GitVersionPackageTest` uses this real FULL fixture for local bare Git writes, fixed SHA reads,
+IDE path preservation, exact operation reuse and concurrent HEAD CAS. `GitColdRepositoryTest`
+uses real bare object databases and fetch commands with a local transport seam while the public
+configuration remains HTTPS Token. It covers cold history/diff/tag reads through private cache
+refs, unchanged HEAD/local branches, the original remote commit as the first local write's parent,
+preserved ordinary files and collisions, native identity checks, and remote rewinds/deletions.
+Reads return only the manifest-managed native tree; unmanaged ordinary files stay in the branch.
+These tests do not contact an HTTP server or GitLab and do not prove remote deployment acceptance.

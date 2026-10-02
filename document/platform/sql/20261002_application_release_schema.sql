@@ -149,7 +149,8 @@ BEGIN
     END IF;
 
     IF NOT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='F_APPLICATION_VERSION' AND engine='InnoDB')
-        OR NOT ((SELECT REGEXP_REPLACE(LOWER(REPLACE(check_clause,'`','')),'_utf8mb4|_ascii|[[:space:]()]+','')
+        OR NOT ((SELECT REGEXP_REPLACE(LOWER(REPLACE(
+                REPLACE(check_clause,CONCAT(CHAR(92),CHAR(39)),CHAR(39)),'`','')),'_utf8mb4|_ascii|[[:space:]()]+','')
             FROM information_schema.check_constraints WHERE constraint_schema=DATABASE() AND constraint_name='ck_version_release_state')
             <=> 'release_stateisnullorrelease_statein''preparing'',''sync_pending'',''released'',''failed''') THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='S09 storage engine or existing release-state expression mismatch';

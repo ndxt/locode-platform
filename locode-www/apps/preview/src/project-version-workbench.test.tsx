@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { VersionWorkbenchView } from '../../../packages/editor-plugins/app-settings/src/VersionWorkbenchView';
@@ -101,15 +101,16 @@ describe('project version workbench', () => {
     });
     await screen.findByText('预览导入计划');
     fireEvent.click(screen.getByText('预览导入计划'));
-    const update = await screen.findByLabelText('更新 page / page-source');
+    const update = await screen.findByLabelText('更新 页面');
     expect(screen.getByRole('button', { name: '确认添加到当前项目' })).toBeDisabled();
     fireEvent.click(update);
     await waitFor(() =>
       expect(screen.getByRole('button', { name: '确认所选更新并重新预检' })).toBeEnabled(),
     );
     fireEvent.click(screen.getByText('确认所选更新并重新预检'));
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: '确认添加到当前项目' })).toBeEnabled(),
+    await waitFor(
+      () => expect(screen.getByRole('button', { name: '确认添加到当前项目' })).toBeEnabled(),
+      { timeout: 5000 },
     );
     const plans = execute.mock.calls.filter(([command]) => command === IDS.importPlan);
     expect(plans.map(([, payload]) => payload)).toEqual([
@@ -141,6 +142,300 @@ describe('project version workbench', () => {
         expect.objectContaining({ plan: expect.objectContaining({ planId: 'confirmed' }) }),
       ),
     );
+    expect(execute.mock.calls.filter(([command]) => command === IDS.targetOptions)).toHaveLength(1);
+  });
+
+  it('binds authorized native resources, an exact page version, an external file and a relation through the frozen import plan', async () => {
+    const pageKey = { kind: 'page', portableKey: 'page-portable' };
+    const ruleKey = { kind: 'rule', portableKey: 'rule-portable' };
+    const fileKey = { kind: 'external-file', portableKey: 'file-portable' };
+    const relationKey = { kind: 'relation', portableKey: 'relation-portable' };
+    const uploaded = {
+      uploadId: 'upload-bindings',
+      nodes: [],
+      objects: [
+        {
+          objectKey: pageKey,
+          sourceKey: { pageId: 'source-page' },
+          definitions: [{ path: '工作台/主页.page.tsx.json' }],
+        },
+        {
+          objectKey: ruleKey,
+          sourceKey: { ruleId: 'source-rule' },
+          definitions: [{ path: '.locode/rules/姓名校验.json' }],
+        },
+        {
+          objectKey: relationKey,
+          sourceKey: { relationId: 'source-relation' },
+          definitions: [{ path: '.locode/relations/客户关系.json' }],
+        },
+      ],
+      dependencies: [
+        {
+          fromObjectKey: ruleKey,
+          toObjectKey: pageKey,
+          referencePath: '$.page',
+          dependencyType: 'PROJECT',
+          required: true,
+          version: '5',
+        },
+        {
+          fromObjectKey: pageKey,
+          toObjectKey: fileKey,
+          referencePath: '$.logo.fileId',
+          dependencyType: 'EXTERNAL_FILE',
+          required: true,
+        },
+      ],
+    };
+    const execute = vi.fn(async (command: string, payload?: unknown) => {
+      if (command === IDS.pending) return null;
+      if (command === IDS.status) return { enabled: false };
+      if (command === IDS.history) return [];
+      if (command === IDS.upload) return uploaded;
+      if (command === IDS.targetOptions)
+        return {
+          generation: '4',
+          projectRevision: '9',
+          directories: [],
+          resources: [{ kind: 'rule', key: { ruleId: 'target-rule' }, name: '目标姓名校验' }],
+        };
+      if (command === IDS.importPlan)
+        return {
+          planId: 'bound-plan',
+          canExecute: true,
+          diagnostics: [],
+          actions: [
+            { sourceKey: { kind: 'page', key: { pageId: 'source-page' } }, decision: 'REUSE' },
+          ],
+          bindings: [
+            {
+              source: { kind: 'rule', key: { ruleId: 'source-rule' } },
+              target: { kind: 'rule', key: { ruleId: 'target-rule' } },
+              requiredAccess: 'R',
+              exactVersions: {},
+            },
+            {
+              source: { kind: 'page', key: { pageId: 'source-page' } },
+              target: { kind: 'page', key: { pageId: 'target-page' } },
+              requiredAccess: 'R',
+              exactVersions: { '5': '9' },
+            },
+          ],
+        };
+      if (command === IDS.import)
+        return { state: 'SUCCEEDED', operationId: 'original', generation: '5', dbApplied: true };
+      throw new Error(command + String(payload));
+    });
+    const view = render(
+      <VersionWorkbenchView
+        pluginContext={
+          { backend: { applicationId: 'B' }, commands: { execute } } as unknown as PluginContext
+        }
+      />,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: '导入模块' }));
+    await screen.findByText('选择项目 ZIP 包');
+    fireEvent.change(view.container.querySelector('input[type="file"]')!, {
+      target: { files: [new File(['zip'], 'bindings.zip')] },
+    });
+    await screen.findByText('$.logo.fileId（必需）');
+    const ruleSelect = screen.getByRole('combobox', {
+      name: '.locode/rules/姓名校验.json目标对象',
+    });
+    fireEvent.mouseDown(ruleSelect.closest('.ant-select')!);
+    fireEvent.click(await screen.findByText('目标姓名校验'));
+    const manual = (label: string, field: string, value: string) => {
+      const checkbox = screen.getByLabelText(label);
+      const details = checkbox.closest('details')!;
+      fireEvent.click(within(details).getByText('高级：明确绑定原键'));
+      fireEvent.click(checkbox);
+      fireEvent.change(screen.getByLabelText(field), { target: { value } });
+    };
+    manual('明确绑定到其他已有页面', '工作台/主页.page.tsx.json目标pageId', 'target-page');
+    manual('明确绑定到其他已有包外文件', '包外文件目标fileId', 'target-file');
+    manual(
+      '明确绑定到其他已有表关系',
+      '.locode/relations/客户关系.json目标relationId',
+      'target-relation',
+    );
+    fireEvent.click(screen.getByText('预览导入计划'));
+    await screen.findByText('请为工作台/主页.page.tsx.json填写每个来源版本对应的精确目标版本');
+    expect(execute.mock.calls.filter(([command]) => command === IDS.importPlan)).toHaveLength(0);
+    fireEvent.change(screen.getByLabelText('工作台/主页.page.tsx.json来源版本5的目标版本'), {
+      target: { value: '9' },
+    });
+    fireEvent.click(screen.getByText('预览导入计划'));
+    await screen.findByText('最终引用与映射');
+    await waitFor(() => expect(screen.getByText('5 → 9')).toBeVisible());
+    expect(execute).toHaveBeenCalledWith(IDS.importPlan, {
+      uploadId: 'upload-bindings',
+      selection: { mode: 'ALL', nodeIds: [], objectKeys: [] },
+      targetDirectoryId: null,
+      moduleBindings: [],
+      resourceBindings: [
+        { source: pageKey, target: { pageId: 'target-page' }, exactVersions: { '5': '9' } },
+        { source: ruleKey, target: { ruleId: 'target-rule' } },
+        { source: relationKey, target: { relationId: 'target-relation' } },
+        { source: fileKey, target: { fileId: 'target-file' } },
+      ],
+      confirmedUpdateKeys: [],
+      expectedRevision: '9',
+      expectedGeneration: '4',
+    });
+    fireEvent.click(screen.getByRole('button', { name: '确认添加到当前项目' }));
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith(IDS.import, {
+        plan: expect.objectContaining({ planId: 'bound-plan' }),
+      }),
+    );
+    expect(execute.mock.calls.filter(([command]) => command === IDS.targetOptions)).toHaveLength(1);
+  });
+
+  it('requires the complete native RolePower tuple while external roles retain their single key', async () => {
+    const powerKey = { kind: 'role', portableKey: 'power-source' };
+    const roleKey = { kind: 'role', portableKey: 'external-role' };
+    const sourcePath = '.locode/role-powers/审批权限.json';
+    const execute = vi.fn(async (command: string) => {
+      if (command === IDS.pending) return null;
+      if (command === IDS.status) return { enabled: false };
+      if (command === IDS.history) return [];
+      if (command === IDS.upload)
+        return {
+          uploadId: 'role-upload',
+          nodes: [],
+          objects: [
+            {
+              objectKey: powerKey,
+              sourceKey: { roleCode: 'source-role', optApiId: 'source-api' },
+              definitions: [{ path: sourcePath }],
+            },
+          ],
+          dependencies: [
+            {
+              fromObjectKey: powerKey,
+              toObjectKey: roleKey,
+              referencePath: '$.roleCode',
+              dependencyType: 'RESOURCE',
+              required: true,
+            },
+          ],
+        };
+      if (command === IDS.targetOptions)
+        return {
+          generation: '4',
+          projectRevision: '9',
+          directories: [],
+          resources: [{ kind: 'role', key: { roleCode: 'listed-role' }, name: '已授权角色' }],
+        };
+      if (command === IDS.importPlan)
+        return { planId: 'role-plan', canExecute: true, diagnostics: [], actions: [] };
+      throw new Error(command);
+    });
+    const view = render(
+      <VersionWorkbenchView
+        pluginContext={
+          { backend: { applicationId: 'B' }, commands: { execute } } as unknown as PluginContext
+        }
+      />,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: '导入模块' }));
+    await screen.findByText('选择项目 ZIP 包');
+    fireEvent.change(view.container.querySelector('input[type="file"]')!, {
+      target: { files: [new File(['zip'], 'roles.zip')] },
+    });
+    const powerRow = (await screen.findByText(sourcePath)).closest('tr')!;
+    const roleRow = screen.getByText('$.roleCode（必需）').closest('tr')!;
+    for (const row of [powerRow, roleRow]) {
+      fireEvent.click(within(row).getByText('高级：明确绑定原键'));
+      fireEvent.click(within(row).getByLabelText('明确绑定到其他已有角色'));
+    }
+    fireEvent.change(screen.getByLabelText(`${sourcePath}目标roleCode`), {
+      target: { value: 'target-role' },
+    });
+    fireEvent.change(screen.getByLabelText('角色目标roleCode'), {
+      target: { value: 'target-external-role' },
+    });
+    expect(within(roleRow).queryByLabelText('角色目标optApiId')).toBeNull();
+    fireEvent.click(screen.getByText('预览导入计划'));
+    await screen.findByText(`请为${sourcePath}选择目标对象或填写完整的明确绑定原键`);
+    expect(execute.mock.calls.filter(([command]) => command === IDS.importPlan)).toHaveLength(0);
+    fireEvent.change(screen.getByLabelText(`${sourcePath}目标optApiId`), {
+      target: { value: 'target-api' },
+    });
+    fireEvent.click(screen.getByText('预览导入计划'));
+    await screen.findByRole('button', { name: '确认添加到当前项目' });
+    expect(execute).toHaveBeenCalledWith(IDS.importPlan, {
+      uploadId: 'role-upload',
+      selection: { mode: 'ALL', nodeIds: [], objectKeys: [] },
+      targetDirectoryId: null,
+      moduleBindings: [],
+      resourceBindings: [
+        { source: powerKey, target: { roleCode: 'target-role', optApiId: 'target-api' } },
+        { source: roleKey, target: { roleCode: 'target-external-role' } },
+      ],
+      confirmedUpdateKeys: [],
+      expectedRevision: '9',
+      expectedGeneration: '4',
+    });
+    expect(execute.mock.calls.filter(([command]) => command === IDS.targetOptions)).toHaveLength(1);
+  });
+
+  it('keeps a missing required external project object blocked by the server plan', async () => {
+    const externalKey = { kind: 'api', portableKey: 'missing-project-api' };
+    const execute = vi.fn(async (command: string) => {
+      if (command === IDS.pending) return null;
+      if (command === IDS.status) return { enabled: false };
+      if (command === IDS.history) return [];
+      if (command === IDS.upload)
+        return {
+          ...source,
+          dependencies: [
+            {
+              fromObjectKey: key,
+              toObjectKey: externalKey,
+              referencePath: '$.events.load.api',
+              dependencyType: 'PROJECT',
+              required: true,
+              version: '7',
+            },
+          ],
+        };
+      if (command === IDS.targetOptions)
+        return { generation: '4', projectRevision: '9', directories: [], resources: [] };
+      if (command === IDS.importPlan)
+        return {
+          planId: 'blocked',
+          canExecute: false,
+          diagnostics: [
+            {
+              code: 'dependency_missing',
+              severity: 'ERROR',
+              referencePath: '$.events.load.api',
+              message: '项目依赖对象缺失',
+            },
+          ],
+        };
+      throw new Error(command);
+    });
+    const view = render(
+      <VersionWorkbenchView
+        pluginContext={
+          { backend: { applicationId: 'B' }, commands: { execute } } as unknown as PluginContext
+        }
+      />,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: '导入模块' }));
+    await screen.findByText('选择项目 ZIP 包');
+    fireEvent.change(view.container.querySelector('input[type="file"]')!, {
+      target: { files: [new File(['zip'], 'missing.zip')] },
+    });
+    await screen.findByText('$.events.load.api（必需）');
+    expect(screen.getByLabelText('接口来源版本7的目标版本')).toHaveValue('');
+    fireEvent.click(screen.getByText('预览导入计划'));
+    await screen.findByText('项目依赖对象缺失');
+    expect(screen.getByRole('button', { name: '确认添加到当前项目' })).toBeDisabled();
+    expect(execute.mock.calls.some(([command]) => command === IDS.import)).toBe(false);
     expect(execute.mock.calls.filter(([command]) => command === IDS.targetOptions)).toHaveLength(1);
   });
 

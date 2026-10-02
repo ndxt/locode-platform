@@ -2214,7 +2214,8 @@ function PreviewShellAppContent({
             locodeDatabaseApiClient &&
             receipt &&
             typeof receipt === 'object' &&
-            (receipt as Record<string, unknown>).dbApplied === true
+            (receipt as Record<string, unknown>).dbApplied === true &&
+            (receipt as Record<string, unknown>).generation !== generation
           )
             // Retire this client with its original map. Already-started tasks
             // must never borrow the replacement client's new project baseline.

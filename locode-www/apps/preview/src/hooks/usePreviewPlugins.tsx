@@ -300,6 +300,7 @@ export function usePreviewPlugins({
   const gitlabSyncAdapter = useMemo(
     () =>
       createPreviewGitLabSyncAdapter({
+        applicationId: locode?.applicationId,
         activeProjectId: project.activeProjectId,
         project,
         refreshFileTree: () => workspaceRef.current.refreshFsTree(),
@@ -309,6 +310,8 @@ export function usePreviewPlugins({
       gitlabBranch,
       gitlabProjectId,
       gitlabProjectName,
+      locode?.applicationId,
+      project.activeProjectConfig?.applicationId,
       project.activeProjectId,
       project.handleSelectGitLabProject,
       project.handleUnbindProject,

@@ -221,6 +221,20 @@ function createContext(appMode: 'shell' | 'scenarios'): PreviewPluginFactoryCont
 }
 
 describe('preview-plugin-registry', () => {
+  it.each(['host', 'config'])(
+    'excludes legacy GitLab sync for an online Locode application from %s',
+    (origin) => {
+      const context = createContext('shell');
+      if (origin === 'host') context.locode = { applicationId: 'online-app' };
+      else context.project.activeProjectConfig!.applicationId = 'online-app';
+      expect(getEnabledPreviewPluginIds(context)).not.toContain('shenbi.plugin.gitlab-sync');
+      expect(resolvePreviewPlugins(context).map((manifest) => manifest.id)).not.toContain(
+        'shenbi.plugin.gitlab-sync',
+      );
+      expect(context.services.gitlab.getAuthStatus).toBeDefined();
+      expect(context.project.handleSelectGitLabProject).toBeDefined();
+    },
+  );
   it('injects the current application and module into the Preview Agent context', () => {
     const context = createContext('shell');
     context.locode = {

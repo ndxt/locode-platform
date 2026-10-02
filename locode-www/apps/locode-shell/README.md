@@ -2,6 +2,10 @@
 
 `src/locode/useLocodePreviewHost.tsx` 将后台同步 VFS 注入共享编辑器。`synced-vfs.ts` 负责本地缓存、远端正文基线与草稿同步；编辑器标签的未保存内容仍由 editor-core 文档会话管理。
 
+在线 Locode 项目使用服务端原生项目版本与发布工作台。共享 preview 宿主按真实 applicationId 排除旧 GitLab Sync 插件，并且不创建可读写该项目 VFS 的旧同步适配器。独立 GitLab 工程的 OAuth 登录、工程选择与同步用途继续保留。
+
+真实 clean replacement 对显式 `dbApplied=true`、`changed=false` 的原无变化回执核对冻结的项目修订与代数。吻合时直接释放检查，保留缓存、clean tabs 和原 native client 基线；不读取新 snapshot 或采用新代数。缺失/字符串 changed、未知状态或任何计数不一致仍冻结原会话。Restore 已核对无变化结果也记录原回执代数，Git 重试不重复替换。
+
 ## 草稿同步与恢复
 
 - Workspace snapshot/changes/commit/reconcile 使用真实 `generation`、`projectRevision` 十进制字符串；目录的 `revision/baseRevision` 独立计数。新任务创建时冻结 `expectedGeneration` 到 payload 和 Outbox 元数据，重试及回执核对保留原代数。项目写门禁拒绝属于永久业务阻断。

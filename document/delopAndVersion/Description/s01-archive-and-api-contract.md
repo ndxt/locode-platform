@@ -93,6 +93,10 @@ DTO 使用专用字段白名单；不接受 ApplicationVersion/ApplicationInfo P
 - `uploads/import-plans/imports` POST：可整包/子集，固定当前目标追加。
 - `operations?idempotencyKey=...` 和 `operations/{operationId}` GET，`operations/{operationId}/retries` POST：所有版本/Git/导入操作共用状态查询，仍授权原用户/目标。
 
+已配置 HTTP/HTTPS Token 的项目可从冷 bare 缓存读取原 Locode 历史。读取按配置的开发/发布分支和 tag 前缀 fetch 对象；只有 FULL 原生包通过租户、应用、项目身份、正文主键、文件字节摘要及分支快照类型校验后，才以普通快进推进 `refs/locode-cache/` 私有引用。读取不创建或改变本地分支、HEAD、索引或工作树。`status.head` 优先使用实际本地分支，否则使用经过校验的远端缓存 head；`status.localHead` 单独表示实际本地分支 head，冷读取时为 null。已验证分支被远端删除或非快进改写时拒绝继续，不能 force 或重建历史。
+
+`readCommit`、文件读取和项目 diff 只返回 manifest 管理的原生项目树；分支中的普通未受控文件不加入包或 ZIP。前向写入保留这些原文件，新的原生路径与原未受控路径或文件父路径碰撞时拒绝。冷分支首次写入必须以经过校验的原远端 head 为父提交，expectedHead 核对该原 head；本地分支引用另以 old=null 做 CAS 创建，不以空历史另建孤立提交。原操作的固定 SHA 与冻结产物不随 fetch 重写，Git 重试不重新采集当前数据库正文。
+
 JSON 沿用 `{code,message,data}`；历史和发布列表当前是 limit 限制的数组，不提供分页游标或时间过滤。预检返回 planId、fingerprint、expiresAt、来源/目标事实；snapshot/release/import 计划另按真实服务返回 diagnostics、canExecute 与 counts 等对应字段，导出只读冻结包不声明写入 canExecute；诊断包含 code、objectKey/路径、severity 和可处理原因。计划有 ERROR 不可执行。操作结果包含 operationId、operationType、state、phase、dbApplied、commit/tag（适用时）、counts、error、canRetry；发布 state 与 operation state 分开。
 
 文件下载直接返回授权 ZIP 与安全文件名/内容摘要，不包装服务器路径，不含 Token，也不需要新短期凭证系统。失败沿用 ObjectException 与 zh_CN/en i18n，S02 起按领域添加具体键，不把新中文硬编码到控制器。

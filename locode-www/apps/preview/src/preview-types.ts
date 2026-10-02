@@ -152,7 +152,7 @@ export interface PreviewPluginFactoryContext {
   };
   adapters: {
     files: FilesHostAdapter & { ref?: { current: FilesHostAdapter } | undefined };
-    gitlabSync: PreviewGitLabSyncAdapter;
+    gitlabSync?: PreviewGitLabSyncAdapter | undefined;
     adminHost: AdminHostAdapter[];
     adminRuntimeContext: AdminHostRuntimeContext;
   };

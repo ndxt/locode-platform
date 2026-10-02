@@ -150,6 +150,23 @@ class ApplicationVersionOperationManagerTest {
     }
 
     @Test
+    void noOpDatabaseReceiptExposesExplicitBooleanAndOriginalCounters() {
+        ApplicationVersionOperation operation = ready(ApplicationVersionOperation.Type.IMPORT, "no-op");
+        JSONObject receipt = JSONObject.of("changed", false, "appliedRevision", operation.getExpectedRevision().toString(),
+                "appliedGeneration", operation.getExpectedGeneration().toString(), "generation", operation.getExpectedGeneration().toString());
+        Assertions.assertFalse(manager.getOperation(app.getApplicationId(), operation.getOperationId(), user).containsKey("changed"));
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        manager.recordDbApplied(app.getApplicationId(), operation.getOperationId(), ApplicationVersionOperation.Phase.ARTIFACT_READY, null, receipt, user);
+        manager.markSucceeded(app.getApplicationId(), operation.getOperationId(), ApplicationVersionOperation.Phase.DB_APPLIED, JSONObject.of("status", "IMPORTED"), user);
+        JSONObject view = manager.getOperation(app.getApplicationId(), operation.getOperationId(), user);
+        Assertions.assertEquals(Boolean.FALSE, view.get("changed"));
+        Assertions.assertEquals(Boolean.FALSE, view.getJSONObject("result").get("changed"));
+        Assertions.assertEquals(view.getString("expectedRevision"), view.getString("appliedRevision"));
+        Assertions.assertEquals(view.getString("expectedGeneration"), view.getString("appliedGeneration"));
+        Assertions.assertEquals(view.getString("expectedGeneration"), view.getString("generation"));
+    }
+
+    @Test
     void restoreNativeCheckpointCanExceedMetadataLimitAndSurvivesImmutablePhaseEvidenceWithoutPublicExposure() {
         ApplicationVersionOperation operation = ready(ApplicationVersionOperation.Type.RESTORE, "restore"); String id = operation.getOperationId();
         ProjectArchivePackage archive = ProjectRestoreAppliedArchiveSupportTest.archive(app.getApplicationId(), app.getTopUnit(), app.getProjectIdentity(), 9007199254740994L, "Native private body " + "x".repeat(300000));

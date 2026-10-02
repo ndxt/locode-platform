@@ -30,9 +30,7 @@ function createProjectState(): PreviewProjectState {
 describe('createPreviewGitLabSyncAdapter', () => {
   it('会把 VFS 文件映射为 GitLab Sync 所需的读写接口', async () => {
     const vfs = {
-      listTree: vi.fn(async () => [
-        { id: 'file-1', type: 'file', path: '/待办/看板.page.json' },
-      ]),
+      listTree: vi.fn(async () => [{ id: 'file-1', type: 'file', path: '/待办/看板.page.json' }]),
       readFile: vi.fn(async () => ({ id: 'page-1', body: [] })),
       getNodeByPath: vi.fn(async () => null),
       writeFile: vi.fn(async () => undefined),
@@ -50,13 +48,16 @@ describe('createPreviewGitLabSyncAdapter', () => {
       project,
       refreshFileTree,
       vfs,
-    });
+    })!;
 
     await expect(adapter.getLocalFiles()).resolves.toEqual(
       new Map([['/待办/看板.page.json', JSON.stringify({ id: 'page-1', body: [] }, null, 2)]]),
     );
 
-    await adapter.writeLocalFile('/待办/新页面.page.json', JSON.stringify({ id: 'page-2', body: [] }));
+    await adapter.writeLocalFile(
+      '/待办/新页面.page.json',
+      JSON.stringify({ id: 'page-2', body: [] }),
+    );
     expect(vfs.createDirectory).toHaveBeenCalled();
     expect(vfs.createFile).toHaveBeenCalled();
 
@@ -69,4 +70,27 @@ describe('createPreviewGitLabSyncAdapter', () => {
     expect(adapter.activeProjectId).toBe(42);
     expect(adapter.activeBranch).toBe('main');
   });
+  it.each(['host', 'config'])(
+    'does not expose writable VFS sync for an online Locode application from %s',
+    (origin) => {
+      const project = createProjectState();
+      if (origin === 'config') project.activeProjectConfig!.applicationId = 'online-app';
+      const vfs = {
+        listTree: vi.fn(),
+        writeFile: vi.fn(),
+        createFile: vi.fn(),
+        deleteFile: vi.fn(),
+      } as any;
+      const adapter = createPreviewGitLabSyncAdapter({
+        applicationId: origin === 'host' ? 'online-app' : undefined,
+        activeProjectId: 'gitlab-42',
+        project,
+        refreshFileTree: vi.fn(),
+        vfs,
+      });
+      expect(adapter).toBeUndefined();
+      for (const method of Object.values(vfs)) expect(method).not.toHaveBeenCalled();
+      expect(project.handleSelectGitLabProject).not.toHaveBeenCalled();
+    },
+  );
 });

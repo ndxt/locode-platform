@@ -501,6 +501,7 @@ function createFilesCommandsPlugin(context: PreviewPluginFactoryContext) {
 }
 
 function createGitLabSyncManifest(context: PreviewPluginFactoryContext) {
+  if (!context.adapters.gitlabSync) throw new Error('独立工程的 GitLab 同步适配器未连接');
   return createGitLabSyncPlugin({
     ...context.adapters.gitlabSync,
   });
@@ -781,7 +782,11 @@ export const PREVIEW_PLUGIN_REGISTRATIONS: PreviewPluginRegistration[] = [
   {
     id: 'shenbi.plugin.gitlab-sync',
     order: 90,
-    when: (context) => context.featureFlags.shellMode,
+    when: (context) =>
+      context.featureFlags.shellMode &&
+      !context.locode?.applicationId &&
+      !context.project.activeProjectConfig?.applicationId &&
+      Boolean(context.adapters.gitlabSync),
     create: createGitLabSyncManifest,
   },
 ];

@@ -87,6 +87,98 @@ function fixture() {
 }
 
 describe('Workspace project generation', () => {
+  const noChangeReceipt = {
+    dbApplied: true,
+    changed: false,
+    expectedGeneration: '0',
+    expectedRevision: '25',
+    generation: '0',
+    appliedGeneration: '0',
+    appliedRevision: '25',
+    state: 'SUCCEEDED',
+    phase: 'COMPLETED',
+    operationType: 'IMPORT',
+    operationId: 'original',
+    result: { changed: false, appliedGeneration: '0', appliedRevision: '25' },
+  };
+  it.each(['IMPORT', 'RESTORE'] as const)(
+    'a verified unchanged %s releases the clean guard without replacing cached content or epoch',
+    async (operationType) => {
+      const f = fixture();
+      const adapter = f.create();
+      await adapter.initialize(f.projectId);
+      await adapter.getSyncSummary(f.projectId);
+      await f.baseVfs.writeFile(f.projectId, 'page-node', { marker: 'same body' });
+      const state = (await f.baseVfs.getFileSyncState(f.projectId, 'page-node'))!;
+      await f.baseVfs.putFileSyncState(f.projectId, {
+        ...state,
+        status: 'clean',
+        pendingChange: undefined,
+      });
+      f.request.mockClear();
+      const close = vi.fn(async () => {});
+      const receipt = {
+        ...noChangeReceipt,
+        operationType,
+        ...(operationType === 'RESTORE'
+          ? { state: 'NEEDS_REVIEW', phase: 'DB_APPLIED', syncStatus: 'DB_APPLIED_GIT_PENDING' }
+          : {}),
+      };
+      expect(
+        await adapter.withProjectReplacement(
+          f.projectId,
+          '0',
+          async () => {
+            expect(() => adapter.captureProjectGeneration(f.projectId)).toThrow('核对目录');
+            return receipt;
+          },
+          close,
+        ),
+      ).toEqual(receipt);
+      expect(close).not.toHaveBeenCalled();
+      expect(f.request).not.toHaveBeenCalled();
+      expect(await f.baseVfs.readFile(f.projectId, 'page-node')).toEqual({ marker: 'same body' });
+      expect(adapter.captureProjectGeneration(f.projectId)).toBe('0');
+      expect(await f.baseVfs.getWorkspaceMeta(f.projectId, 'workspace-sync:revision')).toBe('9');
+      expect(await f.baseVfs.getWorkspaceMeta(f.projectId, 'workspace-sync:project-revision')).toBe(
+        '25',
+      );
+      expect((await adapter.getSyncSummary(f.projectId)).blocked).toBeUndefined();
+    },
+  );
+  it.each([
+    ['missing changed', { changed: undefined }],
+    ['string changed', { changed: 'false' }],
+    ['unknown result', { state: 'UNKNOWN' }],
+    ['missing applied generation', { appliedGeneration: undefined }],
+    ['advanced generation with false', { generation: '1', appliedGeneration: '1' }],
+    ['wrong applied revision', { appliedRevision: '26' }],
+    ['wrong original revision', { expectedRevision: '24' }],
+    ['wrong original generation', { expectedGeneration: '1' }],
+    [
+      'contradictory nested evidence',
+      { result: { changed: true, appliedRevision: '25', appliedGeneration: '0' } },
+    ],
+  ])('refuses %s as an unchanged receipt and freezes the old editor', async (_case, overrides) => {
+    const f = fixture();
+    const adapter = f.create();
+    await adapter.initialize(f.projectId);
+    await adapter.getSyncSummary(f.projectId);
+    f.request.mockClear();
+    const close = vi.fn(async () => {});
+    await expect(
+      adapter.withProjectReplacement(
+        f.projectId,
+        '0',
+        async () => ({ ...noChangeReceipt, ...(overrides as object) }),
+        close,
+      ),
+    ).rejects.toThrow('核对原操作');
+    expect(close).not.toHaveBeenCalled();
+    expect(f.request).not.toHaveBeenCalled();
+    expect(await f.baseVfs.getWorkspaceMeta(f.projectId, 'workspace-sync:generation')).toBe('0');
+    expect(() => adapter.captureProjectGeneration(f.projectId)).toThrow('旧编辑内容');
+  });
   it.each(['IMPORT', 'RESTORE'] as const)(
     'a committed clean %s replaces cache and epoch together, including Git-pending receipts',
     async (operationType) => {

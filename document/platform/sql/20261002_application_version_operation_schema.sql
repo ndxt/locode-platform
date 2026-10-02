@@ -104,7 +104,11 @@ BEGIN
         JOIN information_schema.table_constraints tables ON tables.constraint_schema=checks.constraint_schema
             AND tables.constraint_name=checks.constraint_name
         WHERE tables.constraint_schema=DATABASE() AND tables.table_name='F_APPLICATION_VERSION_OPERATION' AND tables.constraint_type='CHECK'
-            AND REPLACE(REPLACE(REPLACE(LOWER(REGEXP_REPLACE(checks.check_clause,'[[:space:]`()]+','')),'_ascii',''),'_utf8mb4',''),'_utf8','')
+            -- MySQL 8.0.30 information_schema renders literal quotes as backslash-quote.
+            -- Decode only that presentation escape; other backslashes/expressions remain unequal.
+            AND REPLACE(REPLACE(REPLACE(LOWER(REGEXP_REPLACE(
+                REPLACE(checks.check_clause,CONCAT(CHAR(92),CHAR(39)),CHAR(39)),
+                '[[:space:]`()]+','')),'_ascii',''),'_utf8mb4',''),'_utf8','')
             <> CASE tables.constraint_name
                 WHEN 'ck_operation_revision' THEN 'expected_revision>=0andexpected_generation>=0'
                 WHEN 'ck_operation_type' THEN 'operation_typein''snapshot'',''restore'',''release'',''import'''

@@ -1,4 +1,5 @@
 import { metadataConflictFamily } from './workspace-sync-conflicts';
+import { isUnchangedProjectVersionReceipt } from './project-version-receipt';
 import {
   equivalentGatewayDocuments,
   equivalentJson,
@@ -7460,6 +7461,10 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           throw new Error(
             `工作区尚未干净：${Object.values(protectedFiles)[0] ?? '存在未结束的同步操作'}`,
           );
+        const expectedRevision = await this.syncPersistence.getWorkspaceMeta<string>(
+          projectId,
+          'workspace-sync:project-revision',
+        );
         let started = false;
         try {
           started = true;
@@ -7470,6 +7475,13 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
             throw new Error('项目操作尚未确认是否落库，请核对原操作');
           }
           const generation = result.generation;
+          if (result.changed === false) {
+            if (!isUnchangedProjectVersionReceipt(result, expectedGeneration, expectedRevision))
+              throw new Error('项目无变化回执与冻结计数不一致，请核对原操作');
+            // No native content or epoch changed. Preserve clean tabs and cache,
+            // and release the real maintenance guard without adopting a new epoch.
+            return result;
+          }
           if (!isProjectCounter(generation) || BigInt(generation) <= BigInt(expectedGeneration))
             throw new Error('项目操作缺少已提交代数，请核对原操作');
           // This read follows the original committed receipt. It never changes

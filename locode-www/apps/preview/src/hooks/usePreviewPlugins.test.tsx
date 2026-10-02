@@ -178,6 +178,9 @@ describe('usePreviewPlugins', () => {
     expect(version?.contributes?.workbenchViews?.map((view) => view.id)).toContain(
       'project-version',
     );
+    expect(result.current.map((manifest) => manifest.id)).not.toContain(
+      'shenbi.plugin.gitlab-sync',
+    );
     rerender({ applicationId: 'app-1', userCode: 'user-1', tenantRole: 'tenantOwner' });
     expect(stats()).toBe(first);
     rerender({ applicationId: 'app-2', userCode: 'user-1', tenantRole: 'tenantOwner' });
@@ -244,7 +247,7 @@ describe('usePreviewPlugins', () => {
     expect(result.current.map((manifest) => manifest.id)).toContain('shenbi.plugin.files.commands');
   });
 
-  it('always enables the GitLab sync plugin for shell mode', () => {
+  it('retains the GitLab sync plugin for independent engineering projects in shell mode', () => {
     const services = createServices();
     const project = createProject();
     const canvas = createCanvas();

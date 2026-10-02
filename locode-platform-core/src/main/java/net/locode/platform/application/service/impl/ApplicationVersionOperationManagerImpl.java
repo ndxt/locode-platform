@@ -43,7 +43,7 @@ public class ApplicationVersionOperationManagerImpl implements ApplicationVersio
         "syncStatus", "pushStatus", "noChange", "restoreContentDigest");
     private static final Set<String> SAFE_RESULT = Set.of("operationId", "operationType", "state", "phase", "dbApplied", "commitId", "localCommitId", "tagName", "tagObjectId",
         "counts", "appliedRevision", "appliedGeneration", "generation", "syncStatus", "pushStatus", "status", "versionId", "sourceCommitId", "sourceVersionId",
-        "sourceProjectIdentity", "contentDigest", "remoteVerified", "noChange", "restoreContentDigest");
+        "sourceProjectIdentity", "contentDigest", "remoteVerified", "noChange", "changed", "restoreContentDigest");
 
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -322,9 +322,10 @@ public class ApplicationVersionOperationManagerImpl implements ApplicationVersio
                 "phase", operation.getOperationPhase(), "dbApplied", evidence.getBooleanValue("dbApplied"), "canRetry", Set.of("FAILED", "NEEDS_REVIEW").contains(operation.getOperationState()),
                 "expectedRevision", String.valueOf(operation.getExpectedRevision()), "expectedGeneration", String.valueOf(operation.getExpectedGeneration()),
                 "contentDigest", operation.getContentDigest(), "createTime", operation.getCreateTime(), "lastUpdateTime", operation.getLastUpdateTime(), "checkpoint", evidence, "result", result);
-        for (String field : List.of("commitId", "tagName", "tagObjectId", "counts", "syncStatus", "appliedRevision", "generation")) {
+        for (String field : List.of("commitId", "tagName", "tagObjectId", "counts", "syncStatus", "appliedRevision", "appliedGeneration", "generation")) {
             if (result.containsKey(field)) view.put(field, result.get(field)); else if (evidence.containsKey(field)) view.put(field, evidence.get(field));
         }
+        if (evidence.getBooleanValue("dbApplied") && result.get("changed") instanceof Boolean) view.put("changed", result.get("changed"));
         if (operation.getType() == ApplicationVersionOperation.Type.RESTORE && evidence.getBooleanValue("dbApplied")
                 && operation.getState() != ApplicationVersionOperation.State.SUCCEEDED) view.put("syncStatus", "DB_APPLIED_GIT_PENDING");
         if (operation.getErrorCode() != null) view.put("error", JSONObject.of("code", operation.getErrorCode(), "detail", operation.getErrorDetail())); return view;

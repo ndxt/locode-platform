@@ -9,6 +9,7 @@ import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ApplicationVersionOperation;
 import net.locode.platform.application.service.ApplicationVersionOperationManager;
 import net.locode.platform.application.service.ProjectSnapshotManager;
+import net.locode.platform.application.utils.GitConfigCrypto;
 import net.locode.platform.application.utils.GitConfigValidator;
 import net.locode.platform.application.utils.ProjectArchiveIO;
 import net.locode.platform.application.utils.ProjectArchiveSupport;
@@ -19,12 +20,17 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.eclipse.jgit.lib.Ref;
+import org.eclipse.jgit.transport.CredentialsProvider;
 import org.mockito.Mockito;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
+import java.util.Base64;
+import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 
 /** Orchestration tests use real v2 archives, durable ZIP storage and bare Git; journal transactions have separate H2 tests. */
@@ -132,6 +138,10 @@ class ProjectGitManagerTest {
     @Test
     void remoteFailurePreservesCommitAndRetryUsesOriginalArtifactAndOperation() throws Exception {
         app.getGitConfig().put("enabled", true); app.getGitConfig().put("repositoryUrl", "http://git.example.invalid/test.git");
+        GitConfigCrypto crypto = new GitConfigCrypto(Base64.getEncoder().encodeToString(new byte[32]));
+        app.getGitConfig().put("encryptionVersion", GitConfigCrypto.ENCRYPTION_VERSION);
+        app.getGitConfig().put("tokenCiphertext", crypto.encrypt("test-only-token", app.getProjectIdentity()));
+        ReflectionTestUtils.setField(repository, "gitConfigCrypto", crypto);
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
             JSONObject plan = manager.snapshotPlan(app.getApplicationId(), user);
             JSONObject failed = manager.snapshot(app.getApplicationId(), command(plan), user);
@@ -176,6 +186,12 @@ class ProjectGitManagerTest {
     private static class TestRepository extends GitRepoManagerImpl {
         boolean failPush = true; String remote;
         TestRepository(ApplicationProperties properties) { super(properties); }
+        @Override protected Collection<Ref> readRemoteRefs(String url, CredentialsProvider credentials) {
+            Assertions.assertNotNull(credentials);
+            // The first read sees a configured, authenticated empty remote. Push remains the
+            // deliberate failure seam; real cold fetch behavior is covered by GitColdRepositoryTest.
+            return List.of();
+        }
         @Override public JSONObject getRemoteStatus(ApplicationInfo app) { return JSONObject.of("enabled", app.getGitConfig().getBooleanValue("enabled"), "developmentHead", remote); }
         @Override public JSONObject pushBranch(ApplicationInfo app, String branch, String commitId, String expectedHead) {
             if (failPush) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "Synthetic remote failure");

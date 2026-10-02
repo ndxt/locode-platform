@@ -4,6 +4,7 @@ import type { PreviewGitLabSyncAdapter, PreviewProjectState } from '../../previe
 export type PreviewGitLabSyncVfs = VirtualFileSystemAdapter;
 
 interface CreatePreviewGitLabSyncAdapterOptions {
+  applicationId?: string | undefined;
   activeProjectId: string | null;
   project: PreviewProjectState;
   refreshFileTree: () => void;
@@ -11,11 +12,13 @@ interface CreatePreviewGitLabSyncAdapterOptions {
 }
 
 export function createPreviewGitLabSyncAdapter({
+  applicationId,
   activeProjectId,
   project,
   refreshFileTree,
   vfs,
-}: CreatePreviewGitLabSyncAdapterOptions): PreviewGitLabSyncAdapter {
+}: CreatePreviewGitLabSyncAdapterOptions): PreviewGitLabSyncAdapter | undefined {
+  if (applicationId || project.activeProjectConfig?.applicationId) return undefined;
   return {
     activeProjectId: project.activeProjectConfig?.gitlabProjectId,
     activeBranch: project.activeProjectConfig?.branch,

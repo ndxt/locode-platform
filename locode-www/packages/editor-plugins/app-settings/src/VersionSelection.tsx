@@ -96,7 +96,9 @@ export function VersionSelectionView({
           }
         />
       )}
-      <p className="version-help">所选内容需要的依赖会自动纳入包中，可在计划中核对。</p>
+      <p className="version-help">
+        预检会核对所选内容需要的项目对象和包外引用，最终范围以计划为准。
+      </p>
     </div>
   );
 }

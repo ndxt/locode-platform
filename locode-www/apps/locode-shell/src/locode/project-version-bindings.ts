@@ -1,11 +1,12 @@
 import { PROJECT_VERSION_COMMANDS as IDS } from '@shenbi/editor-plugin-app-settings';
 import { LocodeApiClient } from './client';
+import { isUnchangedProjectVersionReceipt } from './project-version-receipt';
 
 type RecordValue = Record<string, unknown>;
 type Pending = {
   kind: 'snapshot' | 'release' | 'import' | 'restore';
   command: RecordValue;
-  /** Written only after the real host completed the original receipt's cache replacement. */
+  /** Written only after the real host replaced the original receipt's cache or verified its no-op counters. */
   workspaceReplacedGeneration?: string;
 };
 type Context = {
@@ -80,12 +81,26 @@ export function createProjectVersionCommandBindings({
       }
     );
   };
+  const checkedRestoreGeneration = (pending: Pending, operation: RecordValue) => {
+    const generation = revision(operation.generation);
+    const expectedGeneration = revision(pending.command.expectedGeneration);
+    if (
+      operation.changed === false
+        ? operation.operationType !== 'RESTORE' ||
+          !isUnchangedProjectVersionReceipt(
+            operation,
+            expectedGeneration,
+            pending.command.expectedRevision,
+          )
+        : BigInt(generation) <= BigInt(expectedGeneration)
+    )
+      throw new Error('恢复回执的代数无效，请保留原操作并核对');
+    return generation;
+  };
   const markRestoreReplacement = (pending: Pending, value: unknown) => {
     const operation = record(value);
     if (operation.dbApplied !== true) return;
-    const generation = revision(operation.generation);
-    if (BigInt(generation) <= BigInt(revision(pending.command.expectedGeneration)))
-      throw new Error('恢复回执的代数无效，请保留原操作并核对');
+    const generation = checkedRestoreGeneration(pending, operation);
     const current = readPending();
     if (!current || current.command.idempotencyKey !== pending.command.idempotencyKey)
       throw new Error('原操作记录发生变化，请核对');
@@ -95,7 +110,7 @@ export function createProjectVersionCommandBindings({
     );
   };
   const completeRestoreReplacement = async (pending: Pending, operation: RecordValue) => {
-    const generation = revision(operation.generation);
+    const generation = checkedRestoreGeneration(pending, operation);
     if (pending.workspaceReplacedGeneration !== undefined) {
       if (pending.workspaceReplacedGeneration !== generation)
         throw new Error('恢复回执与本地替换记录不一致，请保留原操作并核对');
@@ -183,22 +198,23 @@ export function createProjectVersionCommandBindings({
       ['module', modules, 'moduleId', 'moduleName'],
       ['service', services, 'serviceId', 'serviceName'],
       ['catalog', catalogs, 'catalogCode', 'catalogName'],
-      ['rule', rules, 'ruleCode', 'ruleName'],
+      ['rule', rules, 'ruleId', 'ruleName'],
       ['formula', formulas, 'formulaCode', 'formulaName'],
     ] as const)
       for (const row of rows(value))
-        resources.push({ kind, id: row[id], name: row[name] ?? row[id] });
+        if (string(row[id]))
+          resources.push({ kind, key: { [id]: string(row[id]) }, name: row[name] ?? row[id] });
     const tables = await Promise.all(
       resources
         .filter((row) => row.kind === 'service')
         .map(async (service) => {
           const value = await client.request(
-            `/res/meta/tables/${encodeURIComponent(string(service.id))}`,
+            `/res/meta/tables/${encodeURIComponent(string(record(service.key).serviceId))}`,
             { query: { pageSize: -1 } },
           );
           return rows(value).map((row) => ({
             kind: 'table',
-            id: row.tableId,
+            key: { tableId: string(row.tableId) },
             name: `${String(service.name)} / ${String(row.tableLabelName ?? row.tableName)}`,
           }));
         }),

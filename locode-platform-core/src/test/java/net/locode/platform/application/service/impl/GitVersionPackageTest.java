@@ -1,9 +1,13 @@
 package net.locode.platform.application.service.impl;
 
+import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONWriter;
 import com.centit.support.common.ObjectException;
+import net.locode.platform.application.dto.ProjectArchivePackage;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.utils.GitConfigValidator;
+import net.locode.platform.application.utils.ProjectArchiveIO;
 import net.locode.platform.config.ApplicationProperties;
 import org.eclipse.jgit.api.Git;
 import org.junit.jupiter.api.Assertions;
@@ -12,6 +16,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.*;
 
@@ -25,22 +30,41 @@ class GitVersionPackageTest {
     }
     private ApplicationInfo app() {
         ApplicationInfo app = new ApplicationInfo();
-        app.setApplicationId("../custom project"); app.setAppName("测试应用");
-        app.setProjectIdentity("0123456789abcdefghijAB");
+        app.setApplicationId("SourceA"); app.setAppName("测试应用"); app.setTopUnit("TenantA");
+        app.setProjectIdentity("ABCDEFGHIJKLMNOPQRSTUV");
         app.setGitConfig(GitConfigValidator.defaults(app.getProjectIdentity()));
         return app;
     }
     private byte[] bytes(String value) { return value.getBytes(StandardCharsets.UTF_8); }
 
+    static Map<String, byte[]> nativeFiles(String content, String path, String snapshotType) throws Exception {
+        ProjectArchivePackage original = ProjectArchiveIO.readDirectory(Path.of(GitVersionPackageTest.class.getResource("/project-version-v2/full-package").toURI()));
+        JSONObject manifest = original.manifest();
+        Map<String, byte[]> files = new LinkedHashMap<>(original.files());
+        String oldPath = "workspace/资料/计划.md.json";
+        JSONObject body = JSON.parseObject(files.remove(oldPath)); body.put("docContent", content);
+        files.put(path, body.toJSONString(JSONWriter.Feature.PrettyFormat).getBytes(StandardCharsets.UTF_8));
+        for (Object value : manifest.getJSONArray("files")) {
+            JSONObject file = (JSONObject) value; if (oldPath.equals(file.getString("path"))) file.put("path", path);
+        }
+        for (Object value : manifest.getJSONArray("objects")) for (Object definitionValue : ((JSONObject) value).getJSONArray("definitions")) {
+            JSONObject definition = (JSONObject) definitionValue;
+            if ("RELEASE".equals(snapshotType) && "DRAFT".equals(definition.getString("state"))) definition.put("state", "PUBLISHED");
+            for (Object locationValue : definition.getJSONArray("locations")) {
+                JSONObject location = (JSONObject) locationValue; if (oldPath.equals(location.getString("path"))) location.put("path", path);
+            }
+        }
+        manifest.put("snapshotType", snapshotType);
+        return ProjectArchiveIO.treeFiles(ProjectArchiveIO.prepare(new ProjectArchivePackage(manifest, files)));
+    }
+
     @Test
     void keepsIdePathsAndReadsFixedCommitWithoutChangingRepository() throws Exception {
         GitRepoManagerImpl manager = manager(); ApplicationInfo app = app();
         String branch = app.getGitConfig().getString("developmentBranch");
-        JSONObject first = manager.createSnapshotCommit(app, Map.of("workspace/设计/子目录/需求.md", bytes("正文"),
-                "project-manifest.json", bytes("{}")), branch, null, "0000000000000000000001", "first");
+        JSONObject first = manager.createSnapshotCommit(app, nativeFiles("正文", "workspace/设计/子目录/需求.md.json", "DRAFT"), branch, null, "0000000000000000000001", "first");
         String oldId = first.getString("commitId");
-        JSONObject next = manager.createSnapshotCommit(app, Map.of("workspace/设计/新需求.md", bytes("新正文"),
-                "project-manifest.json", bytes("{}")), branch, oldId, "0000000000000000000002", "second");
+        JSONObject next = manager.createSnapshotCommit(app, nativeFiles("新正文", "workspace/设计/新需求.md.json", "DRAFT"), branch, oldId, "0000000000000000000002", "second");
         String nextId = next.getString("commitId");
         Path repo = Path.of(manager.buildLocalRepoPath(app));
         Assertions.assertTrue(repo.startsWith(temporary.resolve("repos")));
@@ -48,10 +72,10 @@ class GitVersionPackageTest {
         try (Git git = Git.open(repo.toFile())) {
             Assertions.assertTrue(git.getRepository().isBare());
             String beforeHead = git.getRepository().getFullBranch();
-            Assertions.assertEquals("正文", new String(manager.readCommit(app, oldId).get("workspace/设计/子目录/需求.md"), StandardCharsets.UTF_8));
-            Assertions.assertFalse(manager.readCommit(app, nextId).containsKey("workspace/设计/子目录/需求.md"));
+            Assertions.assertEquals("正文", JSON.parseObject(manager.readCommit(app, oldId).get("workspace/设计/子目录/需求.md.json")).getString("docContent"));
+            Assertions.assertFalse(manager.readCommit(app, nextId).containsKey("workspace/设计/子目录/需求.md.json"));
             Assertions.assertEquals(2, manager.getCommits(app, branch, 100).size());
-            Assertions.assertEquals(2, manager.getDiff(app, oldId, nextId).size());
+            Assertions.assertEquals(3, manager.getDiff(app, oldId, nextId).size());
             Assertions.assertEquals(beforeHead, git.getRepository().getFullBranch());
             Assertions.assertEquals(nextId, manager.getRepositoryStatus(app, branch).getString("head"));
             Assertions.assertFalse(java.nio.file.Files.exists(repo.resolve("index")));
@@ -61,7 +85,7 @@ class GitVersionPackageTest {
     @Test
     void retryReusesExactOperationButStaleHeadCannotOverwriteNewCommit() throws Exception {
         GitRepoManagerImpl manager = manager(); ApplicationInfo app = app(); String branch = "development";
-        Map<String, byte[]> files = Map.of("project-manifest.json", bytes("{}"));
+        Map<String, byte[]> files = nativeFiles("正文", "workspace/资料/计划.md.json", "DRAFT");
         JSONObject first = manager.createSnapshotCommit(app, files, branch, null, "0000000000000000000001", "first");
         JSONObject repeated = manager.createSnapshotCommit(app, files, branch, null, "0000000000000000000001", "first");
         Assertions.assertTrue(repeated.getBooleanValue("reused"));
@@ -83,12 +107,12 @@ class GitVersionPackageTest {
             Assertions.assertNotEquals(first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS));
             Assertions.assertEquals(1, manager.getCommits(app, branch, 100).size());
             String commit = manager.getRepositoryStatus(app, branch).getString("head");
-            Assertions.assertEquals(1, manager.readCommit(app, commit).size());
+            Assertions.assertEquals(nativeFiles("正文", "workspace/资料/计划.md.json", "DRAFT").keySet(), manager.readCommit(app, commit).keySet());
         } finally { executor.shutdownNow(); }
     }
     private boolean write(GitRepoManagerImpl manager, ApplicationInfo app, CountDownLatch start, String operation) throws Exception {
         start.await();
-        try { manager.createSnapshotCommit(app, Map.of("project-manifest.json", bytes(operation)), "development", null, operation, "save"); return true; }
+        try { manager.createSnapshotCommit(app, nativeFiles(operation, "workspace/资料/计划.md.json", "DRAFT"), "development", null, operation, "save"); return true; }
         catch (ObjectException conflict) { return false; }
     }
 
@@ -105,7 +129,7 @@ class GitVersionPackageTest {
     @Test
     void annotatedTagHasImmutableOperationEvidenceAndCannotBeReassigned() throws Exception {
         GitRepoManagerImpl manager = manager(); ApplicationInfo app = app();
-        String commit = manager.createSnapshotCommit(app, Map.of("project-manifest.json", bytes("{}")),
+        String commit = manager.createSnapshotCommit(app, nativeFiles("已发布", "workspace/资料/计划.md.json", "RELEASE"),
                 "release", null, "0000000000000000000001", "release").getString("commitId");
         JSONObject tag = manager.withRepositoryLock(app, () -> manager.createAnnotatedTag(app, "v/1", commit, "0000000000000000000001", "first"));
         Assertions.assertTrue(tag.getBooleanValue("created"));

@@ -27,6 +27,12 @@ import {
   type VersionSelection,
 } from './version-commands';
 import { ALL_VERSION_CONTENT, VersionSelectionView } from './VersionSelection';
+import {
+  VersionImportBindings,
+  importBindingChoices,
+  importBindingSources,
+  type ImportBindingDrafts,
+} from './VersionImportBindings';
 import './version-style.css';
 
 type Plan = {
@@ -35,6 +41,8 @@ type Plan = {
   updateKeys?: VersionRecord[];
   confirmedUpdateKeys?: VersionRecord[];
   replan?: (keys: VersionRecord[]) => Promise<VersionRecord>;
+  source?: VersionRecord;
+  targets?: VersionRecord;
 };
 type Invoke = (command: string, payload?: unknown) => Promise<unknown>;
 const OPERATION_NAMES: Record<string, string> = {
@@ -57,6 +65,33 @@ const GIT_CHANGE_NAMES: Record<string, string> = {
   RENAME: '重命名',
   COPY: '复制',
 };
+
+function sameNativeKey(left: VersionRecord, right: VersionRecord) {
+  return (
+    Object.keys(left).length === Object.keys(right).length &&
+    Object.entries(left).every(([field, value]) => right[field] === value)
+  );
+}
+function importSourceName(plan: Plan, key: VersionRecord) {
+  return (
+    (plan.source &&
+      importBindingSources(plan.source).find(
+        (row) =>
+          row.source.kind === key.kind &&
+          (row.source.portableKey === key.portableKey ||
+            (row.nativeKey && key.key && sameNativeKey(row.nativeKey, versionRecord(key.key)))),
+      )?.name) ||
+    versionString(key.kind)
+  );
+}
+function importTargetName(plan: Plan, key: VersionRecord) {
+  return (
+    versionRows(plan.targets?.resources ?? []).find(
+      (row) =>
+        row.kind === key.kind && sameNativeKey(versionRecord(row.key), versionRecord(key.key)),
+    )?.name || '服务端核对的目标对象'
+  );
+}
 
 function Diagnostics({ value }: { value: unknown }) {
   const rows = Array.isArray(value) ? versionRows(value) : [];
@@ -105,7 +140,7 @@ function PackagePanel({
   const [versionId, setVersionId] = React.useState<string>();
   const [targets, setTargets] = React.useState<VersionRecord>();
   const [directory, setDirectory] = React.useState<string>();
-  const [bindings, setBindings] = React.useState<Record<string, string>>({});
+  const [bindings, setBindings] = React.useState<ImportBindingDrafts>({});
   const [error, setError] = React.useState('');
   const [busy, setBusy] = React.useState(false);
   const request = async (task: () => Promise<void>) => {
@@ -154,14 +189,7 @@ function PackagePanel({
         onPlan({ kind: 'export', data });
       } else {
         if (!targets) throw new Error('请重新读取目标项目后预览');
-        const selectedBindings = versionRows(source.objects ?? [])
-          .filter((row) => bindings[JSON.stringify(row.objectKey)])
-          .map((row) => {
-            const object = versionRecord(row.objectKey);
-            const native = versionRecord(row.sourceKey);
-            const field = Object.keys(native)[0]!;
-            return { source: object, target: { [field]: bindings[JSON.stringify(row.objectKey)] } };
-          });
+        const selectedBindings = importBindingChoices(source, bindings);
         const command = {
           uploadId: source.uploadId,
           selection,
@@ -175,16 +203,16 @@ function PackagePanel({
         const replan = async (confirmedUpdateKeys: VersionRecord[]) =>
           versionRecord(await invoke(COMMANDS.importPlan, { ...command, confirmedUpdateKeys }));
         const data = await replan([]);
-        onPlan({ kind: 'import', data, updateKeys: versionImportUpdateKeys(source, data), replan });
+        onPlan({
+          kind: 'import',
+          data,
+          source,
+          targets,
+          updateKeys: versionImportUpdateKeys(source, data),
+          replan,
+        });
       }
     });
-  const resourceRows = source
-    ? versionRows(source.objects ?? []).filter((row) =>
-        ['module', 'service', 'catalog', 'rule', 'formula', 'table', 'relation'].includes(
-          versionString(versionRecord(row.objectKey).kind),
-        ),
-      )
-    : [];
   return (
     <Card title={mode === 'export' ? '导出开发包' : '导入功能模块'}>
       <Space direction="vertical" size="middle" style={{ width: '100%' }}>
@@ -245,6 +273,7 @@ function PackagePanel({
                 setSource(undefined);
                 setSelection(ALL_VERSION_CONTENT);
                 setBindings({});
+                setDirectory(undefined);
                 const original = versionRecord(await invoke(COMMANDS.upload, { file }));
                 const target = versionRecord(await invoke(COMMANDS.targetOptions));
                 setTargets(target);
@@ -273,57 +302,12 @@ function PackagePanel({
                     value: versionString(row.id),
                   }))}
                 />
-                {resourceRows.length > 0 && (
-                  <Table
-                    size="small"
-                    pagination={{ pageSize: 8 }}
-                    dataSource={resourceRows}
-                    rowKey={(row) => JSON.stringify(row.objectKey)}
-                    columns={[
-                      {
-                        title: '来源对象',
-                        render: (_, row) => {
-                          const object = versionRecord(row.objectKey);
-                          return `${versionString(object.kind)} / ${versionString(object.portableKey)}`;
-                        },
-                      },
-                      {
-                        title: '复用目标对象（可选）',
-                        render: (_, row) => {
-                          const object = versionRecord(row.objectKey);
-                          const key = JSON.stringify(row.objectKey);
-                          const options = versionRows(targets?.resources ?? [])
-                            .filter((target) => target.kind === object.kind)
-                            .map((target) => ({
-                              label: versionString(target.name),
-                              value: versionString(target.id),
-                            }));
-                          return (
-                            <Select
-                              allowClear
-                              showSearch
-                              optionFilterProp="label"
-                              placeholder={
-                                object.kind === 'module' ? '创建独立模块' : '使用来源引用，预检验证'
-                              }
-                              style={{ minWidth: 200 }}
-                              value={bindings[key] ?? null}
-                              options={options}
-                              onChange={(value) =>
-                                setBindings((previous) => {
-                                  const next = { ...previous };
-                                  if (value) next[key] = value;
-                                  else delete next[key];
-                                  return next;
-                                })
-                              }
-                            />
-                          );
-                        },
-                      },
-                    ]}
-                  />
-                )}
+                <VersionImportBindings
+                  source={source}
+                  targets={targets}
+                  value={bindings}
+                  onChange={setBindings}
+                />
               </>
             )}
             <Diagnostics value={versionRecord(source.coverage ?? {}).diagnostics} />
@@ -522,7 +506,12 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
               </Tag>
               <span>{versionString(operation.operationId)}</span>
               {operation.syncStatus === 'DB_APPLIED_GIT_PENDING' && (
-                <Tag color="warning">数据库已恢复，Git 待补</Tag>
+                <Tag color="warning">
+                  {operation.changed === false ? '项目无变化，Git 待补' : '数据库已恢复，Git 待补'}
+                </Tag>
+              )}
+              {operation.dbApplied === true && operation.changed === false && (
+                <Tag>原回执已核对，项目内容无变化</Tag>
               )}
               <Counts value={versionRecord(operation.result ?? {}).counts} />
             </Space>
@@ -987,7 +976,7 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                       )
                     }
                   >
-                    更新 {versionString(key.kind)} / {versionString(key.portableKey)}
+                    更新 {importSourceName(plan, key)}
                   </Checkbox>
                 ))}
                 <Button
@@ -1025,7 +1014,15 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                     title: '来源对象',
                     render: (_value, row) => {
                       const key = versionRecord(row.sourceKey);
-                      return `${versionString(key.kind)} / ${JSON.stringify(key.key)}`;
+                      return (
+                        <Space direction="vertical">
+                          <span>{importSourceName(plan, key)}</span>
+                          <details>
+                            <summary>高级：对象原键</summary>
+                            <code>{JSON.stringify(key)}</code>
+                          </details>
+                        </Space>
+                      );
                     },
                   },
                   {
@@ -1033,7 +1030,42 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                     render: (_value, row) =>
                       ACTION_NAMES[versionString(row.decision)] ?? versionString(row.decision),
                   },
-                  { title: '映射', dataIndex: 'mappingMode' },
+                ]}
+              />
+            )}
+            {plan.kind === 'import' && Boolean(versionRows(plan.data.bindings ?? []).length) && (
+              <Table
+                size="small"
+                pagination={{ pageSize: 8 }}
+                rowKey={(row) => JSON.stringify(row.source)}
+                dataSource={versionRows(plan.data.bindings ?? [])}
+                columns={[
+                  {
+                    title: '最终引用与映射',
+                    render: (_, row) => (
+                      <Space direction="vertical">
+                        <span>
+                          {importSourceName(plan, versionRecord(row.source))} →{' '}
+                          {String(importTargetName(plan, versionRecord(row.target)))}
+                        </span>
+                        <details>
+                          <summary>高级：绑定原键</summary>
+                          <code>{JSON.stringify({ source: row.source, target: row.target })}</code>
+                        </details>
+                      </Space>
+                    ),
+                  },
+                  {
+                    title: '预检访问权限',
+                    render: (_, row) => (row.requiredAccess === 'W' ? '写入' : '读取'),
+                  },
+                  {
+                    title: '精确版本',
+                    render: (_, row) =>
+                      Object.entries(versionRecord(row.exactVersions ?? {}))
+                        .map(([from, to]) => `${from} → ${String(to)}`)
+                        .join('；') || '无固定版本引用',
+                  },
                 ]}
               />
             )}

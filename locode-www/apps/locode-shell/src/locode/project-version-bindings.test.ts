@@ -206,8 +206,56 @@ describe('version host commands', () => {
       generation: '4',
       projectRevision: '9',
       directories: [{ id: 'target-dir', name: '已有功能' }],
-      resources: [{ kind: 'module', id: 'module-b', name: '目标模块' }],
+      resources: [{ kind: 'module', key: { moduleId: 'module-b' }, name: '目标模块' }],
     });
+  });
+
+  it('projects real authorized native resource keys without guessing ruleCode or refreshing generation at send', async () => {
+    const api = client();
+    vi.mocked(api.request).mockImplementation(async (path) => {
+      if (path.endsWith('/snapshot'))
+        return { generation: '4', projectRevision: '9', fileTree: { nodes: [] } };
+      if (path.includes('/checkRules/'))
+        return {
+          objList: [{ ruleId: 'rule-native', ruleCode: 'display-code', ruleName: '姓名校验' }],
+        };
+      if (path.includes('/services/'))
+        return { objList: [{ serviceId: 'service-native', serviceName: '开发数据库' }] };
+      if (path === '/res/meta/tables/service-native')
+        return [{ tableId: 'table-native', tableLabelName: '用户表' }];
+      return [];
+    });
+    const bindings = createProjectVersionCommandBindings({ client: api, applicationId: 'B' });
+    const target = await bindings[IDS.targetOptions]!();
+    expect(target).toMatchObject({
+      generation: '4',
+      projectRevision: '9',
+      resources: [
+        { kind: 'service', key: { serviceId: 'service-native' }, name: '开发数据库' },
+        { kind: 'rule', key: { ruleId: 'rule-native' }, name: '姓名校验' },
+        { kind: 'table', key: { tableId: 'table-native' }, name: '开发数据库 / 用户表' },
+      ],
+    });
+    const frozen = {
+      uploadId: 'upload',
+      selection: { mode: 'ALL', nodeIds: [], objectKeys: [] },
+      targetDirectoryId: null,
+      moduleBindings: [],
+      resourceBindings: [
+        { source: { kind: 'rule', portableKey: 'source-rule' }, target: { ruleId: 'rule-native' } },
+      ],
+      confirmedUpdateKeys: [],
+      expectedRevision: '9',
+      expectedGeneration: '4',
+    };
+    await bindings[IDS.importPlan]!(frozen);
+    expect(api.request).toHaveBeenLastCalledWith('/app/version/B/import-plans', {
+      method: 'POST',
+      body: frozen,
+    });
+    expect(
+      vi.mocked(api.request).mock.calls.filter(([path]) => path.endsWith('/snapshot')),
+    ).toHaveLength(1);
   });
 
   it('previews only a fixed full source commit and compares two fixed commits without writes', async () => {
@@ -348,6 +396,95 @@ describe('version host commands', () => {
       '/app/version/B/operations/original/retries',
     ]);
   });
+
+  it('marks the original unchanged restore receipt and retries Git without a second replacement or generation read', async () => {
+    const api = client();
+    const receipt = {
+      state: 'NEEDS_REVIEW',
+      operationType: 'RESTORE',
+      phase: 'DB_APPLIED',
+      dbApplied: true,
+      changed: false,
+      generation: '2',
+      appliedGeneration: '2',
+      appliedRevision: '7',
+      expectedGeneration: '2',
+      expectedRevision: '7',
+      operationId: 'original',
+      canRetry: true,
+      result: { changed: false, appliedGeneration: '2', appliedRevision: '7' },
+    };
+    vi.mocked(api.request).mockResolvedValue(receipt);
+    const guard = vi.fn(async (_generation: string, action: () => Promise<unknown>) => action());
+    const bindings = createProjectVersionCommandBindings({
+      client: api,
+      applicationId: 'B',
+      withProjectReplacement: guard,
+    });
+    await bindings[IDS.restore]!({ plan });
+    expect(pending().workspaceReplacedGeneration).toBe('2');
+    const original = pending().command;
+    await bindings[IDS.retry]!({ operationId: 'original' });
+    await bindings[IDS.retry]!({ operationId: 'original' });
+    expect(guard).toHaveBeenCalledTimes(1);
+    expect(pending().command).toEqual(original);
+    expect(vi.mocked(api.request).mock.calls.map(([path]) => path)).toEqual([
+      '/app/version/B/restores',
+      '/app/version/B/operations',
+      '/app/version/B/operations/original/retries',
+      '/app/version/B/operations',
+      '/app/version/B/operations/original/retries',
+    ]);
+    vi.mocked(api.request).mockResolvedValue({ ...receipt, changed: undefined });
+    await expect(bindings[IDS.retry]!({ operationId: 'original' })).rejects.toThrow('代数无效');
+    expect(pending().command).toEqual(original);
+    vi.mocked(api.request).mockResolvedValue({
+      ...receipt,
+      state: 'SUCCEEDED',
+      phase: 'COMPLETED',
+      canRetry: false,
+    });
+    await bindings[IDS.dismiss]!();
+    expect(localStorage.length).toBe(0);
+    expect(guard).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['missing false', { changed: undefined }],
+    ['string false', { changed: 'false' }],
+    ['wrong revision', { appliedRevision: '8' }],
+    ['wrong generation', { appliedGeneration: '3' }],
+    ['unknown result', { state: 'UNKNOWN' }],
+    ['wrong operation', { operationType: 'IMPORT' }],
+  ])(
+    'keeps %s restore evidence unmarked and preserves the original intent',
+    async (_case, overrides) => {
+      const api = client();
+      vi.mocked(api.request).mockResolvedValue({
+        state: 'NEEDS_REVIEW',
+        operationType: 'RESTORE',
+        phase: 'DB_APPLIED',
+        dbApplied: true,
+        changed: false,
+        generation: '2',
+        appliedGeneration: '2',
+        appliedRevision: '7',
+        expectedGeneration: '2',
+        expectedRevision: '7',
+        operationId: 'original',
+        ...(overrides as object),
+      });
+      const bindings = createProjectVersionCommandBindings({
+        client: api,
+        applicationId: 'B',
+        withProjectReplacement: async (_generation, action) => action(),
+      });
+      await expect(bindings[IDS.restore]!({ plan })).rejects.toThrow('代数无效');
+      expect(pending().command.expectedGeneration).toBe('2');
+      expect(pending().workspaceReplacedGeneration).toBeUndefined();
+      expect(api.request).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it('keeps an unknown committed restore tracked when the old workspace remains frozen', async () => {
     const api = client();
