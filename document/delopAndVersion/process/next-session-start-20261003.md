@@ -1,5 +1,15 @@
 # 新会话首提示词（暂停检查点，2026-10-03）
 
+## 2026-10-03 一期必须范围收尾（最新）
+
+用户已主动授权续接，本次限定的一期必须代表路径现已完成并严格验核：Restore 明确 null/LOB；草稿 V1 与正式 V2；独立 ZIP CREATE/REUSE/逐项 typed UPDATE；dirty 拒绝、clean 工作区刷新；原 receipt 读取与 Done；A/B 四次只读 API 允许/拒绝。Java 17 定向 56、前端定向 61 按独立窗口通过，打包跳过测试不计测试证据。**S15 保持 PARTIAL，不称一期交付；二期组合与矩阵不自动续做。**
+
+详见[一期必须范围收尾报告](phase1-closeout-20261003.md)。新源 Ui562a9f 为 rev7/gen1/ws4/config1，新 ZIP 目标 Ui09fe0c 为 rev5/gen2/ws4/config0。新 Restore A5QbItdxRhm2-t0xwJw3nw 与 ZIP 首次 X_wqP_nDTqyHM3xMj2oRiA、全复用 54Z88wO2Q56LcC9NWpKCHg、单页面更新 Rkebxk2XSiy2EtF6rLEMgQ 各有独立真实 baseline/原回执/严格全85证据，不重放旧操作。
+
+代码修复 c51bd422e0706b14d5247433de9d7e7db38210bd 已推送且当时新读远端一致；其后外部 admin 提交 3689ea4f761532a3d2e2a4cf9ed219405a5af0cc 不属本轮验收；本报告与入口文档另行提交，最终 HEAD/远端复核见私有 phase1-final-repository-proof-20261003.json。浏览器 UserD 登录和现有 Java/Vite/MySQL 服务保留。原 ib8 strict FAIL、Ui936f80 UNKNOWN、公司旧 stage、用户下载 PASS 与 IAB 独立取消仍按原结论保留；两份 task-histories 与外部改动不纳入本轮提交。
+
+下方全部原文是历史检查点，按原字节保留。本次限定必须项没有待自动续做的工作；后续追加或新会话须由用户主动授权，不自动创建会话。历史首提示词中的“先修复 null”不再作为当前待办。
+
 只有用户主动在新会话发送下段，才视为解除当前暂停并授权续接；当前不自动创建新会话。
 
 ```text
