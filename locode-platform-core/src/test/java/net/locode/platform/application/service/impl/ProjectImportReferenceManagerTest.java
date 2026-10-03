@@ -3,6 +3,7 @@ package net.locode.platform.application.service.impl;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONWriter;
 import net.locode.platform.application.dto.ProjectImportBindingIndex;
 import net.locode.platform.application.dto.ProjectImportBindingIndex.Binding;
 import net.locode.platform.application.dto.ProjectImportBindingIndex.TypedKey;
@@ -25,6 +26,36 @@ import java.util.concurrent.atomic.AtomicInteger;
 class ProjectImportReferenceManagerTest {
     private static final String DIGEST = "a".repeat(64);
     private final ProjectImportReferenceManagerImpl manager = new ProjectImportReferenceManagerImpl();
+
+    @Test
+    void pageObjectAndFrozenStringBodiesRemapDeclaredReferencesWithoutDroppingNullsOrSourceText() throws Exception {
+        String source = "export default () => <div>old-page old-node</div>;\r\n";
+        String module = "export const value = null;\r\n";
+        JSONObject definition = JSONObject.of("nullable", null,
+                "body", JSONObject.of("actions", JSONArray.of(JSONObject.of("type", "callGateway", "gatewayFileId", "old-node", "nullable", null))),
+                "config", JSONObject.of("type", "react-page", "source", source, "modules", JSONObject.of("./main.tsx", module)));
+        for (boolean frozenString : List.of(false, true)) {
+            Object content = frozenString ? JSON.toJSONString(definition, JSONWriter.Feature.WriteMapNullValue) : definition;
+            JSONObject page = JSONObject.of("pageId", "old-page", "applicationId", "A",
+                    "pageDefinition", content, "appPageDefinition", content, "dataStructure", content);
+            Preflight result = convert(List.of(def("page", "pageId", "old-page", page)),
+                    List.of(newBinding("page", "pageId", "old-page", "new-page"), newBinding("file-node", "id", "old-node", "new-node")));
+            Assertions.assertTrue(result.canExecute(), result.diagnostics().toString());
+            JSONObject converted = result.definitions().get(0).body();
+            for (String field : List.of("pageDefinition", "appPageDefinition", "dataStructure")) {
+                JSONObject actual = converted.getJSONObject(field);
+                Assertions.assertTrue(actual.containsKey("nullable"), field);
+                JSONObject action = actual.getJSONObject("body").getJSONArray("actions").getJSONObject(0);
+                Assertions.assertTrue(action.containsKey("nullable"), field);
+                Assertions.assertEquals("new-node", action.getString("gatewayFileId"));
+                Assertions.assertEquals(source, actual.getJSONObject("config").getString("source"));
+                Assertions.assertEquals(module, actual.getJSONObject("config").getJSONObject("modules").getString("./main.tsx"));
+            }
+            net.locode.platform.page.po.PageDraft nativePage = (net.locode.platform.page.po.PageDraft) result.definitions().get(0).nativeObject();
+            Assertions.assertTrue(nativePage.getPageDefinition().containsKey("nullable"));
+            Assertions.assertEquals("old-node", definition.getJSONObject("body").getJSONArray("actions").getJSONObject(0).getString("gatewayFileId"));
+        }
+    }
 
     @Test
     void pageActionsAndTypedAttachmentsChangeWhileOrdinaryTextScriptsAndArbitraryIdFieldsStayExact() throws Exception {

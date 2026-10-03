@@ -1,5 +1,9 @@
 package net.locode.platform.page.po;
 
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONWriter;
+import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.annotation.JSONField;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.database.orm.GeneratorTime;
 import com.centit.support.database.orm.GeneratorType;
@@ -47,17 +51,20 @@ public class PageDefine {
     @Column(name = "APP_PAGE_DEFINITION")
     @Schema(title = "移动页面json")
     @Basic(fetch = FetchType.LAZY)
-    private String appPageDefinition;
+    @JSONField(serializeFeatures = JSONWriter.Feature.WriteMapNullValue)
+    private JSONObject appPageDefinition;
 
     @Column(name = "PAGE_DEFINITION")
     @Schema(title = "页面定义json")
     @Basic(fetch = FetchType.LAZY)
-    private String pageDefinition;
+    @JSONField(serializeFeatures = JSONWriter.Feature.WriteMapNullValue)
+    private JSONObject pageDefinition;
 
     @Column(name = "DATA_STRUCTURE")
     @Schema(title = "数据结构和通用的函数", description = "数据结构和通用的函数")
     @Basic(fetch = FetchType.LAZY)
-    private String dataStructure;
+    @JSONField(serializeFeatures = JSONWriter.Feature.WriteMapNullValue)
+    private JSONObject dataStructure;
 
     @Column(name = "publish_time")
     @Schema(title = "发布时间", description = "发布时间")
@@ -98,11 +105,16 @@ public class PageDefine {
         this.setApplicationId(pageDraft.getApplicationId());
         this.setTopUnit(pageDraft.getTopUnit());
         this.setModelComment(pageDraft.getModelComment());
-        this.setAppPageDefinition(pageDraft.getAppPageDefinition());
-        this.setPageDefinition(pageDraft.getPageDefinition());
-        this.setDataStructure(pageDraft.getDataStructure());
+        this.setAppPageDefinition(copyJson(pageDraft.getAppPageDefinition()));
+        this.setPageDefinition(copyJson(pageDraft.getPageDefinition()));
+        this.setDataStructure(copyJson(pageDraft.getDataStructure()));
         this.setPageTag(pageDraft.getPageTag());
         this.setSourceId(pageDraft.getSourceId());
         this.setLastUpdateTime(DatetimeOpt.currentUtilDate());
+    }
+
+    private static JSONObject copyJson(JSONObject value) {
+        return value == null ? null : JSON.parseObject(JSON.toJSONString(value,
+                JSONWriter.Feature.WriteMapNullValue));
     }
 }

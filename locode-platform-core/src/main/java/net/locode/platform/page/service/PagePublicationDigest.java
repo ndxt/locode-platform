@@ -25,7 +25,12 @@ public final class PagePublicationDigest {
             content.put(field, source.get(field));
         }
         for (String field : List.of("pageDefinition", "appPageDefinition", "dataStructure")) {
-            content.put(field, parseObject(source.getString(field)));
+            Object value = source.get(field);
+            if (value != null && !(value instanceof JSONObject)) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                        I18nSupport.getMessage("error.page.publication_invalid_json"));
+            }
+            content.put(field, value);
         }
         return PublicationDigest.digest(content);
     }
@@ -43,9 +48,8 @@ public final class PagePublicationDigest {
     }
 
     public static void validate(PageDraft page) {
-        JSONObject desktop = parseObject(page.getPageDefinition());
-        JSONObject mobile = parseObject(page.getAppPageDefinition());
-        parseObject(page.getDataStructure());
+        JSONObject desktop = page.getPageDefinition();
+        JSONObject mobile = page.getAppPageDefinition();
         if ((desktop == null || desktop.isEmpty()) && (mobile == null || mobile.isEmpty())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.page.publication_empty_definition"));
@@ -63,25 +67,20 @@ public final class PagePublicationDigest {
 
     public static boolean hasDefinition(PageDefine page) {
         if (page == null || Boolean.TRUE.equals(page.isDeleted())) return false;
-        try {
-            JSONObject desktop = parseObject(page.getPageDefinition());
-            JSONObject mobile = parseObject(page.getAppPageDefinition());
-            parseObject(page.getDataStructure());
-            return (desktop != null && !desktop.isEmpty()) || (mobile != null && !mobile.isEmpty());
-        } catch (ObjectException malformedDefinition) {
-            return false;
-        }
+        JSONObject desktop = page.getPageDefinition();
+        JSONObject mobile = page.getAppPageDefinition();
+        return (desktop != null && !desktop.isEmpty()) || (mobile != null && !mobile.isEmpty());
     }
 
     public static String fileType(PageDraft page) {
-        JSONObject definition = parseObject(page.getPageDefinition());
-        if (definition == null) definition = parseObject(page.getAppPageDefinition());
+        JSONObject definition = page.getPageDefinition();
+        if (definition == null) definition = page.getAppPageDefinition();
         if (definition != null) {
             JSONObject config = definition.getJSONObject("config");
             if (config != null && "react-page".equals(config.getString("type"))) return "react-page";
             if ("mobile".equals(definition.getString("surface"))) return "mobile";
         }
-        return StringUtils.isBlank(page.getPageDefinition()) ? "mobile" : "page";
+        return page.getPageDefinition() == null ? "mobile" : "page";
     }
 
 }

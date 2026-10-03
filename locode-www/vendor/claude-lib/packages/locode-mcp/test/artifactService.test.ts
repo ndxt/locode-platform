@@ -3815,6 +3815,9 @@ test('LocodeArtifactService stages and saves explicitly confirmed react-page dra
   const config = pageDefinition?.config as
     | { type?: string; source?: string; modules?: Record<string, string> }
     | undefined;
+  assert.ok(isRecord(pageWrite.body.pageDefinition));
+  assert.ok(isRecord(pageWrite.body.dataStructure));
+  assert.equal(Object.hasOwn(pageWrite.body, 'appPageDefinition'), false);
   assert.equal(config?.type, 'react-page');
   assert.equal(config?.source, reactPageSource);
   assert.deepEqual(config?.modules, projectModules);
@@ -3858,6 +3861,9 @@ test('LocodeArtifactService stages and saves explicitly confirmed react-page dra
   const lastWrite = requests.filter((request) => request.pathname.endsWith('/commit')).at(-1)!.body;
   const updatedDraft = readCommitDraft(lastWrite, 'react-page');
   const updatedDefinition = readRecord(updatedDraft.pageDefinition);
+  assert.ok(isRecord(updatedDraft.dataStructure));
+  assert.equal(Object.hasOwn(updatedDraft, 'appPageDefinition'), false);
+  assert.equal(readRecord(updatedDefinition.config).source, `${reactPageSource}\n`);
   assert.deepEqual(readRecord(updatedDraft.dataStructure).params, read.content?.params);
   assert.deepEqual(updatedDefinition.paramsSchema, read.content?.paramsSchema);
   assert.deepEqual(readRecord(updatedDefinition.config).modules, projectModules);
@@ -3889,6 +3895,78 @@ test('LocodeArtifactService stages and saves explicitly confirmed react-page dra
     ],
   });
   assert.equal(diff[0]?.changed, true);
+});
+
+test('LocodeArtifactService creates and updates page drafts with object JSON columns and opaque script strings', async () => {
+  const workspaceBackend = workspaceFixture();
+  const writes: Array<Record<string, unknown>> = [];
+  let storedDraft: Record<string, unknown> | undefined;
+  const service = new LocodeArtifactService({
+    projectGeneration: '7',
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    fetchImpl: withResourceWriteState('app1', async (url, init) => {
+      const path = new URL(String(url)).pathname;
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+      if (path.endsWith('/commit')) {
+        writes.push(body);
+        storedDraft = readCommitDraft(body, 'page');
+      }
+      const workspaceResponse = workspaceBackend(path, body);
+      if (workspaceResponse) return workspaceResponse;
+      if (path.endsWith('/app/info/app1')) {
+        return jsonResponse({ code: 0, data: { generation: '7', applicationId: 'app1' } });
+      }
+      if (path.endsWith('/page/info/draft/query')) {
+        return jsonResponse({
+          code: 0,
+          data: storedDraft ? [{ pageId: 'object-page', pageName: 'Object page' }] : [],
+        });
+      }
+      if (path.endsWith('/page/info/draft/object-page')) {
+        return jsonResponse({ code: 0, data: { ...storedDraft, appPageDefinition: null } });
+      }
+      return jsonResponse({ code: 0, data: [] });
+    }),
+  });
+  const script = 'return "a\\\\b";\r\n// {"optional":null} remains source text\r\n';
+  const content = {
+    id: 'object-page',
+    name: 'Object page',
+    body: { id: 'root', component: 'Container', props: { script }, children: [] },
+    params: { recordId: 'created', optional: null },
+    state: { selection: { default: null } },
+  };
+  const created = await service.stageArtifacts([{ fileType: 'page', content }]);
+  assert.equal(created.ok, true);
+  assert.equal(created.artifacts[0]?.operation, 'create');
+  await service.commitStage(created.stageId!);
+  const updated = await service.stageArtifacts([
+    {
+      fileType: 'page',
+      content: { ...content, params: { ...content.params, recordId: 'updated' } },
+    },
+  ]);
+  assert.equal(updated.ok, true);
+  assert.equal(updated.artifacts[0]?.operation, 'update');
+  await service.commitStage(updated.stageId!);
+  assert.equal(writes.length, 2);
+  for (const [index, write] of writes.entries()) {
+    const draft = readCommitDraft(write, 'page');
+    const definition = readRecord(draft.pageDefinition);
+    const structure = readRecord(draft.dataStructure);
+    assert.deepEqual(definition.body, content.body);
+    assert.deepEqual(structure.params, {
+      recordId: index === 0 ? 'created' : 'updated',
+      optional: null,
+    });
+    assert.deepEqual(structure.state, content.state);
+    assert.equal(Object.hasOwn(draft, 'appPageDefinition'), false);
+  }
+  const reopened = await service.readFile({ fileId: 'object-page', fileType: 'page' });
+  assert.deepEqual(reopened.content?.body, content.body);
+  assert.deepEqual(reopened.content?.params, { recordId: 'updated', optional: null });
+  assert.deepEqual(reopened.content?.state, content.state);
 });
 
 test('LocodeArtifactService rejects react-page drafts without explicit code opt-in', () => {

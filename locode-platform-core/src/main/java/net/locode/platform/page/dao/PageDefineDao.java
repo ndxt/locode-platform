@@ -14,12 +14,34 @@ import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.page.po.PageDefine;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 
 @Repository("pageDefineDao")
 public class PageDefineDao extends BaseDaoImpl<PageDefine, String> {
+
+    @Override
+    public void saveNewObject(PageDefine page) {
+        jdbcTemplate.execute((ConnectionCallback<Void>) connection -> {
+            PageJsonJdbcWriter.insert(connection, page);
+            return null;
+        });
+    }
+
+    @Override
+    public int updateObject(PageDefine page) {
+        return updateObject((Collection<String>) null, page);
+    }
+
+    @Override
+    public int updateObject(Collection<String> fields, PageDefine page) {
+        Integer changed = jdbcTemplate.execute((ConnectionCallback<Integer>) connection ->
+                PageJsonJdbcWriter.update(connection, fields, page));
+        return changed == null ? 0 : changed;
+    }
 
     /** Formal definitions only. Bound the database read before decoding page JSON. */
     public JSONArray listRuntimeEntries(String applicationId, String keyword, PageDesc page) {

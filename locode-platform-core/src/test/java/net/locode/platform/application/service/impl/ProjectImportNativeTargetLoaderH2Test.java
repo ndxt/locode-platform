@@ -1,6 +1,8 @@
 package net.locode.platform.application.service.impl;
 
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONWriter;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.support.common.ObjectException;
 import jakarta.persistence.Column;
@@ -11,6 +13,7 @@ import net.locode.platform.application.dto.ImportMappingObjectKey;
 import net.locode.platform.application.dto.ProjectImportBindingIndex.TypedKey;
 import net.locode.platform.application.dto.ProjectImportBindingIndex.Binding;
 import net.locode.platform.application.dto.ProjectImportDefinition;
+import net.locode.platform.application.service.ProjectImportReferenceManager.ConvertedDefinition;
 import net.locode.platform.application.utils.TableDesignJsonUtils;
 import net.locode.platform.application.po.*;
 import net.locode.platform.dde.dao.*;
@@ -67,6 +70,31 @@ class ProjectImportNativeTargetLoaderH2Test {
         app = new ApplicationInfo(); app.setApplicationId("B"); app.setTopUnit("tenant"); app.setProjectIdentity("B".repeat(22));
     }
     @AfterEach void close() { if (database != null) database.destroy(); }
+
+    @Test void pageNativeDefinitionsKeepNestedNullsAndDigestDistinguishesMissingMembers() {
+        String desktop = "{\"body\":{},\"nullable\":null}";
+        String mobile = "{\"body\":[],\"nullable\":null}";
+        String structure = "{\"state\":{},\"nullable\":null}";
+        jdbc.update("insert into F_PAGE_DRAFT(PAGE_ID,APPLICATION_ID,TOP_UNIT,MODULE_ID,PAGE_DEFINITION,APP_PAGE_DEFINITION,DATA_STRUCTURE,IS_DELETED) values('nullable-page','B','tenant','m',?,?,?,false)", desktop, mobile, structure);
+        TypedKey page = key("page", "pageId", "nullable-page");
+        var first = loader.loadNativeTargets(app, List.of(page)).get(page);
+        JSONObject body = first.definitions().get(0).body();
+        for (String field : List.of("pageDefinition", "appPageDefinition", "dataStructure"))
+            Assertions.assertTrue(body.getJSONObject(field).containsKey("nullable"), field);
+        ProjectImportDefinition source = ProjectImportDefinition.of("page", page.key(), "DRAFT", "0", "PROJECT", null, body);
+        Assertions.assertTrue(source.body().getJSONObject("pageDefinition").containsKey("nullable"));
+        Assertions.assertEquals(first.contentDigest(), ProjectImportNativeTargetLoader.portableDigest("page", List.of(source)));
+        ConvertedDefinition converted = new ConvertedDefinition(page, page, "DRAFT", "0", "DRAFT_ONLY", PageDraft.class.getName(),
+                JSON.toJSONString(body, JSONWriter.Feature.WriteMapNullValue));
+        Assertions.assertEquals(first.contentDigest(), ProjectImportDraftWriter.expectedDraftDigest(converted));
+        for (String column : List.of("PAGE_DEFINITION", "APP_PAGE_DEFINITION", "DATA_STRUCTURE")) {
+            String original = jdbc.queryForObject("select " + column + " from F_PAGE_DRAFT where PAGE_ID='nullable-page'", String.class);
+            JSONObject missing = JSON.parseObject(original); missing.remove("nullable");
+            jdbc.update("update F_PAGE_DRAFT set " + column + "=? where PAGE_ID='nullable-page'", missing.toJSONString());
+            Assertions.assertNotEquals(first.contentDigest(), loader.loadNativeTargets(app, List.of(page)).get(page).contentDigest(), column);
+            jdbc.update("update F_PAGE_DRAFT set " + column + "=? where PAGE_ID='nullable-page'", original);
+        }
+    }
 
     @Test void sourceIdentityLookupUsesExactTargetScopeAndGlobalPrimaryKeyCollation() {
         TypedKey source = key("module", "moduleId", "fresh-source");

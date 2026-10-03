@@ -3,6 +3,7 @@ package net.locode.platform.application.service.impl;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONWriter;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.application.dto.ProjectArchivePackage;
@@ -212,14 +213,14 @@ class ProjectImportConvertedContentPlanTest {
                 } else body.put("moduleId", "source-module");
             }
             List<ProjectImportDefinition> actual = new ArrayList<>();
-            actual.add(new ProjectImportDefinition(definition.targetKey(), definition.sourceState(), definition.sourceVersion(), "PROJECT", definition.targetKey().kind(), body.toJSONString()));
+            actual.add(new ProjectImportDefinition(definition.targetKey(), definition.sourceState(), definition.sourceVersion(), "PROJECT", definition.targetKey().kind(), JSON.toJSONString(body, JSONWriter.Feature.WriteMapNullValue)));
             if (List.of("page", "api", "flow").contains(definition.sourceKey().kind())) {
                 Object published = switch (definition.sourceKey().kind()) {
                     case "page" -> definition.body().toJavaObject(PageDefine.class);
                     case "api" -> definition.body().toJavaObject(OptApiInfo.class);
                     default -> { FlowInfo flow = definition.body().toJavaObject(FlowInfo.class); flow.setFlowVersion(1); yield flow; }
                 };
-                actual.add(new ProjectImportDefinition(definition.targetKey(), "PUBLISHED", "1", "PROJECT", definition.targetKey().kind(), ProjectImportNativeKeys.entity(published).toJSONString()));
+                actual.add(new ProjectImportDefinition(definition.targetKey(), "PUBLISHED", "1", "PROJECT", definition.targetKey().kind(), JSON.toJSONString(ProjectImportNativeKeys.entity(published), JSONWriter.Feature.WriteMapNullValue)));
             }
             String digest = ProjectImportNativeTargetLoader.portableDigest(definition.sourceKey().kind(), actual);
             actualDigests.put(definition.sourceKey(), digest); nativeTargets.put(definition.targetKey(), nativeTarget(definition.targetKey(), actual, digest));

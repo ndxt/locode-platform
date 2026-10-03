@@ -3,6 +3,7 @@ package net.locode.platform.application.service.impl;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONWriter;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.support.common.ObjectException;
 import jakarta.persistence.Column;
@@ -52,6 +53,7 @@ import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 /** Real platform DAOs, native target/binding proof and one platform transaction; journal failure is an explicit seam. */
@@ -60,6 +62,58 @@ class ProjectRestoreApplyManagerH2Test {
     private static final TypedKey UPDATED = key("module", "moduleId", "original-update");
     private static final TypedKey REMOVED = key("module", "moduleId", "original-remove");
     private static final TypedKey CREATED = key("module", "moduleId", "original-create");
+
+    @Test
+    void storedPageJsonTextsExportAsPrettyObjectsWithoutRewritingDatabaseAndRoundTripZipGit() throws Exception {
+        Environment env = new Environment(); env.addPageDraft();
+        String source = "export default () => <div>原生正文</div>;\r\n// source-page\r\n";
+        String module = "export const value = null;\r\n";
+        String desktop = "{\r\n \"config\": {\"type\":\"react-page\",\"source\":" + JSON.toJSONString(source)
+                + ",\"modules\":{\"./main.tsx\":" + JSON.toJSONString(module) + "}},\"nullable\":null\r\n}";
+        String mobile = "{\r\n \"body\":{\"componentName\":\"Text\",\"text\":\"移动正文\"},\"nullable\":null\r\n}";
+        String structure = "{\r\n \"state\":{\"initial\":null},\"script\":\"return 'original-page';\\r\\n\"\r\n}";
+        env.jdbc.update("update F_PAGE_DRAFT set PAGE_DEFINITION=?,APP_PAGE_DEFINITION=?,DATA_STRUCTURE=?,SOURCE_ID='existing-lineage' where PAGE_ID='original-page'", desktop, mobile, structure);
+        env.jdbc.update("update F_PAGE_DEFINE set PAGE_DEFINITION=?,APP_PAGE_DEFINITION=?,DATA_STRUCTURE=?,PUBLISH_TIME=? where PAGE_ID='formal-sentinel'", desktop, mobile, structure, new Date(1_700_000_000_000L));
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            ProjectArchivePackage archive = env.snapshotCollector().capture("B", new ProjectSnapshotRequest(
+                    ProjectSnapshotRequest.SnapshotType.DRAFT, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), env.user);
+            ProjectArchivePackage zipped = ProjectArchiveIO.readZip(ProjectArchiveIO.writeZip(archive));
+            List<ProjectArchiveIO.DecodedDefinition> pageBodies = ProjectArchiveIO.decodeDefinitions(zipped).stream()
+                    .filter(row -> "page".equals(row.objectKey().getString("kind"))).toList();
+            Assertions.assertEquals(2, pageBodies.size());
+            for (ProjectArchiveIO.DecodedDefinition definition : pageBodies) {
+                JSONObject body = definition.body();
+                for (String field : List.of("pageDefinition", "appPageDefinition", "dataStructure"))
+                    Assertions.assertInstanceOf(JSONObject.class, body.get(field));
+                Assertions.assertEquals(JSON.parseObject(desktop), body.getJSONObject("pageDefinition"));
+                Assertions.assertEquals(JSON.parseObject(mobile), body.getJSONObject("appPageDefinition"));
+                Assertions.assertEquals(JSON.parseObject(structure), body.getJSONObject("dataStructure"));
+                JSONObject config = body.getJSONObject("pageDefinition").getJSONObject("config");
+                Assertions.assertEquals(source, config.getString("source"));
+                Assertions.assertEquals(module, config.getJSONObject("modules").getString("./main.tsx"));
+                Assertions.assertTrue(body.getJSONObject("pageDefinition").containsKey("nullable"));
+                Assertions.assertTrue(body.getJSONObject("dataStructure").getJSONObject("state").containsKey("initial"));
+                if ("original-page".equals(body.getString("pageId"))) Assertions.assertEquals("existing-lineage", body.getString("sourceId"));
+            }
+            Map<String, byte[]> gitFiles = ProjectArchiveIO.treeFiles(archive);
+            for (Map.Entry<String, byte[]> entry : zipped.files().entrySet()) {
+                Assertions.assertArrayEquals(gitFiles.get(entry.getKey()), entry.getValue());
+                String formatted = new String(entry.getValue(), StandardCharsets.UTF_8);
+                Object parsed = JSON.parse(formatted);
+                if (!(parsed instanceof JSONObject body) || !body.containsKey("pageId")) continue;
+                Assertions.assertEquals(JSON.toJSONString(body, JSONWriter.Feature.WriteMapNullValue, JSONWriter.Feature.PrettyFormat), formatted);
+                for (String field : List.of("pageDefinition", "appPageDefinition", "dataStructure"))
+                    Assertions.assertTrue(java.util.regex.Pattern.compile("\"" + field + "\"\\s*:\\s*\\{\\R").matcher(formatted).find(), formatted);
+            }
+        }
+        for (String table : List.of("F_PAGE_DRAFT", "F_PAGE_DEFINE")) {
+            String id = table.equals("F_PAGE_DRAFT") ? "original-page" : "formal-sentinel";
+            Assertions.assertEquals(desktop, env.jdbc.queryForObject("select PAGE_DEFINITION from " + table + " where PAGE_ID=?", String.class, id));
+            Assertions.assertEquals(mobile, env.jdbc.queryForObject("select APP_PAGE_DEFINITION from " + table + " where PAGE_ID=?", String.class, id));
+            Assertions.assertEquals(structure, env.jdbc.queryForObject("select DATA_STRUCTURE from " + table + " where PAGE_ID=?", String.class, id));
+        }
+        env.assertCounters(7, 2);
+    }
 
     @Test
     void prepareAndApplyRestoreOriginalKeysOnceAndRebuildWorkspaceControls() {
@@ -246,8 +300,8 @@ class ProjectRestoreApplyManagerH2Test {
             api.setExtProps(JSONObject.of("current", true)); api.setSchemaProps(JSONObject.of("current", true)); api.setFakeData("Later fake data");
             env.apiDrafts.updateObject(api);
             PageDraft page = env.pageDrafts.getObjectById("original-page");
-            page.setPublishTime(new Date(1_700_000_030_000L)); page.setPageDefinition("{\"current\":true}");
-            page.setAppPageDefinition("{\"currentMobile\":true}"); page.setDataStructure("{\"currentStructure\":true}");
+            page.setPublishTime(new Date(1_700_000_030_000L)); page.setPageDefinition(JSONObject.of("current", true));
+            page.setAppPageDefinition(JSONObject.of("currentMobile", true)); page.setDataStructure(JSONObject.of("currentStructure", true));
             env.pageDrafts.updateObject(page);
             ProjectArchivePackage protection = env.snapshotCollector().capture("B", request, env.user);
             FrozenPlan plan = env.register(env.restore.prepare("B", source, protection, env.user));
@@ -314,7 +368,7 @@ class ProjectRestoreApplyManagerH2Test {
     }
 
     @Test
-    void lockedApplyRejectsNestedNullOnlyDriftThatTheExistingPortableFingerprintOmits() {
+    void nativeFingerprintAndLockedApplyBothRejectNestedNullOnlyDrift() {
         Environment env = new Environment(); env.addApiDraft(); TypedKey apiKey = key("api", "optApiId", "original-api");
         String nativeJson = "{\"nestedNull\":null,\"map\":{\"leaf\":null},\"array\":[{\"leaf\":null},null]}";
         env.jdbc.update("update F_OPT_API_DRAFT set EXT_PROPS=? where OPT_API_ID='original-api'", nativeJson);
@@ -328,8 +382,8 @@ class ProjectRestoreApplyManagerH2Test {
             Assertions.assertEquals(Decision.UPDATE, decision(plan, apiKey));
             String originalFingerprint = env.targets.loadNativeTargets(env.application(), List.of(apiKey)).get(apiKey).contentDigest();
             env.jdbc.update("update F_OPT_API_DRAFT set EXT_PROPS=? where OPT_API_ID='original-api'", "{\"map\":{},\"array\":[{},null]}");
-            Assertions.assertEquals(originalFingerprint, env.targets.loadNativeTargets(env.application(), List.of(apiKey)).get(apiKey).contentDigest(),
-                    "The general import fingerprint contract is unchanged by the Restore repair");
+            Assertions.assertNotEquals(originalFingerprint, env.targets.loadNativeTargets(env.application(), List.of(apiKey)).get(apiKey).contentDigest(),
+                    "The native fingerprint must retain explicit nested nulls as well as the locked Restore guard");
             ObjectException drift = Assertions.assertThrows(ObjectException.class, () -> env.apply(plan));
             Assertions.assertEquals("TARGET_CONTENT_CHANGED", blockedCode(drift));
             Assertions.assertEquals("Later API design", env.apiDrafts.getObjectById("original-api").getOptDesc());
@@ -700,7 +754,7 @@ class ProjectRestoreApplyManagerH2Test {
             content.getJSONObject("fileTree").getJSONArray("nodes").add(JSONObject.of("id", "api-file", "parentId", "current-directory", "type", "file", "fileType", "api", "name", "Original API", "remoteId", "original-api"));
             document.setDocContent(content.toJSONString()); documents.mergeObject(document);
         }
-        String originalPageDefinition() { return JSONObject.of("sourceText", "source正文".repeat(500)).toJSONString(); }
+        JSONObject originalPageDefinition() { return JSONObject.of("sourceText", "source正文".repeat(500)); }
         void addPageDraft() {
             PageDraft page = new PageDraft(); page.setPageId("original-page"); page.setPageName("Original page");
             page.setApplicationId("B"); page.setTopUnit("tenant"); page.setModuleId("original-update");

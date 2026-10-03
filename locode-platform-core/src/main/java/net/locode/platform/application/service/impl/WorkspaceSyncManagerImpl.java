@@ -3,6 +3,7 @@ package net.locode.platform.application.service.impl;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONWriter;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.ObjectException;
 import lombok.extern.slf4j.Slf4j;
@@ -1304,7 +1305,18 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         request.put("transactionId", command.getTransactionId());
         request.put("clientId", command.getClientId());
         request.put("baseRevision", command.getBaseRevision());
-        request.put("operations", JSON.toJSON(command.getOperations()));
+        JSONArray operations = new JSONArray();
+        for (WorkspaceSyncOperation operation : command.getOperations()) {
+            JSONObject fingerprint = (JSONObject) JSON.toJSON(operation);
+            // Keep the protocol's omitted null controls while retaining every null member
+            // of the draft. Its encoded JSON is an internal fingerprint value only.
+            if (operation.getDraft() != null) {
+                fingerprint.put("draft", JSON.toJSONString(operation.getDraft(),
+                        JSONWriter.Feature.WriteMapNullValue));
+            }
+            operations.add(fingerprint);
+        }
+        request.put("operations", operations);
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256")
                     .digest(request.toJSONString().getBytes(StandardCharsets.UTF_8));
@@ -1825,7 +1837,8 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
     }
 
     private JSONObject deepCopy(JSONObject value) {
-        return value == null ? new JSONObject() : JSON.parseObject(value.toJSONString());
+        return value == null ? new JSONObject() : JSON.parseObject(
+                JSON.toJSONString(value, JSONWriter.Feature.WriteMapNullValue));
     }
 
     private record LockedWorkspace(

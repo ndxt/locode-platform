@@ -1,5 +1,6 @@
 package net.locode.platform.application.service.impl;
 
+import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
@@ -94,16 +95,44 @@ class ProjectRestoreDraftWriterH2Test {
         JSONObject body = env.pageBody("original-page");
         body.put("publishTime", null); body.put("modelComment", null);
         body.put("appPageDefinition", null); body.put("dataStructure", null);
-        body.put("pageDefinition", JSONObject.of("nativeText", "historical正文".repeat(500)).toJSONString());
+        body.put("pageDefinition", JSONObject.of("nativeText", "historical正文".repeat(500)));
         env.writePage(body);
         PageDraft actual = env.pages.getObjectById("original-page");
         Assertions.assertNull(actual.getPublishTime()); Assertions.assertNull(actual.getModelComment());
         Assertions.assertNull(actual.getAppPageDefinition()); Assertions.assertNull(actual.getDataStructure());
-        Assertions.assertEquals(body.getString("pageDefinition"), actual.getPageDefinition());
+        Assertions.assertEquals(body.getJSONObject("pageDefinition"), actual.getPageDefinition());
         Assertions.assertEquals("original-page", actual.getPageId()); Assertions.assertEquals("B", actual.getApplicationId());
         Assertions.assertEquals("original-module", actual.getModuleId()); Assertions.assertEquals("tenant", actual.getTopUnit());
         Assertions.assertEquals("developer", actual.getLastUpdator());
         Assertions.assertNull(env.jdbc.queryForObject("select PUBLISH_TIME from F_PAGE_DRAFT where PAGE_ID=?", Date.class, "original-page"));
+        env.assertFormalPreserved();
+    }
+
+    @Test
+    void pageCreateAndUpdatePersistAllObjectFieldsWithNestedNullsAndExactReactText() {
+        Environment env = new Environment();
+        String source = "export default () => <div>historical正文</div>;\r\n";
+        JSONObject desktop = JSONObject.of("config", JSONObject.of("type", "react-page", "source", source,
+                "modules", JSONObject.of("./main.tsx", "export const value = null;\r\n")), "nullable", null);
+        JSONObject mobile = JSONObject.of("body", JSONArray.of(JSONObject.of("text", "移动正文", "nullable", null)));
+        JSONObject structure = JSONObject.of("state", JSONObject.of("initial", null), "script", "return null;\r\n");
+        JSONObject body = env.pageBody("new-page"); body.put("pageDefinition", desktop);
+        body.put("appPageDefinition", mobile); body.put("dataStructure", structure);
+        for (int pass = 0; pass < 2; pass++) {
+            env.writePage(body);
+            PageDraft actual = env.pages.getObjectById("new-page");
+            Assertions.assertEquals(desktop, actual.getPageDefinition());
+            Assertions.assertEquals(mobile, actual.getAppPageDefinition());
+            Assertions.assertEquals(structure, actual.getDataStructure());
+            Assertions.assertEquals(source, actual.getPageDefinition().getJSONObject("config").getString("source"));
+            Assertions.assertTrue(actual.getPageDefinition().containsKey("nullable"));
+            Assertions.assertTrue(actual.getAppPageDefinition().getJSONArray("body").getJSONObject(0).containsKey("nullable"));
+            Assertions.assertTrue(actual.getDataStructure().getJSONObject("state").containsKey("initial"));
+            Assertions.assertEquals(desktop, JSON.parseObject(env.jdbc.queryForObject("select PAGE_DEFINITION from F_PAGE_DRAFT where PAGE_ID='new-page'", String.class)));
+            Assertions.assertEquals(mobile, JSON.parseObject(env.jdbc.queryForObject("select APP_PAGE_DEFINITION from F_PAGE_DRAFT where PAGE_ID='new-page'", String.class)));
+            Assertions.assertEquals(structure, JSON.parseObject(env.jdbc.queryForObject("select DATA_STRUCTURE from F_PAGE_DRAFT where PAGE_ID='new-page'", String.class)));
+            if (pass == 0) desktop.put("updated", true);
+        }
         env.assertFormalPreserved();
     }
 
@@ -126,9 +155,9 @@ class ProjectRestoreDraftWriterH2Test {
         env.writePage(page);
         PageDraft actualPage = env.pages.getObjectById("original-page");
         Assertions.assertEquals("Restored name", actualPage.getPageName()); Assertions.assertEquals(published, actualPage.getPublishTime());
-        Assertions.assertEquals("Current page body", actualPage.getPageDefinition());
-        Assertions.assertEquals("Current mobile body", actualPage.getAppPageDefinition());
-        Assertions.assertEquals("Current structure", actualPage.getDataStructure());
+        Assertions.assertEquals(JSONObject.of("text", "Current page body"), actualPage.getPageDefinition());
+        Assertions.assertEquals(JSONObject.of("text", "Current mobile body"), actualPage.getAppPageDefinition());
+        Assertions.assertEquals(JSONObject.of("text", "Current structure"), actualPage.getDataStructure());
         Assertions.assertEquals("B", actualPage.getApplicationId()); Assertions.assertEquals("original-module", actualPage.getModuleId());
         env.assertFormalPreserved();
     }
@@ -269,7 +298,7 @@ class ProjectRestoreDraftWriterH2Test {
         JSONObject pageBody(String id) {
             return JSONObject.of("pageId", id, "pageName", "Restore page draft", "applicationId", "B", "topUnit", "tenant",
                     "moduleId", "original-module", "publishTime", new Date(1700000080000L), "modelComment", "Current comment",
-                    "pageDefinition", "Current page body", "appPageDefinition", "Current mobile body", "dataStructure", "Current structure",
+                    "pageDefinition", JSONObject.of("text", "Current page body"), "appPageDefinition", JSONObject.of("text", "Current mobile body"), "dataStructure", JSONObject.of("text", "Current structure"),
                     "sourceId", id, "deleted", false);
         }
 

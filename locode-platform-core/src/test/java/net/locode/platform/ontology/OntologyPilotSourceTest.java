@@ -70,10 +70,10 @@ class OntologyPilotSourceTest {
             String writes = writeApi.getDataOptDescJson().toJSONString().toLowerCase(java.util.Locale.ROOT);
             Assertions.assertTrue(writes.matches("(?s).*(insert\\s+into|update|merge\\s+into)\\s+opt_base_info.*"));
             Assertions.assertTrue(writes.matches("(?s).*(insert\\s+into|update|merge\\s+into)\\s+opt_apply_info.*"));
-            String pageMethods = pageDao.getObjectById("d143277d").getDataStructure();
+            String pageMethods = pageDao.getObjectById("d143277d").getDataStructure().toJSONString();
             Assertions.assertTrue(pageMethods.contains(queryId) && pageMethods.contains(writeId)
                     && pageMethods.contains("032fae383093"));
-            Assertions.assertTrue(pageDao.getObjectById("a0b6fae9").getDataStructure().contains("b59cc36ffe14"));
+            Assertions.assertTrue(pageDao.getObjectById("a0b6fae9").getDataStructure().toJSONString().contains("b59cc36ffe14"));
             Assertions.assertTrue(flowDao.getFlowDefineById(flowId, Integer.parseInt(flowVersion))
                     .getFlowJsonDesc().toJSONString().contains("a0b6fae9"));
             Assertions.assertNotNull(dde.getApiPublishTimeText(queryId));

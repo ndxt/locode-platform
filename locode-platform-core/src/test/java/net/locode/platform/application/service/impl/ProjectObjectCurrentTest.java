@@ -67,7 +67,8 @@ class ProjectObjectCurrentTest {
         Mockito.when(pageDrafts.listObjectsBySql(Mockito.anyString(), Mockito.any(Object[].class))).thenReturn(List.of(draft));
         JSONObject current = current("page", "page");
         Assertions.assertEquals("DRAFT", current.getString("state"));
-        Assertions.assertEquals(draft.getPageDefinition(), current.getJSONObject("body").getString("pageDefinition"));
+        Assertions.assertInstanceOf(JSONObject.class, current.getJSONObject("body").get("pageDefinition"));
+        Assertions.assertEquals(draft.getPageDefinition(), current.getJSONObject("body").getJSONObject("pageDefinition"));
         Assertions.assertEquals("page", current.getJSONObject("body").getString("sourceId"));
         Assertions.assertNull(draft.getSourceId());
         Mockito.verify(pageDrafts).listObjectsBySql(Mockito.eq("select * from F_PAGE_DRAFT where APPLICATION_ID = ? and PAGE_ID = ?"),
@@ -78,11 +79,12 @@ class ProjectObjectCurrentTest {
     @Test
     void publishedOnlyPageReturnsNativeFormalWithoutCreatingDraft() {
         PageDefine formal = new PageDefine(); formal.setPageId("page"); formal.setApplicationId("app"); formal.setTopUnit("tenant");
-        formal.setPageDefinition("{\"body\":{\"text\":\"formal\"}}"); formal.setSourceId("original-page");
+        formal.setPageDefinition(JSONObject.of("body", JSONObject.of("text", "formal"))); formal.setSourceId("original-page");
         Mockito.when(pages.listObjectsBySql(Mockito.anyString(), Mockito.any(Object[].class))).thenReturn(List.of(formal));
         JSONObject current = current("page", "page");
         Assertions.assertEquals("PUBLISHED", current.getString("state")); Assertions.assertTrue(current.getString("version").matches("[0-9a-f]{64}"));
-        Assertions.assertEquals(formal.getPageDefinition(), current.getJSONObject("body").getString("pageDefinition"));
+        Assertions.assertInstanceOf(JSONObject.class, current.getJSONObject("body").get("pageDefinition"));
+        Assertions.assertEquals(formal.getPageDefinition(), current.getJSONObject("body").getJSONObject("pageDefinition"));
         Assertions.assertEquals("original-page", current.getJSONObject("body").getString("sourceId")); assertReadOnly();
     }
 
@@ -193,7 +195,7 @@ class ProjectObjectCurrentTest {
 
     private static PageDraft pageDraft() {
         PageDraft draft = new PageDraft(); draft.setPageId("page"); draft.setApplicationId("app"); draft.setTopUnit("tenant");
-        draft.setPageName("draft"); draft.setModuleId("module"); draft.setPageDefinition("{\"body\":{\"text\":\"opaque raw JSON\\n\"}}");
+        draft.setPageName("draft"); draft.setModuleId("module"); draft.setPageDefinition(JSONObject.of("body", JSONObject.of("text", "opaque raw JSON\n")));
         return draft;
     }
 

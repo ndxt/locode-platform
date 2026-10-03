@@ -45,6 +45,8 @@ module/page/api/flow及TableStruct草稿的原生sourceId若为null，实时采�
 
 按对象 kind/portableKey、文件路径、定义 state/version 和引用键排序；业务数组顺序保持。归档产生的原生对象正文和 project-manifest.json 统一使用 `JSON.toJSONString(..., JSONWriter.Feature.PrettyFormat, JSONWriter.Feature.WriteMapNullValue)`，UTF-8 多行文本便于逐行比较，保留普通 null 与原字符串内容。源码、Markdown 等保留在原生字段中，字段内 CRLF 不归一化。Git/ZIP 层对已经形成的 BODY byte[] 原样保存与读取，不再次解析或格式化。此次捕获时间/操作者只进入清单封套，来源已有审计列仍按原生属性保留。摘要封套继续采用紧凑规范 JSON（UTF-8、键排序），`canonicalBytes` 只用于摘要/键/指纹，不作为归档对象文件的格式；实际文件 SHA 与 bytes 取 PrettyFormat 后保存字节，换行或缩进变化属于内容变化。FULL 与 PARTIAL 的范围/selection 纳入摘要，不复用原全包摘要。
 
+页面的 `pageDefinition`、`appPageDefinition`、`dataStructure` 在 `PageDraft` 和 `PageDefine` 中统一使用 Fastjson2 `JSONObject`，与接口和流程定义一致。HTTP 草稿创建/更新及新采集的页面正文使用 JSON 对象或 null，以现有 PrettyFormat 生成可逐行比较的文件，不为页面添加另一套归档转换。数据库表和列保持原有 JSON 文本存储，DAO 负责对象与文本转换，页面写入显式使用 `WriteMapNullValue` 保留嵌套 null。读取/导出不回写已有行；后续保存/导入/恢复保持 JSON 数据语义、业务数组顺序及源码字符串中的 CRLF，但不保证原 JSON 外层空白、缩进或属性顺序的字节形式。已有固定 Git 提交、冻结包与下载字节仍保持不变，不重写历史提交。
+
 路径拒绝绝对地址、盘符、反斜杠、空段、`.`/`..`、符号链接、重复 entry、Windows 大小写折叠碰撞及保留名称冲突。只允许清单里的文件；全部侧文件必须校验。未知清单 kind/版本或文件完整性错误阻断 Git 操作。导入时另行验证原生字段与必需引用，不能跳过对象后报告成功；不增加业务格式转换封套。
 
 ## 选择、依赖与追加

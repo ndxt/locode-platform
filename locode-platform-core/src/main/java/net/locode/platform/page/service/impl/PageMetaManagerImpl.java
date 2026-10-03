@@ -75,6 +75,10 @@ public class PageMetaManagerImpl implements PageMetaManager {
             JSONObject pc = PagePublicationDigest.parseObject(row.getString("pageDefinition"));
             JSONObject mobile = PagePublicationDigest.parseObject(row.getString("appPageDefinition"));
             JSONObject structure = PagePublicationDigest.parseObject(row.getString("dataStructure"));
+            JSONObject content = new JSONObject(row);
+            content.put("pageDefinition", pc);
+            content.put("appPageDefinition", mobile);
+            content.put("dataStructure", structure);
             JSONObject definition = pc == null || pc.isEmpty() ? mobile : pc;
             if (definition == null || definition.isEmpty()) return null;
             JSONObject result = JSONObject.of("pageId", row.getString("pageId"),
@@ -82,7 +86,7 @@ public class PageMetaManagerImpl implements PageMetaManager {
                 "title", StringUtils.defaultIfBlank(row.getString("pageName"), row.getString("pageId")),
                 "description", StringUtils.left(StringUtils.defaultIfBlank(definition.getString("description"),
                     row.getString("modelComment")), 2000),
-                "definitionDigest", PagePublicationDigest.digest(row));
+                "definitionDigest", PagePublicationDigest.digest(content));
             JSONArray aliases = new JSONArray();
             if (definition.get("aliases") instanceof JSONArray names) {
                 for (Object name : names) {

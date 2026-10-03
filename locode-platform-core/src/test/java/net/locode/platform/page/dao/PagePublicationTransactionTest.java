@@ -48,7 +48,7 @@ class PagePublicationTransactionTest {
         jdbc.execute("CREATE TABLE page_definition (id VARCHAR PRIMARY KEY, content VARCHAR)");
         original = new PageDraft();
         original.setPageId("page"); original.setApplicationId("app"); original.setTopUnit("tenant");
-        original.setPageDefinition("{\"body\":{\"id\":\"root\",\"component\":\"Container\"}}");
+        original.setPageDefinition(JSON.parseObject("{\"body\":{\"id\":\"root\",\"component\":\"Container\"}}"));
         jdbc.update("INSERT INTO page_draft VALUES ('page', ?)", JSON.toJSONString(original));
         drafts = Mockito.mock(PageDraftDao.class);
         Mockito.when(drafts.getObjectById("page")).thenAnswer(call -> {

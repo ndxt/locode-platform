@@ -3,6 +3,7 @@ package net.locode.platform.application.service.impl;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONWriter;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -56,7 +57,7 @@ final class ProjectImportDeclaredPath {
         } else if (matches(current, original, numericVersion)) put(parent, leaf, target);
         else throw new IllegalArgumentException("Reference value differs");
         for (int i = boundaries.size() - 1; i >= 0; i--) {
-            JsonBoundary boundary = boundaries.get(i); put(boundary.parent(), boundary.field(), JSON.toJSONString(boundary.decoded()));
+            JsonBoundary boundary = boundaries.get(i); put(boundary.parent(), boundary.field(), JSON.toJSONString(boundary.decoded(), JSONWriter.Feature.WriteMapNullValue));
         }
     }
 

@@ -1,5 +1,8 @@
 package net.locode.platform.page.po;
 
+import com.alibaba.fastjson2.JSONWriter;
+import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.annotation.JSONField;
 import com.centit.support.database.orm.GeneratorTime;
 import com.centit.support.database.orm.GeneratorType;
 import com.centit.support.database.orm.ValueGenerator;
@@ -46,17 +49,20 @@ public class PageDraft {
     @Column(name = "APP_PAGE_DEFINITION")
     @Schema(title = "移动页面json", description = "移动页面json")
     @Basic(fetch = FetchType.LAZY)
-    private String appPageDefinition;
+    @JSONField(serializeFeatures = JSONWriter.Feature.WriteMapNullValue)
+    private JSONObject appPageDefinition;
 
     @Column(name = "PAGE_DEFINITION")
     @Schema(title = "页面定义json", description = "页面定义json")
     @Basic(fetch = FetchType.LAZY)
-    private String pageDefinition;
+    @JSONField(serializeFeatures = JSONWriter.Feature.WriteMapNullValue)
+    private JSONObject pageDefinition;
 
     @Column(name = "DATA_STRUCTURE")
     @Schema(title = "数据结构和通用的函数", description = "数据结构和通用的函数")
     @Basic(fetch = FetchType.LAZY)
-    private String dataStructure;
+    @JSONField(serializeFeatures = JSONWriter.Feature.WriteMapNullValue)
+    private JSONObject dataStructure;
 
     @Column(name = "publish_time")
     @Schema(title = "发布时间", description = "发布时间")

@@ -14,12 +14,34 @@ import com.centit.support.database.orm.JpaMetadata;
 import net.locode.platform.page.po.PageDraft;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 
 @Repository("pageDraftDao")
 public class PageDraftDao extends BaseDaoImpl<PageDraft, String> {
+
+    @Override
+    public void saveNewObject(PageDraft page) {
+        jdbcTemplate.execute((ConnectionCallback<Void>) connection -> {
+            PageJsonJdbcWriter.insert(connection, page);
+            return null;
+        });
+    }
+
+    @Override
+    public int updateObject(PageDraft page) {
+        return updateObject((Collection<String>) null, page);
+    }
+
+    @Override
+    public int updateObject(Collection<String> fields, PageDraft page) {
+        Integer changed = jdbcTemplate.execute((ConnectionCallback<Integer>) connection ->
+                PageJsonJdbcWriter.update(connection, fields, page));
+        return changed == null ? 0 : changed;
+    }
 
     public List<PageDraft> listPageWithDefByApplicationId(String applicationId) {
         Pair<String, TableField[]> querySql =  GeneralJsonObjectDao.buildSelectSqlWithFields(

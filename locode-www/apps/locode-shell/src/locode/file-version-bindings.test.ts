@@ -151,6 +151,63 @@ describe('single file native version host', () => {
     expect(native.sourceId).toBeNull();
   });
 
+  it.each([false, true])(
+    'downloads normalized page JSON columns on separate lines and preserves nested source strings (edited=%s)',
+    async (edited) => {
+      const source = 'export default function Page() {\r\n  return <main />;\r\n}\r\n';
+      const modules = { './detail.tsx': 'export const label = "a\\\\b";\r\n' };
+      const normalized = {
+        ...page,
+        pageDefinition: {
+          body: { id: 'root', component: 'Container', props: { script }, children: [] },
+          config: { type: 'react-page', version: 1, source, modules, optional: null },
+        },
+        appPageDefinition: {
+          body: { id: 'mobile-root', component: 'Container', props: { optional: null } },
+        },
+        dataStructure: {
+          methods: { run: { body: [{ action: 'script', script }] } },
+          state: { selection: { default: null } },
+        },
+      };
+      const original = structuredClone(normalized);
+      const h = harness();
+      const document = fileVersionToDocument('page', normalized);
+      h.setActive({
+        ...h.active,
+        document: edited ? { ...document, description: 'unsaved object edit' } : document,
+      });
+      h.request.mockResolvedValueOnce({
+        kind: 'page',
+        sourceId: 'native-page',
+        state: 'DRAFT',
+        body: normalized,
+      });
+
+      const result = (await h.bindings[IDS.current]!({ fileId: 'workspace-page' })) as {
+        content: string;
+      };
+      const downloaded = JSON.parse(result.content);
+      for (const field of ['pageDefinition', 'appPageDefinition', 'dataStructure']) {
+        expect(result.content).toContain(`\n\t"${field}":{\n`);
+        expect(typeof downloaded[field]).toBe('object');
+      }
+      expect(downloaded.pageDefinition).toEqual({
+        ...normalized.pageDefinition,
+        ...(edited ? { description: 'unsaved object edit' } : {}),
+      });
+      expect(downloaded.appPageDefinition).toEqual(normalized.appPageDefinition);
+      expect(downloaded.dataStructure).toEqual(normalized.dataStructure);
+      expect(downloaded.pageDefinition.config.source).toBe(source);
+      expect(downloaded.pageDefinition.config.modules).toEqual(modules);
+      expect(downloaded.pageDefinition.body.props.script).toBe(script);
+      expect(result.content).not.toContain('\r');
+      expect(normalized).toEqual(original);
+      expect(h.replaceDocument).not.toHaveBeenCalled();
+      expect(h.request).toHaveBeenCalledOnce();
+    },
+  );
+
   it('uses current memory after reads complete and rejects any intervening tab activation', async () => {
     const h = harness();
     let resolve: ((value: unknown) => void) | undefined;

@@ -2,6 +2,7 @@ package net.locode.platform.application.service.impl;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONWriter;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.application.dao.ModuleInfoDao;
@@ -174,7 +175,7 @@ public class ProjectImportDraftWriter {
         JSONObject projected = ProjectImportNativeKeys.entity(nativeDraft);
         if ("flow".equals(kind)) { projected.put("nodeList", new com.alibaba.fastjson2.JSONArray()); projected.put("transList", new com.alibaba.fastjson2.JSONArray()); }
         return ProjectImportNativeTargetLoader.portableDigest(kind, List.of(new net.locode.platform.application.dto.ProjectImportDefinition(
-                definition.targetKey(), "module".equals(kind) ? "CURRENT" : "DRAFT", "module".equals(kind) ? null : "0", "PROJECT", definition.targetKey().kind(), projected.toJSONString())));
+                definition.targetKey(), "module".equals(kind) ? "CURRENT" : "DRAFT", "module".equals(kind) ? null : "0", "PROJECT", definition.targetKey().kind(), JSON.toJSONString(projected, JSONWriter.Feature.WriteMapNullValue))));
     }
 
     private static <T, K> void save(BaseDaoImpl<T, K> dao, Class<T> type, JSONObject body, K key, Decision decision, UserInfo user, Date now) {

@@ -3,6 +3,7 @@ package net.locode.platform.application.service.impl;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONWriter;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.application.dto.ProjectImportBindingIndex.TypedKey;
 import net.locode.platform.application.po.ApplicationDocument;
@@ -37,7 +38,7 @@ class ProjectImportDraftWriterTest {
         JSONObject page = JSONObject.of("pageId", "target-page", "applicationId", "source", "topUnit", "source-tenant", "pageDefinition", original, "publishTime", new Date(1), "sourceId", "source-page");
         writer.write(application(), converted("page", "pageId", "target-page", "PUBLISHED", page), Decision.CREATE, null, user());
         ArgumentCaptor<PageDraft> pageDraft = ArgumentCaptor.forClass(PageDraft.class); Mockito.verify(pages).createPageDraft(pageDraft.capture());
-        Assertions.assertEquals("B", pageDraft.getValue().getApplicationId()); Assertions.assertEquals("tenant", pageDraft.getValue().getTopUnit()); Assertions.assertEquals(original, pageDraft.getValue().getPageDefinition());
+        Assertions.assertEquals("B", pageDraft.getValue().getApplicationId()); Assertions.assertEquals("tenant", pageDraft.getValue().getTopUnit()); Assertions.assertEquals(JSON.parseObject(original), pageDraft.getValue().getPageDefinition());
         Assertions.assertNull(pageDraft.getValue().getPublishTime()); Assertions.assertEquals("source-page", pageDraft.getValue().getSourceId());
         JSONObject api = JSONObject.of("optApiId", "target-api", "applicationId", "source", "topUnit", "source-tenant", "taskType", "T", "taskCron", "0 0 0 * * ?", "publishTime", new Date(1), "lastRunTime", new Date(2), "nextRunTime", new Date(3), "sourceId", "source-api");
         writer.write(application(), converted("api", "optApiId", "target-api", "PUBLISHED", api), Decision.CREATE, null, user());
@@ -46,6 +47,37 @@ class ProjectImportDraftWriterTest {
         Assertions.assertNull(apiDraft.getValue().getLastRunTime()); Assertions.assertNull(apiDraft.getValue().getNextRunTime()); Assertions.assertNull(apiDraft.getValue().getPublishTime()); Assertions.assertEquals("developer", apiDraft.getValue().getCreator());
         Assertions.assertEquals("source-api", apiDraft.getValue().getSourceId());
         Mockito.verify(pages, Mockito.never()).publishPageDraft(Mockito.anyString(), Mockito.anyString()); Mockito.verify(apis, Mockito.never()).publishOptApiDraft(Mockito.anyString(), Mockito.anyString());
+    }
+
+    @Test
+    void pageCreateAndUpdateKeepObjectFieldsNestedNullsAndReactSourceText() {
+        ProjectImportDraftWriter writer = writer(); PageDefineManager pages = Mockito.mock(PageDefineManager.class);
+        ReflectionTestUtils.setField(writer, "pages", pages);
+        String source = "export default () => <div>source-page</div>;\r\n";
+        String module = "export const value = null;\r\n";
+        JSONObject desktop = JSONObject.of("config", JSONObject.of("type", "react-page", "source", source,
+                "modules", JSONObject.of("main.tsx", module)), "nullable", null);
+        JSONObject mobile = JSONObject.of("body", JSONArray.of(JSONObject.of("componentName", "Text", "text", "移动正文")), "nullable", null);
+        JSONObject structure = JSONObject.of("state", JSONObject.of("initial", null), "script", "return 'source-page';\r\n");
+        JSONObject body = JSONObject.of("pageId", "target-page", "pageDefinition", desktop,
+                "appPageDefinition", mobile, "dataStructure", structure);
+        ConvertedDefinition definition = converted("page", "pageId", "target-page", "DRAFT", body);
+        writer.write(application(), definition, Decision.CREATE, null, user());
+        ArgumentCaptor<PageDraft> created = ArgumentCaptor.forClass(PageDraft.class);
+        Mockito.verify(pages).createPageDraft(created.capture());
+        Assertions.assertEquals(desktop, created.getValue().getPageDefinition());
+        Assertions.assertEquals(mobile, created.getValue().getAppPageDefinition());
+        Assertions.assertEquals(structure, created.getValue().getDataStructure());
+        Assertions.assertTrue(created.getValue().getPageDefinition().containsKey("nullable"));
+        Assertions.assertEquals(source, created.getValue().getPageDefinition().getJSONObject("config").getString("source"));
+        Assertions.assertEquals(module, created.getValue().getPageDefinition().getJSONObject("config").getJSONObject("modules").getString("main.tsx"));
+        Mockito.when(pages.getPageDraft("target-page")).thenReturn(created.getValue());
+        body.put("appPageDefinition", null); body.put("dataStructure", null);
+        writer.write(application(), converted("page", "pageId", "target-page", "DRAFT", body), Decision.UPDATE, null, user());
+        ArgumentCaptor<PageDraft> updated = ArgumentCaptor.forClass(PageDraft.class);
+        Mockito.verify(pages).updatePageDraft(updated.capture());
+        Assertions.assertEquals(desktop, updated.getValue().getPageDefinition());
+        Assertions.assertNull(updated.getValue().getAppPageDefinition()); Assertions.assertNull(updated.getValue().getDataStructure());
     }
 
     @Test
@@ -87,6 +119,6 @@ class ProjectImportDraftWriterTest {
     private static UserInfo user() { UserInfo user = new UserInfo(); user.setUserCode("developer"); return user; }
     private static ConvertedDefinition converted(String kind, String field, String id, String state, JSONObject body) {
         TypedKey source = TypedKey.of(kind, JSONObject.of(field, "source-" + id)), target = TypedKey.of(kind, JSONObject.of(field, id));
-        return new ConvertedDefinition(source, target, state, "PUBLISHED".equals(state) ? "1" : null, "PUBLISHED".equals(state) || "FORMAL_BASELINE".equals(state) ? "PROVENANCE_ONLY" : "DRAFT_ONLY", JSONObject.class.getName(), body.toJSONString());
+        return new ConvertedDefinition(source, target, state, "PUBLISHED".equals(state) ? "1" : null, "PUBLISHED".equals(state) || "FORMAL_BASELINE".equals(state) ? "PROVENANCE_ONLY" : "DRAFT_ONLY", JSONObject.class.getName(), JSON.toJSONString(body, JSONWriter.Feature.WriteMapNullValue));
     }
 }

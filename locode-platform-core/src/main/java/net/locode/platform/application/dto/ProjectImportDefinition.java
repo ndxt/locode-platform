@@ -2,6 +2,7 @@ package net.locode.platform.application.dto;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONWriter;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.application.utils.ProjectArchiveSupport;
 import net.locode.platform.framework.common.I18nSupport;
@@ -23,7 +24,7 @@ public record ProjectImportDefinition(ProjectImportBindingIndex.TypedKey sourceK
     public static ProjectImportDefinition of(String kind, JSONObject sourceKey, String state, String version,
                                              String scope, String fileType, JSONObject body) {
         if (body == null) throw invalid();
-        return new ProjectImportDefinition(ProjectImportBindingIndex.TypedKey.of(kind, sourceKey), state, version, scope, fileType, body.toJSONString());
+        return new ProjectImportDefinition(ProjectImportBindingIndex.TypedKey.of(kind, sourceKey), state, version, scope, fileType, JSON.toJSONString(body, JSONWriter.Feature.WriteMapNullValue));
     }
     public JSONObject body() { return JSON.parseObject(bodyJson); }
     private static ObjectException invalid() {

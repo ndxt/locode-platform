@@ -3,6 +3,7 @@ package net.locode.platform.application.service.impl;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONWriter;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.application.dao.*;
@@ -208,7 +209,7 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
                         if (dao == pages) version = PagePublicationDigest.digest(row.toJavaObject(PageDefine.class));
                         if (dao == apis) version = ApiPublicationDigest.digest(row.toJavaObject(OptApiInfo.class));
                         String scope = "role".equals(kind) && !power(key) && !"S".equals(row.getString("roleType")) ? "TENANT" : "PROJECT";
-                        target.get(key).add(new ProjectImportDefinition(key, state, version, scope, Set.of("api", "flow").contains(kind) ? kind : null, row.toJSONString()));
+                        target.get(key).add(new ProjectImportDefinition(key, state, version, scope, Set.of("api", "flow").contains(kind) ? kind : null, JSON.toJSONString(row, JSONWriter.Feature.WriteMapNullValue)));
                     }
                 });
             }
@@ -284,7 +285,7 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
             List<ProjectImportDefinition> result = new ArrayList<>(); for (ProjectImportDefinition definition : definitions.get(key)) {
                 JSONObject body = definition.body(); String identity = key.key().getString("flowCode") + ":" + definition.version();
                 body.put("nodeList", nodeRows.getOrDefault(identity, List.of())); body.put("transList", transitionRows.getOrDefault(identity, List.of()));
-                result.add(new ProjectImportDefinition(key, definition.state(), definition.version(), definition.scope(), definition.fileType(), body.toJSONString()));
+                result.add(new ProjectImportDefinition(key, definition.state(), definition.version(), definition.scope(), definition.fileType(), JSON.toJSONString(body, JSONWriter.Feature.WriteMapNullValue)));
             } definitions.put(key, result);
         }
     }
@@ -294,7 +295,7 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
         for (TypedKey key : new ArrayList<>(definitions.keySet())) if ("table".equals(key.kind())) {
             List<ProjectImportDefinition> result = new ArrayList<>(); for (ProjectImportDefinition definition : definitions.get(key)) {
                 JSONObject body = definition.body(); if ("FORMAL_BASELINE".equals(definition.state())) body.put("columns", rows.getOrDefault(key.key().getString("tableId"), List.of()));
-                result.add(new ProjectImportDefinition(key, definition.state(), definition.version(), definition.scope(), definition.fileType(), body.toJSONString()));
+                result.add(new ProjectImportDefinition(key, definition.state(), definition.version(), definition.scope(), definition.fileType(), JSON.toJSONString(body, JSONWriter.Feature.WriteMapNullValue)));
             } definitions.put(key, result);
         }
     }
@@ -344,7 +345,7 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
             boolean tombstone = tombstones.containsKey(id); if (row != null && tombstone) continue;
             if (tombstone) row = tombstones.get(id);
             boolean authorized = row == null || ("directory".equals(key.kind()) ? "directory".equals(row.getString("type")) : "file".equals(row.getString("type")));
-            List<ProjectImportDefinition> definitions = row == null ? List.of() : List.of(new ProjectImportDefinition(key, "CURRENT", null, "PROJECT", row.getString("fileType"), row.toJSONString()));
+            List<ProjectImportDefinition> definitions = row == null ? List.of() : List.of(new ProjectImportDefinition(key, "CURRENT", null, "PROJECT", row.getString("fileType"), JSON.toJSONString(row, JSONWriter.Feature.WriteMapNullValue)));
             result.put(key, new NativeTarget(key, authorized, fit, row != null, tombstone || row != null && Boolean.TRUE.equals(row.get("deleted")), "W", definitions.isEmpty() ? null : portableDigest(key.kind(), definitions), definitions, Set.of(), false));
         } return result;
     }
@@ -362,7 +363,7 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
             if (Set.of("directory", "file-node").contains(kind)) for (String field : List.of("createdAt", "updatedAt", "createdBy", "updatedBy", "nodeRevision", "contentRevision", "outbox", "dirty", "syncStatus", "receipt", "archiveSources")) body.remove(field);
             for (String field : List.of("pageDefinition", "appPageDefinition", "dataStructure", "docContent", "definitionJson")) if (body.get(field) instanceof String text && JSON.isValid(text)) body.put(field, JSON.parse(text));
             for (String field : List.of("columns", "nodeList", "transList")) if (body.get(field) instanceof List<?> rows) { List<JSONObject> sorted = new ArrayList<>(); for (Object row : rows) {
-                JSONObject value = JSON.parseObject(JSON.toJSONString(row)); for (String audit : List.of("creator", "createTime", "lastUpdator", "lastUpdateTime")) value.remove(audit); sorted.add(value);
+                JSONObject value = JSON.parseObject(JSON.toJSONString(row, JSONWriter.Feature.WriteMapNullValue)); for (String audit : List.of("creator", "createTime", "lastUpdator", "lastUpdateTime")) value.remove(audit); sorted.add(value);
             } sorted.sort(Comparator.comparing(value -> new String(ProjectArchiveSupport.canonicalBytes(value), java.nio.charset.StandardCharsets.UTF_8))); body.put(field, sorted); }
             normalized.add(JSONObject.of("state", definition.state(), "version", definition.version(), "body", body));
         }

@@ -123,7 +123,7 @@ class ProjectSnapshotDatabaseLoaderTest {
         workspace.setDocType(ApplicationDocument.DOC_TYPE_WORKSPACE); workspace.setDocContent(originalWorkspace); workspace.setCreator("source-author");
         Mockito.when(mock("documents", ApplicationDocumentDao.class).listDocumentsWithContent("app", null)).thenReturn(List.of(workspace));
         PageDraft page = new PageDraft(); page.setPageId("page"); page.setApplicationId("app");
-        String originalPage = "{\r\n \"body\":{\"componentName\":\"div\",\"text\":\"原生字符串\"}\r\n}";
+        JSONObject originalPage = JSONObject.of("body", JSONObject.of("componentName", "div", "text", "原生字符串"));
         page.setPageDefinition(originalPage); page.setPublishTime(new Date(1700000000123L));
         Mockito.when(mock("pageDrafts", PageDraftDao.class).listObjectsBySql(Mockito.anyString(), Mockito.any(Object[].class))).thenReturn(List.of(page));
         OptApiInfo api = new OptApiInfo(); api.setOptApiId("api"); api.setApplicationId("app"); api.setCreator("source-author");
