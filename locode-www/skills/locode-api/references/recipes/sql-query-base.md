@@ -39,6 +39,12 @@ Use this before generating or reviewing a Gateway `sql-query` node.
 - Use semantic API request params in `params`, then map them to SQL params in `queryParams`.
 - Keep `queryParams` keys simple SQL parameter names, such as `userName`, `status`, `pageNo`, and
   `pageSize`.
+- Conditions and fragment source names read the configured SQL parameter map. Keep those source keys
+  in `queryParams`; `isAppendRequestParams` defaults to `false`, so raw request keys are not implicit.
+- For raw LIKE input, use a distinct binding alias, for example
+  `[userName:(like)userNameLike| and u.user_name like :userNameLike]` with `queryParams.userName`.
+  Translation creates `userNameLike`; do not also configure it with a different value. The final
+  merge rejects same-name differences. Already normalized patterns bind directly without `(like)`.
 - For paged SQL query, current backend reads `pageNo` and `pageSize` from the final SQL parameter
   map. Add `queryParams.pageNo` and `queryParams.pageSize` explicitly.
 - Use Gateway template syntax only in `queryParams` values, for example
@@ -50,8 +56,8 @@ Use this before generating or reviewing a Gateway `sql-query` node.
   Do not bind `queryParams` directly to `__request_body`; `isAppendRequestParams` only appends
   `__request_params`. Check the raw submitted body type before changing the extraction graph.
 - When a same-name URL value should pass through, do not mask it with an empty or constant
-  `queryParams` value. For unclear SQL bindings, `__debugSql=true` prints merged/translated params
-  in backend error-level logs; inspect only the authorized diagnostic scope.
+  `queryParams` value. For unclear SQL bindings, `__debugSql=true` logs redacted SQL and parameter names
+  at info level; inspect only the authorized diagnostic scope.
 - When a branch reads a default SQL query result, treat it as an array: use `node_sql.size > 0` for
   existence, `${node_sql[0].fieldName}` for the first row, and `node_sql.objList` only for paged page
   info results.

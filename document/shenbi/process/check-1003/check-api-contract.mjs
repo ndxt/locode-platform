@@ -77,9 +77,16 @@ const fields = [
 const dateFields = new Set(["createdAt", "reviewedAt"]);
 const localDateTimePattern = "^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$";
 
+function isLocalDateTimePattern(pattern) {
+  return (
+    typeof pattern === "string" &&
+    pattern.replaceAll("[0-9]", "\\d") === localDateTimePattern
+  );
+}
+
 function dateDeclaration(schema) {
   if (schema?.format === "date-time") return "passed";
-  if (schema?.pattern === localDateTimePattern) return "passed";
+  if (isLocalDateTimePattern(schema?.pattern)) return "passed";
   return "unverified";
 }
 
@@ -178,7 +185,7 @@ function instanceSchema(schema) {
     // Remove them only in schema nodes; declared properties named x-* remain intact.
     for (const key of Object.keys(node))
       if (key.startsWith("x-")) delete node[key];
-    if (node.pattern === localDateTimePattern)
+    if (isLocalDateTimePattern(node.pattern))
       node.check1003LocalDateTimeCalendar = true;
   });
   return copy;

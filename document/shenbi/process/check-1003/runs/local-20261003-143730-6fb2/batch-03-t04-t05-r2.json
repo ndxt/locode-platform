@@ -1,0 +1,102 @@
+{
+  "runId": "local-20261003-143730-6fb2",
+  "batchId": "B03-T04-T05-R2",
+  "actualAgentSessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+  "mainTargetIds": [
+    "T04",
+    "T05"
+  ],
+  "allowedWriteTargets": [
+    "/workspace/T04_领用申请列表.api.json",
+    "/workspace/T05_领用申请详情.api.json",
+    "same-original-T04-T05-ledger-and-checkpoint-only"
+  ],
+  "status": "observer-stopped-after-two-target-native-content-completion",
+  "maxCompletedModelRequests": 30,
+  "maxWallMinutes": 20,
+  "observerEarlyStopAtCompleted": 26,
+  "observerEarlyStopWallMinutes": 18,
+  "budgetIsRuntimeHardLimit": false,
+  "businessAndWorkflowRuntimeWritesAllowed": false,
+  "publicationAllowed": false,
+  "promptRef": "batch-03-t04-t05-r2.prompt.md",
+  "promptSha256": "dae4880d70125f0ebb56b8a80da817e978a3b55e3f46a51e82754ea5a311cd1d",
+  "promptChars": 2083,
+  "traceIds": [
+    "trace_5aec76c0-7b35-4b52-b02c-bcd16152d35c"
+  ],
+  "sourceCommit": "9096d6b40934812eec6fbcb734c74b81c62adaff",
+  "sourcePublicationRef": "source-version.json#gitPublication",
+  "businessAcceptance": "unverified",
+  "registeredAt": "2026-10-03T12:48:40.560Z",
+  "interventionId": "I53",
+  "independentContractReview": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t04-optional-filter-contract-review.json",
+    "sha256": "9e201cc12539248187ec6b024acebe9792c3c77b3990a8adb1f207afffe62b22"
+  },
+  "priorSchemaReview": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/b03-t04-t05-schema-fake-ledger-review.json",
+    "sha256": "4ba08540641e7c7e9b564a2750a892cfb04d4a071779ac75c916b4d543d4f9c2"
+  },
+  "actualAgentRunId": "run_3fe08aec-9ec8-463e-b465-d6ecdd0416ec",
+  "startedAt": "2026-10-03T12:54:58.144Z",
+  "sourceDigestAtDispatch": "8687325b976be39bd361f29b3c05170305118c0b321f39951961bccb22e6bc49",
+  "sourceVersionRef": "source-version.json",
+  "genericOfflineGraderModifiedAtDispatch": true,
+  "frontendBackendSkillsModifiedAtDispatch": false,
+  "preDispatchIndependentGetOnly": {
+    "evidenceRef": "batch-03-read-01-api-readback-1791032044882-a95d3fd8.json",
+    "sha256": "c2fb0e443bbd79f68fc83f041f18ecd2133cf62c2400c121b110cebe92b482af",
+    "scope": "Original registeredB03 before newdispatch;2actualIDs/auth/tenant/module/roleinventory stable,51GET0writes; draft/publication/business fullresultunverified"
+  },
+  "endedAt": "2026-10-03T12:59:37.845Z",
+  "nativeTerminal": "agent.run.failed",
+  "stopReason": "error",
+  "transportEnd": "client_abort",
+  "protocolOutcome": "aborted",
+  "modelRequests": {
+    "started": 29,
+    "completed": 28,
+    "failed": 1,
+    "open": 0
+  },
+  "hostTools": {
+    "attempted": 28,
+    "succeeded": 28,
+    "failed": 0,
+    "open": 0
+  },
+  "writerOpen": 0,
+  "permissionOpen": 0,
+  "checkpoint": null,
+  "observerStop": {
+    "initiator": "Codex",
+    "reason": "NormalUI Stop at28 completed after26early threshold; within30 max; allhost/permission/writer closed",
+    "earlyThresholdOverrunCompleted": 2,
+    "humanAbort": false,
+    "source": "ActualUIStop and model diagnostics; native stopReasonerror preserved"
+  },
+  "nativeLedger": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/b03-r2-native-terminal-ledger-observation.json",
+    "sha256": "c9130e36657a58dc333e85ca2d3bad054ec0669f3129a289efe4b4e94bb76022",
+    "result": "passed",
+    "scope": "Actualstatuscompleted/saved/valid/checksPassedtrue/readbackmatched fororiginalT04/T05;23/17checks each1auditedStringpredicate revision"
+  },
+  "independentReadback": {
+    "evidenceRef": "batch-03-t04-t05-r2-api-readback-1791032478588-6f5c7682.json",
+    "sha256": "bbc7ae91233923b2b1f63937664d0ca94e5bec515c3c74bd4adc6b299f67af3c",
+    "businessAcceptance": "unverified"
+  },
+  "independentSavedReview": {
+    "evidenceRef": "b03-r2-independent-native-review.json",
+    "sha256": "9175395cb7a7b2255abaf2f969b92decd861b7fb4fa2acb5c7582182ffd3dd9b",
+    "metadataFixtures": 20,
+    "matchedMetadataFixtures": 20,
+    "actualTranslationCases": 4,
+    "matchedTranslationCases": 2,
+    "actualTranslations": 8,
+    "matchedTranslations": 4,
+    "businessHTTP": 0,
+    "sqlExecution": 0
+  }
+}

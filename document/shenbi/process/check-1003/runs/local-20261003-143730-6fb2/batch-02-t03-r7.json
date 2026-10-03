@@ -1,0 +1,69 @@
+{
+  "runId": "local-20261003-143730-6fb2",
+  "batchId": "B02-T03-R7",
+  "actualAgentSessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+  "mainTargetIds": [
+    "T03"
+  ],
+  "allowedWriteTargets": [
+    "same-original-native-ledger-nonempty-reviseChecks-and-checkpoint-only"
+  ],
+  "fileWritesAllowed": false,
+  "status": "observer-stopped-at-wall-budget-ledger-failed",
+  "maxCompletedModelRequests": 10,
+  "maxWallMinutes": 6,
+  "observerEarlyStopAtCompleted": 8,
+  "budgetIsRuntimeHardLimit": false,
+  "businessAndWorkflowRuntimeWritesAllowed": false,
+  "publicationAllowed": false,
+  "promptRef": "batch-02-t03-r7.prompt.md",
+  "promptSha256": "de8fe8935772dbc8c20ea4294890896efc9feac427b852b788eb88d5eb701ee7",
+  "promptChars": 1087,
+  "traceIds": [
+    "trace_1b419614-c482-41f6-8bf0-23a44a6e245c"
+  ],
+  "sourceCommit": "9096d6b40934812eec6fbcb734c74b81c62adaff",
+  "sourcePublicationRef": "source-version.json#gitPublication",
+  "registeredAt": "2026-10-03T12:39:03.575Z",
+  "businessAcceptance": "unverified",
+  "interventionId": "I51",
+  "actualAgentRunId": "run_ca29799f-5de8-446e-a106-3f414f2839b0",
+  "startedAt": "2026-10-03T12:39:22.252Z",
+  "endedAt": "2026-10-03T12:45:26.189Z",
+  "nativeTerminal": "agent.run.failed",
+  "stopReason": "aborted",
+  "modelRequests": {
+    "started": 6,
+    "completed": 5,
+    "failed": 1,
+    "open": 0
+  },
+  "hostTools": {
+    "attempted": 3,
+    "succeeded": 3,
+    "failed": 0,
+    "open": 0
+  },
+  "writerOpen": 0,
+  "permissionOpen": 0,
+  "checkpoint": null,
+  "observerStop": {
+    "initiator": "Codex",
+    "reason": "Registered6-minute wall budget; native 363937ms duration, 3937ms observer delay, host/permission/writer closed",
+    "humanAbort": false
+  },
+  "nativeLedger": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t03-r7-native-ledger-observation.json",
+    "sha256": "d15e212dd47f4c597c832f7df45a7a488255cc3213be12af04dd006335be21bf",
+    "result": "failed",
+    "checksCount": 42,
+    "revisionsCount": 7,
+    "failedPointer": "/edges/3/sourceHandle",
+    "semanticRevisionIntent": "failed:2length corrections equivalent;5edge corrections not equivalent;actual diagram unchanged",
+    "semanticAudit": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t03-r7-ledger-semantic-audit-20261003.json",
+      "sha256": "de46264540bac0cf8c6f6fea7db978ae5b7a35744368901b5637a3c1bfdc4ccd",
+      "result": "failed"
+    }
+  }
+}

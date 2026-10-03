@@ -117,8 +117,12 @@ express.
 - `querySql` is parameter-driven SQL. It uses physical table/column names and only references SQL
   parameter map names, such as `userName` and `:userName`.
 - Gateway context roots belong in `queryParams` values, not SQL text. For example map
-  `queryParams.userName` to `${__request_params.userName}`, then write `[:(like)userName| ...]` or
-  `:userName` in SQL.
+  `queryParams.userName` to `${__request_params.userName}`, then write
+  `[userName:(like)userNameLike| ... :userNameLike]` for raw LIKE input or `:userName` for an unchanged
+  binding. Keep the source key used by conditions and fragments; configuring only the SQL alias does
+  not supply that source. Default `isAppendRequestParams: false` leaves raw request keys unavailable.
+  Pretreatment aliases must differ from configured source names because final parameter merge rejects
+  same-name changed values. Bind upstream-normalized LIKE patterns without another `(like)`.
 - For simple GET/DELETE SQL lookups where named SQL params exactly match URL params, set
   `isAppendRequestParams: true` and omit duplicate same-name `queryParams`; this lets URL params
   feed the SQL binding map directly. Use explicit `queryParams` with `isAppendRequestParams: false`

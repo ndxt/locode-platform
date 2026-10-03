@@ -73,11 +73,16 @@
 - 未提供的可选条件不要生成对应片段。
 
 示例（简洁语法）：
--- Map: a='4', user:{name:'先腾'}, c=notnull
+-- Map: amount='4', user:{name:'先腾'}, c=notnull
 select t1.col1, t1.col2
 from table1 t1
-where 1=1 [:(number)a| and t1.col3>:a] [user.name:name| and t1.name=:name ]
+where 1=1 [amount:(number)amountNumber| and t1.col3>:amountNumber] [user.name:name| and t1.name=:name ]
 [c | and t1.col4 not null] [:e| and t1.col5 =:e]
+
+Gateway SQL 查询的条件和片段源参数读取配置的 queryParams，默认 isAppendRequestParams=false。
+保留源 key（本例为 amount）；会改变值的预处理使用独立 SQL 别名（本例为 amountNumber），不要另配不同值。
+NUMBER 生成数字字符串；需要整数类型时使用 INTEGER/LONG。显式 source:alias 使用多字符源名。
+最终参数合并拒绝同名不同值。已规范化的 LIKE 模式直接绑定，不重复添加 LIKE 预处理。
 
 # 用户提示：
 

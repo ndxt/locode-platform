@@ -8,7 +8,7 @@ cannot express.
 ```json
 {
   "databaseId": "<bound-data-service-id>",
-  "querySql": "select u.user_code, u.user_name from users u where 1=1 [:(like)userName| and u.user_name like :userName] order by u.add_time desc",
+  "querySql": "select u.user_code, u.user_name from users u where 1=1 [userName:(like)userNameLike| and u.user_name like :userNameLike] order by u.add_time desc",
   "queryParams": {
     "userName": { "__type__": "template", "value": "${__request_params.userName}" },
     "pageNo": { "__type__": "template", "value": "${__request_params.pageNo}" },
@@ -26,6 +26,8 @@ cannot express.
   `Gateway.SqlQuery` converts result keys such as `user_code` to `userCode` automatically.
 - Use `AS snake_case` only for expressions, aggregates, or duplicate column names.
 - Put each request-bound SQL parameter in `queryParams`.
+- Keep the raw source key `userName` in `queryParams`. Translation creates the distinct SQL alias
+  `userNameLike`; do not configure that alias again or pretreat a pattern already normalized upstream.
 - For paging, include `pageNo` and `pageSize` in `queryParams`; current backend reads paging from
   the final SQL parameter map.
 - Prefer fixed `order by`. Only use dynamic ordering after explicit whitelist or fixed mapping.

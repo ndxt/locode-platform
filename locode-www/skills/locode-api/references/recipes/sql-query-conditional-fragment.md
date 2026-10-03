@@ -22,7 +22,9 @@ sourceParam:(pretreat)sqlParam
 
 - `sourceParam` reads from `queryParams`.
 - `sqlParam` is the named SQL parameter used as `:sqlParam`.
-- If source and SQL names are the same, the source name can be omitted in compact forms.
+- A direct unchanged binding may use the same source and SQL name. A pretreatment that changes the
+  value must use a distinct SQL alias: final execution merges translated params with configured params
+  and rejects a same-name different value.
 - Pretreat labels are the backend `QueryUtils` labels, for example `like`, `number`, `dateTime`,
   `splitForIn`, or `inplace`.
 
@@ -32,7 +34,7 @@ sourceParam:(pretreat)sqlParam
 select u.user_code, u.user_name, u.login_name
 from users u
 where 1=1
-[(userName != null && userName != '')(userName:(like)userName)| and u.user_name like :userName]
+[(userName != null && userName != '')(userName:(like)userNameLike)| and u.user_name like :userNameLike]
 [(status != null && status != '')(:status)| and u.status = :status]
 ```
 
@@ -45,4 +47,11 @@ where 1=1
 }
 ```
 
-The SQL text uses `userName` and `status`; Gateway request roots only appear in `queryParams`.
+The condition and source read `userName` from configured `queryParams`; translation adds
+`userNameLike` for SQL binding. Do not replace the source key with the alias. Request parameters are
+not automatically available because `isAppendRequestParams` defaults to `false`. Gateway request
+roots only appear in `queryParams` values.
+
+If an upstream script already supplies a LIKE pattern, bind it directly without `(like)`. Test the
+condition against a configured key that exists; missing, null, or empty source values disable this
+fragment. Do not apply wildcard pretreatment twice.

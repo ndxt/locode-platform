@@ -37,7 +37,7 @@
   },
   "sqlQuery": {
     "returnData": true,
-    "describe": "功能描述 在指定的数据库中执行只读 SQL 并返回结果；isPaging 分页可编排为批读取（pageNo 为批次号、pageSize 为批大小），支持 fetchSize、limit、timeoutSeconds 和离线文件"
+    "describe": "功能描述 在指定的数据库中执行只读 SQL 并返回结果；条件和片段源key读取配置的queryParams，isAppendRequestParams默认false；预处理使用不同SQL别名并保留源key，如[userName:(like)userNameLike| and user_name like :userNameLike]，生成别名不要另配不同值，已规范化LIKE模式不重复预处理；isPaging分页可编排为批读取（pageNo为批次号、pageSize为批大小），支持fetchSize、limit、timeoutSeconds和离线文件"
   },
   "sqlRun": {
     "returnData": false,

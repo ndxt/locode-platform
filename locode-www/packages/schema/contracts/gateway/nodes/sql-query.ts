@@ -32,12 +32,12 @@ export const sqlQueryProps: ContractProps = [
     type: 'string',
     required: true,
     description:
-      '查询 SQL 文本。支持参数驱动 SQL 条件片段，SQL 内只引用参数 Map 名称和 :命名参数，不要直接写 __request_params / __request_body。',
+      '查询 SQL 文本。条件表达式和片段源参数来自配置的 queryParams；默认不追加请求参数。预处理使用不同 SQL 别名，如 [userName:(like)userNameLike| ... :userNameLike]，保留源 key userName；已规范化的 LIKE 模式不要重复预处理。不要直接写 __request_params / __request_body。',
     setter: {
       type: 'code',
       language: 'sql',
       placeholder:
-        'select * from users u where 1=1 [:(like)userName| and u.user_name like :userName]',
+        'select * from users u where 1=1 [userName:(like)userNameLike| and u.user_name like :userNameLike]',
     },
   }),
   propEntry(
@@ -52,7 +52,7 @@ export const sqlQueryProps: ContractProps = [
   propEntry(
     'queryParams',
     mapTableProp(
-      'SQL 查询参数 Map。key 是 SQL 参数名，例如 userName/pageNo/pageSize；value/template 可从 __request_params 映射。分页 SQL 当前需显式提供 pageNo/pageSize。',
+      'SQL 查询参数 Map。key 包含条件/片段源参数和直接绑定参数，例如 userName/status/pageNo/pageSize；value/template 可从 __request_params 映射。预处理别名 userNameLike 由翻译生成，不再配置同名值，避免最终合并冲突。仅配置别名会使读取源 key 的条件失效。分页 SQL 当前需显式提供 pageNo/pageSize。',
       '参数名',
       '参数表达式',
     ),

@@ -159,7 +159,11 @@
       "trace_92894072-0e18-4fa8-837a-62a3d5db6157",
       "trace_592c19f7-7d09-46bc-9c69-d85633d47b01",
       "trace_ae66ff58-f52b-4d91-b130-20be35d665cf",
-      "trace_3bd65242-cf5d-416e-8570-2c2a4d038ad4"
+      "trace_3bd65242-cf5d-416e-8570-2c2a4d038ad4",
+      "trace_21be29bc-15d5-4568-b2d5-6667863081f5",
+      "trace_1b419614-c482-41f6-8bf0-23a44a6e245c",
+      "trace_5aec76c0-7b35-4b52-b02c-bcd16152d35c",
+      "trace_e2ed1f3b-a769-4a30-a2eb-c89b76f7d414"
     ],
     "liveOptionsEvidenceRef": "model-options.json",
     "actualSessionEvidenceRef": "batch-01.json",
@@ -766,7 +770,7 @@
       "kind": "save-api",
       "nativeId": "db031ed8887b4fbe08b7d6b6d2611739",
       "fileId": "db031ed8887b4fbe08b7d6b6d2611739",
-      "revision": "63",
+      "revision": "66",
       "digest": null,
       "requiredPublication": true,
       "contentResult": "unverified",
@@ -790,24 +794,31 @@
       "observedGraphSha256": "aa238dde38c0d4b3b4bf73202759e0baa4880a6bc55dedcff090a04eebf4872a",
       "nativeLedgerResult": "failed",
       "independentRuntimeBridgeResult": "passed",
-      "independentRuntimeBridgeEvidenceRef": "batch-02-t03-r5.json",
+      "independentRuntimeBridgeEvidenceRef": "t03-r6-date-contract-review.json",
       "nativeSavedResult": "passed",
       "nativeReadbackResult": "passed",
-      "independentRuntimeBridgeScope": "82 pure Java17/Graal input/build-insert fixtures; not SQL execution/other scripts/20 native HTTP cases"
+      "independentRuntimeBridgeScope": "All6 persisted script SHA unchanged from R5 actual82-fixture input/build-insert proof; inherit that exact pure-memory scope, no new R6 business execution",
+      "independentReadbackEvidenceRef": "batch-02-t03-r6-api-readback-1791031086431-744a4a29.json",
+      "nativeLedgerEvidenceRef": "batch-02-t03-r7.json",
+      "dateDeclarationEvidenceRef": "t03-r6-date-contract-review.json"
     },
     {
       "targetId": "T04",
       "kind": "own-list-api",
       "nativeId": "42ea534dc7d8c9fd44225a1817e0dd47",
       "fileId": "42ea534dc7d8c9fd44225a1817e0dd47",
-      "revision": "51",
+      "revision": "83",
       "digest": null,
       "requiredPublication": true,
       "contentResult": "unverified",
       "runtimeResult": "unverified",
       "freshness": "current",
       "evidenceRefs": [
-        "batch-03-read-01.json"
+        "batch-03-read-01.json",
+        "b03-r2-independent-native-review.json",
+        "batch-03-t04-t05-r2.json",
+        "batch-03-t04-t05-r2-api-readback-1791032478588-6f5c7682.json",
+        "b03-t04-r3-independent-native-review.json"
       ],
       "candidateNativeId": "42ea534dc7d8c9fd44225a1817e0dd47",
       "candidateFileId": "42ea534dc7d8c9fd44225a1817e0dd47",
@@ -821,21 +832,50 @@
         "sha256": "481aff540d94ba560d74a78d6ba812457802232e9c6bbcade2c17213e1c45b2e",
         "contentAcceptance": "unverified"
       },
-      "localStructureResult": "unverified"
+      "localStructureResult": "unverified",
+      "versionHistory": [
+        {
+          "revision": "51",
+          "freshness": "stale",
+          "evidenceRefs": [
+            "batch-03-read-01.json"
+          ],
+          "supersededBy": "b03-r2-independent-native-review.json"
+        },
+        {
+          "revision": "78",
+          "freshness": "stale",
+          "evidenceRefs": [
+            "b03-r2-independent-native-review.json"
+          ],
+          "supersededBy": "b03-t04-r3-independent-native-review.json"
+        }
+      ],
+      "workspaceContentRevision": "83",
+      "nativeSavedResult": "passed",
+      "nativeReadbackResult": "passed",
+      "nativeLedgerResult": "passed",
+      "independentSavedReviewRef": "b03-t04-r3-independent-native-review.json",
+      "independentMetadataContractResult": "passed",
+      "independentCurrentQueryTranslationResult": "failed"
     },
     {
       "targetId": "T05",
       "kind": "own-detail-api",
       "nativeId": "1a8ad73070a8256a1e2db285ac8c7737",
       "fileId": "1a8ad73070a8256a1e2db285ac8c7737",
-      "revision": "51",
+      "revision": "78",
       "digest": null,
       "requiredPublication": true,
       "contentResult": "unverified",
       "runtimeResult": "unverified",
       "freshness": "current",
       "evidenceRefs": [
-        "batch-03-read-01.json"
+        "batch-03-read-01.json",
+        "b03-r2-independent-native-review.json",
+        "batch-03-t04-t05-r2.json",
+        "batch-03-t04-t05-r2-api-readback-1791032478588-6f5c7682.json",
+        "b03-t04-r3-independent-native-review.json"
       ],
       "candidateNativeId": "1a8ad73070a8256a1e2db285ac8c7737",
       "candidateFileId": "1a8ad73070a8256a1e2db285ac8c7737",
@@ -844,7 +884,23 @@
       "backendSyncResult": "passed",
       "observedModuleId": "TUU-VzJYL-_uUWQzXXau7A",
       "moduleScopeResult": "passed",
-      "localStructureResult": "unverified"
+      "localStructureResult": "unverified",
+      "versionHistory": [
+        {
+          "revision": "51",
+          "freshness": "stale",
+          "evidenceRefs": [
+            "batch-03-read-01.json"
+          ],
+          "supersededBy": "b03-r2-independent-native-review.json"
+        }
+      ],
+      "workspaceContentRevision": "78",
+      "nativeSavedResult": "passed",
+      "nativeReadbackResult": "passed",
+      "nativeLedgerResult": "passed",
+      "independentSavedReviewRef": "b03-r2-independent-native-review.json",
+      "independentMetadataContractResult": "passed"
     },
     {
       "targetId": "T06",
@@ -2099,6 +2155,45 @@
       "status": "native-batch-checkpoint-completed-with-observer-request-budget-exceeded",
       "evidenceRef": "batch-02-t03-r5.json",
       "traceId": "trace_3bd65242-cf5d-416e-8570-2c2a4d038ad4"
+    },
+    {
+      "batchId": "B02-T03-R6",
+      "targetIds": [
+        "T03"
+      ],
+      "status": "observer-stopped-after-date-save-ledger-incomplete",
+      "evidenceRef": "batch-02-t03-r6.json",
+      "traceId": "trace_21be29bc-15d5-4568-b2d5-6667863081f5"
+    },
+    {
+      "batchId": "B02-T03-R7",
+      "targetIds": [
+        "T03"
+      ],
+      "status": "observer-stopped-at-wall-budget-ledger-failed",
+      "evidenceRef": "batch-02-t03-r7.json",
+      "traceId": "trace_1b419614-c482-41f6-8bf0-23a44a6e245c"
+    },
+    {
+      "batchId": "B03-T04-T05-R2",
+      "targetIds": [
+        "T04",
+        "T05"
+      ],
+      "status": "observer-stopped-after-two-target-native-content-completion",
+      "evidenceRef": "batch-03-t04-t05-r2.json",
+      "traceId": "trace_5aec76c0-7b35-4b52-b02c-bcd16152d35c"
+    },
+    {
+      "batchId": "B03-T04-R3",
+      "targetIds": [
+        "T04"
+      ],
+      "status": "native-checkpoint-saved-current-query-source-failed",
+      "evidenceRef": "batch-03-t04-r3.json",
+      "traceId": "trace_e2ed1f3b-a769-4a30-a2eb-c89b76f7d414",
+      "endedAt": "2026-10-03T13:18:39.612Z",
+      "stopInitiator": "native-Agent-checkpoint"
     }
   ],
   "interventions": [
@@ -2479,6 +2574,87 @@
         "platform-move-version-repair.json",
         "runtime-readiness-1791030008281-a5e55eef.json"
       ]
+    },
+    {
+      "id": "I49",
+      "initiator": "Codex",
+      "kind": "genuine-native-T03-date-schema-and-original-ledger-repair",
+      "registeredAt": "2026-10-03T12:31:23.472Z",
+      "action": "Source-based canonical date declaration and nonempty precise old ledger predicates revision; no business execution",
+      "evidenceRef": "batch-02-t03-r6.json"
+    },
+    {
+      "id": "I50",
+      "initiator": "Codex",
+      "kind": "observer-native-budget-stop",
+      "at": "2026-10-03T12:37:00.049Z",
+      "action": "Normal UI Stop R6 after date metadata save; not human abort or checkpoint",
+      "evidenceRef": "batch-02-t03-r6.json"
+    },
+    {
+      "id": "I51",
+      "initiator": "Codex",
+      "kind": "genuine-native-original-ledger-repair-scope",
+      "registeredAt": "2026-10-03T12:39:03.575Z",
+      "action": "Clarify current TodoWrite schema and retain original predicate intent; no business file edit",
+      "evidenceRef": "batch-02-t03-r7.json"
+    },
+    {
+      "id": "I52",
+      "initiator": "Codex",
+      "kind": "observer-native-wall-budget-stop",
+      "at": "2026-10-03T12:45:26.189Z",
+      "action": "Normal UI Stop R7 at6-minute wall budget plus3937ms observer delay; failed ledger retained and no checkpoint invented",
+      "evidenceRef": "batch-02-t03-r7.json"
+    },
+    {
+      "id": "I53",
+      "initiator": "Codex",
+      "kind": "genuine-native-original-query-contract-repair-scope",
+      "registeredAt": "2026-10-03T12:48:40.560Z",
+      "action": "Source-confirmed optional query contract and canonical schemas/fake repair by original Agent; preserve native original2 IDs/ledger purpose",
+      "evidenceRef": "batch-03-t04-t05-r2.json"
+    },
+    {
+      "id": "I54",
+      "initiator": "Codex",
+      "kind": "generic-offline-C01-equivalent-date-pattern-repair",
+      "recordedAt": "2026-10-03T12:59:14.401Z",
+      "action": "One bounded recognizer shared by declaration/calendar annotation;28/28 actualtests, original27 retained, red history preserved; no runtime/native/business writes",
+      "evidenceRef": "platform-c01-equivalent-date-repair.json"
+    },
+    {
+      "id": "I55",
+      "initiator": "Codex",
+      "kind": "observer-native-early-budget-stop",
+      "at": "2026-10-03T12:59:37.845Z",
+      "action": "B03 normalUIStop after2nativecontentgatescomplete;28within30 but26earlythreshold delay2;transportclient_abort/runtimeerror bothretained;no checkpoint invented",
+      "evidenceRef": "batch-03-t04-t05-r2.json"
+    },
+    {
+      "id": "I56",
+      "initiator": "Codex",
+      "kind": "genuine-native-current-named-query-binding-conflict-repair",
+      "registeredAt": "2026-10-03T13:11:28.011Z",
+      "action": "Actualsaved4×2 puretranslation discovered同名like值冲突; originalT04 onlytargeted source-based repair by nativeAgent,0observerbusinessauthoring",
+      "evidenceRef": "batch-03-t04-r3.json"
+    },
+    {
+      "id": "I57",
+      "initiator": "Codex",
+      "kind": "A01-fixture-only-three-API-minimum-rolePower-preparation",
+      "registeredAt": "2026-10-03T13:22:46.583Z",
+      "authorization": "User acceptance execution and plan A01 permits minimum new fixture grants; previously named actual roles and API IDs only",
+      "action": "Normal fresh-role GET→CAS PUT→GET exactly once each A/D;3 actual draft API A/null permissions perrole;A originalM/B/U unaffected. First collector5GET0PUT stopped for secret scanner; second23GET2PUT succeeded. No business/fake/SQL/publication.",
+      "evidenceRef": "a01-minimal-api-role-preparation-review.json"
+    },
+    {
+      "id": "I58",
+      "initiator": "Codex",
+      "kind": "generic-SQL-source-alias-guidance-and-affected-examples-repair",
+      "registeredAt": "2026-10-03T14:02:40.870Z",
+      "action": "Frozen actual T04 failure led to thirteen generic SQL guidance/example/contract/fixture/prompt fixes; keep configured source keys and distinct transformed aliases. Real packaged29 pure checks matched; first NUMBER3/5 and formatter/collector failures preserved. No business artifacts or runtime merge change. Source reloaded at native idle.",
+      "evidenceRef": "platform-sql-query-guidance-repair-v2.json"
     }
   ],
   "scopeEvents": [
@@ -2643,54 +2819,54 @@
     "rawUsageCoverageRef": "cost-summary.json",
     "observedRequestEventName": "model.turn.started",
     "requestIdentityCoverageRef": "cost-summary.json",
-    "startedModelRequests": 347,
-    "failedModelRequests": 14,
+    "startedModelRequests": 418,
+    "failedModelRequests": 17,
     "unterminatedModelRequests": 0,
-    "modelInputTokens": 10989902,
-    "modelOutputTokens": 207496,
-    "cacheReadTokens": 30649152,
+    "modelInputTokens": 12555354,
+    "modelOutputTokens": 230566,
+    "cacheReadTokens": 38315072,
     "cacheWriteTokens": null,
-    "missingUsageEvents": 14,
-    "completedModelRequests": 333,
-    "toolCalls": 330,
+    "missingUsageEvents": 17,
+    "completedModelRequests": 401,
+    "toolCalls": 394,
     "requestedToolCalls": null,
-    "executedToolCalls": 329,
+    "executedToolCalls": 393,
     "rejectedOrDeferredToolCalls": 0,
     "reworkCount": null,
-    "targetedParameterRetryCount": 19,
-    "codexInterventionCount": 41,
+    "targetedParameterRetryCount": 22,
+    "codexInterventionCount": 50,
     "humanInterventionCount": 6,
     "wallTimeMs": null,
     "usageFieldCoverage": [
       {
         "field": "input_tokens",
-        "observedSubtotal": 10989902,
-        "coveredCompletedEvents": 333,
+        "observedSubtotal": 12555354,
+        "coveredCompletedEvents": 401,
         "missingCompletedEvents": 0,
         "providerFieldUnavailable": null,
-        "completeTotal": 10989902
+        "completeTotal": 12555354
       },
       {
         "field": "output_tokens",
-        "observedSubtotal": 207496,
-        "coveredCompletedEvents": 333,
+        "observedSubtotal": 230566,
+        "coveredCompletedEvents": 401,
         "missingCompletedEvents": 0,
         "providerFieldUnavailable": null,
-        "completeTotal": 207496
+        "completeTotal": 230566
       },
       {
         "field": "cache_read_input_tokens",
-        "observedSubtotal": 30649152,
-        "coveredCompletedEvents": 333,
+        "observedSubtotal": 38315072,
+        "coveredCompletedEvents": 401,
         "missingCompletedEvents": 0,
         "providerFieldUnavailable": null,
-        "completeTotal": 30649152
+        "completeTotal": 38315072
       },
       {
         "field": "cache_creation_input_tokens",
         "observedSubtotal": 0,
         "coveredCompletedEvents": 0,
-        "missingCompletedEvents": 333,
+        "missingCompletedEvents": 401,
         "providerFieldUnavailable": null,
         "completeTotal": null
       }
@@ -2707,16 +2883,16 @@
     "summaryRef": "cost-summary.json",
     "comparableFullTaskBaselineExists": false,
     "fullTaskSavingsClaim": null,
-    "snapshotCollectedAt": "2026-10-03T12:13:54.172Z",
-    "snapshotObservedThrough": "2026-10-03T12:10:21.356Z",
-    "snapshotKind": "aggregate_with_historical_interrupted_nonterminal_and_T03_R4_interrupted_R5_checkpoint_observer_overrun",
+    "snapshotCollectedAt": "2026-10-03T13:20:22.474Z",
+    "snapshotObservedThrough": "2026-10-03T13:18:39.612Z",
+    "snapshotKind": "aggregate_with_historical_interrupted_nonterminal_and_B03_T04_R3_native_checkpoint",
     "fullRunUsage": null,
     "backendRoundTrips": null,
     "missingUsageEventsDefinition": "Open or failed model requests plus completed events without any observed token field; missing cache-write is per-field coverage",
     "toolCounterScope": "Execution attempts and terminal executed flag describe the runtime tool layer, not backend round trips",
-    "usageCounterScope": "Observed deduplicated completed ordinary usage in twenty-one included traces. Failed/compact/cache-write usage and historical R4 orphan prevent complete run/billing totals; later registrations excluded.",
+    "usageCounterScope": "Observed deduplicated completed ordinary usage in twenty-five traces. Failed/compact/cache-write usage and historical R4 orphan prevent complete billing/task totals.",
     "interventionCounterScope": "All registered independent instructions and maintenance actions, counted by unique intervention.id; related replies are consolidated, and source tests, message fragments or status-only questions do not add counts",
-    "modelTargetedInputRecoveryRequestedEvents": 19,
+    "modelTargetedInputRecoveryRequestedEvents": 22,
     "nativeRunWallTimeMs": null,
     "agentTerminalObserved": false,
     "agentTerminalAt": null,
@@ -2729,17 +2905,17 @@
     "permissionCoverageRef": "cost-summary.json#perTrace",
     "interventionCoverageRef": "cost-summary.json#interventionCounts",
     "latestNativeRunStatus": "completed",
-    "latestNativeRunEndedAt": "2026-10-03T12:10:21.356Z",
+    "latestNativeRunEndedAt": "2026-10-03T13:18:39.612Z",
     "latestRunUiErrorLabel": null,
     "latestRunBatchCheckpointObserved": true,
     "latestRunStatusEvidenceRef": "cost-summary.json#perTrace",
     "permissionCounterScope": "Native requested/resolved identity counts are separate from UI error labels; digest decisions are not decoded",
-    "compactionCompletions": 36,
-    "modelProxyRequests": 382,
+    "compactionCompletions": 38,
+    "modelProxyRequests": 455,
     "latestRunObserverPolicyRef": "cost-summary.json#perTrace",
     "latestRunCompactionUsage": null,
-    "latestNativeRunStatusScope": "Latest included terminal is R5 native batch_checkpoint; historical R4 orphan remains open and all-task completion is false",
-    "latestIncludedTraceId": "trace_3bd65242-cf5d-416e-8570-2c2a4d038ad4",
+    "latestNativeRunStatusScope": "Latest included native terminal; any registered later run is pending unknown and historical orphan remains open",
+    "latestIncludedTraceId": "trace_e2ed1f3b-a769-4a30-a2eb-c89b76f7d414",
     "traceIds": [
       "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
       "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
@@ -2761,48 +2937,52 @@
       "trace_92894072-0e18-4fa8-837a-62a3d5db6157",
       "trace_592c19f7-7d09-46bc-9c69-d85633d47b01",
       "trace_ae66ff58-f52b-4d91-b130-20be35d665cf",
-      "trace_3bd65242-cf5d-416e-8570-2c2a4d038ad4"
+      "trace_3bd65242-cf5d-416e-8570-2c2a4d038ad4",
+      "trace_21be29bc-15d5-4568-b2d5-6667863081f5",
+      "trace_1b419614-c482-41f6-8bf0-23a44a6e245c",
+      "trace_5aec76c0-7b35-4b52-b02c-bcd16152d35c",
+      "trace_e2ed1f3b-a769-4a30-a2eb-c89b76f7d414"
     ],
-    "registeredManifestTraceCount": 21,
+    "registeredManifestTraceCount": 25,
     "pendingCoverage": [],
     "pendingCoverageRef": "cost-summary.json#pendingCoverage",
-    "summarySha256": "78d240f66e32d1c72f3d288798f20f9a475ff8837f4fe15ad8f1f9170ec8ffa3",
+    "summarySha256": "7662fb03dee06af50493c2c2d2ad7797cf6eead3b5fd5f04bf8ec189bba15ae5",
     "interventionCounts": {
-      "unique": 47,
-      "Codex": 41,
+      "unique": 56,
+      "Codex": 50,
       "human": 6
     },
     "latestUncollectedTraceId": null,
     "cacheCreationTokens": null,
-    "toolSucceededCalls": 303,
-    "toolFailedCalls": 26,
+    "toolSucceededCalls": 366,
+    "toolFailedCalls": 27,
     "unterminatedToolCalls": 1,
     "targetedParameterRetryCountDefinition": "Native tool.input.recovery_requested metadata events; not confirmed successful retries or backend calls",
     "unreportedProviderUsageFields": [
       {
         "field": "cache_write_input_tokens",
         "coveredCompletedEvents": 0,
-        "missingCompletedEvents": 333,
+        "missingCompletedEvents": 401,
         "completeTotal": null,
         "reason": "No provider cache_write_input_tokens in captured ordinary completions. This is not an alias or estimate of cache_creation_input_tokens."
       }
     ],
     "latestRunAgentTerminalObserved": true,
-    "latestRunStopInitiator": "Native runtime batch checkpoint; Codex observer attempted Stop",
-    "latestRunObserverPolicyResult": "failed",
-    "includedTraceCount": 21,
+    "latestRunStopInitiator": "Agent checkpoint",
+    "latestRunObserverPolicyResult": "Recorded actual completed/request limit and early-stop delay; see native perTrace stopObservation",
+    "includedTraceCount": 25,
     "aggregateCoverage": {
-      "registeredTraceCount": 21,
-      "manifestRegisteredTraceCount": 21,
-      "observedTraceCount": 21,
-      "terminatedTraceCount": 20,
+      "registeredTraceCount": 25,
+      "manifestRegisteredTraceCount": 25,
+      "observedTraceCount": 25,
+      "terminatedTraceCount": 24,
       "runningTraceCount": 0,
       "interruptedNonterminalTraceCount": 1,
       "allAgentTerminalsObserved": false,
       "modelRequests": {
-        "started": 347,
-        "completed": 333,
-        "failed": 14,
+        "started": 418,
+        "completed": 401,
+        "failed": 17,
         "open": 0,
         "conflictingTerminal": 0,
         "terminalWithoutStarted": 0,
@@ -2817,7 +2997,7 @@
       },
       "pendingCoverageTraceIds": [],
       "pendingTraceCount": 0,
-      "usageScope": "Observed deduplicated completed ordinary usage in twenty-one included traces. Failed/compact/cache-write usage and historical R4 orphan prevent complete run/billing totals; later registrations excluded.",
+      "usageScope": "Observed deduplicated completed ordinary usage in twenty-five traces. Failed/compact/cache-write usage and historical R4 orphan prevent complete billing/task totals.",
       "fullRunUsage": null,
       "pendingStatusSource": "Fresh manifest binding; uncollected progress never represented as zero."
     },
@@ -2842,15 +3022,19 @@
       "trace_92894072-0e18-4fa8-837a-62a3d5db6157",
       "trace_592c19f7-7d09-46bc-9c69-d85633d47b01",
       "trace_ae66ff58-f52b-4d91-b130-20be35d665cf",
-      "trace_3bd65242-cf5d-416e-8570-2c2a4d038ad4"
+      "trace_3bd65242-cf5d-416e-8570-2c2a4d038ad4",
+      "trace_21be29bc-15d5-4568-b2d5-6667863081f5",
+      "trace_1b419614-c482-41f6-8bf0-23a44a6e245c",
+      "trace_5aec76c0-7b35-4b52-b02c-bcd16152d35c",
+      "trace_e2ed1f3b-a769-4a30-a2eb-c89b76f7d414"
     ],
     "historicalInterruptedNonterminalTraceIds": [
       "trace_52d11151-657d-4a86-8e11-ae94476c9f39"
     ],
     "historicalOpenToolCount": 1,
     "historicalOutstandingPermissionRequestCount": 1,
-    "currentManifestInterventionsAfterSnapshot": 48,
-    "currentManifestInterventionsAfterSnapshotScope": "I48 generic Move/fake runtime maintenance is outside the frozen47-intervention cost snapshot; source/tests do not invent model usage"
+    "currentManifestInterventionsAfterSnapshot": 58,
+    "currentManifestInterventionsAfterSnapshotScope": "Actual registered interventions retained; later changes are outside this frozen cost snapshot"
   },
   "closure": {
     "localResult": "unverified",
@@ -3525,6 +3709,925 @@
         "currentManifestInterventionsAfterSnapshot": 48,
         "currentManifestInterventionsAfterSnapshotScope": "Most recent cost snapshot may precede I48 generic maintenance; no token or human counts invented"
       }
+    },
+    {
+      "capturedAt": "2026-10-03T12:41:59.979Z",
+      "cost": {
+        "completedTurnUsageOnly": true,
+        "rawUsageCoverageRef": "cost-summary.json",
+        "observedRequestEventName": "model.turn.started",
+        "requestIdentityCoverageRef": "cost-summary.json",
+        "startedModelRequests": 347,
+        "failedModelRequests": 14,
+        "unterminatedModelRequests": 0,
+        "modelInputTokens": 10989902,
+        "modelOutputTokens": 207496,
+        "cacheReadTokens": 30649152,
+        "cacheWriteTokens": null,
+        "missingUsageEvents": 14,
+        "completedModelRequests": 333,
+        "toolCalls": 330,
+        "requestedToolCalls": null,
+        "executedToolCalls": 329,
+        "rejectedOrDeferredToolCalls": 0,
+        "reworkCount": null,
+        "targetedParameterRetryCount": 19,
+        "codexInterventionCount": 41,
+        "humanInterventionCount": 6,
+        "wallTimeMs": null,
+        "usageFieldCoverage": [
+          {
+            "field": "input_tokens",
+            "observedSubtotal": 10989902,
+            "coveredCompletedEvents": 333,
+            "missingCompletedEvents": 0,
+            "providerFieldUnavailable": null,
+            "completeTotal": 10989902
+          },
+          {
+            "field": "output_tokens",
+            "observedSubtotal": 207496,
+            "coveredCompletedEvents": 333,
+            "missingCompletedEvents": 0,
+            "providerFieldUnavailable": null,
+            "completeTotal": 207496
+          },
+          {
+            "field": "cache_read_input_tokens",
+            "observedSubtotal": 30649152,
+            "coveredCompletedEvents": 333,
+            "missingCompletedEvents": 0,
+            "providerFieldUnavailable": null,
+            "completeTotal": 30649152
+          },
+          {
+            "field": "cache_creation_input_tokens",
+            "observedSubtotal": 0,
+            "coveredCompletedEvents": 0,
+            "missingCompletedEvents": 333,
+            "providerFieldUnavailable": null,
+            "completeTotal": null
+          }
+        ],
+        "usageFieldCoverageRecordShape": {
+          "field": null,
+          "observedSubtotal": null,
+          "coveredCompletedEvents": null,
+          "missingCompletedEvents": null,
+          "providerFieldUnavailable": null,
+          "completeTotal": null
+        },
+        "engineReportedCumulativeUsageRef": "cost-summary.json",
+        "summaryRef": "cost-summary.json",
+        "comparableFullTaskBaselineExists": false,
+        "fullTaskSavingsClaim": null,
+        "snapshotCollectedAt": "2026-10-03T12:13:54.172Z",
+        "snapshotObservedThrough": "2026-10-03T12:10:21.356Z",
+        "snapshotKind": "aggregate_with_historical_interrupted_nonterminal_and_T03_R4_interrupted_R5_checkpoint_observer_overrun",
+        "fullRunUsage": null,
+        "backendRoundTrips": null,
+        "missingUsageEventsDefinition": "Open or failed model requests plus completed events without any observed token field; missing cache-write is per-field coverage",
+        "toolCounterScope": "Execution attempts and terminal executed flag describe the runtime tool layer, not backend round trips",
+        "usageCounterScope": "Observed deduplicated completed ordinary usage in twenty-one included traces. Failed/compact/cache-write usage and historical R4 orphan prevent complete run/billing totals; later registrations excluded.",
+        "interventionCounterScope": "All registered independent instructions and maintenance actions, counted by unique intervention.id; related replies are consolidated, and source tests, message fragments or status-only questions do not add counts",
+        "modelTargetedInputRecoveryRequestedEvents": 19,
+        "nativeRunWallTimeMs": null,
+        "agentTerminalObserved": false,
+        "agentTerminalAt": null,
+        "nativeRunStatus": "scoped_runs_include_historical_maintenance_interrupted_orphan_and_latest_codex_observer_stop",
+        "modelInFlightClosed": true,
+        "toolInFlightClosed": false,
+        "nativeRunWallTimeScope": "Individual native-run elapsed time is in cost-summary.perTrace; no aggregate full-task duration is inferred",
+        "perTraceCostRef": "cost-summary.json#perTrace",
+        "aggregateCoverageRef": "cost-summary.json#aggregateCoverage",
+        "permissionCoverageRef": "cost-summary.json#perTrace",
+        "interventionCoverageRef": "cost-summary.json#interventionCounts",
+        "latestNativeRunStatus": "completed",
+        "latestNativeRunEndedAt": "2026-10-03T12:10:21.356Z",
+        "latestRunUiErrorLabel": null,
+        "latestRunBatchCheckpointObserved": true,
+        "latestRunStatusEvidenceRef": "cost-summary.json#perTrace",
+        "permissionCounterScope": "Native requested/resolved identity counts are separate from UI error labels; digest decisions are not decoded",
+        "compactionCompletions": 36,
+        "modelProxyRequests": 382,
+        "latestRunObserverPolicyRef": "cost-summary.json#perTrace",
+        "latestRunCompactionUsage": null,
+        "latestNativeRunStatusScope": "Latest included terminal is R5 native batch_checkpoint; historical R4 orphan remains open and all-task completion is false",
+        "latestIncludedTraceId": "trace_3bd65242-cf5d-416e-8570-2c2a4d038ad4",
+        "traceIds": [
+          "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
+          "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
+          "trace_e7e2eb47-78f3-4ab8-a061-7012d4968b46",
+          "trace_ad1e4a26-d78c-4754-8518-df6fb8af03bd",
+          "trace_52d11151-657d-4a86-8e11-ae94476c9f39",
+          "trace_e6c3a191-684d-4a67-a0a9-b8802e8796e1",
+          "trace_c564780f-06c7-4b2a-95d4-3a755bc36476",
+          "trace_544f566a-0003-4d17-85f7-66dbaad6e2a4",
+          "trace_5224c55a-2f5b-459a-92e1-2e55434c0f76",
+          "trace_f9e34d84-69dc-4a3d-ba93-474823a07a06",
+          "trace_6c771f6a-120b-43be-9c18-87370c94978c",
+          "trace_dfee7973-3d04-4746-ac9e-e8915cd2dcef",
+          "trace_b05a7607-7320-4a5b-8f3b-a8ae43e2549b",
+          "trace_3edeef82-cb80-4a44-9ad4-de83965c3ac9",
+          "trace_e1dcc8a9-aea0-4570-8a81-692ed5239ede",
+          "trace_518fdeb9-1b5f-41bf-a7c8-8aea743779ed",
+          "trace_43f2e649-749e-413f-8e65-0eaddfad4379",
+          "trace_92894072-0e18-4fa8-837a-62a3d5db6157",
+          "trace_592c19f7-7d09-46bc-9c69-d85633d47b01",
+          "trace_ae66ff58-f52b-4d91-b130-20be35d665cf",
+          "trace_3bd65242-cf5d-416e-8570-2c2a4d038ad4"
+        ],
+        "registeredManifestTraceCount": 23,
+        "pendingCoverage": [
+          {
+            "traceId": "trace_21be29bc-15d5-4568-b2d5-6667863081f5",
+            "status": "registered-running-not-collected",
+            "usage": null,
+            "reason": "Current R6 outside historical21 trace snapshot"
+          },
+          {
+            "traceId": "trace_1b419614-c482-41f6-8bf0-23a44a6e245c",
+            "status": "registered-running-not-collected",
+            "usage": null,
+            "reason": "Current R7 outside historical cost snapshot"
+          }
+        ],
+        "pendingCoverageRef": "cost-summary.json#pendingCoverage",
+        "summarySha256": "78d240f66e32d1c72f3d288798f20f9a475ff8837f4fe15ad8f1f9170ec8ffa3",
+        "interventionCounts": {
+          "unique": 47,
+          "Codex": 41,
+          "human": 6
+        },
+        "latestUncollectedTraceId": "trace_1b419614-c482-41f6-8bf0-23a44a6e245c",
+        "cacheCreationTokens": null,
+        "toolSucceededCalls": 303,
+        "toolFailedCalls": 26,
+        "unterminatedToolCalls": 1,
+        "targetedParameterRetryCountDefinition": "Native tool.input.recovery_requested metadata events; not confirmed successful retries or backend calls",
+        "unreportedProviderUsageFields": [
+          {
+            "field": "cache_write_input_tokens",
+            "coveredCompletedEvents": 0,
+            "missingCompletedEvents": 333,
+            "completeTotal": null,
+            "reason": "No provider cache_write_input_tokens in captured ordinary completions. This is not an alias or estimate of cache_creation_input_tokens."
+          }
+        ],
+        "latestRunAgentTerminalObserved": true,
+        "latestRunStopInitiator": "Native runtime batch checkpoint; Codex observer attempted Stop",
+        "latestRunObserverPolicyResult": "failed",
+        "includedTraceCount": 21,
+        "aggregateCoverage": {
+          "registeredTraceCount": 21,
+          "manifestRegisteredTraceCount": 21,
+          "observedTraceCount": 21,
+          "terminatedTraceCount": 20,
+          "runningTraceCount": 0,
+          "interruptedNonterminalTraceCount": 1,
+          "allAgentTerminalsObserved": false,
+          "modelRequests": {
+            "started": 347,
+            "completed": 333,
+            "failed": 14,
+            "open": 0,
+            "conflictingTerminal": 0,
+            "terminalWithoutStarted": 0,
+            "repeatedStateEvents": 0,
+            "completionUsageConflicts": 0,
+            "missingIdentityEvents": {
+              "started": 0,
+              "completed": 0,
+              "failed": 0
+            },
+            "completedEventsWithoutUsage": 0
+          },
+          "pendingCoverageTraceIds": [],
+          "pendingTraceCount": 0,
+          "usageScope": "Observed deduplicated completed ordinary usage in twenty-one included traces. Failed/compact/cache-write usage and historical R4 orphan prevent complete run/billing totals; later registrations excluded.",
+          "fullRunUsage": null,
+          "pendingStatusSource": "Fresh manifest binding; uncollected progress never represented as zero."
+        },
+        "collectedTraceIds": [
+          "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
+          "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
+          "trace_e7e2eb47-78f3-4ab8-a061-7012d4968b46",
+          "trace_ad1e4a26-d78c-4754-8518-df6fb8af03bd",
+          "trace_52d11151-657d-4a86-8e11-ae94476c9f39",
+          "trace_e6c3a191-684d-4a67-a0a9-b8802e8796e1",
+          "trace_c564780f-06c7-4b2a-95d4-3a755bc36476",
+          "trace_544f566a-0003-4d17-85f7-66dbaad6e2a4",
+          "trace_5224c55a-2f5b-459a-92e1-2e55434c0f76",
+          "trace_f9e34d84-69dc-4a3d-ba93-474823a07a06",
+          "trace_6c771f6a-120b-43be-9c18-87370c94978c",
+          "trace_dfee7973-3d04-4746-ac9e-e8915cd2dcef",
+          "trace_b05a7607-7320-4a5b-8f3b-a8ae43e2549b",
+          "trace_3edeef82-cb80-4a44-9ad4-de83965c3ac9",
+          "trace_e1dcc8a9-aea0-4570-8a81-692ed5239ede",
+          "trace_518fdeb9-1b5f-41bf-a7c8-8aea743779ed",
+          "trace_43f2e649-749e-413f-8e65-0eaddfad4379",
+          "trace_92894072-0e18-4fa8-837a-62a3d5db6157",
+          "trace_592c19f7-7d09-46bc-9c69-d85633d47b01",
+          "trace_ae66ff58-f52b-4d91-b130-20be35d665cf",
+          "trace_3bd65242-cf5d-416e-8570-2c2a4d038ad4"
+        ],
+        "historicalInterruptedNonterminalTraceIds": [
+          "trace_52d11151-657d-4a86-8e11-ae94476c9f39"
+        ],
+        "historicalOpenToolCount": 1,
+        "historicalOutstandingPermissionRequestCount": 1,
+        "currentManifestInterventionsAfterSnapshot": 51,
+        "currentManifestInterventionsAfterSnapshotScope": "I48 generic maintenance and I49 native scope registration are outside frozen47-intervention cost21 snapshot"
+      }
+    },
+    {
+      "capturedAt": "2026-10-03T12:51:38.733Z",
+      "cost": {
+        "completedTurnUsageOnly": true,
+        "rawUsageCoverageRef": "cost-summary.json",
+        "observedRequestEventName": "model.turn.started",
+        "requestIdentityCoverageRef": "cost-summary.json",
+        "startedModelRequests": 366,
+        "failedModelRequests": 15,
+        "unterminatedModelRequests": 0,
+        "modelInputTokens": 11852881,
+        "modelOutputTokens": 210918,
+        "cacheReadTokens": 32421184,
+        "cacheWriteTokens": null,
+        "missingUsageEvents": 15,
+        "completedModelRequests": 351,
+        "toolCalls": 346,
+        "requestedToolCalls": null,
+        "executedToolCalls": 345,
+        "rejectedOrDeferredToolCalls": 0,
+        "reworkCount": null,
+        "targetedParameterRetryCount": 21,
+        "codexInterventionCount": 45,
+        "humanInterventionCount": 6,
+        "wallTimeMs": null,
+        "usageFieldCoverage": [
+          {
+            "field": "input_tokens",
+            "observedSubtotal": 11852881,
+            "coveredCompletedEvents": 351,
+            "missingCompletedEvents": 0,
+            "providerFieldUnavailable": null,
+            "completeTotal": 11852881
+          },
+          {
+            "field": "output_tokens",
+            "observedSubtotal": 210918,
+            "coveredCompletedEvents": 351,
+            "missingCompletedEvents": 0,
+            "providerFieldUnavailable": null,
+            "completeTotal": 210918
+          },
+          {
+            "field": "cache_read_input_tokens",
+            "observedSubtotal": 32421184,
+            "coveredCompletedEvents": 351,
+            "missingCompletedEvents": 0,
+            "providerFieldUnavailable": null,
+            "completeTotal": 32421184
+          },
+          {
+            "field": "cache_creation_input_tokens",
+            "observedSubtotal": 0,
+            "coveredCompletedEvents": 0,
+            "missingCompletedEvents": 351,
+            "providerFieldUnavailable": null,
+            "completeTotal": null
+          }
+        ],
+        "usageFieldCoverageRecordShape": {
+          "field": null,
+          "observedSubtotal": null,
+          "coveredCompletedEvents": null,
+          "missingCompletedEvents": null,
+          "providerFieldUnavailable": null,
+          "completeTotal": null
+        },
+        "engineReportedCumulativeUsageRef": "cost-summary.json",
+        "summaryRef": "cost-summary.json",
+        "comparableFullTaskBaselineExists": false,
+        "fullTaskSavingsClaim": null,
+        "snapshotCollectedAt": "2026-10-03T12:40:53.364Z",
+        "snapshotObservedThrough": "2026-10-03T12:37:00.140Z",
+        "snapshotKind": "aggregate_with_historical_interrupted_nonterminal_and_T03_R6_codex_stop",
+        "fullRunUsage": null,
+        "backendRoundTrips": null,
+        "missingUsageEventsDefinition": "Open or failed model requests plus completed events without any observed token field; missing cache-write is per-field coverage",
+        "toolCounterScope": "Execution attempts and terminal executed flag describe the runtime tool layer, not backend round trips",
+        "usageCounterScope": "Observed deduplicated completed ordinary usage in twenty-two traces. Failed/compact/cache-write usage and historical R4 orphan prevent complete billing/task totals.",
+        "interventionCounterScope": "All registered independent instructions and maintenance actions, counted by unique intervention.id; related replies are consolidated, and source tests, message fragments or status-only questions do not add counts",
+        "modelTargetedInputRecoveryRequestedEvents": 21,
+        "nativeRunWallTimeMs": null,
+        "agentTerminalObserved": false,
+        "agentTerminalAt": null,
+        "nativeRunStatus": "scoped_runs_include_historical_maintenance_interrupted_orphan_and_latest_codex_observer_stop",
+        "modelInFlightClosed": true,
+        "toolInFlightClosed": false,
+        "nativeRunWallTimeScope": "Individual native-run elapsed time is in cost-summary.perTrace; no aggregate full-task duration is inferred",
+        "perTraceCostRef": "cost-summary.json#perTrace",
+        "aggregateCoverageRef": "cost-summary.json#aggregateCoverage",
+        "permissionCoverageRef": "cost-summary.json#perTrace",
+        "interventionCoverageRef": "cost-summary.json#interventionCounts",
+        "latestNativeRunStatus": "aborted",
+        "latestNativeRunEndedAt": "2026-10-03T12:37:00.049Z",
+        "latestRunUiErrorLabel": null,
+        "latestRunBatchCheckpointObserved": false,
+        "latestRunStatusEvidenceRef": "cost-summary.json#perTrace",
+        "permissionCounterScope": "Native requested/resolved identity counts are separate from UI error labels; digest decisions are not decoded",
+        "compactionCompletions": 37,
+        "modelProxyRequests": 402,
+        "latestRunObserverPolicyRef": "cost-summary.json#perTrace",
+        "latestRunCompactionUsage": null,
+        "latestNativeRunStatusScope": "Latest included native terminal; any registered later run is pending unknown and historical orphan remains open",
+        "latestIncludedTraceId": "trace_21be29bc-15d5-4568-b2d5-6667863081f5",
+        "traceIds": [
+          "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
+          "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
+          "trace_e7e2eb47-78f3-4ab8-a061-7012d4968b46",
+          "trace_ad1e4a26-d78c-4754-8518-df6fb8af03bd",
+          "trace_52d11151-657d-4a86-8e11-ae94476c9f39",
+          "trace_e6c3a191-684d-4a67-a0a9-b8802e8796e1",
+          "trace_c564780f-06c7-4b2a-95d4-3a755bc36476",
+          "trace_544f566a-0003-4d17-85f7-66dbaad6e2a4",
+          "trace_5224c55a-2f5b-459a-92e1-2e55434c0f76",
+          "trace_f9e34d84-69dc-4a3d-ba93-474823a07a06",
+          "trace_6c771f6a-120b-43be-9c18-87370c94978c",
+          "trace_dfee7973-3d04-4746-ac9e-e8915cd2dcef",
+          "trace_b05a7607-7320-4a5b-8f3b-a8ae43e2549b",
+          "trace_3edeef82-cb80-4a44-9ad4-de83965c3ac9",
+          "trace_e1dcc8a9-aea0-4570-8a81-692ed5239ede",
+          "trace_518fdeb9-1b5f-41bf-a7c8-8aea743779ed",
+          "trace_43f2e649-749e-413f-8e65-0eaddfad4379",
+          "trace_92894072-0e18-4fa8-837a-62a3d5db6157",
+          "trace_592c19f7-7d09-46bc-9c69-d85633d47b01",
+          "trace_ae66ff58-f52b-4d91-b130-20be35d665cf",
+          "trace_3bd65242-cf5d-416e-8570-2c2a4d038ad4",
+          "trace_21be29bc-15d5-4568-b2d5-6667863081f5"
+        ],
+        "registeredManifestTraceCount": 23,
+        "pendingCoverage": [
+          {
+            "traceId": "trace_1b419614-c482-41f6-8bf0-23a44a6e245c",
+            "status": "registered_trace_awaiting_metadata_collection",
+            "coverage": "pending",
+            "ordinaryModelUsage": null,
+            "hostToolExecutions": null,
+            "source": "Fresh manifest binding; uncollected progress not sampled",
+            "reason": "Uncollected cost remains unknown, never zero."
+          }
+        ],
+        "pendingCoverageRef": "cost-summary.json#pendingCoverage",
+        "summarySha256": "ccfd630eda29b95abd3947597260b3959280ce22c628aa74d27ed3bfb0dd1b7b",
+        "interventionCounts": {
+          "unique": 51,
+          "Codex": 45,
+          "human": 6
+        },
+        "latestUncollectedTraceId": "trace_1b419614-c482-41f6-8bf0-23a44a6e245c",
+        "cacheCreationTokens": null,
+        "toolSucceededCalls": 318,
+        "toolFailedCalls": 27,
+        "unterminatedToolCalls": 1,
+        "targetedParameterRetryCountDefinition": "Native tool.input.recovery_requested metadata events; not confirmed successful retries or backend calls",
+        "unreportedProviderUsageFields": [
+          {
+            "field": "cache_write_input_tokens",
+            "coveredCompletedEvents": 0,
+            "missingCompletedEvents": 351,
+            "completeTotal": null,
+            "reason": "No provider cache_write_input_tokens in captured ordinary completions. This is not an alias or estimate of cache_creation_input_tokens."
+          }
+        ],
+        "latestRunAgentTerminalObserved": true,
+        "latestRunStopInitiator": "Codex",
+        "latestRunObserverPolicyResult": "Recorded actual completed/request limit and early-stop delay; see native perTrace stopObservation",
+        "includedTraceCount": 22,
+        "aggregateCoverage": {
+          "registeredTraceCount": 22,
+          "manifestRegisteredTraceCount": 23,
+          "observedTraceCount": 22,
+          "terminatedTraceCount": 21,
+          "runningTraceCount": null,
+          "interruptedNonterminalTraceCount": 1,
+          "allAgentTerminalsObserved": false,
+          "modelRequests": {
+            "started": 366,
+            "completed": 351,
+            "failed": 15,
+            "open": 0,
+            "conflictingTerminal": 0,
+            "terminalWithoutStarted": 0,
+            "repeatedStateEvents": 0,
+            "completionUsageConflicts": 0,
+            "missingIdentityEvents": {
+              "started": 0,
+              "completed": 0,
+              "failed": 0
+            },
+            "completedEventsWithoutUsage": 0
+          },
+          "pendingCoverageTraceIds": [
+            "trace_1b419614-c482-41f6-8bf0-23a44a6e245c"
+          ],
+          "pendingTraceCount": 1,
+          "usageScope": "Observed deduplicated completed ordinary usage in twenty-two traces. Failed/compact/cache-write usage and historical R4 orphan prevent complete billing/task totals.",
+          "fullRunUsage": null,
+          "pendingStatusSource": "Fresh manifest binding; uncollected progress never represented as zero."
+        },
+        "collectedTraceIds": [
+          "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
+          "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
+          "trace_e7e2eb47-78f3-4ab8-a061-7012d4968b46",
+          "trace_ad1e4a26-d78c-4754-8518-df6fb8af03bd",
+          "trace_52d11151-657d-4a86-8e11-ae94476c9f39",
+          "trace_e6c3a191-684d-4a67-a0a9-b8802e8796e1",
+          "trace_c564780f-06c7-4b2a-95d4-3a755bc36476",
+          "trace_544f566a-0003-4d17-85f7-66dbaad6e2a4",
+          "trace_5224c55a-2f5b-459a-92e1-2e55434c0f76",
+          "trace_f9e34d84-69dc-4a3d-ba93-474823a07a06",
+          "trace_6c771f6a-120b-43be-9c18-87370c94978c",
+          "trace_dfee7973-3d04-4746-ac9e-e8915cd2dcef",
+          "trace_b05a7607-7320-4a5b-8f3b-a8ae43e2549b",
+          "trace_3edeef82-cb80-4a44-9ad4-de83965c3ac9",
+          "trace_e1dcc8a9-aea0-4570-8a81-692ed5239ede",
+          "trace_518fdeb9-1b5f-41bf-a7c8-8aea743779ed",
+          "trace_43f2e649-749e-413f-8e65-0eaddfad4379",
+          "trace_92894072-0e18-4fa8-837a-62a3d5db6157",
+          "trace_592c19f7-7d09-46bc-9c69-d85633d47b01",
+          "trace_ae66ff58-f52b-4d91-b130-20be35d665cf",
+          "trace_3bd65242-cf5d-416e-8570-2c2a4d038ad4",
+          "trace_21be29bc-15d5-4568-b2d5-6667863081f5"
+        ],
+        "historicalInterruptedNonterminalTraceIds": [
+          "trace_52d11151-657d-4a86-8e11-ae94476c9f39"
+        ],
+        "historicalOpenToolCount": 1,
+        "historicalOutstandingPermissionRequestCount": 1,
+        "currentManifestInterventionsAfterSnapshot": 53,
+        "currentManifestInterventionsAfterSnapshotScope": "Actual registered interventions retained; later changes are outside this frozen cost snapshot"
+      }
+    },
+    {
+      "capturedAt": "2026-10-03T13:11:26.893Z",
+      "cost": {
+        "completedTurnUsageOnly": true,
+        "rawUsageCoverageRef": "cost-summary.json",
+        "observedRequestEventName": "model.turn.started",
+        "requestIdentityCoverageRef": "cost-summary.json",
+        "startedModelRequests": 372,
+        "failedModelRequests": 16,
+        "unterminatedModelRequests": 0,
+        "modelInputTokens": 12105018,
+        "modelOutputTokens": 221784,
+        "cacheReadTokens": 32781440,
+        "cacheWriteTokens": null,
+        "missingUsageEvents": 16,
+        "completedModelRequests": 356,
+        "toolCalls": 349,
+        "requestedToolCalls": null,
+        "executedToolCalls": 348,
+        "rejectedOrDeferredToolCalls": 0,
+        "reworkCount": null,
+        "targetedParameterRetryCount": 22,
+        "codexInterventionCount": 47,
+        "humanInterventionCount": 6,
+        "wallTimeMs": null,
+        "usageFieldCoverage": [
+          {
+            "field": "input_tokens",
+            "observedSubtotal": 12105018,
+            "coveredCompletedEvents": 356,
+            "missingCompletedEvents": 0,
+            "providerFieldUnavailable": null,
+            "completeTotal": 12105018
+          },
+          {
+            "field": "output_tokens",
+            "observedSubtotal": 221784,
+            "coveredCompletedEvents": 356,
+            "missingCompletedEvents": 0,
+            "providerFieldUnavailable": null,
+            "completeTotal": 221784
+          },
+          {
+            "field": "cache_read_input_tokens",
+            "observedSubtotal": 32781440,
+            "coveredCompletedEvents": 356,
+            "missingCompletedEvents": 0,
+            "providerFieldUnavailable": null,
+            "completeTotal": 32781440
+          },
+          {
+            "field": "cache_creation_input_tokens",
+            "observedSubtotal": 0,
+            "coveredCompletedEvents": 0,
+            "missingCompletedEvents": 356,
+            "providerFieldUnavailable": null,
+            "completeTotal": null
+          }
+        ],
+        "usageFieldCoverageRecordShape": {
+          "field": null,
+          "observedSubtotal": null,
+          "coveredCompletedEvents": null,
+          "missingCompletedEvents": null,
+          "providerFieldUnavailable": null,
+          "completeTotal": null
+        },
+        "engineReportedCumulativeUsageRef": "cost-summary.json",
+        "summaryRef": "cost-summary.json",
+        "comparableFullTaskBaselineExists": false,
+        "fullTaskSavingsClaim": null,
+        "snapshotCollectedAt": "2026-10-03T12:50:42.605Z",
+        "snapshotObservedThrough": "2026-10-03T12:45:26.683Z",
+        "snapshotKind": "aggregate_with_historical_interrupted_nonterminal_and_T03_R7_codex_stop",
+        "fullRunUsage": null,
+        "backendRoundTrips": null,
+        "missingUsageEventsDefinition": "Open or failed model requests plus completed events without any observed token field; missing cache-write is per-field coverage",
+        "toolCounterScope": "Execution attempts and terminal executed flag describe the runtime tool layer, not backend round trips",
+        "usageCounterScope": "Observed deduplicated completed ordinary usage in twenty-three traces. Failed/compact/cache-write usage and historical R4 orphan prevent complete billing/task totals.",
+        "interventionCounterScope": "All registered independent instructions and maintenance actions, counted by unique intervention.id; related replies are consolidated, and source tests, message fragments or status-only questions do not add counts",
+        "modelTargetedInputRecoveryRequestedEvents": 22,
+        "nativeRunWallTimeMs": null,
+        "agentTerminalObserved": false,
+        "agentTerminalAt": null,
+        "nativeRunStatus": "scoped_runs_include_historical_maintenance_interrupted_orphan_and_latest_codex_observer_stop",
+        "modelInFlightClosed": true,
+        "toolInFlightClosed": false,
+        "nativeRunWallTimeScope": "Individual native-run elapsed time is in cost-summary.perTrace; no aggregate full-task duration is inferred",
+        "perTraceCostRef": "cost-summary.json#perTrace",
+        "aggregateCoverageRef": "cost-summary.json#aggregateCoverage",
+        "permissionCoverageRef": "cost-summary.json#perTrace",
+        "interventionCoverageRef": "cost-summary.json#interventionCounts",
+        "latestNativeRunStatus": "aborted",
+        "latestNativeRunEndedAt": "2026-10-03T12:45:26.189Z",
+        "latestRunUiErrorLabel": null,
+        "latestRunBatchCheckpointObserved": false,
+        "latestRunStatusEvidenceRef": "cost-summary.json#perTrace",
+        "permissionCounterScope": "Native requested/resolved identity counts are separate from UI error labels; digest decisions are not decoded",
+        "compactionCompletions": 37,
+        "modelProxyRequests": 408,
+        "latestRunObserverPolicyRef": "cost-summary.json#perTrace",
+        "latestRunCompactionUsage": null,
+        "latestNativeRunStatusScope": "Latest included native terminal; any registered later run is pending unknown and historical orphan remains open",
+        "latestIncludedTraceId": "trace_1b419614-c482-41f6-8bf0-23a44a6e245c",
+        "traceIds": [
+          "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
+          "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
+          "trace_e7e2eb47-78f3-4ab8-a061-7012d4968b46",
+          "trace_ad1e4a26-d78c-4754-8518-df6fb8af03bd",
+          "trace_52d11151-657d-4a86-8e11-ae94476c9f39",
+          "trace_e6c3a191-684d-4a67-a0a9-b8802e8796e1",
+          "trace_c564780f-06c7-4b2a-95d4-3a755bc36476",
+          "trace_544f566a-0003-4d17-85f7-66dbaad6e2a4",
+          "trace_5224c55a-2f5b-459a-92e1-2e55434c0f76",
+          "trace_f9e34d84-69dc-4a3d-ba93-474823a07a06",
+          "trace_6c771f6a-120b-43be-9c18-87370c94978c",
+          "trace_dfee7973-3d04-4746-ac9e-e8915cd2dcef",
+          "trace_b05a7607-7320-4a5b-8f3b-a8ae43e2549b",
+          "trace_3edeef82-cb80-4a44-9ad4-de83965c3ac9",
+          "trace_e1dcc8a9-aea0-4570-8a81-692ed5239ede",
+          "trace_518fdeb9-1b5f-41bf-a7c8-8aea743779ed",
+          "trace_43f2e649-749e-413f-8e65-0eaddfad4379",
+          "trace_92894072-0e18-4fa8-837a-62a3d5db6157",
+          "trace_592c19f7-7d09-46bc-9c69-d85633d47b01",
+          "trace_ae66ff58-f52b-4d91-b130-20be35d665cf",
+          "trace_3bd65242-cf5d-416e-8570-2c2a4d038ad4",
+          "trace_21be29bc-15d5-4568-b2d5-6667863081f5",
+          "trace_1b419614-c482-41f6-8bf0-23a44a6e245c"
+        ],
+        "registeredManifestTraceCount": 24,
+        "pendingCoverage": [
+          {
+            "traceId": "trace_5aec76c0-7b35-4b52-b02c-bcd16152d35c",
+            "status": "registered-running-not-collected",
+            "usage": null,
+            "reason": "Current native batch outside latest terminal cost snapshot"
+          }
+        ],
+        "pendingCoverageRef": "cost-summary.json#pendingCoverage",
+        "summarySha256": "7601dc6d58e2885b21181a4e7e1bed78104dc0ab28bb2ff2c53b5415de104bf8",
+        "interventionCounts": {
+          "unique": 53,
+          "Codex": 47,
+          "human": 6
+        },
+        "latestUncollectedTraceId": "trace_5aec76c0-7b35-4b52-b02c-bcd16152d35c",
+        "cacheCreationTokens": null,
+        "toolSucceededCalls": 321,
+        "toolFailedCalls": 27,
+        "unterminatedToolCalls": 1,
+        "targetedParameterRetryCountDefinition": "Native tool.input.recovery_requested metadata events; not confirmed successful retries or backend calls",
+        "unreportedProviderUsageFields": [
+          {
+            "field": "cache_write_input_tokens",
+            "coveredCompletedEvents": 0,
+            "missingCompletedEvents": 356,
+            "completeTotal": null,
+            "reason": "No provider cache_write_input_tokens in captured ordinary completions. This is not an alias or estimate of cache_creation_input_tokens."
+          }
+        ],
+        "latestRunAgentTerminalObserved": true,
+        "latestRunStopInitiator": "Codex",
+        "latestRunObserverPolicyResult": "Recorded actual completed/request limit and early-stop delay; see native perTrace stopObservation",
+        "includedTraceCount": 23,
+        "aggregateCoverage": {
+          "registeredTraceCount": 23,
+          "manifestRegisteredTraceCount": 23,
+          "observedTraceCount": 23,
+          "terminatedTraceCount": 22,
+          "runningTraceCount": 0,
+          "interruptedNonterminalTraceCount": 1,
+          "allAgentTerminalsObserved": false,
+          "modelRequests": {
+            "started": 372,
+            "completed": 356,
+            "failed": 16,
+            "open": 0,
+            "conflictingTerminal": 0,
+            "terminalWithoutStarted": 0,
+            "repeatedStateEvents": 0,
+            "completionUsageConflicts": 0,
+            "missingIdentityEvents": {
+              "started": 0,
+              "completed": 0,
+              "failed": 0
+            },
+            "completedEventsWithoutUsage": 0
+          },
+          "pendingCoverageTraceIds": [],
+          "pendingTraceCount": 0,
+          "usageScope": "Observed deduplicated completed ordinary usage in twenty-three traces. Failed/compact/cache-write usage and historical R4 orphan prevent complete billing/task totals.",
+          "fullRunUsage": null,
+          "pendingStatusSource": "Fresh manifest binding; uncollected progress never represented as zero."
+        },
+        "collectedTraceIds": [
+          "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
+          "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
+          "trace_e7e2eb47-78f3-4ab8-a061-7012d4968b46",
+          "trace_ad1e4a26-d78c-4754-8518-df6fb8af03bd",
+          "trace_52d11151-657d-4a86-8e11-ae94476c9f39",
+          "trace_e6c3a191-684d-4a67-a0a9-b8802e8796e1",
+          "trace_c564780f-06c7-4b2a-95d4-3a755bc36476",
+          "trace_544f566a-0003-4d17-85f7-66dbaad6e2a4",
+          "trace_5224c55a-2f5b-459a-92e1-2e55434c0f76",
+          "trace_f9e34d84-69dc-4a3d-ba93-474823a07a06",
+          "trace_6c771f6a-120b-43be-9c18-87370c94978c",
+          "trace_dfee7973-3d04-4746-ac9e-e8915cd2dcef",
+          "trace_b05a7607-7320-4a5b-8f3b-a8ae43e2549b",
+          "trace_3edeef82-cb80-4a44-9ad4-de83965c3ac9",
+          "trace_e1dcc8a9-aea0-4570-8a81-692ed5239ede",
+          "trace_518fdeb9-1b5f-41bf-a7c8-8aea743779ed",
+          "trace_43f2e649-749e-413f-8e65-0eaddfad4379",
+          "trace_92894072-0e18-4fa8-837a-62a3d5db6157",
+          "trace_592c19f7-7d09-46bc-9c69-d85633d47b01",
+          "trace_ae66ff58-f52b-4d91-b130-20be35d665cf",
+          "trace_3bd65242-cf5d-416e-8570-2c2a4d038ad4",
+          "trace_21be29bc-15d5-4568-b2d5-6667863081f5",
+          "trace_1b419614-c482-41f6-8bf0-23a44a6e245c"
+        ],
+        "historicalInterruptedNonterminalTraceIds": [
+          "trace_52d11151-657d-4a86-8e11-ae94476c9f39"
+        ],
+        "historicalOpenToolCount": 1,
+        "historicalOutstandingPermissionRequestCount": 1,
+        "currentManifestInterventionsAfterSnapshot": 55,
+        "currentManifestInterventionsAfterSnapshotScope": "Latest cost23 snapshot53interventions; I54 offline generic repair is outside that snapshot and does not invent model usage"
+      }
+    },
+    {
+      "capturedAt": "2026-10-03T13:21:05.196Z",
+      "cost": {
+        "completedTurnUsageOnly": true,
+        "rawUsageCoverageRef": "cost-summary.json",
+        "observedRequestEventName": "model.turn.started",
+        "requestIdentityCoverageRef": "cost-summary.json",
+        "startedModelRequests": 401,
+        "failedModelRequests": 17,
+        "unterminatedModelRequests": 0,
+        "modelInputTokens": 12154158,
+        "modelOutputTokens": 227053,
+        "cacheReadTokens": 36636928,
+        "cacheWriteTokens": null,
+        "missingUsageEvents": 17,
+        "completedModelRequests": 384,
+        "toolCalls": 377,
+        "requestedToolCalls": null,
+        "executedToolCalls": 376,
+        "rejectedOrDeferredToolCalls": 0,
+        "reworkCount": null,
+        "targetedParameterRetryCount": 22,
+        "codexInterventionCount": 49,
+        "humanInterventionCount": 6,
+        "wallTimeMs": null,
+        "usageFieldCoverage": [
+          {
+            "field": "input_tokens",
+            "observedSubtotal": 12154158,
+            "coveredCompletedEvents": 384,
+            "missingCompletedEvents": 0,
+            "providerFieldUnavailable": null,
+            "completeTotal": 12154158
+          },
+          {
+            "field": "output_tokens",
+            "observedSubtotal": 227053,
+            "coveredCompletedEvents": 384,
+            "missingCompletedEvents": 0,
+            "providerFieldUnavailable": null,
+            "completeTotal": 227053
+          },
+          {
+            "field": "cache_read_input_tokens",
+            "observedSubtotal": 36636928,
+            "coveredCompletedEvents": 384,
+            "missingCompletedEvents": 0,
+            "providerFieldUnavailable": null,
+            "completeTotal": 36636928
+          },
+          {
+            "field": "cache_creation_input_tokens",
+            "observedSubtotal": 0,
+            "coveredCompletedEvents": 0,
+            "missingCompletedEvents": 384,
+            "providerFieldUnavailable": null,
+            "completeTotal": null
+          }
+        ],
+        "usageFieldCoverageRecordShape": {
+          "field": null,
+          "observedSubtotal": null,
+          "coveredCompletedEvents": null,
+          "missingCompletedEvents": null,
+          "providerFieldUnavailable": null,
+          "completeTotal": null
+        },
+        "engineReportedCumulativeUsageRef": "cost-summary.json",
+        "summaryRef": "cost-summary.json",
+        "comparableFullTaskBaselineExists": false,
+        "fullTaskSavingsClaim": null,
+        "snapshotCollectedAt": "2026-10-03T13:06:07.280Z",
+        "snapshotObservedThrough": "2026-10-03T12:59:38.444Z",
+        "snapshotKind": "aggregate_with_historical_interrupted_nonterminal_and_B03_R2_codex_stop",
+        "fullRunUsage": null,
+        "backendRoundTrips": null,
+        "missingUsageEventsDefinition": "Open or failed model requests plus completed events without any observed token field; missing cache-write is per-field coverage",
+        "toolCounterScope": "Execution attempts and terminal executed flag describe the runtime tool layer, not backend round trips",
+        "usageCounterScope": "Observed deduplicated completed ordinary usage in twenty-four traces. Failed/compact/cache-write usage and historical R4 orphan prevent complete billing/task totals.",
+        "interventionCounterScope": "All registered independent instructions and maintenance actions, counted by unique intervention.id; related replies are consolidated, and source tests, message fragments or status-only questions do not add counts",
+        "modelTargetedInputRecoveryRequestedEvents": 22,
+        "nativeRunWallTimeMs": null,
+        "agentTerminalObserved": false,
+        "agentTerminalAt": null,
+        "nativeRunStatus": "scoped_runs_include_historical_maintenance_interrupted_orphan_and_latest_codex_observer_stop",
+        "modelInFlightClosed": true,
+        "toolInFlightClosed": false,
+        "nativeRunWallTimeScope": "Individual native-run elapsed time is in cost-summary.perTrace; no aggregate full-task duration is inferred",
+        "perTraceCostRef": "cost-summary.json#perTrace",
+        "aggregateCoverageRef": "cost-summary.json#aggregateCoverage",
+        "permissionCoverageRef": "cost-summary.json#perTrace",
+        "interventionCoverageRef": "cost-summary.json#interventionCounts",
+        "latestNativeRunStatus": "error",
+        "latestNativeRunEndedAt": "2026-10-03T12:59:37.845Z",
+        "latestRunUiErrorLabel": null,
+        "latestRunBatchCheckpointObserved": false,
+        "latestRunStatusEvidenceRef": "cost-summary.json#perTrace",
+        "permissionCounterScope": "Native requested/resolved identity counts are separate from UI error labels; digest decisions are not decoded",
+        "compactionCompletions": 37,
+        "modelProxyRequests": 437,
+        "latestRunObserverPolicyRef": "cost-summary.json#perTrace",
+        "latestRunCompactionUsage": null,
+        "latestNativeRunStatusScope": "Latest included native terminal; any registered later run is pending unknown and historical orphan remains open",
+        "latestIncludedTraceId": "trace_5aec76c0-7b35-4b52-b02c-bcd16152d35c",
+        "traceIds": [
+          "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
+          "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
+          "trace_e7e2eb47-78f3-4ab8-a061-7012d4968b46",
+          "trace_ad1e4a26-d78c-4754-8518-df6fb8af03bd",
+          "trace_52d11151-657d-4a86-8e11-ae94476c9f39",
+          "trace_e6c3a191-684d-4a67-a0a9-b8802e8796e1",
+          "trace_c564780f-06c7-4b2a-95d4-3a755bc36476",
+          "trace_544f566a-0003-4d17-85f7-66dbaad6e2a4",
+          "trace_5224c55a-2f5b-459a-92e1-2e55434c0f76",
+          "trace_f9e34d84-69dc-4a3d-ba93-474823a07a06",
+          "trace_6c771f6a-120b-43be-9c18-87370c94978c",
+          "trace_dfee7973-3d04-4746-ac9e-e8915cd2dcef",
+          "trace_b05a7607-7320-4a5b-8f3b-a8ae43e2549b",
+          "trace_3edeef82-cb80-4a44-9ad4-de83965c3ac9",
+          "trace_e1dcc8a9-aea0-4570-8a81-692ed5239ede",
+          "trace_518fdeb9-1b5f-41bf-a7c8-8aea743779ed",
+          "trace_43f2e649-749e-413f-8e65-0eaddfad4379",
+          "trace_92894072-0e18-4fa8-837a-62a3d5db6157",
+          "trace_592c19f7-7d09-46bc-9c69-d85633d47b01",
+          "trace_ae66ff58-f52b-4d91-b130-20be35d665cf",
+          "trace_3bd65242-cf5d-416e-8570-2c2a4d038ad4",
+          "trace_21be29bc-15d5-4568-b2d5-6667863081f5",
+          "trace_1b419614-c482-41f6-8bf0-23a44a6e245c",
+          "trace_5aec76c0-7b35-4b52-b02c-bcd16152d35c"
+        ],
+        "registeredManifestTraceCount": 25,
+        "pendingCoverage": [
+          {
+            "traceId": "trace_e2ed1f3b-a769-4a30-a2eb-c89b76f7d414",
+            "status": "registered-running-not-collected",
+            "usage": null,
+            "reason": "Current native batch outside latest terminal cost snapshot"
+          }
+        ],
+        "pendingCoverageRef": "cost-summary.json#pendingCoverage",
+        "summarySha256": "76f75653149859bafcf9f195b188981c4226f81b6229b02f9f2a5bc0bd178f58",
+        "interventionCounts": {
+          "unique": 55,
+          "Codex": 49,
+          "human": 6
+        },
+        "latestUncollectedTraceId": "trace_e2ed1f3b-a769-4a30-a2eb-c89b76f7d414",
+        "cacheCreationTokens": null,
+        "toolSucceededCalls": 349,
+        "toolFailedCalls": 27,
+        "unterminatedToolCalls": 1,
+        "targetedParameterRetryCountDefinition": "Native tool.input.recovery_requested metadata events; not confirmed successful retries or backend calls",
+        "unreportedProviderUsageFields": [
+          {
+            "field": "cache_write_input_tokens",
+            "coveredCompletedEvents": 0,
+            "missingCompletedEvents": 384,
+            "completeTotal": null,
+            "reason": "No provider cache_write_input_tokens in captured ordinary completions. This is not an alias or estimate of cache_creation_input_tokens."
+          }
+        ],
+        "latestRunAgentTerminalObserved": true,
+        "latestRunStopInitiator": "Codex",
+        "latestRunObserverPolicyResult": "Recorded actual completed/request limit and early-stop delay; see native perTrace stopObservation",
+        "includedTraceCount": 24,
+        "aggregateCoverage": {
+          "registeredTraceCount": 24,
+          "manifestRegisteredTraceCount": 24,
+          "observedTraceCount": 24,
+          "terminatedTraceCount": 23,
+          "runningTraceCount": 0,
+          "interruptedNonterminalTraceCount": 1,
+          "allAgentTerminalsObserved": false,
+          "modelRequests": {
+            "started": 401,
+            "completed": 384,
+            "failed": 17,
+            "open": 0,
+            "conflictingTerminal": 0,
+            "terminalWithoutStarted": 0,
+            "repeatedStateEvents": 0,
+            "completionUsageConflicts": 0,
+            "missingIdentityEvents": {
+              "started": 0,
+              "completed": 0,
+              "failed": 0
+            },
+            "completedEventsWithoutUsage": 0
+          },
+          "pendingCoverageTraceIds": [],
+          "pendingTraceCount": 0,
+          "usageScope": "Observed deduplicated completed ordinary usage in twenty-four traces. Failed/compact/cache-write usage and historical R4 orphan prevent complete billing/task totals.",
+          "fullRunUsage": null,
+          "pendingStatusSource": "Fresh manifest binding; uncollected progress never represented as zero."
+        },
+        "collectedTraceIds": [
+          "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
+          "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
+          "trace_e7e2eb47-78f3-4ab8-a061-7012d4968b46",
+          "trace_ad1e4a26-d78c-4754-8518-df6fb8af03bd",
+          "trace_52d11151-657d-4a86-8e11-ae94476c9f39",
+          "trace_e6c3a191-684d-4a67-a0a9-b8802e8796e1",
+          "trace_c564780f-06c7-4b2a-95d4-3a755bc36476",
+          "trace_544f566a-0003-4d17-85f7-66dbaad6e2a4",
+          "trace_5224c55a-2f5b-459a-92e1-2e55434c0f76",
+          "trace_f9e34d84-69dc-4a3d-ba93-474823a07a06",
+          "trace_6c771f6a-120b-43be-9c18-87370c94978c",
+          "trace_dfee7973-3d04-4746-ac9e-e8915cd2dcef",
+          "trace_b05a7607-7320-4a5b-8f3b-a8ae43e2549b",
+          "trace_3edeef82-cb80-4a44-9ad4-de83965c3ac9",
+          "trace_e1dcc8a9-aea0-4570-8a81-692ed5239ede",
+          "trace_518fdeb9-1b5f-41bf-a7c8-8aea743779ed",
+          "trace_43f2e649-749e-413f-8e65-0eaddfad4379",
+          "trace_92894072-0e18-4fa8-837a-62a3d5db6157",
+          "trace_592c19f7-7d09-46bc-9c69-d85633d47b01",
+          "trace_ae66ff58-f52b-4d91-b130-20be35d665cf",
+          "trace_3bd65242-cf5d-416e-8570-2c2a4d038ad4",
+          "trace_21be29bc-15d5-4568-b2d5-6667863081f5",
+          "trace_1b419614-c482-41f6-8bf0-23a44a6e245c",
+          "trace_5aec76c0-7b35-4b52-b02c-bcd16152d35c"
+        ],
+        "historicalInterruptedNonterminalTraceIds": [
+          "trace_52d11151-657d-4a86-8e11-ae94476c9f39"
+        ],
+        "historicalOpenToolCount": 1,
+        "historicalOutstandingPermissionRequestCount": 1,
+        "currentManifestInterventionsAfterSnapshot": 56,
+        "currentManifestInterventionsAfterSnapshotScope": "Actual registered interventions retained; later changes are outside this frozen cost snapshot"
+      }
     }
   ],
   "artifactObservationHistory": [
@@ -3560,5 +4663,200 @@
         "independentRuntimeBridgeEvidenceRef": "batch-02-t03-r3.json"
       }
     }
-  ]
+  ],
+  "sourcePublicationHistory": [],
+  "sourcePublication": {
+    "commit": "9096d6b40934812eec6fbcb734c74b81c62adaff",
+    "branch": "master",
+    "remote": "origin",
+    "result": "unavailable",
+    "verifiedAt": "2026-10-03T12:31:23.396Z",
+    "remoteTrackingHead": "90b09c17b10b8528a519d5fd22a2ded8ae476311",
+    "pushObserved": null,
+    "attempts": [
+      {
+        "transport": "SSH22",
+        "result": "connection-timeout",
+        "exitCode": 1
+      },
+      {
+        "transport": "SSH22 with 10s connect timeout",
+        "result": "connection-timeout",
+        "exitCode": 1
+      },
+      {
+        "transport": "same repository HTTPS443, original remote preserved",
+        "result": "connect-failure-before-Git-session",
+        "exitCode": 128
+      }
+    ],
+    "unrelatedTaskHistoriesExcluded": true,
+    "firstUserRequestedPushAlreadyCompletedTo": "90b09c17b10b8528a519d5fd22a2ded8ae476311",
+    "localCommitRetained": true
+  },
+  "fixtureApiPowerPreparation": {
+    "result": "passed",
+    "freshness": "current",
+    "observedAt": "2026-10-03T13:21:29.305Z",
+    "evidenceRef": "a01-minimal-api-role-preparation-review.json",
+    "evidenceSha256": "be3693e3b56450a23f799bf4ff55957cbff7744c053ee72b38dce9263dbb6a5f",
+    "nativeProof": {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\a01-minimal-api-role-preparation-1791033507340-89be84d2.json",
+      "byteSHA256": "6ca967d80df80c31b7270157ed56e1c1c4912faa4a7828f232af3fefa8121599",
+      "bytes": 27437,
+      "expectedByteSHA256": "6ca967d80df80c31b7270157ed56e1c1c4912faa4a7828f232af3fefa8121599",
+      "hashResult": "matches-recorded-sha"
+    },
+    "actualAffectedRoles": [
+      "Re58681d0f",
+      "Re37909ddb"
+    ],
+    "actualApiIds": [
+      "db031ed8887b4fbe08b7d6b6d2611739",
+      "42ea534dc7d8c9fd44225a1817e0dd47",
+      "1a8ad73070a8256a1e2db285ac8c7737"
+    ],
+    "newAPermissions": 6,
+    "scopeCodes": null,
+    "protectedRoles": [
+      "Rb35dc2c04"
+    ],
+    "currentOtherApiGrants": "unallocated-not-prepared",
+    "priorPermissionObservationsFreshness": "stale-for-A/D-three-API-powers-only",
+    "membershipAndActorIdentitiesPreserved": true,
+    "businessAuthorizationAcceptance": "unverified"
+  },
+  "c01PreparedCaptureEntry": {
+    "version03": true,
+    "status": "prepared-not-executed",
+    "observedAt": "2026-10-03T13:51:28.775Z",
+    "refs": {
+      "entry": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/c01-three-api-fake-capture-20261003-03.mjs",
+        "sha256": "ccadf77000b86fa272cd624734b4c4998c80a774853394fba1685e8c22beda26"
+      },
+      "sourceReview": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/c01-prepared-capture-entry-source-review-20261003.json",
+        "sha256": "fed0e8a29e5661c05321ca27d32f97d825b6b78aff72f09558c6e16a9e9092c8"
+      },
+      "offlineProof": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/c01-capture-entry-offline-check-20261003.json",
+        "sha256": "0cb1b0bedd2b79943d9bfb8e7e9d14a366759da5f81c0b647ce9bb32fa293bbb"
+      }
+    },
+    "offlineChecks": {
+      "loadedSourceFunctions": 10,
+      "ajvAssertions": 4,
+      "publicationGateCases": 9,
+      "passed": true,
+      "syntaxExitCode": 0,
+      "syntaxLog": null
+    },
+    "httpRequests": 0,
+    "fakeCalls": 0,
+    "sqlExecution": 0,
+    "preconditions": [
+      "Three actual APIs published and exact frozen current source/revisions/digests match",
+      "Latest original SID native terminal and root no-open-writers observation no older than five minutes",
+      "Fresh capture spec and output directory absent; immutable intent before each one-shot fake call"
+    ],
+    "fakeRoute": "/dde/fake/gateway/{applicationId}/{whole actual route}",
+    "fullSwaggerMetaschema": "unverified",
+    "realApiFakeAndMcpPermissionAcceptance": "unverified",
+    "zeroWriteSnapshotScope": "All eleven business fields/all pages; same-app archived and current flow instances, true flow nodes and submitNode workflow receipts only; generic API access logs excluded"
+  },
+  "genericSqlGuidanceRepair": {
+    "status": "source-released-29-pure-observations-verified",
+    "committed": false,
+    "ref": "platform-sql-query-guidance-repair-v2.json",
+    "sha256": "526de98efbb2b445bd18f0ab6665c1fb04bd8e87550a25956fd80ab2318f5e4c",
+    "sourceFiles": [
+      {
+        "path": "document/help-doc/chapter4-optflow/4.3-dynamic-sql.md",
+        "sha256": "21d80fbc658d6657677be6b400a467655e640555c8829c1dd68e30f2b05d7954"
+      },
+      {
+        "path": "document/shenbi/Description/prompt/ParamDriverSql.md",
+        "sha256": "53cd3f4b1ca4ddb75daa101e5024cb858d788b773cc4c8ed5b4c5180b891de19"
+      },
+      {
+        "path": "document/shenbi/Description/templates/optNodeList.json",
+        "sha256": "22cccca924a475e8c1685c1ebed6188c07c86c32541435e67ab2979fad48aaf2"
+      },
+      {
+        "path": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/sqlQuery.json",
+        "sha256": "3dff8b2dff0653d0fb13afe9d60bb2af0681a7241f62e99d584c865ffe623ede"
+      },
+      {
+        "path": "locode-www/packages/schema/contracts/gateway/nodes/sql-query.ts",
+        "sha256": "77eaa2a222d45c0c53a455bd1c7e0fe670f644ad67b4c6669448b50a9ecd3614"
+      },
+      {
+        "path": "locode-www/skills/locode-api/references/api-patterns.md",
+        "sha256": "8a3e0f1057d4a2d29f8ade686f5df46abb5217a41f1f1683ed7bc61ff5dd5a45"
+      },
+      {
+        "path": "locode-www/skills/locode-api/references/examples/excel-download.api.json",
+        "sha256": "79e262d0820aabeabb6e5e199d6bf22b5695f61a07265dfebc222c7759c6be0f"
+      },
+      {
+        "path": "locode-www/skills/locode-api/references/examples/sql-query-list.api.json",
+        "sha256": "93d8c7582767446d3ee003c9d78b2944022bc97c58ecac58ac559fb6aba91104"
+      },
+      {
+        "path": "locode-www/skills/locode-api/references/nodes/gateway-database/sql-query.md",
+        "sha256": "e06fd4e8908df36b827828e69ff3e45531e69da93b67b4867a9f989a54f0cbfb"
+      },
+      {
+        "path": "locode-www/skills/locode-api/references/recipes/sql-query-base.md",
+        "sha256": "7a6c30fc816149a622f5da0f54012e31869ba8eeed57ab86be0ad8fe5d6f78fa"
+      },
+      {
+        "path": "locode-www/skills/locode-api/references/recipes/sql-query-compact-fragment.md",
+        "sha256": "f37d5bd242652f62738635d64b90bfa4d4a2b8bf0cefa204afc93f7d8e6bb870"
+      },
+      {
+        "path": "locode-www/skills/locode-api/references/recipes/sql-query-conditional-fragment.md",
+        "sha256": "e70caa48b5b8068d36084b9ba68c718e4e0f102fec7ff69b7739c5f8e87b2829"
+      },
+      {
+        "path": "locode-www/skills/locode-api/references/recipes/sql-query-list.md",
+        "sha256": "eb6a1bb50988cd4a09a678adb64da26b8030df2f0b80277c9bc5caa45f2aa8a2"
+      }
+    ],
+    "tests": {
+      "matched": 29,
+      "total": 29,
+      "scope": "Actual current packaged pure parameter translation/merge; includes expected negative conflict control; zero business HTTP/SQL"
+    },
+    "runtimeRebuildRequired": false,
+    "runtimeMergeUnchanged": true,
+    "sourceLoaderConclusion": {
+      "ParamDriverSqlPath": "D:/projects/centit/locode-platform/document/shenbi/Description/prompt/ParamDriverSql.md",
+      "activeRuntimeLoaderFound": false,
+      "onlyDiscoveredReference": "document/shenbi/Description/prompt/formula.md document link",
+      "currentBackendPackageAndEmbeddedLocodeLibrariesPromptEntries": [],
+      "promptEntryAuditToolReceipt": "exec_command chunk89eae5",
+      "operatorDescriptorConsumerFound": "locode-www/scripts/check-dde-operator-manifest.mjs",
+      "claim": "Source documents and descriptors are repaired. No evidence that these document files are backend embedded runtime prompts or that a runtime prompt has been reloaded. Current Vite SQL contract transform is separately observed."
+    },
+    "currentViteTransformRef": {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\generic-sql-vite-transform-1791035677463.json",
+      "sha256": "30aa09f64b9389160a5469444040109e31d3cbd2c82caaf147f7049efabd48ff"
+    },
+    "currentIdleUIReadiness": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/generic-sql-idle-ui-readiness-1791036160871.json",
+      "sha256": "85663a2d2775aa6b4e2f3e717a5fbf9644992e7df0df50d370d651ce7edace9a"
+    },
+    "businessT04CurrentFailurePreserved": true,
+    "reportHistory": [
+      {
+        "ref": "platform-sql-query-guidance-repair.json",
+        "sha256": "f6868b018b7ad155d520440d8980ec5cf16305a92b6a6435a388333bf58d535c",
+        "freshness": "stale-for-collector-failure-history",
+        "supersededBy": "platform-sql-query-guidance-repair-v2.json",
+        "reason": "Final release records second report-aggregation CRLF assertion failure;source/probe observations unchanged"
+      }
+    ]
+  }
 }

@@ -21,7 +21,7 @@
       "position": { "x": 360, "y": 250 },
       "config": {
         "databaseId": "CwSwQl9kSqaX39CMHaDu3w",
-        "querySql": "select u.user_code, u.user_name, u.login_name from users u where 1=1 [:(like)userName| and u.user_name like :userName] order by u.user_code",
+        "querySql": "select u.user_code, u.user_name, u.login_name from users u where 1=1 [userName:(like)userNameLike| and u.user_name like :userNameLike] order by u.user_code",
         "queryParams": {
           "userName": {
             "__type__": "template",

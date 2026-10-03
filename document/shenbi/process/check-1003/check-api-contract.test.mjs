@@ -320,6 +320,59 @@ test("local datetime calendar validation keeps reference and union branch semant
   assert.equal(JSON.stringify(schema), before);
 });
 
+test("equivalent ASCII digit date declaration keeps calendar, nullable and reference semantics", () => {
+  const pattern = "^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$";
+  const f = fixture();
+  changeSchema(f, (schema) => {
+    for (const name of ["createdAt", "reviewedAt"]) {
+      delete schema.properties[name].format;
+      schema.properties[name].pattern = pattern;
+    }
+  });
+  const reportBefore = JSON.stringify(f.report);
+  const target = check(f).targets.find((value) => value.requested);
+  assert.equal(target.consumerResult, "passed");
+  assert.equal(target.recordFieldDeclarations[0].result, "passed");
+  assert.equal(JSON.stringify(f.report), reportBefore);
+
+  const timestamp = { type: "string", pattern };
+  const schema = {
+    definitions: { timestamp },
+    anyOf: [{ $ref: "#/definitions/timestamp" }, { type: "null" }],
+  };
+  const before = JSON.stringify(schema);
+  for (const value of ["2024-02-29 23:59:59", "2000-02-29 12:00:00", null])
+    assert.equal(validatePayload(schema, value).result, "passed");
+  for (const value of [
+    "2023-02-29 12:00:00",
+    "1900-02-29 12:00:00",
+    "2026-04-31 12:00:00",
+    "2026-10-03 24:00:00",
+    "2026-10-03 12:60:00",
+    "2026-10-03 12:00:60",
+    "0000-01-01 00:00:00",
+    "not-a-date",
+  ])
+    assert.equal(validatePayload(schema, value).result, "failed", value);
+  assert.equal(validatePayload(timestamp, null).result, "failed");
+  assert.equal(
+    validatePayload({ ...timestamp, nullable: true }, null).result,
+    "passed",
+  );
+  assert.equal(JSON.stringify(schema), before);
+
+  const unrelated = { type: "string", pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" };
+  assert.equal(validatePayload(unrelated, "2026-02-30").result, "passed");
+  assert.equal(
+    inspectSchema({
+      type: "object",
+      properties: { createdAt: unrelated },
+      required: ["createdAt"],
+    }).result,
+    "unverified",
+  );
+});
+
 test("OpenAPI extension annotations do not disable actual payload constraints or mutate source", () => {
   const schema = {
     type: "object",

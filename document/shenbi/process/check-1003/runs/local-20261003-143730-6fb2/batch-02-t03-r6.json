@@ -1,0 +1,65 @@
+{
+  "runId": "local-20261003-143730-6fb2",
+  "batchId": "B02-T03-R6",
+  "actualAgentSessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+  "mainTargetIds": [
+    "T03"
+  ],
+  "allowedWriteTargets": [
+    "/workspace/T03_领用申请保存.api.json",
+    "same-native-ledger-checks-and-checkpoint-only"
+  ],
+  "status": "observer-stopped-after-date-save-ledger-incomplete",
+  "maxCompletedModelRequests": 20,
+  "maxWallMinutes": 12,
+  "observerEarlyStopAtCompleted": 16,
+  "budgetIsRuntimeHardLimit": false,
+  "businessAndWorkflowRuntimeWritesAllowed": false,
+  "publicationAllowed": false,
+  "promptRef": "batch-02-t03-r6.prompt.md",
+  "promptSha256": "8a39e4e0efec5673002f0ff43cc500ea8a3a665ae2f485ca94be864a5814e668",
+  "promptChars": 1531,
+  "traceIds": [
+    "trace_21be29bc-15d5-4568-b2d5-6667863081f5"
+  ],
+  "sourceCommit": "9096d6b40934812eec6fbcb734c74b81c62adaff",
+  "sourcePublicationRef": "source-version.json#gitPublication",
+  "businessAcceptance": "unverified",
+  "registeredAt": "2026-10-03T12:31:23.472Z",
+  "interventionId": "I49",
+  "actualAgentRunId": "run_8cbfd471-72a1-4e18-81e4-4866cb1cf03b",
+  "startedAt": "2026-10-03T12:31:51.630Z",
+  "endedAt": "2026-10-03T12:37:00.049Z",
+  "nativeTerminal": "agent.run.failed",
+  "stopReason": "aborted",
+  "observerStop": {
+    "initiator": "Codex",
+    "reason": "16-request early收束 threshold reached; UI Stop before20 completed while host/permission/writer all closed",
+    "clickedAtApprox": "2026-10-03T12:36:59Z"
+  },
+  "modelRequests": {
+    "started": 19,
+    "completed": 18,
+    "failed": 1,
+    "open": 0
+  },
+  "hostTools": {
+    "attempted": 16,
+    "succeeded": 15,
+    "failed": 1,
+    "open": 0
+  },
+  "writerOpen": 0,
+  "permissionOpen": 0,
+  "checkpoint": null,
+  "apiReadback": {
+    "evidenceRef": "batch-02-t03-r6-api-readback-1791031086431-744a4a29.json",
+    "sha256": "edd58ce7e6532d132c5239a8e531af299f65e23b1564c0064b87026afc34acbb"
+  },
+  "nativeLedger": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t03-r6-native-terminal-ledger-observation.json",
+    "sha256": "7b8f7df5fefdf7be1b9d0687bb18a66c4342150467eedf65104d61da422e404c",
+    "result": "failed",
+    "scope": "37 content predicates; 7 stale pointer predicates persist"
+  }
+}

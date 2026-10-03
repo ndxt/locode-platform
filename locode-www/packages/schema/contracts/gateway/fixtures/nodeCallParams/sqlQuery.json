@@ -2,7 +2,7 @@
   "sqlQuery": "使用sql查询数据库",
   "callParams": {
     "databaseId": "数据库资源ID",
-    "querySql": "查询SQL： 参数驱动sql，字符串 ",
+    "querySql": "查询SQL：参数驱动SQL；源userName配置于queryParams，预处理使用独立别名，如[userName:(like)userNameLike| and user_name like :userNameLike]；已规范化模式不重复预处理",
     "firstRowAsObject": "true | false 仅返回首行， 返回的是对象， 否则返回列表",
     "offlineFile": "true|false, 是否将查询结果输出为离线文件，减少大数据量查询的内存占用， 和分页属性互斥, 默认false",
     "offlineFileFormat": "csv|json|excel, 离线文件格式，默认csv。offlineFile=true时有效",
@@ -13,12 +13,12 @@
     "fetchSize": "JDBC ResultSet fetch size，可选",
     "limit": "单次节点最大读取行数，可选",
     "timeoutSeconds": "JDBC 查询超时时间（秒），可选",
-    "isAppendRequestParams": "true|false, 是否添加请求参数",
+    "isAppendRequestParams": "true|false, 是否添加请求参数，默认false；条件和片段源key必须在最终参数Map中存在",
     "queryParams": {
       "__type__": "list-as-map",
       "value": [
         {
-          "key": "请求参数名",
+          "key": "条件或片段源参数名/直接绑定参数名；预处理生成的独立别名不要另配不同值",
           "template": "字符串模版，或者表达式（=开头），优先级高于下面的value",
           "value": "数值常量"
         }

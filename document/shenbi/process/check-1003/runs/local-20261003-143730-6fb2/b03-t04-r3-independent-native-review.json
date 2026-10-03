@@ -1,0 +1,544 @@
+{
+  "kind": "independent_b03_t04_r3_saved_native_query_review",
+  "observedAt": "2026-10-03T13:26:42.103545+00:00",
+  "sourceRef": {
+    "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\b03-t04-r3-terminal-drafts-1791033716002.json",
+    "sha256": "8b7557af4b2808a5aa94c0732d71ffaafd0bf0795c35e7dea2c394909b02f024"
+  },
+  "sourceCommit": "9096d6b40934812eec6fbcb734c74b81c62adaff",
+  "traceId": "trace_e2ed1f3b-a769-4a30-a2eb-c89b76f7d414",
+  "nativeTerminalReportedByRoot": {
+    "at": "2026-10-03T13:18:39.612Z",
+    "stopReason": "batch_checkpoint",
+    "started": 17,
+    "completed": 17,
+    "failed": 0
+  },
+  "collector": {
+    "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\read-b03-t04-r3-stable-drafts.mjs",
+    "sha256": "b074d760acc536a54c8b2f9f8e6f20f5cd79be9ee803c0c05d8ea462312b610a",
+    "command": "node C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/read-b03-t04-r3-stable-drafts.mjs",
+    "exitCode": 0,
+    "toolReceipt": "exec_command chunk7bf35e",
+    "metadataGETRequests": 8,
+    "fullDTOGETRequests": 4,
+    "stableFullDTOs": true,
+    "stableSnapshotAndPublication": true
+  },
+  "savedScriptComparison": {
+    "allFiveUnchanged": true,
+    "rows": [
+      {
+        "targetId": "T04",
+        "nodeId": "node_guard",
+        "currentPointer": "/observations/0/second/data/dataOptDescJson/nodes/1/callParams/scriptText",
+        "currentSHA256": "a3584da62b40f6e8e19e9be00d55841c48c8cd254b29972a909f7237ae48603d",
+        "priorR2SHA256": "a3584da62b40f6e8e19e9be00d55841c48c8cd254b29972a909f7237ae48603d",
+        "equalR2": true,
+        "equalBaselineFixtureSource": true
+      },
+      {
+        "targetId": "T04",
+        "nodeId": "node_shape",
+        "currentPointer": "/observations/0/second/data/dataOptDescJson/nodes/4/callParams/scriptText",
+        "currentSHA256": "b8d78d5b1da620835f2311561f8ea5255a3c4682e7e8f457700d4a661aa36cbf",
+        "priorR2SHA256": "b8d78d5b1da620835f2311561f8ea5255a3c4682e7e8f457700d4a661aa36cbf",
+        "equalR2": true,
+        "equalBaselineFixtureSource": true
+      },
+      {
+        "targetId": "T05",
+        "nodeId": "node_guard",
+        "currentPointer": "/observations/1/second/data/dataOptDescJson/nodes/1/callParams/scriptText",
+        "currentSHA256": "412ad97aa8e0628b1c05acaf2be1c75a9e27c16b2de5a9f294ce135577a90e6f",
+        "priorR2SHA256": "412ad97aa8e0628b1c05acaf2be1c75a9e27c16b2de5a9f294ce135577a90e6f",
+        "equalR2": true,
+        "equalBaselineFixtureSource": true
+      },
+      {
+        "targetId": "T05",
+        "nodeId": "node_check",
+        "currentPointer": "/observations/1/second/data/dataOptDescJson/nodes/3/callParams/scriptText",
+        "currentSHA256": "91faf24206dfa60a8636c8f998ec949e89f2f16f70f27e73b47fa4c5482b9e2c",
+        "priorR2SHA256": "91faf24206dfa60a8636c8f998ec949e89f2f16f70f27e73b47fa4c5482b9e2c",
+        "equalR2": true,
+        "equalBaselineFixtureSource": true
+      },
+      {
+        "targetId": "T05",
+        "nodeId": "node_shape",
+        "currentPointer": "/observations/1/second/data/dataOptDescJson/nodes/4/callParams/scriptText",
+        "currentSHA256": "a4fcb3002136a0a503afc347bb98acbeeed968ac23e59e4d2cec70241df238ba",
+        "priorR2SHA256": "a4fcb3002136a0a503afc347bb98acbeeed968ac23e59e4d2cec70241df238ba",
+        "equalR2": true,
+        "equalBaselineFixtureSource": true
+      }
+    ]
+  },
+  "baseline69": {
+    "ref": {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\b03-t04-t05-script-review.json",
+      "sha256": "721f95b2fd68d4eb6d0755d9e73cb9362b083d53a4c6bb8e06f59162dab620f0"
+    },
+    "fixtureCounts": {
+      "total": 69,
+      "matched": 67,
+      "failed": 2,
+      "categoryCounts": {
+        "actual-parameter-resolution": {
+          "total": 5,
+          "matched": 3
+        },
+        "detail-missing-or-shape": {
+          "total": 8,
+          "matched": 8
+        },
+        "list-bridge-shape": {
+          "total": 12,
+          "matched": 12
+        },
+        "query-guard": {
+          "total": 40,
+          "matched": 40
+        },
+        "session-guard": {
+          "total": 4,
+          "matched": 4
+        }
+      },
+      "meaning": "In-memory script/bridge/parameter predicates only; not 69 real business/API acceptance cases"
+    },
+    "rerunPerformed": false,
+    "scope": "All five saved scripts match exact baseline fixture hashes. Original report remains 69 total / 67 matched / 2 failed; unchanged script-only evidence is reused without treating historical query failures as current success."
+  },
+  "priorR2": {
+    "sourceRef": {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\b03-r2-terminal-drafts-1791032622852.json",
+      "sha256": "e3376774aee63067ebd1d0e2616f12f28ed81278c8c7945c0ddd3592070cdc83"
+    },
+    "reviewRef": {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\b03-r2-independent-native-review-1791033111593.json",
+      "sha256": "3cade5f4dc87457dde21ffc0d6ea2187640ae3f4050bf4bd629396cecea70606"
+    },
+    "nativeTerminalReportedByRoot": {
+      "at": "2026-10-03T12:59:37.845Z",
+      "stopReason": "error",
+      "reason": "Codex UI budget Stop layer; no native aborted reclassification",
+      "started": 29,
+      "completed": 28,
+      "failed": 1,
+      "hostSuccess": 28,
+      "permissionsClosed": "12/12",
+      "writersClosed": "11/11"
+    },
+    "queryMatchedCases": 2,
+    "queryMatchedTranslations": 4,
+    "findingPreserved": "Default and status-only merge. For item-only and both, real saved (like) pretreatment changes resolved itemName fixture% to translated %fixture%; native mergeTranslatedParams rejects the same-name unequal values with ObjectException dde.611.datascope_param_conflict. The transformed contains pattern also differs from the saved guard prefix pattern.",
+    "notOverwritten": true
+  },
+  "currentQueryTranslation": {
+    "proofRef": {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\b03-t04-r3-current-query-probe-20261003-01\\proof.json",
+      "sha256": "d451936e59e984d4ac7bc32f2522168c1c8e6dffaa804982d4f543c24503f312"
+    },
+    "observationsRef": {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\b03-t04-r3-current-query-probe-20261003-01\\observations.json",
+      "sha256": "9997b32bf8d872b64525c984f71c71b12c1ae4c394ca6fa679a3da149c8045b6"
+    },
+    "artifactRefs": [
+      {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\b03-t04-r3-current-query-probe-20261003-01\\ActualSavedQueryTranslationProbe.java",
+        "sha256": "75b2e48c0c26822464abec462e8c1de8ceb19bdfc2a4d3df11226c0ab3dcf624"
+      },
+      {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\b03-t04-r3-current-query-probe-20261003-01\\run-probe.py",
+        "sha256": "15df3fd582eb2b1a48ef75e5306542214feb3e31cb8af9ff1ea50c9146b395d0"
+      },
+      {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\b03-t04-r3-current-query-probe-20261003-01\\compile.log",
+        "sha256": "24e84d8ee9cc8a82bb1836d51d220a8147f8ceb24f8508d107088033fe925dfe"
+      },
+      {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\b03-t04-r3-current-query-probe-20261003-01\\runtime.log",
+        "sha256": "f83d7d124e993cc6729068f9c0d990ae3fbf54ceeef1a43c4987bf00b0e1958f"
+      },
+      {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\b03-t04-r3-current-query-probe-20261003-01\\observations.json",
+        "sha256": "9997b32bf8d872b64525c984f71c71b12c1ae4c394ca6fa679a3da149c8045b6"
+      },
+      {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\b03-t04-r3-current-query-probe-20261003-01\\dependency-audit.json",
+        "sha256": "76615ce490dfad10e7c90b89810004a56e96dcf6bd44218755c7f145ea7baa46"
+      }
+    ],
+    "dependencyCount": 248,
+    "packageSHA256": "ac9e22be15a769033392aae56960278dfcd5ea4a392a31b73923f77818a28fd6",
+    "compileExitCode": 0,
+    "runtimeExitCode": 0,
+    "toolReceipt": "exec_command chunk72b702",
+    "caseCount": 4,
+    "translationCount": 8,
+    "matchedCases": 2,
+    "matchedTranslations": 4,
+    "mergeCompletedCount": 8,
+    "results": [
+      {
+        "case": "default",
+        "countListPredicatesConsistent": true,
+        "expectationMatched": true,
+        "translations": [
+          {
+            "nodeId": "node_count",
+            "guardItemLike": "",
+            "conditionSourceItemNamePresent": false,
+            "conditionSourceItemName": null,
+            "aliasSourceItemNameLike": "",
+            "isAppendRequestParamsConfigured": null,
+            "itemPredicateEnabled": false,
+            "statusPredicateEnabled": false,
+            "conditionalPredicatesMatch": true,
+            "mergeCompleted": true,
+            "errorClass": null,
+            "errorMessage": null,
+            "expectationMatched": true
+          },
+          {
+            "nodeId": "node_list",
+            "guardItemLike": "",
+            "conditionSourceItemNamePresent": false,
+            "conditionSourceItemName": null,
+            "aliasSourceItemNameLike": "",
+            "isAppendRequestParamsConfigured": null,
+            "itemPredicateEnabled": false,
+            "statusPredicateEnabled": false,
+            "conditionalPredicatesMatch": true,
+            "mergeCompleted": true,
+            "errorClass": null,
+            "errorMessage": null,
+            "expectationMatched": true
+          }
+        ]
+      },
+      {
+        "case": "item-only",
+        "countListPredicatesConsistent": true,
+        "expectationMatched": false,
+        "translations": [
+          {
+            "nodeId": "node_count",
+            "guardItemLike": "fixture%",
+            "conditionSourceItemNamePresent": false,
+            "conditionSourceItemName": null,
+            "aliasSourceItemNameLike": "fixture%",
+            "isAppendRequestParamsConfigured": null,
+            "itemPredicateEnabled": false,
+            "statusPredicateEnabled": false,
+            "conditionalPredicatesMatch": false,
+            "mergeCompleted": true,
+            "errorClass": null,
+            "errorMessage": null,
+            "expectationMatched": false
+          },
+          {
+            "nodeId": "node_list",
+            "guardItemLike": "fixture%",
+            "conditionSourceItemNamePresent": false,
+            "conditionSourceItemName": null,
+            "aliasSourceItemNameLike": "fixture%",
+            "isAppendRequestParamsConfigured": null,
+            "itemPredicateEnabled": false,
+            "statusPredicateEnabled": false,
+            "conditionalPredicatesMatch": false,
+            "mergeCompleted": true,
+            "errorClass": null,
+            "errorMessage": null,
+            "expectationMatched": false
+          }
+        ]
+      },
+      {
+        "case": "status-only",
+        "countListPredicatesConsistent": true,
+        "expectationMatched": true,
+        "translations": [
+          {
+            "nodeId": "node_count",
+            "guardItemLike": "",
+            "conditionSourceItemNamePresent": false,
+            "conditionSourceItemName": null,
+            "aliasSourceItemNameLike": "",
+            "isAppendRequestParamsConfigured": null,
+            "itemPredicateEnabled": false,
+            "statusPredicateEnabled": true,
+            "conditionalPredicatesMatch": true,
+            "mergeCompleted": true,
+            "errorClass": null,
+            "errorMessage": null,
+            "expectationMatched": true
+          },
+          {
+            "nodeId": "node_list",
+            "guardItemLike": "",
+            "conditionSourceItemNamePresent": false,
+            "conditionSourceItemName": null,
+            "aliasSourceItemNameLike": "",
+            "isAppendRequestParamsConfigured": null,
+            "itemPredicateEnabled": false,
+            "statusPredicateEnabled": true,
+            "conditionalPredicatesMatch": true,
+            "mergeCompleted": true,
+            "errorClass": null,
+            "errorMessage": null,
+            "expectationMatched": true
+          }
+        ]
+      },
+      {
+        "case": "both",
+        "countListPredicatesConsistent": true,
+        "expectationMatched": false,
+        "translations": [
+          {
+            "nodeId": "node_count",
+            "guardItemLike": "fixture%",
+            "conditionSourceItemNamePresent": false,
+            "conditionSourceItemName": null,
+            "aliasSourceItemNameLike": "fixture%",
+            "isAppendRequestParamsConfigured": null,
+            "itemPredicateEnabled": false,
+            "statusPredicateEnabled": true,
+            "conditionalPredicatesMatch": false,
+            "mergeCompleted": true,
+            "errorClass": null,
+            "errorMessage": null,
+            "expectationMatched": false
+          },
+          {
+            "nodeId": "node_list",
+            "guardItemLike": "fixture%",
+            "conditionSourceItemNamePresent": false,
+            "conditionSourceItemName": null,
+            "aliasSourceItemNameLike": "fixture%",
+            "isAppendRequestParamsConfigured": null,
+            "itemPredicateEnabled": false,
+            "statusPredicateEnabled": true,
+            "conditionalPredicatesMatch": false,
+            "mergeCompleted": true,
+            "errorClass": null,
+            "errorMessage": null,
+            "expectationMatched": false
+          }
+        ]
+      }
+    ],
+    "finding": "R3 renamed the configured bound key to itemNameLike while retaining itemName in both conditional/source blocks. Actual queryParams lacks itemName; isAppendRequestParams is not configured and defaults false. Real native translation removes ITEM_NAME LIKE for item-only and both. All 8 merges complete, preserving owner and guard prefix binding, but 4 translations omit the requested item predicate. Default and status-only match. No runtime HTTP or SQL failure is inferred.",
+    "codeRefs": [
+      {
+        "path": "D:\\projects\\centit\\locode-platform\\locode-platform-core\\src\\main\\java\\net\\locode\\platform\\dde\\engine\\bizopt\\data\\QuerySqlOperation.java",
+        "sha256": "5b5f5b930f162c1d499aa83f0214cd4d61f723a525806c6e6f76025e69a1c364",
+        "relevantLines": "134-165,325-329,421-428"
+      },
+      {
+        "path": "D:\\projects\\centit\\locode-platform\\locode-platform-core\\src\\main\\java\\net\\locode\\platform\\dde\\utils\\DataScopePowerUtil.java",
+        "sha256": "d494e73b650f18b9541ee703bb035e1356580e5482f018f8d5017ff9183c1bd1",
+        "relevantLines": "216-239"
+      }
+    ],
+    "scope": "Actual newly saved T04 SQL consumed as input, not authored SQL. Pure guard/parameter translation and merge only; not full SQL operator, authenticated data scope, rows, database/pagination or API runtime acceptance."
+  },
+  "targets": [
+    {
+      "targetId": "T04",
+      "nativeId": "42ea534dc7d8c9fd44225a1817e0dd47",
+      "moduleId": "TUU-VzJYL-_uUWQzXXau7A",
+      "stableFullDTO": true,
+      "nodeRevision": "83",
+      "contentRevision": "83",
+      "canonicalExtPropsSHA256": "fefcffc2f6a34e1f5cd43cd8127e41636f41c1a878e0b4c9f675527837a6580f",
+      "extPropsUnchangedFromR2": true,
+      "fakeDataExactUnchangedFromR2": true,
+      "requiredExact11": true,
+      "propertyKeysExact11": true,
+      "required": [
+        "id",
+        "requestNo",
+        "itemName",
+        "quantity",
+        "purpose",
+        "applicantId",
+        "createdAt",
+        "status",
+        "flowInstId",
+        "decision",
+        "reviewedAt"
+      ],
+      "recordKeywords": {
+        "quantity": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "数量，大于 0 的整数（JSON number；字符串/布尔/小数均拒绝）"
+        },
+        "createdAt": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$",
+          "description": "创建时间 yyyy-MM-dd HH:mm:ss（服务端写入，平台 DATE_FORMAT，非 RFC3339）"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "draft",
+            "pending",
+            "approved",
+            "rejected"
+          ],
+          "description": "单据状态"
+        },
+        "flowInstId": {
+          "type": "string",
+          "nullable": true,
+          "description": "流程实例 ID；未提交为 null"
+        },
+        "decision": {
+          "type": "string",
+          "enum": [
+            "agree",
+            "reject",
+            null
+          ],
+          "nullable": true,
+          "description": "审批结论；未办理为 null（enum 显式含 null）"
+        },
+        "reviewedAt": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$",
+          "nullable": true,
+          "description": "办理时间，格式 yyyy-MM-dd HH:mm:ss；未办理为 null（pattern 不约束 null）"
+        }
+      },
+      "fakeRecordKeysExact11": true,
+      "fakeThreeExplicitNulls": {
+        "flowInstId": true,
+        "decision": true,
+        "reviewedAt": true
+      },
+      "nativeFakeDataStoredType": "str",
+      "fakeLayersAllExactStringEqual": true,
+      "editorExtPropsEqualsNativeCanonical": true,
+      "metadataFixtureReuse": {
+        "performedNow": false,
+        "reason": "Exact canonical extProps and fakeData bytes unchanged from R2; same current helper SHA. Prior 20 pure-memory metadata fixtures retain only their recorded scope."
+      }
+    },
+    {
+      "targetId": "T05",
+      "nativeId": "1a8ad73070a8256a1e2db285ac8c7737",
+      "moduleId": "TUU-VzJYL-_uUWQzXXau7A",
+      "stableFullDTO": true,
+      "nodeRevision": "78",
+      "contentRevision": "78",
+      "canonicalExtPropsSHA256": "302a46eac7bb7445d38015021062b06abf050597e684d475069b3f1a8d37f602",
+      "extPropsUnchangedFromR2": true,
+      "fakeDataExactUnchangedFromR2": true,
+      "requiredExact11": true,
+      "propertyKeysExact11": true,
+      "required": [
+        "id",
+        "requestNo",
+        "itemName",
+        "quantity",
+        "purpose",
+        "applicantId",
+        "createdAt",
+        "status",
+        "flowInstId",
+        "decision",
+        "reviewedAt"
+      ],
+      "recordKeywords": {
+        "quantity": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "数量，大于 0 的整数（JSON number；字符串/布尔/小数均拒绝）"
+        },
+        "createdAt": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$",
+          "description": "创建时间 yyyy-MM-dd HH:mm:ss（服务端写入，平台 DATE_FORMAT，非 RFC3339）"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "draft",
+            "pending",
+            "approved",
+            "rejected"
+          ],
+          "description": "单据状态"
+        },
+        "flowInstId": {
+          "type": "string",
+          "nullable": true,
+          "description": "流程实例 ID；未提交为 null"
+        },
+        "decision": {
+          "type": "string",
+          "enum": [
+            "agree",
+            "reject",
+            null
+          ],
+          "nullable": true,
+          "description": "审批结论；未办理为 null（enum 显式含 null）"
+        },
+        "reviewedAt": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$",
+          "nullable": true,
+          "description": "办理时间，格式 yyyy-MM-dd HH:mm:ss；未办理为 null（pattern 不约束 null）"
+        }
+      },
+      "fakeRecordKeysExact11": true,
+      "fakeThreeExplicitNulls": {
+        "flowInstId": true,
+        "decision": true,
+        "reviewedAt": true
+      },
+      "nativeFakeDataStoredType": "str",
+      "fakeLayersAllExactStringEqual": true,
+      "editorExtPropsEqualsNativeCanonical": true,
+      "metadataFixtureReuse": {
+        "performedNow": false,
+        "reason": "Exact canonical extProps and fakeData bytes unchanged from R2; same current helper SHA. Prior 20 pure-memory metadata fixtures retain only their recorded scope."
+      }
+    }
+  ],
+  "offlineHelper": {
+    "path": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\check-1003\\check-api-contract.mjs",
+    "sha256": "0a1adb563db4a2ba55c51626121538cdbe04e7d51d061f3bc80a87d0d07f5c46",
+    "matchesReleasedPlatformProof": true,
+    "newMetadataFixtureExecutionCount": 0,
+    "priorMetadataFixtures": 20,
+    "priorMetadataMatched": 20
+  },
+  "totals": {
+    "metadataGETRequests": 8,
+    "businessOrFakeRuntimeHTTPRequests": 0,
+    "sqlExecutions": 0,
+    "businessWrites": 0,
+    "sourceOrSkillsWrites": 0,
+    "manifestQualityBatchWrites": 0
+  },
+  "acceptance": "unverified",
+  "boundaries": [
+    "Process runtime exit0 denotes complete probe reporting; it does not denote all cases passing.",
+    "Native TodoWrite completed/checksPassed is separately held by root; this reviewer did not query the UI ledger.",
+    "Pure packaged guard, template parameter resolution, ParamsDrivenSQL translation and merge only. No full query operator, data-scope permission lookup, authenticated user, connection, SQL, rows or pagination proof.",
+    "Metadata fakeData is solely retained metadata; no actual runtime payload or zero-write proof.",
+    "Stable reads are not a multi-artifact database transaction.",
+    "All original R2 conflict and collector history remain immutable; no denominator, native status, manifest, quality, batch or cost adjustment."
+  ],
+  "privateReviewRef": {
+    "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\b03-t04-r3-independent-native-review-1791034002130.json",
+    "sha256": "22e15f8353afe68d59e740b356656911ffae473a383572b2c239585411324b61"
+  }
+}

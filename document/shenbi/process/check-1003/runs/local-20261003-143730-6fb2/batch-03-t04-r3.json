@@ -1,0 +1,109 @@
+{
+  "runId": "local-20261003-143730-6fb2",
+  "batchId": "B03-T04-R3",
+  "actualAgentSessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+  "mainTargetIds": [
+    "T04"
+  ],
+  "allowedWriteTargets": [
+    "/workspace/T04_领用申请列表.api.json",
+    "same-original-T04-ledger-and-checkpoint-only"
+  ],
+  "status": "native-checkpoint-saved-current-query-source-failed",
+  "maxCompletedModelRequests": 18,
+  "maxWallMinutes": 12,
+  "observerEarlyStopAtCompleted": 16,
+  "observerEarlyStopWallMinutes": 10,
+  "budgetIsRuntimeHardLimit": false,
+  "businessAndWorkflowRuntimeWritesAllowed": false,
+  "publicationAllowed": false,
+  "promptRef": "batch-03-t04-r3.prompt.md",
+  "promptSha256": "e0c8929d116f61ebb3f03fe745ca76c950448dbd8a0aef88da2480bdae6db5e0",
+  "promptChars": 1565,
+  "traceIds": [
+    "trace_e2ed1f3b-a769-4a30-a2eb-c89b76f7d414"
+  ],
+  "sourceCommit": "9096d6b40934812eec6fbcb734c74b81c62adaff",
+  "sourcePublicationRef": "source-version.json#gitPublication",
+  "registeredAt": "2026-10-03T13:11:28.011Z",
+  "interventionId": "I56",
+  "businessAcceptance": "unverified",
+  "independentQueryConflict": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/b03-r2-current-query-probe-20261003-01/proof.json",
+    "sha256": "cf12c71e8575daaf4de649757a36a7941bb6fc1fa04990a0b2d9c14607ddb73d",
+    "cases": 4,
+    "matched": 2,
+    "translations": 8,
+    "matchedTranslations": 4,
+    "httpRuntime": 0,
+    "sqlExecution": 0
+  },
+  "actualAgentRunId": "run_7adefbe7-6603-446f-abdd-d60e810ee127",
+  "startedAt": "2026-10-03T13:15:03.773Z",
+  "sourceDigestAtDispatch": "8687325b976be39bd361f29b3c05170305118c0b321f39951961bccb22e6bc49",
+  "sourceVersionRef": "source-version.json",
+  "genericOfflineGraderModifiedAtDispatch": true,
+  "frontendBackendSkillsModifiedAtDispatch": false,
+  "endedAt": "2026-10-03T13:18:39.612Z",
+  "nativeTerminal": {
+    "eventName": "agent.run.completed",
+    "stopReason": "batch_checkpoint",
+    "at": "2026-10-03T13:18:39.612Z",
+    "stopInitiator": "native-Agent-checkpoint",
+    "modelRequests": {
+      "started": 17,
+      "completed": 17,
+      "failed": 0,
+      "open": 0
+    },
+    "hostTools": {
+      "attempts": 17,
+      "succeeded": 17,
+      "failed": 0,
+      "open": 0
+    },
+    "permissions": {
+      "requested": 5,
+      "resolved": 5,
+      "open": 0
+    },
+    "writers": {
+      "acquired": 4,
+      "released": 4,
+      "open": 0
+    },
+    "checkpointObserved": true,
+    "budgetExceeded": false,
+    "observerUIStop": false
+  },
+  "nativeLedger": {
+    "status": "completed",
+    "saved": true,
+    "valid": true,
+    "checksPassed": true,
+    "readback": "matched",
+    "checks": 23,
+    "currentBatchRevisions": 3,
+    "totalRevisions": 4,
+    "proof": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t04-r3-native-terminal-ledger-projection.json",
+      "sha256": "69f826a8e2f4ed4364f6d25987e1f36b51c4b77e6c0bd223e29e6e080aab07d6"
+    },
+    "businessRuntime": "unverified",
+    "predicateIntentEquivalence": "unverified"
+  },
+  "independentSavedQueryReview": {
+    "evidenceRef": "b03-t04-r3-independent-native-review.json",
+    "sha256": "175db731d6cabfaff447f9f0bfca88918cad8b95befcb6a49ddb3b57dddb0604",
+    "result": "failed",
+    "cases": 4,
+    "matchedCases": 2,
+    "translations": 8,
+    "matchedTranslations": 4,
+    "allMergesComplete": true,
+    "reason": "Configured source itemName missing;actual translator removes requested LIKE condition. isAppendRequestParams default false;actual source contract confirmed.",
+    "businessHTTP": 0,
+    "sqlExecution": 0
+  },
+  "nextAction": "Stop this dependent repair batch; diagnose actual configured-source map and generic Skill examples before another bounded native change. Preserve original T04 ID/revisions and all failures; continue independent T10 draft preparation."
+}
