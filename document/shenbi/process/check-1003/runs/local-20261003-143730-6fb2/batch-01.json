@@ -1,0 +1,87 @@
+{
+  "batchId": "B01",
+  "runId": "local-20261003-143730-6fb2",
+  "targetIds": [
+    "T01",
+    "T02"
+  ],
+  "auxiliaryTarget": "single native requirement plan, not a main target",
+  "preparedAt": "2026-10-03T07:15:01.936135+00:00",
+  "dispatchedAt": "2026-10-03T07:16:50.121857+00:00",
+  "status": "stopped-for-independent-diagnosis",
+  "promptRef": "batch-01.prompt.md",
+  "promptSha256": "0a331f5f33afb7162aa778b6181a7e60824cab690c0afbd18952accafb5fd56e",
+  "applicationId": "SC6FB2",
+  "moduleId": "TUU-VzJYL-_uUWQzXXau7A",
+  "resourceId": "KIjh8CsqOwq93LPR6eux4w",
+  "requirementsReadyGate": "save/readback/bind unique native plan before generating T01/T02",
+  "maxCompletedModelRequests": 30,
+  "maxWallMinutes": 20,
+  "budgetIsRuntimeHardLimit": false,
+  "allowedWriteTargets": [
+    "application:SC6FB2",
+    "module:TUU-VzJYL-_uUWQzXXau7A",
+    "data-service:KIjh8CsqOwq93LPR6eux4w",
+    "schema:shenbi_check_1003_6fb2"
+  ],
+  "baselineRef": "fixture-baseline.json",
+  "generationAtPreparation": "0",
+  "actualAgentSessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+  "traceIds": [
+    "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900"
+  ],
+  "checkpoint": {
+    "kind": "runtime-aborted-session-persisted",
+    "at": "2026-10-03T07:26:08.287Z",
+    "isTodoWriteBatchCheckpoint": false
+  },
+  "unknownOperations": [],
+  "businessAcceptance": "unverified",
+  "planBindingResult": "unverified",
+  "notes": [
+    "Input identity and write scope frozen; native plan and runtime ledger not yet created or accepted",
+    "Prompt draft reviewed before dispatch; explicit source-ready gate added, newline normalized to LF",
+    "UI clipboard/viewer text SHA independently equals saved prompt SHA",
+    "Independent GET readback: plan=0, ontology=0, tableDesign=1 preparation baseline; workspace revision1/generation0 unchanged."
+  ],
+  "uiInputSha256": "0a331f5f33afb7162aa778b6181a7e60824cab690c0afbd18952accafb5fd56e",
+  "uiDispatchObservations": [
+    {
+      "action": "send-button-click",
+      "result": "no-dispatch-observed",
+      "evidence": "input retains full frozen text; Trace0; no agentTraceRun or agentTraceEvent; no user message added",
+      "nextAction": "normal textbox Control+Enter shortcut, same prepared input"
+    },
+    {
+      "action": "textbox-Control+Enter",
+      "result": "native-run-started",
+      "traceId": "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
+      "note": "post-action old placeholder inspection timed out because UI entered running; dispatch confirmed by native events, no resend"
+    }
+  ],
+  "runStartedAt": "2026-10-03T07:18:08.341Z",
+  "runIdNative": "run_d37f6070-cd95-4a01-b137-4624f3afe7c2",
+  "modelRequestIdFirst": "model_1b56aae7-506d-4c97-ba45-dbf07d8eda77",
+  "stop": {
+    "initiator": "Codex",
+    "reason": "Repeated ToolSearch input-schema failures after directed runtime recovery; source-ready gate still unmet, approaching frozen completed-request observation budget.",
+    "action": "normal Agent-panel Stop button; no process restart or request replay",
+    "nativeEndedAt": "2026-10-03T07:26:08.042Z",
+    "nativeRunStatus": "aborted",
+    "nativeLastCheckpointPersistedAt": "2026-10-03T07:26:08.287Z",
+    "startedModelRequests": 31,
+    "completedModelRequests": 29,
+    "failedModelRequests": 2,
+    "failedBreakdown": {
+      "malformedToolCall": 1,
+      "codexStopAbort": 1
+    },
+    "completedBudgetExhausted": false,
+    "toolsInFlightAfterStop": 0,
+    "runtimeCheckpointObserved": true,
+    "todoWriteCheckpointObserved": false,
+    "nativeBatchLedgerObserved": false,
+    "independentReadbackRef": "batch-01-independent-readback.json",
+    "independentReadbackSha256": "1a690f93293460eef259152c86661e759ba30a68d8fc843ee6bbe517353c1b5f"
+  }
+}

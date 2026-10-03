@@ -1,0 +1,12 @@
+{
+  "runId": "local-20261003-143730-6fb2",
+  "operationKind": "test-preparation-create-empty-schema",
+  "schema": "shenbi_check_1003_6fb2",
+  "host": "127.0.0.1",
+  "preparedAt": "2026-10-03T06:42:42.224165+00:00",
+  "outcome": "rejected",
+  "databaseErrorCode": 1044,
+  "errorClass": "CREATE DATABASE permission denied",
+  "recoveryReadback": [],
+  "zeroSchemaCreated": true
+}

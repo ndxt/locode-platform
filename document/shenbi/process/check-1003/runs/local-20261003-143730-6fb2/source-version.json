@@ -1,0 +1,38 @@
+{
+  "runId": "local-20261003-143730-6fb2",
+  "observedAt": "2026-10-03T06:41:44.204Z",
+  "gitHead": "9eeeb0e85baea221d9df02105ad44a84488dc041",
+  "gitStatus": [
+    "M document/delopAndVersion/process/task-histories.md",
+    " M document/metadata/process/task-histories.md",
+    "?? document/shenbi/process/check-1003/"
+  ],
+  "sourceFiles": [
+    {
+      "path": "locode-www/vendor/claude-lib/packages/locode-mcp/src/toolDefinitions.ts",
+      "sha256": "843c6c4d63b0db52d4b3b5ed37ba8cea49af1a6534ac309a7465f69b9bdecc6b"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/locode-bridge/src/runtimeHost.ts",
+      "sha256": "f3a824f13a994cd7d2c687d2bd1f0aa70b173809ddb9e714945b91d7cd0edfa8"
+    },
+    {
+      "path": "locode-www/packages/schema/package.json",
+      "sha256": "ac4028addf3a1e35196e134c70e2697676c9045f6d8ccef4f69fea13db7171a7"
+    }
+  ],
+  "backendJarSha256": "b2b0f6775a1028dffaa2d80580dc04fbaaa313d537542b07e04678552da2d629",
+  "coreJarSha256": "387743d1ca4e062e9d21a634a03046ea1933cb31c8fce883e0523d86f0c27640",
+  "buildLogs": [
+    "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\core-install.log",
+    "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\backend-package.log",
+    "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\pnpm-install.log"
+  ],
+  "testsSkipped": true,
+  "secretEnvironmentFilesExcluded": true,
+  "embeddedCoreJar": {
+    "entry": "BOOT-INF/lib/locode-platform-core-1.0-SNAPSHOT.jar",
+    "sha256": "387743d1ca4e062e9d21a634a03046ea1933cb31c8fce883e0523d86f0c27640",
+    "matchesReactorBuild": true
+  }
+}

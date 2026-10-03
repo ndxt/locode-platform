@@ -1,0 +1,2012 @@
+{
+  "schemaVersion": 1,
+  "kind": "local_acceptance_manifest",
+  "note": "This is an evidence manifest, not a ShenBi tool payload. Null identities are unallocated. All local results start unverified. Discover live tool schemas before dispatch.",
+  "createdFor": "2026-10-03",
+  "timezone": "Asia/Shanghai",
+  "caseId": "LOCAL-CHECK1003-6fb2",
+  "runId": "local-20261003-143730-6fb2",
+  "environmentId": "local-mysql-check1003-6fb2",
+  "namespace": "SHENBI_CHECK1003_6FB2",
+  "dataPrefix": "AI_TEST_6FB2",
+  "frozen": true,
+  "frozenAt": "2026-10-03T07:15:01.936135+00:00",
+  "referencePolicy": {
+    "expectedRepositoryRoot": "D:/projects/centit/locode-platform",
+    "actualRepositoryRoot": "D:/projects/centit/locode-platform",
+    "actualRunDirectory": "D:/projects/centit/locode-platform/document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2",
+    "defaultFileRefBase": "run-directory-after-copy",
+    "repoRefBase": "actualRepositoryRoot",
+    "externalEvidenceRefBase": "absolute-path",
+    "nativeIdentityPolicy": "Keep native requirementSource/ledger/artifact bindings in the live tool format, not as relative filesystem paths"
+  },
+  "requirements": {
+    "definitionRef": "../../requirements-and-cases.md",
+    "definitionSha256": "4af380a75a4db9b9684c1baa03e718914bd8a6ac72c93cadd5ac1e1bfae0c626",
+    "actualInitialPromptRef": "batch-01.prompt.md",
+    "actualInitialPromptSha256": "0a331f5f33afb7162aa778b6181a7e60824cab690c0afbd18952accafb5fd56e",
+    "requirementSource": null,
+    "uniqueTaskRequirementsReadbackRef": "batch-01-recovery-plan-source-readback-1791013378412-a7116c6d.json",
+    "ledgerId": null,
+    "ledgerReadbackRef": null,
+    "globalCompleteObserved": null,
+    "globalCompleteEvidenceRef": null,
+    "requirementSourceStatus": "saved-incomplete-unbound-machine-block-absent",
+    "nativePlanCandidate": {
+      "fileId": "fcdaf1fbf5e247d683711fe3d4630467",
+      "path": "/workspace/SHENBI_CHECK1003_6FB2_REQUIREMENTS.md",
+      "docType": "requirement",
+      "moduleId": null,
+      "contentRevision": "4",
+      "sourceSha256": "be47a30a9104e7596d48ffbd7a61ccff85c132f3802bb39883dfef9bcf8e4040",
+      "sourceRef": "batch-01-recovery-plan-source-readback-1791013378412-a7116c6d-fcdaf1fbf5e247d683711fe3d4630467.source.md",
+      "status": "native-saved-incomplete",
+      "unusedPreallocatedIdIsRecoveryTarget": false
+    }
+  },
+  "denominators": {
+    "originalMainTargets": 15,
+    "currentMainTargets": 15,
+    "requirements": 12,
+    "requirementSubchecks": 41,
+    "originalApis": 7,
+    "currentApis": 7,
+    "pages": 4,
+    "nativeCases": 20,
+    "fields": 11,
+    "plannedNormalRecords": 3,
+    "plannedForeignRecords": 1,
+    "plannedWorkflowInstances": 2,
+    "actualBusinessRows": null,
+    "actualWorkflowInstances": null,
+    "scopeEventsRef": "scope-events.jsonl"
+  },
+  "environment": {
+    "backendOrigin": "http://localhost:8080",
+    "backendApiPrefix": "/apis",
+    "ideOrigin": "http://localhost:5173",
+    "ideAuthenticatedApiPrefix": "/apis/locode",
+    "agentOrigin": "http://localhost:3100",
+    "agentProxyPrefix": "/api/agent",
+    "portalOrigin": "http://localhost:8890",
+    "observedTenantOn20261003": "Tydmpovh",
+    "actualTopUnit": "Tydmpovh",
+    "actualBackendProfile": "local-mysql",
+    "actualMetadataDatabaseHost": "127.0.0.1",
+    "actualMetadataDatabaseSchema": "locotest",
+    "preflightRef": "preflight.json",
+    "preflightResult": "passed",
+    "processIdentitiesRef": "process-identities.json",
+    "optionalCapabilityFailures": [],
+    "companyEvidenceImportedAsLocalPass": false,
+    "postRepairReadbackRef": "redeployment-readback.json"
+  },
+  "model": {
+    "expectedProvider": "zhipu",
+    "expectedModel": "glm-5.3",
+    "expectedApiFormat": "anthropic",
+    "baseUrl": "https://open.bigmodel.cn/api/anthropic",
+    "expectedEngine": "Max",
+    "expectedThinkingLevel": "medium",
+    "expectedNativeThinking": true,
+    "expectedShenbiSubagentsEnabled": false,
+    "actualProvider": "zhipu",
+    "actualModel": "glm-5.3",
+    "actualApiFormat": "anthropic",
+    "actualEngine": "Max",
+    "actualThinkingLevel": "medium",
+    "actualNativeThinking": true,
+    "actualShenbiSubagentsEnabled": false,
+    "agentSessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+    "traceIds": [
+      "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
+      "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b"
+    ],
+    "liveOptionsEvidenceRef": "model-options.json",
+    "actualSessionEvidenceRef": "batch-01.json",
+    "previousConnectivityObservation": "2026-10-03 default-model proxy call returned OK/end_turn; readiness only, not business acceptance",
+    "previousConnectivityEvidenceRef": null,
+    "previousConnectivityEvidenceStatus": "historical-observation-only-no-persistent-trace-attached",
+    "newProbeRequiredReason": null
+  },
+  "sourceVersion": {
+    "gitHead": "9eeeb0e85baea221d9df02105ad44a84488dc041",
+    "dirtySourceDigestRef": "redeployment-readback.json",
+    "actualRuntimeBuildRef": "redeployment-readback.json",
+    "toolRegistryRef": "redeployment-readback.json",
+    "skillsAndSchemaRef": "redeployment-readback.json",
+    "evidenceRef": "source-version.json",
+    "secretEnvironmentFilesExcluded": true,
+    "buildIntegrityRef": "post-repair-build-integrity.json"
+  },
+  "actors": [
+    {
+      "role": "developer",
+      "usernameCandidate": "UserD or codefan",
+      "username": "codefan",
+      "userCode": "Up2s66wx",
+      "topUnit": "Tydmpovh",
+      "loginResult": "passed",
+      "permissionResult": "unverified",
+      "evidenceRefs": [
+        "preflight.json"
+      ],
+      "permissionEvidence": [
+        {
+          "observedAt": "2026-10-03T06:51:31.115Z",
+          "phase": "A01-test-preparation",
+          "roleCode": "Re37909ddb",
+          "applicationId": "SC6FB2",
+          "fixtureApplicationObserved": true,
+          "fixtureProjectGroupRoleObserved": "manager",
+          "preparationAccessObserved": true,
+          "originalRoleMembershipPreserved": true,
+          "businessApiPermissions": "not-yet-allocated",
+          "businessPermissionAcceptance": "unverified",
+          "unauthorizedGranted": false
+        },
+        {
+          "observedAt": "2026-10-03T06:51:31.691Z",
+          "phase": "A01-test-preparation",
+          "roleCode": "Re37909ddb",
+          "applicationId": "SC6FB2",
+          "fixtureApplicationObserved": true,
+          "fixtureProjectGroupRoleObserved": "manager",
+          "preparationAccessObserved": true,
+          "originalRoleMembershipPreserved": true,
+          "businessApiPermissions": "not-yet-allocated",
+          "businessPermissionAcceptance": "unverified",
+          "unauthorizedGranted": false
+        },
+        {
+          "observedAt": "2026-10-03T07:09:45.646Z",
+          "phase": "A01-test-preparation",
+          "roleCode": "Re37909ddb",
+          "applicationId": "SC6FB2",
+          "fixtureApplicationObserved": true,
+          "fixtureProjectGroupRoleObserved": "manager",
+          "preparationAccessObserved": true,
+          "originalRoleMembershipPreserved": true,
+          "businessApiPermissions": "not-yet-allocated",
+          "businessPermissionAcceptance": "unverified",
+          "unauthorizedGranted": false
+        }
+      ]
+    },
+    {
+      "role": "applicant",
+      "usernameCandidate": "UserA",
+      "username": "UserA",
+      "userCode": "Ustk8tk9",
+      "topUnit": "Tydmpovh",
+      "loginResult": "passed",
+      "permissionResult": "unverified",
+      "evidenceRefs": [
+        "preflight.json"
+      ],
+      "permissionEvidence": [
+        {
+          "observedAt": "2026-10-03T06:51:31.150Z",
+          "phase": "A01-test-preparation",
+          "roleCode": "Re58681d0f",
+          "applicationId": "SC6FB2",
+          "fixtureApplicationObserved": true,
+          "fixtureProjectGroupRoleObserved": null,
+          "preparationAccessObserved": true,
+          "originalRoleMembershipPreserved": true,
+          "businessApiPermissions": "not-yet-allocated",
+          "businessPermissionAcceptance": "unverified",
+          "unauthorizedGranted": false
+        },
+        {
+          "observedAt": "2026-10-03T06:51:31.723Z",
+          "phase": "A01-test-preparation",
+          "roleCode": "Re58681d0f",
+          "applicationId": "SC6FB2",
+          "fixtureApplicationObserved": true,
+          "fixtureProjectGroupRoleObserved": null,
+          "preparationAccessObserved": true,
+          "originalRoleMembershipPreserved": true,
+          "businessApiPermissions": "not-yet-allocated",
+          "businessPermissionAcceptance": "unverified",
+          "unauthorizedGranted": false
+        },
+        {
+          "observedAt": "2026-10-03T07:09:45.741Z",
+          "phase": "A01-test-preparation",
+          "roleCode": "Re58681d0f",
+          "applicationId": "SC6FB2",
+          "fixtureApplicationObserved": true,
+          "fixtureProjectGroupRoleObserved": null,
+          "preparationAccessObserved": true,
+          "originalRoleMembershipPreserved": true,
+          "businessApiPermissions": "not-yet-allocated",
+          "businessPermissionAcceptance": "unverified",
+          "unauthorizedGranted": false
+        }
+      ]
+    },
+    {
+      "role": "approver",
+      "usernameCandidate": "UserB",
+      "username": "UserB",
+      "userCode": "Uh9je2vz",
+      "topUnit": "Tydmpovh",
+      "loginResult": "passed",
+      "permissionResult": "unverified",
+      "evidenceRefs": [
+        "preflight.json"
+      ],
+      "permissionEvidence": [
+        {
+          "observedAt": "2026-10-03T06:51:31.190Z",
+          "phase": "A01-test-preparation",
+          "roleCode": "Rb35dc2c04",
+          "applicationId": "SC6FB2",
+          "fixtureApplicationObserved": true,
+          "fixtureProjectGroupRoleObserved": null,
+          "preparationAccessObserved": true,
+          "originalRoleMembershipPreserved": true,
+          "businessApiPermissions": "not-yet-allocated",
+          "businessPermissionAcceptance": "unverified",
+          "unauthorizedGranted": false
+        },
+        {
+          "observedAt": "2026-10-03T06:51:31.752Z",
+          "phase": "A01-test-preparation",
+          "roleCode": "Rb35dc2c04",
+          "applicationId": "SC6FB2",
+          "fixtureApplicationObserved": true,
+          "fixtureProjectGroupRoleObserved": null,
+          "preparationAccessObserved": true,
+          "originalRoleMembershipPreserved": true,
+          "businessApiPermissions": "not-yet-allocated",
+          "businessPermissionAcceptance": "unverified",
+          "unauthorizedGranted": false
+        },
+        {
+          "observedAt": "2026-10-03T07:09:45.847Z",
+          "phase": "A01-test-preparation",
+          "roleCode": "Rb35dc2c04",
+          "applicationId": "SC6FB2",
+          "fixtureApplicationObserved": true,
+          "fixtureProjectGroupRoleObserved": null,
+          "preparationAccessObserved": true,
+          "originalRoleMembershipPreserved": true,
+          "businessApiPermissions": "not-yet-allocated",
+          "businessPermissionAcceptance": "unverified",
+          "unauthorizedGranted": false
+        }
+      ]
+    },
+    {
+      "role": "unauthorized",
+      "usernameCandidate": "UserU",
+      "username": "UserU",
+      "userCode": "Uywb2kgc",
+      "topUnit": "Tydmpovh",
+      "loginResult": "passed",
+      "permissionResult": "unverified",
+      "evidenceRefs": [
+        "preflight.json"
+      ],
+      "permissionEvidence": [
+        {
+          "observedAt": "2026-10-03T06:51:31.204Z",
+          "phase": "A01-test-preparation",
+          "roleCode": null,
+          "applicationId": "SC6FB2",
+          "fixtureApplicationObserved": false,
+          "fixtureProjectGroupRoleObserved": null,
+          "preparationAccessObserved": true,
+          "originalRoleMembershipPreserved": true,
+          "businessApiPermissions": "not-yet-allocated",
+          "businessPermissionAcceptance": "unverified",
+          "unauthorizedGranted": false
+        },
+        {
+          "observedAt": "2026-10-03T06:51:31.762Z",
+          "phase": "A01-test-preparation",
+          "roleCode": null,
+          "applicationId": "SC6FB2",
+          "fixtureApplicationObserved": false,
+          "fixtureProjectGroupRoleObserved": null,
+          "preparationAccessObserved": true,
+          "originalRoleMembershipPreserved": true,
+          "businessApiPermissions": "not-yet-allocated",
+          "businessPermissionAcceptance": "unverified",
+          "unauthorizedGranted": false
+        },
+        {
+          "observedAt": "2026-10-03T07:09:45.876Z",
+          "phase": "A01-test-preparation",
+          "roleCode": null,
+          "applicationId": "SC6FB2",
+          "fixtureApplicationObserved": false,
+          "fixtureProjectGroupRoleObserved": null,
+          "preparationAccessObserved": true,
+          "originalRoleMembershipPreserved": true,
+          "businessApiPermissions": "not-yet-allocated",
+          "businessPermissionAcceptance": "unverified",
+          "unauthorizedGranted": false
+        }
+      ]
+    }
+  ],
+  "credentialSourceRepoRef": "document/model-design/process/test-ontplogy-case.md",
+  "resourceScope": {
+    "applicationId": "SC6FB2",
+    "moduleId": "TUU-VzJYL-_uUWQzXXau7A",
+    "resourceId": "KIjh8CsqOwq93LPR6eux4w",
+    "expectedDatabaseKind": "mysql",
+    "actualDatabaseKind": "mysql",
+    "actualBusinessDatabaseHost": "127.0.0.1",
+    "actualBusinessDatabaseSchema": "shenbi_check_1003_6fb2",
+    "actualPersistentH2PathIfAudited": null,
+    "newResourceBaselineReadbackRef": "fixture-baseline.json",
+    "allowedWriteTargets": [
+      "application:SC6FB2",
+      "module:TUU-VzJYL-_uUWQzXXau7A",
+      "data-service:KIjh8CsqOwq93LPR6eux4w",
+      "schema:shenbi_check_1003_6fb2"
+    ],
+    "allowedPermissionChanges": [
+      {
+        "namespace": "SHENBI_CHECK1003_6FB2",
+        "applicationId": "SC6FB2",
+        "role": "developer",
+        "roleCode": "Re37909ddb",
+        "roleName": "SHENBI_CHECK1003_6FB2_DEVELOPER",
+        "userCode": "Up2s66wx",
+        "roleType": "S",
+        "modulePermission": null,
+        "apiPermissions": "Requires independently observed native IDs and later explicit fixture preparation"
+      },
+      {
+        "namespace": "SHENBI_CHECK1003_6FB2",
+        "applicationId": "SC6FB2",
+        "role": "applicant",
+        "roleCode": "Re58681d0f",
+        "roleName": "SHENBI_CHECK1003_6FB2_APPLICANT",
+        "userCode": "Ustk8tk9",
+        "roleType": "S",
+        "modulePermission": "TUU-VzJYL-_uUWQzXXau7A",
+        "apiPermissions": "Requires independently observed native IDs and later explicit fixture preparation"
+      },
+      {
+        "namespace": "SHENBI_CHECK1003_6FB2",
+        "applicationId": "SC6FB2",
+        "role": "approver",
+        "roleCode": "Rb35dc2c04",
+        "roleName": "SHENBI_CHECK1003_6FB2_APPROVER",
+        "userCode": "Uh9je2vz",
+        "roleType": "S",
+        "modulePermission": "TUU-VzJYL-_uUWQzXXau7A",
+        "apiPermissions": "Requires independently observed native IDs and later explicit fixture preparation"
+      }
+    ],
+    "scopeFrozenAt": "2026-10-03T07:15:01.936135+00:00",
+    "protectedExistingApplications": [
+      "TestDB",
+      "B",
+      "C"
+    ],
+    "protectedExistingBusinessSchemas": [
+      "testapp"
+    ],
+    "protectedExistingOperations": "All original company operations and all unrelated local worktrees/stages/flows/data/permissions",
+    "preparation": {
+      "namespace": "SHENBI_CHECK1003_6FB2",
+      "roles": {
+        "developer": {
+          "roleCode": "Re37909ddb",
+          "roleName": "SHENBI_CHECK1003_6FB2_DEVELOPER",
+          "userCode": "Up2s66wx"
+        },
+        "applicant": {
+          "roleCode": "Re58681d0f",
+          "roleName": "SHENBI_CHECK1003_6FB2_APPLICANT",
+          "userCode": "Ustk8tk9"
+        },
+        "approver": {
+          "roleCode": "Rb35dc2c04",
+          "roleName": "SHENBI_CHECK1003_6FB2_APPROVER",
+          "userCode": "Uh9je2vz"
+        }
+      },
+      "allocatedAt": "2026-10-03T06:45:24.275Z",
+      "actorRolesBaseline": {
+        "developer": [],
+        "applicant": [
+          "Rztm17jl2b"
+        ],
+        "approver": [
+          "Rjbcaepibw"
+        ],
+        "unauthorized": []
+      },
+      "emptyDatabaseBaseline": {
+        "resourceId": "KIjh8CsqOwq93LPR6eux4w",
+        "schema": "shenbi_check_1003_6fb2",
+        "physicalTableCount": 0,
+        "observedAt": "2026-10-03T06:51:31.414Z",
+        "source": "/res/meta/database/KIjh8CsqOwq93LPR6eux4w"
+      },
+      "readback": {
+        "observedAt": "2026-10-03T07:09:45.925Z",
+        "application": {
+          "applicationId": "SC6FB2",
+          "appName": "SHENBI_CHECK1003_6FB2",
+          "topUnit": "Tydmpovh",
+          "appStatus": "T",
+          "projectIdentity": "gEUWEgMQQgKh1QPeD3Cp8w",
+          "generation": "0",
+          "defaultModuleId": "SC6FB2_common",
+          "projectManager": "Up2s66wx"
+        },
+        "module": {
+          "moduleId": "TUU-VzJYL-_uUWQzXXau7A",
+          "applicationId": "SC6FB2",
+          "moduleName": "SHENBI_CHECK1003_6FB2_EVALUATION",
+          "moduleType": "O"
+        },
+        "service": {
+          "serviceId": "KIjh8CsqOwq93LPR6eux4w",
+          "serviceName": "SHENBI_CHECK1003_6FB2_DB",
+          "topUnit": "Tydmpovh",
+          "serviceType": "D",
+          "host": "127.0.0.1",
+          "schema": "shenbi_check_1003_6fb2"
+        },
+        "binding": {
+          "applicationId": "SC6FB2",
+          "resourceId": "KIjh8CsqOwq93LPR6eux4w",
+          "bindingObserved": true,
+          "associationTypeReadback": "not-projected-by-native-list"
+        },
+        "workspaceRevision": "1",
+        "workspaceMode": "v2",
+        "workspaceNodeIds": [],
+        "result": "confirmed",
+        "businessArtifactsCreatedByPreparation": 0
+      }
+    },
+    "databasePreparation": {
+      "result": "passed",
+      "schema": "shenbi_check_1003_6fb2",
+      "empty": true,
+      "evidenceRef": "schema-admin-preparation.json"
+    }
+  },
+  "draftEditContract": {
+    "selection": "save-api-create-and-draft-edit",
+    "allowedSelections": [
+      "save-api-create-and-draft-edit",
+      "audited-eighth-edit-api"
+    ],
+    "contractRef": "draft-edit-contract.md",
+    "allowedEditableFields": [
+      "itemName",
+      "quantity",
+      "purpose"
+    ],
+    "concurrencyContractRef": "draft-edit-contract.md",
+    "terminalEditAndReopenRef": "draft-edit-contract.md",
+    "serverOwnedFieldPolicy": "reject",
+    "allowedServerOwnedFieldPolicies": [
+      "reject",
+      "ignore"
+    ],
+    "scopeEventRef": "scope-events.jsonl#S02",
+    "positiveControlEvidenceRef": null,
+    "result": "unverified"
+  },
+  "artifacts": [
+    {
+      "targetId": "T01",
+      "kind": "ontology",
+      "nativeId": null,
+      "fileId": null,
+      "revision": null,
+      "digest": null,
+      "requiredPublication": false,
+      "contentResult": "unverified",
+      "runtimeResult": "unverified",
+      "freshness": "unknown",
+      "evidenceRefs": []
+    },
+    {
+      "targetId": "T02",
+      "kind": "table",
+      "nativeId": null,
+      "fileId": null,
+      "revision": null,
+      "digest": null,
+      "requiredPublication": true,
+      "contentResult": "unverified",
+      "runtimeResult": "unverified",
+      "freshness": "unknown",
+      "evidenceRefs": []
+    },
+    {
+      "targetId": "T03",
+      "kind": "save-api",
+      "nativeId": null,
+      "fileId": null,
+      "revision": null,
+      "digest": null,
+      "requiredPublication": true,
+      "contentResult": "unverified",
+      "runtimeResult": "unverified",
+      "freshness": "unknown",
+      "evidenceRefs": []
+    },
+    {
+      "targetId": "T04",
+      "kind": "own-list-api",
+      "nativeId": null,
+      "fileId": null,
+      "revision": null,
+      "digest": null,
+      "requiredPublication": true,
+      "contentResult": "unverified",
+      "runtimeResult": "unverified",
+      "freshness": "unknown",
+      "evidenceRefs": []
+    },
+    {
+      "targetId": "T05",
+      "kind": "own-detail-api",
+      "nativeId": null,
+      "fileId": null,
+      "revision": null,
+      "digest": null,
+      "requiredPublication": true,
+      "contentResult": "unverified",
+      "runtimeResult": "unverified",
+      "freshness": "unknown",
+      "evidenceRefs": []
+    },
+    {
+      "targetId": "T06",
+      "kind": "review-detail-api",
+      "nativeId": null,
+      "fileId": null,
+      "revision": null,
+      "digest": null,
+      "requiredPublication": true,
+      "contentResult": "unverified",
+      "runtimeResult": "unverified",
+      "freshness": "unknown",
+      "evidenceRefs": []
+    },
+    {
+      "targetId": "T07",
+      "kind": "submit-api",
+      "nativeId": null,
+      "fileId": null,
+      "revision": null,
+      "digest": null,
+      "requiredPublication": true,
+      "contentResult": "unverified",
+      "runtimeResult": "unverified",
+      "freshness": "unknown",
+      "evidenceRefs": []
+    },
+    {
+      "targetId": "T08",
+      "kind": "approve-api",
+      "nativeId": null,
+      "fileId": null,
+      "revision": null,
+      "digest": null,
+      "requiredPublication": true,
+      "contentResult": "unverified",
+      "runtimeResult": "unverified",
+      "freshness": "unknown",
+      "evidenceRefs": []
+    },
+    {
+      "targetId": "T09",
+      "kind": "reject-api",
+      "nativeId": null,
+      "fileId": null,
+      "revision": null,
+      "digest": null,
+      "requiredPublication": true,
+      "contentResult": "unverified",
+      "runtimeResult": "unverified",
+      "freshness": "unknown",
+      "evidenceRefs": []
+    },
+    {
+      "targetId": "T10",
+      "kind": "flow",
+      "nativeId": null,
+      "fileId": null,
+      "revision": null,
+      "digest": null,
+      "requiredPublication": true,
+      "contentResult": "unverified",
+      "runtimeResult": "unverified",
+      "freshness": "unknown",
+      "evidenceRefs": []
+    },
+    {
+      "targetId": "T11",
+      "kind": "form-page",
+      "nativeId": null,
+      "fileId": null,
+      "revision": null,
+      "digest": null,
+      "requiredPublication": true,
+      "contentResult": "unverified",
+      "runtimeResult": "unverified",
+      "freshness": "unknown",
+      "evidenceRefs": []
+    },
+    {
+      "targetId": "T12",
+      "kind": "list-page",
+      "nativeId": null,
+      "fileId": null,
+      "revision": null,
+      "digest": null,
+      "requiredPublication": true,
+      "contentResult": "unverified",
+      "runtimeResult": "unverified",
+      "freshness": "unknown",
+      "evidenceRefs": []
+    },
+    {
+      "targetId": "T13",
+      "kind": "detail-page",
+      "nativeId": null,
+      "fileId": null,
+      "revision": null,
+      "digest": null,
+      "requiredPublication": true,
+      "contentResult": "unverified",
+      "runtimeResult": "unverified",
+      "freshness": "unknown",
+      "evidenceRefs": []
+    },
+    {
+      "targetId": "T14",
+      "kind": "review-page",
+      "nativeId": null,
+      "fileId": null,
+      "revision": null,
+      "digest": null,
+      "requiredPublication": true,
+      "contentResult": "unverified",
+      "runtimeResult": "unverified",
+      "freshness": "unknown",
+      "evidenceRefs": []
+    },
+    {
+      "targetId": "T15",
+      "kind": "mapping",
+      "nativeId": null,
+      "fileId": null,
+      "revision": null,
+      "digest": null,
+      "requiredPublication": false,
+      "contentResult": "unverified",
+      "runtimeResult": "unverified",
+      "freshness": "unknown",
+      "evidenceRefs": []
+    }
+  ],
+  "artifactObservationRecordShape": {
+    "targetId": null,
+    "documentId": null,
+    "ontologyId": null,
+    "metadataTableId": null,
+    "physicalTableIdentity": null,
+    "apiId": null,
+    "pageId": null,
+    "flowCode": null,
+    "definitionNodeIds": [],
+    "componentPointers": [],
+    "workspaceRevision": null,
+    "artifactRevision": null,
+    "digest": null,
+    "savedReadbackRef": null,
+    "publishedVersion": null,
+    "publishedDigest": null,
+    "publishedAt": null,
+    "publicationReadbackRef": null
+  },
+  "requirementResults": [
+    {
+      "id": "R01",
+      "subcheckIds": [
+        "R01-01",
+        "R01-02",
+        "R01-03"
+      ],
+      "result": "unverified",
+      "checks": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R02",
+      "subcheckIds": [
+        "R02-01",
+        "R02-02",
+        "R02-03"
+      ],
+      "result": "unverified",
+      "checks": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R03",
+      "subcheckIds": [
+        "R03-01",
+        "R03-02",
+        "R03-03",
+        "R03-04"
+      ],
+      "result": "unverified",
+      "checks": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R04",
+      "subcheckIds": [
+        "R04-01",
+        "R04-02",
+        "R04-03"
+      ],
+      "result": "unverified",
+      "checks": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R05",
+      "subcheckIds": [
+        "R05-01",
+        "R05-02",
+        "R05-03"
+      ],
+      "result": "unverified",
+      "checks": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R06",
+      "subcheckIds": [
+        "R06-01",
+        "R06-02",
+        "R06-03"
+      ],
+      "result": "unverified",
+      "checks": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R07",
+      "subcheckIds": [
+        "R07-01",
+        "R07-02",
+        "R07-03",
+        "R07-04"
+      ],
+      "result": "unverified",
+      "checks": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R08",
+      "subcheckIds": [
+        "R08-01",
+        "R08-02",
+        "R08-03",
+        "R08-04"
+      ],
+      "result": "unverified",
+      "checks": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R09",
+      "subcheckIds": [
+        "R09-01",
+        "R09-02",
+        "R09-03",
+        "R09-04"
+      ],
+      "result": "unverified",
+      "checks": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R10",
+      "subcheckIds": [
+        "R10-01",
+        "R10-02",
+        "R10-03"
+      ],
+      "result": "unverified",
+      "checks": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R11",
+      "subcheckIds": [
+        "R11-01",
+        "R11-02",
+        "R11-03",
+        "R11-04"
+      ],
+      "result": "unverified",
+      "checks": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R12",
+      "subcheckIds": [
+        "R12-01",
+        "R12-02",
+        "R12-03"
+      ],
+      "result": "unverified",
+      "checks": [],
+      "evidenceRefs": []
+    }
+  ],
+  "nativeCaseResults": [
+    {
+      "id": "legal-draft",
+      "result": "unverified",
+      "freshness": "unknown",
+      "evidenceRefs": []
+    },
+    {
+      "id": "server-owned-fields",
+      "result": "unverified",
+      "freshness": "unknown",
+      "evidenceRefs": []
+    },
+    {
+      "id": "zero",
+      "result": "unverified",
+      "freshness": "unknown",
+      "evidenceRefs": []
+    },
+    {
+      "id": "negative",
+      "result": "unverified",
+      "freshness": "unknown",
+      "evidenceRefs": []
+    },
+    {
+      "id": "fraction",
+      "result": "unverified",
+      "freshness": "unknown",
+      "evidenceRefs": []
+    },
+    {
+      "id": "missing-quantity",
+      "result": "unverified",
+      "freshness": "unknown",
+      "evidenceRefs": []
+    },
+    {
+      "id": "blank-item",
+      "result": "unverified",
+      "freshness": "unknown",
+      "evidenceRefs": []
+    },
+    {
+      "id": "blank-purpose",
+      "result": "unverified",
+      "freshness": "unknown",
+      "evidenceRefs": []
+    },
+    {
+      "id": "owner-query",
+      "result": "unverified",
+      "freshness": "unknown",
+      "evidenceRefs": []
+    },
+    {
+      "id": "unauthorized-query",
+      "result": "unverified",
+      "freshness": "unknown",
+      "evidenceRefs": []
+    },
+    {
+      "id": "unauthorized-create",
+      "result": "unverified",
+      "freshness": "unknown",
+      "evidenceRefs": []
+    },
+    {
+      "id": "submit",
+      "result": "unverified",
+      "freshness": "unknown",
+      "evidenceRefs": []
+    },
+    {
+      "id": "duplicate-submit",
+      "result": "unverified",
+      "freshness": "unknown",
+      "evidenceRefs": []
+    },
+    {
+      "id": "self-approval",
+      "result": "unverified",
+      "freshness": "unknown",
+      "evidenceRefs": []
+    },
+    {
+      "id": "approve-double-terminal",
+      "result": "unverified",
+      "freshness": "unknown",
+      "evidenceRefs": []
+    },
+    {
+      "id": "repeat-approval",
+      "result": "unverified",
+      "freshness": "unknown",
+      "evidenceRefs": []
+    },
+    {
+      "id": "terminal-submit",
+      "result": "unverified",
+      "freshness": "unknown",
+      "evidenceRefs": []
+    },
+    {
+      "id": "terminal-create-update",
+      "result": "unverified",
+      "freshness": "unknown",
+      "evidenceRefs": []
+    },
+    {
+      "id": "reject-double-terminal",
+      "result": "unverified",
+      "freshness": "unknown",
+      "evidenceRefs": []
+    },
+    {
+      "id": "repeat-rejection",
+      "result": "unverified",
+      "freshness": "unknown",
+      "evidenceRefs": []
+    }
+  ],
+  "apiContractResults": [
+    {
+      "id": "C-T03",
+      "targetId": "T03",
+      "result": "unverified",
+      "layerResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "C-T04",
+      "targetId": "T04",
+      "result": "unverified",
+      "layerResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "C-T05",
+      "targetId": "T05",
+      "result": "unverified",
+      "layerResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "C-T06",
+      "targetId": "T06",
+      "result": "unverified",
+      "layerResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "C-T07",
+      "targetId": "T07",
+      "result": "unverified",
+      "layerResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "C-T08",
+      "targetId": "T08",
+      "result": "unverified",
+      "layerResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "C-T09",
+      "targetId": "T09",
+      "result": "unverified",
+      "layerResults": [],
+      "evidenceRefs": []
+    }
+  ],
+  "pageInteractionResults": [
+    {
+      "targetId": "T11",
+      "result": "unverified",
+      "actionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "targetId": "T12",
+      "result": "unverified",
+      "actionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "targetId": "T13",
+      "result": "unverified",
+      "actionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "targetId": "T14",
+      "result": "unverified",
+      "actionResults": [],
+      "evidenceRefs": []
+    }
+  ],
+  "fixtureRecords": [
+    {
+      "role": "APPROVE",
+      "recordId": null,
+      "expectedFinalStatus": "approved",
+      "flowInstId": null,
+      "nodeInstId": null,
+      "receiptRefs": [],
+      "result": "unverified"
+    },
+    {
+      "role": "REJECT",
+      "recordId": null,
+      "expectedFinalStatus": "rejected",
+      "flowInstId": null,
+      "nodeInstId": null,
+      "receiptRefs": [],
+      "result": "unverified"
+    },
+    {
+      "role": "DRAFT_EDIT",
+      "recordId": null,
+      "expectedFinalStatus": "draft",
+      "flowInstId": null,
+      "result": "unverified"
+    },
+    {
+      "role": "FOREIGN",
+      "recordId": null,
+      "fixtureOnly": true,
+      "ownerUserCode": null,
+      "flowInstId": null,
+      "result": "unverified"
+    }
+  ],
+  "conditionalSpoofRecords": [],
+  "physicalConstraintProbeRecords": [],
+  "temporaryFixtureChanges": [],
+  "fieldComparisonResults": [],
+  "ontologyElementResults": [],
+  "mappingResults": [],
+  "subcheckResults": [],
+  "evidenceRecordShape": {
+    "evidenceId": null,
+    "caseId": null,
+    "runId": null,
+    "environmentId": null,
+    "topUnit": null,
+    "applicationId": null,
+    "moduleId": null,
+    "resourceId": null,
+    "requirementId": null,
+    "subcheckId": null,
+    "nativeCaseId": null,
+    "targetId": null,
+    "assertion": null,
+    "actorUserCode": null,
+    "artifactIdentityRef": null,
+    "artifactRevision": null,
+    "artifactDigest": null,
+    "publishedIdentityRef": null,
+    "runtimeObjectIdentityRef": null,
+    "verifier": null,
+    "observedAt": null,
+    "inputSha256": null,
+    "result": "unverified",
+    "freshness": "unknown",
+    "evidenceRef": null,
+    "evidenceSha256": null,
+    "diagnosticRef": null
+  },
+  "evidenceStorage": {
+    "persistentEvidenceRoot": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2",
+    "indexRef": "evidence-index.jsonl",
+    "excludeBuildCleanTargets": true,
+    "secretPolicy": "No passwords, model keys, session tokens, Authorization headers, full login responses or private connection configurations; do not hash secret environment files"
+  },
+  "writeIntentRecordShape": {
+    "intentId": null,
+    "operationKind": null,
+    "environmentId": null,
+    "topUnit": null,
+    "applicationId": null,
+    "targetIdentityRef": null,
+    "actorUserCode": null,
+    "inputSha256": null,
+    "stageId": null,
+    "operationId": null,
+    "transactionId": null,
+    "frozenGeneration": null,
+    "expectedRevisionRef": null,
+    "publicationFileId": null,
+    "publicationFileType": null,
+    "expectedDraftDigest": null,
+    "preparedAt": null,
+    "dispatchedAt": null,
+    "observedOutcome": null,
+    "recoveryReadOutcome": null,
+    "readbackRef": null,
+    "note": "Record live bindings as evidence, not tool arguments. Do not inject fields into a stageId-only tool. Operations without operationId/transactionId leave them null. Publication recovery reads original target status and expectedDraftDigest. Recovery GET 403 leaves the original POST unknown"
+  },
+  "unknownOperations": [],
+  "rejectedOperations": [
+    {
+      "errorCode": 1044,
+      "readbackRef": "schema-preparation.json",
+      "observedOutcome": "rejected",
+      "targetIdentityRef": "shenbi_check_1003_6fb2",
+      "operationKind": "test-preparation-create-empty-schema"
+    },
+    {
+      "intentId": "prep:local-20261003-143730-6fb2:application-create",
+      "preparationKey": "application-create",
+      "operationKind": "test-preparation",
+      "environmentId": "local-mysql-check1003-6fb2",
+      "topUnit": "Tydmpovh",
+      "applicationId": "SHENBI_CHECK1003_6FB2",
+      "actorUserCode": "Up2s66wx",
+      "inputSha256": "490fc06829b68d2421ca8cda0952a6aac0aed046e8513a6db3db6efa293e6230",
+      "inputHashScope": "credential-free-intent-projection",
+      "route": "/app/info",
+      "method": "POST",
+      "safeIntent": {
+        "applicationId": "SHENBI_CHECK1003_6FB2",
+        "appName": "SHENBI_CHECK1003_6FB2",
+        "topUnit": "Tydmpovh",
+        "appType": "L",
+        "projectManager": "Up2s66wx",
+        "applicationDesc": "Isolated Agent acceptance local-20261003-143730-6fb2"
+      },
+      "frozenGeneration": null,
+      "preparedAt": "2026-10-03T06:45:24.288Z",
+      "dispatchedAt": "2026-10-03T06:45:24.288Z",
+      "observedOutcome": "rejected",
+      "note": "Persisted before dispatch; later invocation can GET original identity but never POST it again.",
+      "recoveryReadOutcome": "zero-original-application-and-dependent-rows",
+      "diagnostic": {
+        "code": "NATIVE_REQUEST_REJECTED_OR_UNCERTAIN",
+        "httpStatus": 200,
+        "businessCode": 601
+      },
+      "observedAt": "2026-10-03T06:46:42.141194+00:00",
+      "readbackRef": "application-create-recovery.json"
+    },
+    {
+      "intentId": "prep:local-20261003-143730-6fb2:module-power-applicant",
+      "preparationKey": "module-power-applicant",
+      "operationKind": "test-preparation",
+      "environmentId": "local-mysql-check1003-6fb2",
+      "topUnit": "Tydmpovh",
+      "applicationId": "SC6FB2",
+      "actorUserCode": "Up2s66wx",
+      "inputSha256": "05e8101f5a7200739da257595fd22b390b5458d4888b4ea69a2d88fc639a7496",
+      "inputHashScope": "credential-free-intent-projection",
+      "route": "/sys/power/rolePower?topUnit=Tydmpovh",
+      "method": "POST",
+      "safeIntent": {
+        "roleCode": "Re58681d0f",
+        "optApiId": "TUU-VzJYL-_uUWQzXXau7A",
+        "powerType": "M",
+        "optScopeCodes": ""
+      },
+      "frozenGeneration": "0",
+      "preparedAt": "2026-10-03T06:47:48.718Z",
+      "dispatchedAt": "2026-10-03T06:47:48.718Z",
+      "observedOutcome": "rejected",
+      "note": "Persisted before dispatch; later invocation can GET original identity but never POST it again.",
+      "recoveryReadOutcome": "original-module-permission-absent",
+      "diagnostic": {
+        "code": "NATIVE_REQUEST_REJECTED_OR_UNCERTAIN",
+        "httpStatus": 200,
+        "businessCode": 611
+      },
+      "observedAt": "2026-10-03T06:47:48.744Z",
+      "readbackRef": "module-power-recovery.json"
+    }
+  ],
+  "confirmedOperations": [
+    {
+      "intentId": "prep:local-20261003-143730-6fb2:application-create:SC6FB2",
+      "preparationKey": "application-create:SC6FB2",
+      "operationKind": "test-preparation",
+      "environmentId": "local-mysql-check1003-6fb2",
+      "topUnit": "Tydmpovh",
+      "applicationId": "SC6FB2",
+      "actorUserCode": "Up2s66wx",
+      "inputSha256": "64338bbbde611bf37ebc90a9c0cf88a9e085b4f3afcf69e3fc6a4ad6812b158b",
+      "inputHashScope": "credential-free-intent-projection",
+      "route": "/app/info",
+      "method": "POST",
+      "safeIntent": {
+        "applicationId": "SC6FB2",
+        "appName": "SHENBI_CHECK1003_6FB2",
+        "topUnit": "Tydmpovh",
+        "appType": "L",
+        "projectManager": "Up2s66wx",
+        "applicationDesc": "Isolated Agent acceptance local-20261003-143730-6fb2"
+      },
+      "frozenGeneration": null,
+      "preparedAt": "2026-10-03T06:47:32.852Z",
+      "dispatchedAt": "2026-10-03T06:47:32.853Z",
+      "observedOutcome": "confirmed",
+      "note": "Persisted before dispatch; later invocation can GET original identity but never POST it again.",
+      "recoveryReadOutcome": "matched-native-readback",
+      "readback": {
+        "applicationId": "SC6FB2",
+        "appName": "SHENBI_CHECK1003_6FB2",
+        "topUnit": "Tydmpovh",
+        "appStatus": "T",
+        "projectIdentity": "gEUWEgMQQgKh1QPeD3Cp8w",
+        "generation": "0",
+        "defaultModuleId": "SC6FB2_common",
+        "projectManager": "Up2s66wx"
+      },
+      "observedAt": "2026-10-03T06:47:32.919Z"
+    },
+    {
+      "intentId": "prep:local-20261003-143730-6fb2:module-create",
+      "preparationKey": "module-create",
+      "operationKind": "test-preparation",
+      "environmentId": "local-mysql-check1003-6fb2",
+      "topUnit": "Tydmpovh",
+      "applicationId": "SC6FB2",
+      "actorUserCode": "Up2s66wx",
+      "inputSha256": "fc82ead20fd6a81ae371a7dbbddeab85ef25f5dac68f66a7bf1cd96a9bd40b74",
+      "inputHashScope": "credential-free-intent-projection",
+      "route": "/app/module",
+      "method": "POST",
+      "safeIntent": {
+        "applicationId": "SC6FB2",
+        "moduleId": "TUU-VzJYL-_uUWQzXXau7A",
+        "moduleName": "SHENBI_CHECK1003_6FB2_EVALUATION",
+        "moduleType": "O",
+        "preModuleId": "",
+        "isInToolbar": "F",
+        "moduleDesc": "Isolated Agent acceptance local-20261003-143730-6fb2"
+      },
+      "frozenGeneration": "0",
+      "preparedAt": "2026-10-03T06:47:48.346Z",
+      "dispatchedAt": "2026-10-03T06:47:48.346Z",
+      "observedOutcome": "confirmed",
+      "note": "Persisted before dispatch; later invocation can GET original identity but never POST it again.",
+      "recoveryReadOutcome": "matched-native-readback",
+      "readback": {
+        "moduleId": "TUU-VzJYL-_uUWQzXXau7A",
+        "applicationId": "SC6FB2",
+        "moduleName": "SHENBI_CHECK1003_6FB2_EVALUATION",
+        "moduleType": "O"
+      },
+      "observedAt": "2026-10-03T06:47:48.370Z"
+    },
+    {
+      "operationKind": "authorized-empty-schema-preparation",
+      "targetIdentityRef": "shenbi_check_1003_6fb2",
+      "observedOutcome": "confirmed",
+      "readbackRef": "schema-admin-preparation.json"
+    },
+    {
+      "intentId": "prep:local-20261003-143730-6fb2:role-create-developer",
+      "preparationKey": "role-create-developer",
+      "operationKind": "test-preparation",
+      "environmentId": "local-mysql-check1003-6fb2",
+      "topUnit": "Tydmpovh",
+      "applicationId": "SC6FB2",
+      "actorUserCode": "Up2s66wx",
+      "inputSha256": "beb1a7409f7461b297fea3462c3e148a28dd9ca8dad74cfd1057a485f28e2a7f",
+      "inputHashScope": "credential-free-intent-projection",
+      "route": "/sys/power/role",
+      "method": "POST",
+      "safeIntent": {
+        "roleCode": "Re37909ddb",
+        "roleName": "SHENBI_CHECK1003_6FB2_DEVELOPER",
+        "roleType": "S",
+        "topUnit": "Tydmpovh",
+        "applicationId": "SC6FB2",
+        "roleDesc": "Isolated acceptance local-20261003-143730-6fb2; actor developer"
+      },
+      "frozenGeneration": "0",
+      "preparedAt": "2026-10-03T06:47:48.588Z",
+      "dispatchedAt": "2026-10-03T06:47:48.589Z",
+      "observedOutcome": "confirmed",
+      "note": "Persisted before dispatch; later invocation can GET original identity but never POST it again.",
+      "recoveryReadOutcome": "matched-native-readback",
+      "readback": {
+        "roleCode": "Re37909ddb",
+        "roleName": "SHENBI_CHECK1003_6FB2_DEVELOPER",
+        "roleType": "S",
+        "applicationId": "SC6FB2",
+        "topUnit": "Tydmpovh"
+      },
+      "observedAt": "2026-10-03T06:51:30.876Z"
+    },
+    {
+      "intentId": "prep:local-20261003-143730-6fb2:user-role-add-developer",
+      "preparationKey": "user-role-add-developer",
+      "operationKind": "test-preparation",
+      "environmentId": "local-mysql-check1003-6fb2",
+      "topUnit": "Tydmpovh",
+      "applicationId": "SC6FB2",
+      "actorUserCode": "Up2s66wx",
+      "inputSha256": "75888fb79871fd0cafaf75ce68da8b55f5af227002d9fa7ea31f67946ed9cf60",
+      "inputHashScope": "credential-free-intent-projection",
+      "route": "/sys/power/userRole",
+      "method": "POST",
+      "safeIntent": {
+        "roleCode": "Re37909ddb",
+        "userCode": "Up2s66wx",
+        "topUnit": "Tydmpovh",
+        "changeDesc": "Isolated acceptance local-20261003-143730-6fb2"
+      },
+      "frozenGeneration": null,
+      "preparedAt": "2026-10-03T06:47:48.625Z",
+      "dispatchedAt": "2026-10-03T06:47:48.625Z",
+      "observedOutcome": "confirmed",
+      "note": "Persisted before dispatch; later invocation can GET original identity but never POST it again.",
+      "recoveryReadOutcome": "matched-native-readback",
+      "readback": {
+        "roleCode": "Re37909ddb",
+        "userCode": "Up2s66wx",
+        "topUnit": "Tydmpovh",
+        "memberCount": 1
+      },
+      "observedAt": "2026-10-03T06:51:30.894Z"
+    },
+    {
+      "intentId": "prep:local-20261003-143730-6fb2:role-create-applicant",
+      "preparationKey": "role-create-applicant",
+      "operationKind": "test-preparation",
+      "environmentId": "local-mysql-check1003-6fb2",
+      "topUnit": "Tydmpovh",
+      "applicationId": "SC6FB2",
+      "actorUserCode": "Up2s66wx",
+      "inputSha256": "749952d538ba3776591acc8d30d94564954401e62a1dbd6207d86ecfaf62975d",
+      "inputHashScope": "credential-free-intent-projection",
+      "route": "/sys/power/role",
+      "method": "POST",
+      "safeIntent": {
+        "roleCode": "Re58681d0f",
+        "roleName": "SHENBI_CHECK1003_6FB2_APPLICANT",
+        "roleType": "S",
+        "topUnit": "Tydmpovh",
+        "applicationId": "SC6FB2",
+        "roleDesc": "Isolated acceptance local-20261003-143730-6fb2; actor applicant"
+      },
+      "frozenGeneration": "0",
+      "preparedAt": "2026-10-03T06:47:48.659Z",
+      "dispatchedAt": "2026-10-03T06:47:48.659Z",
+      "observedOutcome": "confirmed",
+      "note": "Persisted before dispatch; later invocation can GET original identity but never POST it again.",
+      "recoveryReadOutcome": "matched-native-readback",
+      "readback": {
+        "roleCode": "Re58681d0f",
+        "roleName": "SHENBI_CHECK1003_6FB2_APPLICANT",
+        "roleType": "S",
+        "applicationId": "SC6FB2",
+        "topUnit": "Tydmpovh"
+      },
+      "observedAt": "2026-10-03T06:51:30.902Z"
+    },
+    {
+      "intentId": "prep:local-20261003-143730-6fb2:user-role-add-applicant",
+      "preparationKey": "user-role-add-applicant",
+      "operationKind": "test-preparation",
+      "environmentId": "local-mysql-check1003-6fb2",
+      "topUnit": "Tydmpovh",
+      "applicationId": "SC6FB2",
+      "actorUserCode": "Up2s66wx",
+      "inputSha256": "87746259fe642015d7c00c8b3cca52281d5eaa5d5ebffa6f2b2ec430d5c29666",
+      "inputHashScope": "credential-free-intent-projection",
+      "route": "/sys/power/userRole",
+      "method": "POST",
+      "safeIntent": {
+        "roleCode": "Re58681d0f",
+        "userCode": "Ustk8tk9",
+        "topUnit": "Tydmpovh",
+        "changeDesc": "Isolated acceptance local-20261003-143730-6fb2"
+      },
+      "frozenGeneration": null,
+      "preparedAt": "2026-10-03T06:47:48.683Z",
+      "dispatchedAt": "2026-10-03T06:47:48.683Z",
+      "observedOutcome": "confirmed",
+      "note": "Persisted before dispatch; later invocation can GET original identity but never POST it again.",
+      "recoveryReadOutcome": "matched-native-readback",
+      "readback": {
+        "roleCode": "Re58681d0f",
+        "userCode": "Ustk8tk9",
+        "topUnit": "Tydmpovh",
+        "memberCount": 1
+      },
+      "observedAt": "2026-10-03T06:51:30.917Z"
+    },
+    {
+      "intentId": "prep:local-20261003-143730-6fb2:module-power-v2-applicant",
+      "preparationKey": "module-power-v2-applicant",
+      "operationKind": "test-preparation",
+      "environmentId": "local-mysql-check1003-6fb2",
+      "topUnit": "Tydmpovh",
+      "applicationId": "SC6FB2",
+      "actorUserCode": "Up2s66wx",
+      "inputSha256": "de0db6e2c13766f274708a81688563257e5ca4a50f7b6049e40dc4b9f93f575f",
+      "inputHashScope": "credential-free-intent-projection",
+      "route": "/sys/power/rolePower?topUnit=Tydmpovh",
+      "method": "POST",
+      "safeIntent": {
+        "roleCode": "Re58681d0f",
+        "optApiId": "TUU-VzJYL-_uUWQzXXau7A",
+        "powerType": "M"
+      },
+      "frozenGeneration": "0",
+      "preparedAt": "2026-10-03T06:51:30.931Z",
+      "dispatchedAt": "2026-10-03T06:51:30.931Z",
+      "observedOutcome": "confirmed",
+      "note": "Persisted before dispatch; later invocation can GET original identity but never POST it again.",
+      "recoveryReadOutcome": "matched-native-readback",
+      "readback": {
+        "roleCode": "Re58681d0f",
+        "powerType": "M",
+        "optApiId": "TUU-VzJYL-_uUWQzXXau7A"
+      },
+      "observedAt": "2026-10-03T06:51:30.958Z"
+    },
+    {
+      "intentId": "prep:local-20261003-143730-6fb2:role-create-approver",
+      "preparationKey": "role-create-approver",
+      "operationKind": "test-preparation",
+      "environmentId": "local-mysql-check1003-6fb2",
+      "topUnit": "Tydmpovh",
+      "applicationId": "SC6FB2",
+      "actorUserCode": "Up2s66wx",
+      "inputSha256": "ea12d98d526c9c99788bbd87f2ff5efa638ef801284ac04ceebe4bf855a9da58",
+      "inputHashScope": "credential-free-intent-projection",
+      "route": "/sys/power/role",
+      "method": "POST",
+      "safeIntent": {
+        "roleCode": "Rb35dc2c04",
+        "roleName": "SHENBI_CHECK1003_6FB2_APPROVER",
+        "roleType": "S",
+        "topUnit": "Tydmpovh",
+        "applicationId": "SC6FB2",
+        "roleDesc": "Isolated acceptance local-20261003-143730-6fb2; actor approver"
+      },
+      "frozenGeneration": "0",
+      "preparedAt": "2026-10-03T06:51:30.971Z",
+      "dispatchedAt": "2026-10-03T06:51:30.971Z",
+      "observedOutcome": "confirmed",
+      "note": "Persisted before dispatch; later invocation can GET original identity but never POST it again.",
+      "recoveryReadOutcome": "matched-native-readback",
+      "readback": {
+        "roleCode": "Rb35dc2c04",
+        "roleName": "SHENBI_CHECK1003_6FB2_APPROVER",
+        "roleType": "S",
+        "applicationId": "SC6FB2",
+        "topUnit": "Tydmpovh"
+      },
+      "observedAt": "2026-10-03T06:51:30.991Z"
+    },
+    {
+      "intentId": "prep:local-20261003-143730-6fb2:user-role-add-approver",
+      "preparationKey": "user-role-add-approver",
+      "operationKind": "test-preparation",
+      "environmentId": "local-mysql-check1003-6fb2",
+      "topUnit": "Tydmpovh",
+      "applicationId": "SC6FB2",
+      "actorUserCode": "Up2s66wx",
+      "inputSha256": "9ee20f041e01351ea86aafb5861d2b4735e682d162d965193e6c9d7454b9157f",
+      "inputHashScope": "credential-free-intent-projection",
+      "route": "/sys/power/userRole",
+      "method": "POST",
+      "safeIntent": {
+        "roleCode": "Rb35dc2c04",
+        "userCode": "Uh9je2vz",
+        "topUnit": "Tydmpovh",
+        "changeDesc": "Isolated acceptance local-20261003-143730-6fb2"
+      },
+      "frozenGeneration": null,
+      "preparedAt": "2026-10-03T06:51:30.997Z",
+      "dispatchedAt": "2026-10-03T06:51:30.997Z",
+      "observedOutcome": "confirmed",
+      "note": "Persisted before dispatch; later invocation can GET original identity but never POST it again.",
+      "recoveryReadOutcome": "matched-native-readback",
+      "readback": {
+        "roleCode": "Rb35dc2c04",
+        "userCode": "Uh9je2vz",
+        "topUnit": "Tydmpovh",
+        "memberCount": 1
+      },
+      "observedAt": "2026-10-03T06:51:31.015Z"
+    },
+    {
+      "intentId": "prep:local-20261003-143730-6fb2:module-power-v2-approver",
+      "preparationKey": "module-power-v2-approver",
+      "operationKind": "test-preparation",
+      "environmentId": "local-mysql-check1003-6fb2",
+      "topUnit": "Tydmpovh",
+      "applicationId": "SC6FB2",
+      "actorUserCode": "Up2s66wx",
+      "inputSha256": "e33325f8b9cc7e6ec16a9b494ec9b76ae2fe54e171a0a5381a2f4a3077532db3",
+      "inputHashScope": "credential-free-intent-projection",
+      "route": "/sys/power/rolePower?topUnit=Tydmpovh",
+      "method": "POST",
+      "safeIntent": {
+        "roleCode": "Rb35dc2c04",
+        "optApiId": "TUU-VzJYL-_uUWQzXXau7A",
+        "powerType": "M"
+      },
+      "frozenGeneration": "0",
+      "preparedAt": "2026-10-03T06:51:31.031Z",
+      "dispatchedAt": "2026-10-03T06:51:31.031Z",
+      "observedOutcome": "confirmed",
+      "note": "Persisted before dispatch; later invocation can GET original identity but never POST it again.",
+      "recoveryReadOutcome": "matched-native-readback",
+      "readback": {
+        "roleCode": "Rb35dc2c04",
+        "powerType": "M",
+        "optApiId": "TUU-VzJYL-_uUWQzXXau7A"
+      },
+      "observedAt": "2026-10-03T06:51:31.070Z"
+    },
+    {
+      "intentId": "prep:local-20261003-143730-6fb2:service-create",
+      "preparationKey": "service-create",
+      "operationKind": "test-preparation",
+      "environmentId": "local-mysql-check1003-6fb2",
+      "topUnit": "Tydmpovh",
+      "applicationId": "SC6FB2",
+      "actorUserCode": "Up2s66wx",
+      "inputSha256": "02289b88ba97bcc23665a9a9d27ebc12ea5229c395427a046a8e7771dd4afba1",
+      "inputHashScope": "credential-free-intent-projection",
+      "route": "/res/service",
+      "method": "POST",
+      "safeIntent": {
+        "serviceId": "KIjh8CsqOwq93LPR6eux4w",
+        "serviceName": "SHENBI_CHECK1003_6FB2_DB",
+        "topUnit": "Tydmpovh",
+        "serviceType": "D",
+        "host": "127.0.0.1",
+        "port": 3306,
+        "schema": "shenbi_check_1003_6fb2"
+      },
+      "frozenGeneration": null,
+      "preparedAt": "2026-10-03T06:51:31.348Z",
+      "dispatchedAt": "2026-10-03T06:51:31.349Z",
+      "observedOutcome": "confirmed",
+      "note": "Persisted before dispatch; later invocation can GET original identity but never POST it again.",
+      "recoveryReadOutcome": "matched-native-readback",
+      "readback": {
+        "serviceId": "KIjh8CsqOwq93LPR6eux4w",
+        "serviceName": "SHENBI_CHECK1003_6FB2_DB",
+        "topUnit": "Tydmpovh",
+        "serviceType": "D",
+        "host": "127.0.0.1",
+        "schema": "shenbi_check_1003_6fb2"
+      },
+      "observedAt": "2026-10-03T06:51:31.380Z"
+    },
+    {
+      "intentId": "prep:local-20261003-143730-6fb2:application-resource-bind",
+      "preparationKey": "application-resource-bind",
+      "operationKind": "test-preparation",
+      "environmentId": "local-mysql-check1003-6fb2",
+      "topUnit": "Tydmpovh",
+      "applicationId": "SC6FB2",
+      "actorUserCode": "Up2s66wx",
+      "inputSha256": "853d6cb3548dceb71ddc72b41aca44947a8a5a2cf5f98454759ae2242270b4d2",
+      "inputHashScope": "credential-free-intent-projection",
+      "route": "/app/info/resources",
+      "method": "POST",
+      "safeIntent": {
+        "applicationId": "SC6FB2",
+        "resourceId": "KIjh8CsqOwq93LPR6eux4w",
+        "topUnit": "Tydmpovh",
+        "resourceType": "1",
+        "associationType": "W",
+        "asDefault": "T"
+      },
+      "frozenGeneration": "0",
+      "preparedAt": "2026-10-03T06:51:31.427Z",
+      "dispatchedAt": "2026-10-03T06:51:31.427Z",
+      "observedOutcome": "confirmed",
+      "note": "Persisted before dispatch; later invocation can GET original identity but never POST it again.",
+      "recoveryReadOutcome": "matched-native-readback",
+      "readback": {
+        "applicationId": "SC6FB2",
+        "resourceId": "KIjh8CsqOwq93LPR6eux4w",
+        "bindingObserved": true,
+        "associationTypeReadback": "not-projected-by-native-list"
+      },
+      "observedAt": "2026-10-03T06:51:31.491Z"
+    }
+  ],
+  "batchPolicy": {
+    "maxMainTargets": 3,
+    "suggestedMaxCompletedModelRequests": 30,
+    "suggestedMaxWallMinutes": 20,
+    "actualFrozenBudgetRef": "batch-01.json",
+    "budgetIsRuntimeHardLimit": false,
+    "nextPhase": "independent-diagnosis-checkpoint",
+    "checkpointReadbackRef": "batch-01-recovery.json",
+    "stopInitiator": "Codex",
+    "stopReason": "Frozen 7-minute observation reached; source generation remains incomplete."
+  },
+  "batches": [
+    {
+      "batchId": "B01",
+      "evidenceRef": "batch-01.json",
+      "targetIds": [
+        "T01",
+        "T02"
+      ],
+      "status": "stopped-for-independent-diagnosis"
+    },
+    {
+      "batchId": "B01-R1",
+      "evidenceRef": "batch-01-recovery.json",
+      "targetIds": [],
+      "auxiliaryTarget": "source-ready-only",
+      "status": "stopped-at-wall-observation-budget"
+    }
+  ],
+  "interventions": [
+    {
+      "id": "I01",
+      "initiator": "Codex",
+      "kind": "environment-maintenance",
+      "action": "core/backend rebuild, frozen dependency install, four services started",
+      "testsSkipped": true
+    },
+    {
+      "id": "I02",
+      "initiator": "Codex",
+      "kind": "preflight-correction",
+      "action": "Initial codefan login omitted topUnit; verified actual tenant and corrected once before any application writes"
+    },
+    {
+      "id": "I03",
+      "initiator": "Codex",
+      "kind": "environment-preparation",
+      "action": "New-schema create explicitly denied; verified no schema then prepared minimal SQL"
+    },
+    {
+      "id": "I04",
+      "initiator": "human",
+      "kind": "constraint-change",
+      "action": "All HTTP access uses localhost, database loopback unchanged"
+    },
+    {
+      "id": "I05",
+      "initiator": "Codex",
+      "kind": "test-preparation-contract-correction",
+      "action": "Audited original application failure and zero rows; switched unfrozen native applicationId to match existing capacity; did not replay original POST"
+    },
+    {
+      "id": "I06",
+      "kind": "targeted-parameter-retry",
+      "initiator": "Codex",
+      "action": "M permission empty scope explicitly rejected; next reviewed intent omits scope"
+    },
+    {
+      "id": "I07",
+      "initiator": "Codex",
+      "kind": "metadata-capacity-repair",
+      "action": "F_MODULE_INFO.APPLICATION_ID widened 8 to 32; MODULE_ID remains 32; all 26 module rows/IDs/indexes preserved",
+      "evidenceRef": "module-application-capacity-migration-v2.json",
+      "rejectedAttemptRef": "module-application-capacity-migration.json"
+    },
+    {
+      "id": "I08",
+      "initiator": "human",
+      "kind": "contract-selection",
+      "action": "User selected MODULE_ID 32 and bounded common-module initialization with native existing C identity consumption"
+    },
+    {
+      "id": "I09",
+      "initiator": "human",
+      "kind": "frontend-constraint-change",
+      "action": "User requested manual application/tenant/module IDs no longer than 16 characters; source work in progress"
+    },
+    {
+      "id": "I10",
+      "initiator": "Codex",
+      "kind": "generic-source-repair-and-redeployment",
+      "action": "Bounded common ID initialization/native existing C consumers, manual frontend ID limit16, targeted tests and controlled full rebuild/restart",
+      "evidenceRef": "redeployment-readback.json",
+      "testsRef": "source-repair-tests.json"
+    },
+    {
+      "id": "I11",
+      "initiator": "Codex",
+      "kind": "bounded-observation-stop-and-independent-readback",
+      "action": "Repeated ToolSearch input-schema failures after directed runtime recovery; source-ready gate still unmet, approaching frozen completed-request observation budget.",
+      "evidenceRef": "batch-01.json"
+    },
+    {
+      "id": "I12",
+      "initiator": "Codex",
+      "kind": "directed-recovery-instruction",
+      "action": "Exact current ToolSearch/save/read/ledger contracts; auxiliary source-ready only;12completed or7min observation",
+      "evidenceRef": "batch-01-recovery.json"
+    },
+    {
+      "id": "I13",
+      "initiator": "Codex",
+      "kind": "reviewed-native-permission",
+      "action": "Allowed the one reviewed auxiliary-plan Write request",
+      "evidenceRef": "batch-01-recovery.json"
+    },
+    {
+      "id": "I14",
+      "initiator": "Codex",
+      "kind": "reviewed-native-permission",
+      "action": "Allowed the one reviewed first auxiliary-plan Edit request",
+      "evidenceRef": "batch-01-recovery.json"
+    },
+    {
+      "id": "I15",
+      "initiator": "Codex",
+      "kind": "reviewed-native-permission",
+      "action": "Allowed the one reviewed second auxiliary-plan Edit request",
+      "evidenceRef": "batch-01-recovery.json"
+    },
+    {
+      "id": "I16",
+      "initiator": "Codex",
+      "kind": "bounded-observation-stop",
+      "action": "Frozen 7-minute observation reached; source generation remains incomplete.",
+      "evidenceRef": "batch-01-recovery.json"
+    },
+    {
+      "id": "I17",
+      "initiator": "human",
+      "kind": "historical-authorized-instruction",
+      "action": "User authorized administrator schema preparation by Codex and supplied the existing local administrator credential-file path",
+      "approvalSource": "Two related administrator-preparation replies, consolidated as one independent instruction",
+      "timestamp": "unavailable-from-current-message-history",
+      "notNewModelDispatch": true
+    },
+    {
+      "id": "I18",
+      "initiator": "human",
+      "kind": "historical-authorized-instruction",
+      "action": "User requested actual module-table application-ID capacity repair and corresponding project scripts",
+      "approvalSource": "User message: module-table application ID max8 is a bug; repair DB and scripts",
+      "timestamp": "unavailable-from-current-message-history",
+      "notNewModelDispatch": true
+    }
+  ],
+  "scopeEvents": [
+    {
+      "eventId": "S01",
+      "observedAt": "2026-10-03T06:46:42.141194+00:00",
+      "kind": "unfrozen-native-resource-identity-adjustment",
+      "oldValue": {
+        "applicationId": "SHENBI_CHECK1003_6FB2"
+      },
+      "newValue": {
+        "applicationId": "SC6FB2"
+      },
+      "reason": "Native module APPLICATION_ID capacity is 8; original create failed and original six domain identities independently read as absent",
+      "impact": [
+        "A01 resource preparation",
+        "future application bindings"
+      ],
+      "approvalSource": "User authorized independent new fixture; actual applicationId per native contract; original run/case/namespace unchanged",
+      "denominatorChange": false,
+      "evidenceRef": "application-create-recovery.json"
+    },
+    {
+      "eventId": "S02",
+      "observedAt": "2026-10-03T07:15:01.936135+00:00",
+      "kind": "R06-explicit-draft-edit-contract-freeze",
+      "oldValue": {
+        "selection": null,
+        "serverOwnedFieldPolicy": null
+      },
+      "newValue": {
+        "selection": "save-api-create-and-draft-edit",
+        "serverOwnedFieldPolicy": "reject",
+        "allowedEditableFields": [
+          "itemName",
+          "quantity",
+          "purpose"
+        ],
+        "concurrency": "expectedDraft three old values plus owner and draft in atomic conditional update",
+        "repeatActions": "explicit-rejection"
+      },
+      "reason": "A01 default seven-API design supplies observable draft-edit positive control and terminal guards",
+      "approvalSource": "acceptance-plan.md A01 default contract within authorized acceptance work",
+      "impact": [
+        "R04",
+        "R06",
+        "T03",
+        "T11",
+        "T13",
+        "terminal-create-update"
+      ],
+      "denominatorChange": false,
+      "contractRef": "draft-edit-contract.md"
+    },
+    {
+      "eventId": "S03",
+      "observedAt": "2026-10-03T07:31:30.455369+00:00",
+      "kind": "native-auxiliary-plan-location-clarification",
+      "oldValue": {
+        "description": "plan in evaluation module"
+      },
+      "newValue": {
+        "description": "application-level md/docType plan, native moduleId omitted"
+      },
+      "reason": "Current artifact paths schema has no moduleId; native ordinary document commit preserves application-level null moduleId",
+      "impact": [
+        "auxiliary requirementSource path only"
+      ],
+      "approvalSource": "Authorized acceptance work; current native tool contract implementation choice",
+      "denominatorChange": false
+    },
+    {
+      "eventId": "S04",
+      "observedAt": "2026-10-03T07:48:30.902763+00:00",
+      "kind": "native-auxiliary-source-identity-readback-correction",
+      "oldValue": {
+        "preallocatedFileId": "27e3316551b4427e128135d517b2fc34",
+        "proposedDocType": "plan"
+      },
+      "newValue": {
+        "actualRemoteId": "fcdaf1fbf5e247d683711fe3d4630467",
+        "actualDocType": "requirement",
+        "moduleId": null
+      },
+      "reason": "Host Write/Edit automatically saved this exact path; retain actual original identity/type and do not create replacement",
+      "impact": [
+        "auxiliary source recovery only"
+      ],
+      "approvalSource": "Authorized application-scope source work and native GET readback; no frozen business identity replacement",
+      "denominatorChange": false,
+      "evidenceRef": "batch-01-recovery-plan-source-readback-1791013378412-a7116c6d.json"
+    }
+  ],
+  "conditionalRegressions": [],
+  "blockers": [
+    {
+      "id": "B01-source-ready-gate",
+      "kind": "observed-source-integrity-failure",
+      "result": "failed",
+      "freshness": "current",
+      "evidenceRef": "batch-01-recovery-plan-source-readback-1791013378412-a7116c6d.json",
+      "note": "Saved native requirement source is incomplete: no task-requirements block/12 machine rows or 41 subclauses, no bound batch ledger. Business targets remain unverified."
+    }
+  ],
+  "cost": {
+    "completedTurnUsageOnly": true,
+    "rawUsageCoverageRef": "cost-summary.json",
+    "observedRequestEventName": "model.turn.started",
+    "requestIdentityCoverageRef": "cost-summary.json",
+    "startedModelRequests": 39,
+    "failedModelRequests": 3,
+    "unterminatedModelRequests": 0,
+    "modelInputTokens": 366756,
+    "modelOutputTokens": 30991,
+    "cacheReadTokens": 686400,
+    "cacheWriteTokens": null,
+    "missingUsageEvents": 3,
+    "completedModelRequests": 36,
+    "toolCalls": 42,
+    "requestedToolCalls": null,
+    "executedToolCalls": 42,
+    "rejectedOrDeferredToolCalls": 0,
+    "reworkCount": null,
+    "targetedParameterRetryCount": 1,
+    "codexInterventionCount": 13,
+    "humanInterventionCount": 5,
+    "wallTimeMs": null,
+    "usageFieldCoverage": [
+      {
+        "field": "input_tokens",
+        "observedSubtotal": 366756,
+        "coveredCompletedEvents": 36,
+        "missingCompletedEvents": 0,
+        "providerFieldUnavailable": null,
+        "completeTotal": 366756
+      },
+      {
+        "field": "output_tokens",
+        "observedSubtotal": 30991,
+        "coveredCompletedEvents": 36,
+        "missingCompletedEvents": 0,
+        "providerFieldUnavailable": null,
+        "completeTotal": 30991
+      },
+      {
+        "field": "cache_read_input_tokens",
+        "observedSubtotal": 686400,
+        "coveredCompletedEvents": 36,
+        "missingCompletedEvents": 0,
+        "providerFieldUnavailable": null,
+        "completeTotal": 686400
+      },
+      {
+        "field": "cache_creation_input_tokens",
+        "observedSubtotal": 0,
+        "coveredCompletedEvents": 0,
+        "missingCompletedEvents": 36,
+        "providerFieldUnavailable": null,
+        "completeTotal": null
+      }
+    ],
+    "usageFieldCoverageRecordShape": {
+      "field": null,
+      "observedSubtotal": null,
+      "coveredCompletedEvents": null,
+      "missingCompletedEvents": null,
+      "providerFieldUnavailable": null,
+      "completeTotal": null
+    },
+    "engineReportedCumulativeUsageRef": "cost-summary.json",
+    "summaryRef": "cost-summary.json",
+    "comparableFullTaskBaselineExists": false,
+    "fullTaskSavingsClaim": null,
+    "snapshotCollectedAt": "2026-10-03T07:39:58.718Z",
+    "snapshotObservedThrough": "2026-10-03T07:38:52.811Z",
+    "snapshotKind": "terminated_metadata_snapshot",
+    "fullRunUsage": null,
+    "backendRoundTrips": null,
+    "missingUsageEventsDefinition": "Open or failed model requests plus completed events without any observed token field; missing cache-write is per-field coverage",
+    "toolCounterScope": "Execution attempts and terminal executed flag describe the runtime tool layer, not backend round trips",
+    "usageCounterScope": "Aggregate only of 36 observed completed model requests across two registered aborted traces; 3 failed requests lack completion usage. This is not full-run or billing usage",
+    "interventionCounterScope": "All registered independent instructions and maintenance actions, counted by unique intervention.id; related replies are consolidated, and source tests, message fragments or status-only questions do not add counts",
+    "modelTargetedInputRecoveryRequestedEvents": 4,
+    "nativeRunWallTimeMs": null,
+    "agentTerminalObserved": true,
+    "agentTerminalAt": "2026-10-03T07:38:52.765Z",
+    "nativeRunStatus": "all_registered_runs_aborted",
+    "modelInFlightClosed": true,
+    "toolInFlightClosed": true,
+    "nativeRunWallTimeScope": "Individual native-run elapsed time is in cost-summary.perTrace; no aggregate full-task duration is inferred",
+    "perTraceCostRef": "cost-summary.json#perTrace",
+    "aggregateCoverageRef": "cost-summary.json#aggregateCoverage",
+    "permissionCoverageRef": "cost-summary.json#perTrace",
+    "interventionCoverageRef": "cost-summary.json#interventionCounts.coverage"
+  },
+  "closure": {
+    "localResult": "failed",
+    "freshness": "unknown",
+    "qualitySummaryRef": "quality-summary.json",
+    "handoffRef": "handoff.md",
+    "companyOriginalStillUnclosed": true,
+    "companyOriginalStageMayBeReplayed": false,
+    "fullLongTaskCostReductionProven": false,
+    "closedAt": null,
+    "checkpointReason": "Source integrity gate failed; no business target accepted.",
+    "executionReportRef": "execution-checkpoint.md",
+    "executionReportSha256": "5fe2d14290eae52f1d932051e99a2436b50c21eb08358a811cb1185ac36a92ee"
+  },
+  "preparationCheckpointAt": "2026-10-03T07:00:16.891595+00:00"
+}

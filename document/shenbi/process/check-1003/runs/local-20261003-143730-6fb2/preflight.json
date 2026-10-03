@@ -1,0 +1,416 @@
+{
+  "runId": "local-20261003-143730-6fb2",
+  "observedAt": "2026-10-03T06:41:44.204Z",
+  "result": "passed",
+  "freshness": "current",
+  "metadataDatabase": {
+    "host": "127.0.0.1",
+    "port": "3306",
+    "schema": "locotest",
+    "driver": "com.mysql.cj.jdbc.Driver"
+  },
+  "appHome": "C:/Users/codef/.locode/version-work/2026-10-02-local-mysql/app-home",
+  "checks": [
+    {
+      "id": "initial-login-tenant-repair",
+      "result": "failed",
+      "username": "codefan",
+      "originalTopUnit": "system",
+      "reason": "Initial testLogin omitted topUnit; no application or business dispatch occurred",
+      "recovery": "Verified membership before one login to actual local tenant"
+    },
+    {
+      "id": "actor-developer",
+      "result": "passed",
+      "username": "codefan",
+      "userCode": "Up2s66wx",
+      "topUnit": "Tydmpovh",
+      "currentUser": {
+        "userCode": "Up2s66wx",
+        "loginName": "codefan",
+        "userName": "codefan"
+      },
+      "loginInfo": {
+        "topUnit": "Tydmpovh",
+        "applicationId": null,
+        "loginSource": "web-check1003-local-20261003-143730-6fb2",
+        "userCode": "Up2s66wx"
+      },
+      "userTenants": [
+        {
+          "topUnit": "Tydmpovh",
+          "tenantName": "T01本机MySQL测试租户",
+          "ownUser": "U0000000",
+          "tenantDesc": "LOCAL_MYSQL_T01_20261002",
+          "creator": "U0000000"
+        }
+      ],
+      "userPower": {
+        "applications": [],
+        "userGroupRoles": {
+          "Tydmpovh": {
+            "params": null,
+            "roleCode": "tenantAdmin"
+          },
+          "Vg0b625d": {
+            "params": null,
+            "roleCode": "manager"
+          },
+          "M1003": {
+            "params": null,
+            "roleCode": "manager"
+          },
+          "Vgb81879": {
+            "params": null,
+            "roleCode": "manager"
+          }
+        },
+        "userRoles": [
+          "public"
+        ]
+      }
+    },
+    {
+      "id": "actor-applicant",
+      "result": "passed",
+      "username": "UserA",
+      "userCode": "Ustk8tk9",
+      "topUnit": "Tydmpovh",
+      "currentUser": {
+        "userCode": "Ustk8tk9",
+        "loginName": "UserA",
+        "userName": "UserA"
+      },
+      "loginInfo": {
+        "topUnit": "Tydmpovh",
+        "applicationId": null,
+        "loginSource": "web-check1003-local-20261003-143730-6fb2",
+        "userCode": "Ustk8tk9"
+      },
+      "userTenants": [
+        {
+          "topUnit": "Tydmpovh",
+          "tenantName": "T01本机MySQL测试租户",
+          "ownUser": "U0000000",
+          "tenantDesc": "LOCAL_MYSQL_T01_20261002",
+          "creator": "U0000000"
+        }
+      ],
+      "userPower": {
+        "applications": [
+          "TestDB"
+        ],
+        "userGroupRoles": {},
+        "userRoles": [
+          "Rztm17jl2b",
+          "public"
+        ]
+      }
+    },
+    {
+      "id": "actor-approver",
+      "result": "passed",
+      "username": "UserB",
+      "userCode": "Uh9je2vz",
+      "topUnit": "Tydmpovh",
+      "currentUser": {
+        "userCode": "Uh9je2vz",
+        "loginName": "UserB",
+        "userName": "UserB"
+      },
+      "loginInfo": {
+        "topUnit": "Tydmpovh",
+        "applicationId": null,
+        "loginSource": "web-check1003-local-20261003-143730-6fb2",
+        "userCode": "Uh9je2vz"
+      },
+      "userTenants": [
+        {
+          "topUnit": "Tydmpovh",
+          "tenantName": "T01本机MySQL测试租户",
+          "ownUser": "U0000000",
+          "tenantDesc": "LOCAL_MYSQL_T01_20261002",
+          "creator": "U0000000"
+        }
+      ],
+      "userPower": {
+        "applications": [
+          "TestDB"
+        ],
+        "userGroupRoles": {},
+        "userRoles": [
+          "Rjbcaepibw",
+          "public"
+        ]
+      }
+    },
+    {
+      "id": "actor-unauthorized",
+      "result": "passed",
+      "username": "UserU",
+      "userCode": "Uywb2kgc",
+      "topUnit": "Tydmpovh",
+      "currentUser": {
+        "userCode": "Uywb2kgc",
+        "loginName": "UserU",
+        "userName": "UserU"
+      },
+      "loginInfo": {
+        "topUnit": "Tydmpovh",
+        "applicationId": null,
+        "loginSource": "web-check1003-local-20261003-143730-6fb2",
+        "userCode": "Uywb2kgc"
+      },
+      "userTenants": [
+        {
+          "topUnit": "Tydmpovh",
+          "tenantName": "T01本机MySQL测试租户",
+          "ownUser": "U0000000",
+          "tenantDesc": "LOCAL_MYSQL_T01_20261002",
+          "creator": "U0000000"
+        }
+      ],
+      "userPower": {
+        "applications": [],
+        "userGroupRoles": {},
+        "userRoles": [
+          "public"
+        ]
+      }
+    },
+    {
+      "id": "proxy-5173",
+      "result": "passed",
+      "origin": "http://localhost:5173",
+      "businessCode": 0,
+      "userCode": "Up2s66wx"
+    },
+    {
+      "id": "proxy-8890",
+      "result": "passed",
+      "origin": "http://127.0.0.1:8890",
+      "businessCode": 0,
+      "userCode": "Up2s66wx"
+    },
+    {
+      "id": "3100/api/agent/health",
+      "result": "passed",
+      "response": {
+        "ok": true,
+        "envFile": "D:\\projects\\centit\\locode-platform\\locode-www\\vendor\\claude-lib\\.env.local",
+        "locodeWwwRoot": "D:\\projects\\centit\\locode-platform\\locode-www",
+        "skills": {
+          "dirs": [
+            "D:\\projects\\centit\\locode-platform\\locode-www\\skills"
+          ],
+          "cwd": "D:\\projects\\centit\\locode-platform\\locode-www\\skills"
+        },
+        "instructions": {
+          "files": [
+            "D:\\projects\\centit\\locode-platform\\locode-www\\skills\\AGENTS.md",
+            "D:\\projects\\centit\\locode-platform\\locode-www\\skills\\AGENTS.txt"
+          ]
+        }
+      }
+    },
+    {
+      "id": "3100/api/agent/model/options",
+      "result": "passed",
+      "response": {
+        "defaultProvider": "zhipu",
+        "defaultModel": "glm-5.3",
+        "providers": [
+          {
+            "provider": "qwen",
+            "apiFormat": "anthropic",
+            "models": [
+              "qwen3.6-plus",
+              "qwen3.6-flash",
+              "qwen3.5-plus"
+            ],
+            "defaultModel": "qwen3.6-plus",
+            "modelContexts": {
+              "qwen3.6-plus": {
+                "creditMultiplier": 1
+              },
+              "qwen3.6-flash": {
+                "creditMultiplier": 1
+              },
+              "qwen3.5-plus": {
+                "creditMultiplier": 1
+              }
+            }
+          },
+          {
+            "provider": "kimi",
+            "apiFormat": "anthropic",
+            "models": [
+              "k3"
+            ],
+            "defaultModel": "k3",
+            "modelContexts": {
+              "k3": {
+                "creditMultiplier": 1
+              }
+            }
+          },
+          {
+            "provider": "zhipu",
+            "apiFormat": "anthropic",
+            "models": [
+              "glm-5.3",
+              "glm-5.2"
+            ],
+            "defaultModel": "glm-5.3",
+            "modelContexts": {
+              "glm-5.3": {
+                "creditMultiplier": 1
+              },
+              "glm-5.2": {
+                "creditMultiplier": 1
+              }
+            }
+          },
+          {
+            "provider": "deepseek",
+            "apiFormat": "openai",
+            "models": [
+              "deepseek-flash",
+              "deepseek-v4-pro"
+            ],
+            "defaultModel": "deepseek-flash",
+            "modelContexts": {
+              "deepseek-flash": {
+                "creditMultiplier": 1
+              },
+              "deepseek-v4-pro": {
+                "creditMultiplier": 1
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "5173/api/agent/health",
+      "result": "passed",
+      "response": {
+        "ok": true,
+        "envFile": "D:\\projects\\centit\\locode-platform\\locode-www\\vendor\\claude-lib\\.env.local",
+        "locodeWwwRoot": "D:\\projects\\centit\\locode-platform\\locode-www",
+        "skills": {
+          "dirs": [
+            "D:\\projects\\centit\\locode-platform\\locode-www\\skills"
+          ],
+          "cwd": "D:\\projects\\centit\\locode-platform\\locode-www\\skills"
+        },
+        "instructions": {
+          "files": [
+            "D:\\projects\\centit\\locode-platform\\locode-www\\skills\\AGENTS.md",
+            "D:\\projects\\centit\\locode-platform\\locode-www\\skills\\AGENTS.txt"
+          ]
+        }
+      }
+    },
+    {
+      "id": "5173/api/agent/model/options",
+      "result": "passed",
+      "response": {
+        "defaultProvider": "zhipu",
+        "defaultModel": "glm-5.3",
+        "providers": [
+          {
+            "provider": "qwen",
+            "apiFormat": "anthropic",
+            "models": [
+              "qwen3.6-plus",
+              "qwen3.6-flash",
+              "qwen3.5-plus"
+            ],
+            "defaultModel": "qwen3.6-plus",
+            "modelContexts": {
+              "qwen3.6-plus": {
+                "creditMultiplier": 1
+              },
+              "qwen3.6-flash": {
+                "creditMultiplier": 1
+              },
+              "qwen3.5-plus": {
+                "creditMultiplier": 1
+              }
+            }
+          },
+          {
+            "provider": "kimi",
+            "apiFormat": "anthropic",
+            "models": [
+              "k3"
+            ],
+            "defaultModel": "k3",
+            "modelContexts": {
+              "k3": {
+                "creditMultiplier": 1
+              }
+            }
+          },
+          {
+            "provider": "zhipu",
+            "apiFormat": "anthropic",
+            "models": [
+              "glm-5.3",
+              "glm-5.2"
+            ],
+            "defaultModel": "glm-5.3",
+            "modelContexts": {
+              "glm-5.3": {
+                "creditMultiplier": 1
+              },
+              "glm-5.2": {
+                "creditMultiplier": 1
+              }
+            }
+          },
+          {
+            "provider": "deepseek",
+            "apiFormat": "openai",
+            "models": [
+              "deepseek-flash",
+              "deepseek-v4-pro"
+            ],
+            "defaultModel": "deepseek-flash",
+            "modelContexts": {
+              "deepseek-flash": {
+                "creditMultiplier": 1
+              },
+              "deepseek-v4-pro": {
+                "creditMultiplier": 1
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "module-5173/src/main.tsx",
+      "result": "passed",
+      "sha256": "3aa107e0a84aa4a809e6c386fa6753648d3cae0f2740fa43ee098c1c13c5d157",
+      "bytes": 8208
+    },
+    {
+      "id": "module-5173/src/locode/useLocodePreviewHost.tsx",
+      "result": "passed",
+      "sha256": "5e9b0cb9f5fe57516cea7c2a3a3b299dcae97029ae6b713fdc1ad60423048398",
+      "bytes": 191639
+    },
+    {
+      "id": "module-8890/src/main.tsx",
+      "result": "passed",
+      "sha256": "f45499076a412bf896441e2155246dae2295a7ff9aec5e15e3f902272a0d9b24",
+      "bytes": 4368
+    }
+  ],
+  "boundaries": [
+    "API/proxy/module readiness only; actual editor and portal runtime still require UI observation",
+    "No model probe or business capability claimed"
+  ]
+}

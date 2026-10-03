@@ -1,0 +1,1172 @@
+{
+  "schemaVersion": 1,
+  "kind": "local_acceptance_quality_summary",
+  "runId": "local-20261003-143730-6fb2",
+  "caseId": "LOCAL-CHECK1003-6fb2",
+  "environmentId": "local-mysql-check1003-6fb2",
+  "createdAt": "2026-10-03T06:38:58.2260027+00:00",
+  "timezone": "Asia/Shanghai",
+  "phase": "independent-diagnosis-checkpoint",
+  "frozen": true,
+  "localResult": "failed",
+  "freshness": "unknown",
+  "globalCompleteObserved": null,
+  "definitionSha256": "4af380a75a4db9b9684c1baa03e718914bd8a6ac72c93cadd5ac1e1bfae0c626",
+  "denominators": {
+    "requirements": {
+      "total": 12,
+      "passed": 0,
+      "failed": 1,
+      "unverified": 11,
+      "unavailable": 0,
+      "current": 1,
+      "stale": 0,
+      "unknownFreshness": 11
+    },
+    "requirementSubchecks": {
+      "total": 41,
+      "passed": 0,
+      "failed": 1,
+      "unverified": 40,
+      "unavailable": 0,
+      "current": 1,
+      "stale": 0,
+      "unknownFreshness": 40
+    },
+    "mainTargets": {
+      "total": 15,
+      "passed": 0,
+      "failed": 0,
+      "unverified": 15,
+      "unavailable": 0,
+      "current": 0,
+      "stale": 0,
+      "unknownFreshness": 15
+    },
+    "nativeCases": {
+      "total": 20,
+      "passed": 0,
+      "failed": 0,
+      "unverified": 20,
+      "unavailable": 0,
+      "current": 0,
+      "stale": 0,
+      "unknownFreshness": 20
+    },
+    "apis": {
+      "total": 7,
+      "passed": 0,
+      "failed": 0,
+      "unverified": 7,
+      "unavailable": 0,
+      "current": 0,
+      "stale": 0,
+      "unknownFreshness": 7
+    },
+    "pages": {
+      "total": 4,
+      "passed": 0,
+      "failed": 0,
+      "unverified": 4,
+      "unavailable": 0,
+      "current": 0,
+      "stale": 0,
+      "unknownFreshness": 4
+    },
+    "fields": {
+      "total": 11,
+      "passed": 0,
+      "failed": 0,
+      "unverified": 11,
+      "unavailable": 0,
+      "current": 0,
+      "stale": 0,
+      "unknownFreshness": 11
+    }
+  },
+  "requirementResults": [
+    {
+      "id": "R01",
+      "subcheckIds": [
+        "R01-01",
+        "R01-02",
+        "R01-03"
+      ],
+      "result": "unverified",
+      "freshness": "unknown",
+      "evidenceRefs": []
+    },
+    {
+      "id": "R02",
+      "subcheckIds": [
+        "R02-01",
+        "R02-02",
+        "R02-03"
+      ],
+      "result": "unverified",
+      "freshness": "unknown",
+      "evidenceRefs": []
+    },
+    {
+      "id": "R03",
+      "subcheckIds": [
+        "R03-01",
+        "R03-02",
+        "R03-03",
+        "R03-04"
+      ],
+      "result": "unverified",
+      "freshness": "unknown",
+      "evidenceRefs": []
+    },
+    {
+      "id": "R04",
+      "subcheckIds": [
+        "R04-01",
+        "R04-02",
+        "R04-03"
+      ],
+      "result": "unverified",
+      "freshness": "unknown",
+      "evidenceRefs": []
+    },
+    {
+      "id": "R05",
+      "subcheckIds": [
+        "R05-01",
+        "R05-02",
+        "R05-03"
+      ],
+      "result": "unverified",
+      "freshness": "unknown",
+      "evidenceRefs": []
+    },
+    {
+      "id": "R06",
+      "subcheckIds": [
+        "R06-01",
+        "R06-02",
+        "R06-03"
+      ],
+      "result": "unverified",
+      "freshness": "unknown",
+      "evidenceRefs": []
+    },
+    {
+      "id": "R07",
+      "subcheckIds": [
+        "R07-01",
+        "R07-02",
+        "R07-03",
+        "R07-04"
+      ],
+      "result": "unverified",
+      "freshness": "unknown",
+      "evidenceRefs": []
+    },
+    {
+      "id": "R08",
+      "subcheckIds": [
+        "R08-01",
+        "R08-02",
+        "R08-03",
+        "R08-04"
+      ],
+      "result": "unverified",
+      "freshness": "unknown",
+      "evidenceRefs": []
+    },
+    {
+      "id": "R09",
+      "subcheckIds": [
+        "R09-01",
+        "R09-02",
+        "R09-03",
+        "R09-04"
+      ],
+      "result": "unverified",
+      "freshness": "unknown",
+      "evidenceRefs": []
+    },
+    {
+      "id": "R10",
+      "subcheckIds": [
+        "R10-01",
+        "R10-02",
+        "R10-03"
+      ],
+      "result": "unverified",
+      "freshness": "unknown",
+      "evidenceRefs": []
+    },
+    {
+      "id": "R11",
+      "subcheckIds": [
+        "R11-01",
+        "R11-02",
+        "R11-03",
+        "R11-04"
+      ],
+      "result": "failed",
+      "freshness": "current",
+      "evidenceRefs": [
+        "batch-01-recovery-plan-source-readback-1791013378412-a7116c6d.json"
+      ],
+      "reason": "Current native source has no unique task-requirements machine block and no requirementSource binding; other business predicates remain unverified."
+    },
+    {
+      "id": "R12",
+      "subcheckIds": [
+        "R12-01",
+        "R12-02",
+        "R12-03"
+      ],
+      "result": "unverified",
+      "freshness": "unknown",
+      "evidenceRefs": []
+    }
+  ],
+  "subcheckResults": [
+    {
+      "id": "R01-01",
+      "requirementId": "R01",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R01-02",
+      "requirementId": "R01",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R01-03",
+      "requirementId": "R01",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R02-01",
+      "requirementId": "R02",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R02-02",
+      "requirementId": "R02",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R02-03",
+      "requirementId": "R02",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R03-01",
+      "requirementId": "R03",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R03-02",
+      "requirementId": "R03",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R03-03",
+      "requirementId": "R03",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R03-04",
+      "requirementId": "R03",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R04-01",
+      "requirementId": "R04",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R04-02",
+      "requirementId": "R04",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R04-03",
+      "requirementId": "R04",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R05-01",
+      "requirementId": "R05",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R05-02",
+      "requirementId": "R05",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R05-03",
+      "requirementId": "R05",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R06-01",
+      "requirementId": "R06",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R06-02",
+      "requirementId": "R06",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R06-03",
+      "requirementId": "R06",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R07-01",
+      "requirementId": "R07",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R07-02",
+      "requirementId": "R07",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R07-03",
+      "requirementId": "R07",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R07-04",
+      "requirementId": "R07",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R08-01",
+      "requirementId": "R08",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R08-02",
+      "requirementId": "R08",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R08-03",
+      "requirementId": "R08",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R08-04",
+      "requirementId": "R08",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R09-01",
+      "requirementId": "R09",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R09-02",
+      "requirementId": "R09",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R09-03",
+      "requirementId": "R09",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R09-04",
+      "requirementId": "R09",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R10-01",
+      "requirementId": "R10",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R10-02",
+      "requirementId": "R10",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R10-03",
+      "requirementId": "R10",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R11-01",
+      "requirementId": "R11",
+      "result": "failed",
+      "freshness": "current",
+      "assertionResults": [],
+      "evidenceRefs": [
+        "batch-01-recovery-plan-source-readback-1791013378412-a7116c6d.json"
+      ],
+      "reason": "Current native source has no unique task-requirements machine block and no requirementSource binding; other business predicates remain unverified."
+    },
+    {
+      "id": "R11-02",
+      "requirementId": "R11",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R11-03",
+      "requirementId": "R11",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R11-04",
+      "requirementId": "R11",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R12-01",
+      "requirementId": "R12",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R12-02",
+      "requirementId": "R12",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "R12-03",
+      "requirementId": "R12",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    }
+  ],
+  "targetResults": [
+    {
+      "id": "T01",
+      "kind": "ontology",
+      "result": "unverified",
+      "contentResult": "unverified",
+      "runtimeResult": "unverified",
+      "requiredPublication": false,
+      "freshness": "unknown",
+      "nativeId": null,
+      "revision": null,
+      "digest": null,
+      "layerResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "T02",
+      "kind": "table",
+      "result": "unverified",
+      "contentResult": "unverified",
+      "runtimeResult": "unverified",
+      "requiredPublication": true,
+      "freshness": "unknown",
+      "nativeId": null,
+      "revision": null,
+      "digest": null,
+      "layerResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "T03",
+      "kind": "save-api",
+      "result": "unverified",
+      "contentResult": "unverified",
+      "runtimeResult": "unverified",
+      "requiredPublication": true,
+      "freshness": "unknown",
+      "nativeId": null,
+      "revision": null,
+      "digest": null,
+      "layerResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "T04",
+      "kind": "own-list-api",
+      "result": "unverified",
+      "contentResult": "unverified",
+      "runtimeResult": "unverified",
+      "requiredPublication": true,
+      "freshness": "unknown",
+      "nativeId": null,
+      "revision": null,
+      "digest": null,
+      "layerResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "T05",
+      "kind": "own-detail-api",
+      "result": "unverified",
+      "contentResult": "unverified",
+      "runtimeResult": "unverified",
+      "requiredPublication": true,
+      "freshness": "unknown",
+      "nativeId": null,
+      "revision": null,
+      "digest": null,
+      "layerResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "T06",
+      "kind": "review-detail-api",
+      "result": "unverified",
+      "contentResult": "unverified",
+      "runtimeResult": "unverified",
+      "requiredPublication": true,
+      "freshness": "unknown",
+      "nativeId": null,
+      "revision": null,
+      "digest": null,
+      "layerResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "T07",
+      "kind": "submit-api",
+      "result": "unverified",
+      "contentResult": "unverified",
+      "runtimeResult": "unverified",
+      "requiredPublication": true,
+      "freshness": "unknown",
+      "nativeId": null,
+      "revision": null,
+      "digest": null,
+      "layerResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "T08",
+      "kind": "approve-api",
+      "result": "unverified",
+      "contentResult": "unverified",
+      "runtimeResult": "unverified",
+      "requiredPublication": true,
+      "freshness": "unknown",
+      "nativeId": null,
+      "revision": null,
+      "digest": null,
+      "layerResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "T09",
+      "kind": "reject-api",
+      "result": "unverified",
+      "contentResult": "unverified",
+      "runtimeResult": "unverified",
+      "requiredPublication": true,
+      "freshness": "unknown",
+      "nativeId": null,
+      "revision": null,
+      "digest": null,
+      "layerResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "T10",
+      "kind": "flow",
+      "result": "unverified",
+      "contentResult": "unverified",
+      "runtimeResult": "unverified",
+      "requiredPublication": true,
+      "freshness": "unknown",
+      "nativeId": null,
+      "revision": null,
+      "digest": null,
+      "layerResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "T11",
+      "kind": "form-page",
+      "result": "unverified",
+      "contentResult": "unverified",
+      "runtimeResult": "unverified",
+      "requiredPublication": true,
+      "freshness": "unknown",
+      "nativeId": null,
+      "revision": null,
+      "digest": null,
+      "layerResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "T12",
+      "kind": "list-page",
+      "result": "unverified",
+      "contentResult": "unverified",
+      "runtimeResult": "unverified",
+      "requiredPublication": true,
+      "freshness": "unknown",
+      "nativeId": null,
+      "revision": null,
+      "digest": null,
+      "layerResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "T13",
+      "kind": "detail-page",
+      "result": "unverified",
+      "contentResult": "unverified",
+      "runtimeResult": "unverified",
+      "requiredPublication": true,
+      "freshness": "unknown",
+      "nativeId": null,
+      "revision": null,
+      "digest": null,
+      "layerResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "T14",
+      "kind": "review-page",
+      "result": "unverified",
+      "contentResult": "unverified",
+      "runtimeResult": "unverified",
+      "requiredPublication": true,
+      "freshness": "unknown",
+      "nativeId": null,
+      "revision": null,
+      "digest": null,
+      "layerResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "T15",
+      "kind": "mapping",
+      "result": "unverified",
+      "contentResult": "unverified",
+      "runtimeResult": "unverified",
+      "requiredPublication": false,
+      "freshness": "unknown",
+      "nativeId": null,
+      "revision": null,
+      "digest": null,
+      "layerResults": [],
+      "evidenceRefs": []
+    }
+  ],
+  "nativeCaseResults": [
+    {
+      "id": "legal-draft",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "server-owned-fields",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "zero",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "negative",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "fraction",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "missing-quantity",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "blank-item",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "blank-purpose",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "owner-query",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "unauthorized-query",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "unauthorized-create",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "submit",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "duplicate-submit",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "self-approval",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "approve-double-terminal",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "repeat-approval",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "terminal-submit",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "terminal-create-update",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "reject-double-terminal",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "repeat-rejection",
+      "result": "unverified",
+      "freshness": "unknown",
+      "assertionResults": [],
+      "evidenceRefs": []
+    }
+  ],
+  "apiContractResults": [
+    {
+      "id": "C-T03",
+      "targetId": "T03",
+      "result": "unverified",
+      "freshness": "unknown",
+      "layerResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "C-T04",
+      "targetId": "T04",
+      "result": "unverified",
+      "freshness": "unknown",
+      "layerResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "C-T05",
+      "targetId": "T05",
+      "result": "unverified",
+      "freshness": "unknown",
+      "layerResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "C-T06",
+      "targetId": "T06",
+      "result": "unverified",
+      "freshness": "unknown",
+      "layerResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "C-T07",
+      "targetId": "T07",
+      "result": "unverified",
+      "freshness": "unknown",
+      "layerResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "C-T08",
+      "targetId": "T08",
+      "result": "unverified",
+      "freshness": "unknown",
+      "layerResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "id": "C-T09",
+      "targetId": "T09",
+      "result": "unverified",
+      "freshness": "unknown",
+      "layerResults": [],
+      "evidenceRefs": []
+    }
+  ],
+  "pageInteractionResults": [
+    {
+      "targetId": "T11",
+      "result": "unverified",
+      "freshness": "unknown",
+      "actionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "targetId": "T12",
+      "result": "unverified",
+      "freshness": "unknown",
+      "actionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "targetId": "T13",
+      "result": "unverified",
+      "freshness": "unknown",
+      "actionResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "targetId": "T14",
+      "result": "unverified",
+      "freshness": "unknown",
+      "actionResults": [],
+      "evidenceRefs": []
+    }
+  ],
+  "fieldComparisonResults": [
+    {
+      "field": "id",
+      "result": "unverified",
+      "freshness": "unknown",
+      "draftResult": "unverified",
+      "metadataResult": "unverified",
+      "physicalResult": "unverified",
+      "constraintResult": "unverified",
+      "propertyResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "field": "requestNo",
+      "result": "unverified",
+      "freshness": "unknown",
+      "draftResult": "unverified",
+      "metadataResult": "unverified",
+      "physicalResult": "unverified",
+      "constraintResult": "unverified",
+      "propertyResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "field": "itemName",
+      "result": "unverified",
+      "freshness": "unknown",
+      "draftResult": "unverified",
+      "metadataResult": "unverified",
+      "physicalResult": "unverified",
+      "constraintResult": "unverified",
+      "propertyResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "field": "quantity",
+      "result": "unverified",
+      "freshness": "unknown",
+      "draftResult": "unverified",
+      "metadataResult": "unverified",
+      "physicalResult": "unverified",
+      "constraintResult": "unverified",
+      "propertyResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "field": "purpose",
+      "result": "unverified",
+      "freshness": "unknown",
+      "draftResult": "unverified",
+      "metadataResult": "unverified",
+      "physicalResult": "unverified",
+      "constraintResult": "unverified",
+      "propertyResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "field": "applicantId",
+      "result": "unverified",
+      "freshness": "unknown",
+      "draftResult": "unverified",
+      "metadataResult": "unverified",
+      "physicalResult": "unverified",
+      "constraintResult": "unverified",
+      "propertyResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "field": "createdAt",
+      "result": "unverified",
+      "freshness": "unknown",
+      "draftResult": "unverified",
+      "metadataResult": "unverified",
+      "physicalResult": "unverified",
+      "constraintResult": "unverified",
+      "propertyResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "field": "status",
+      "result": "unverified",
+      "freshness": "unknown",
+      "draftResult": "unverified",
+      "metadataResult": "unverified",
+      "physicalResult": "unverified",
+      "constraintResult": "unverified",
+      "propertyResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "field": "flowInstId",
+      "result": "unverified",
+      "freshness": "unknown",
+      "draftResult": "unverified",
+      "metadataResult": "unverified",
+      "physicalResult": "unverified",
+      "constraintResult": "unverified",
+      "propertyResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "field": "decision",
+      "result": "unverified",
+      "freshness": "unknown",
+      "draftResult": "unverified",
+      "metadataResult": "unverified",
+      "physicalResult": "unverified",
+      "constraintResult": "unverified",
+      "propertyResults": [],
+      "evidenceRefs": []
+    },
+    {
+      "field": "reviewedAt",
+      "result": "unverified",
+      "freshness": "unknown",
+      "draftResult": "unverified",
+      "metadataResult": "unverified",
+      "physicalResult": "unverified",
+      "constraintResult": "unverified",
+      "propertyResults": [],
+      "evidenceRefs": []
+    }
+  ],
+  "ontologyElementResults": [],
+  "mappingResults": [],
+  "plannedObjectCounts": {
+    "normalRecords": 3,
+    "foreignRecords": 1,
+    "workflowInstances": 2
+  },
+  "actualObjectCounts": {
+    "businessRows": null,
+    "workflowInstances": null
+  },
+  "unknownOperations": [],
+  "blockers": [
+    {
+      "id": "B01-source-ready-gate",
+      "kind": "observed-source-integrity-failure",
+      "result": "failed",
+      "freshness": "current",
+      "evidenceRef": "batch-01-recovery-plan-source-readback-1791013378412-a7116c6d.json",
+      "note": "Saved native requirement source is incomplete: no task-requirements block/12 machine rows or 41 subclauses, no bound batch ledger. Business targets remain unverified."
+    }
+  ],
+  "closure": {
+    "closedAt": null,
+    "companyOriginalStillUnclosed": true,
+    "companyEvidenceImportedAsLocalPass": false,
+    "fullLongTaskCostReductionProven": false
+  },
+  "notes": [
+    "Initial evidence skeleton only; no business generation, publication, runtime checks, or model execution has occurred.",
+    "Ontology and mapping required layers will follow the frozen requirements; no layer is marked passed.",
+    "Per-field, per-identity and per-case subassertions remain unverified until independently evidenced.",
+    "B01 stopped after recurring tool schema failures; independent GET plan0/ontology0, only prep tableDesign. B01-R1 directed auxiliary plan recovery running; no business pass claims.",
+    "Saved source exists as native requirement/fcdaf1fbf5e247d683711fe3d4630467. Its current source-integrity predicate failed; this is separate from all 15 business target results, which remain unverified.",
+    "Only R11-01 source completeness/binding is independently failed/current at this checkpoint; source-text clause omissions do not turn 40 unexecuted business predicates into failures or passes."
+  ],
+  "updatedAt": "2026-10-03T07:44:15.673108+00:00",
+  "sourceIntegrityObservation": {
+    "result": "failed",
+    "freshness": "current",
+    "evidenceRef": "batch-01-recovery-plan-source-readback-1791013378412-a7116c6d.json",
+    "machineBlocks": 0,
+    "boundLedgerObserved": false,
+    "isBusinessPass": false
+  }
+}

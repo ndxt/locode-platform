@@ -1,0 +1,7 @@
+{
+  "coreJarSha256": "eb407dd61503d8b896520182c109ce3c2accb360261b9faf66b2471098d03e57",
+  "backendJarSha256": "faef62072503a0d57b7b0ffc9467f05d2bca572d5ee7fd8174cc2d136fce1605",
+  "embeddedCoreMatchesBuiltCore": true,
+  "sourceRepairRegressionRef": "source-repair-tests.json",
+  "skippedPackageTests": true
+}

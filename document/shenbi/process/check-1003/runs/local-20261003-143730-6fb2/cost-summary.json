@@ -1,0 +1,672 @@
+{
+  "schemaVersion": 1,
+  "kind": "local_acceptance_cost_summary",
+  "runId": "local-20261003-143730-6fb2",
+  "caseId": "LOCAL-CHECK1003-6fb2",
+  "collectedAt": "2026-10-03T07:39:58.718Z",
+  "sessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+  "traceIds": [
+    "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
+    "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b"
+  ],
+  "persistentEvidenceRoot": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2",
+  "manifestSha256": "a1877727ec93820b7151fbef0cd41137448031a55f3748bfcdf8abdfb299d983",
+  "sources": [
+    {
+      "metadataRef": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\metadata\\2026-10-03\\trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900.jsonl",
+      "sha256": "b7adc263149cb33b204d0ae36df153ac304eb99c1c6a9489ebb2a10ebc69e23d",
+      "rows": 966
+    },
+    {
+      "metadataRef": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\metadata\\2026-10-03\\trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b.jsonl",
+      "sha256": "4d98e77e2f5d08b3b7a16d0159c4d157918e4e432b4be5ac07f63da903cd1f44",
+      "rows": 253
+    }
+  ],
+  "missingTraceIds": [],
+  "issues": [],
+  "startedModelRequests": 39,
+  "completedModelRequests": 36,
+  "failedModelRequests": 3,
+  "unterminatedModelRequests": 0,
+  "modelRequestStartEventName": "model.turn.started",
+  "modelRequestIdentity": "traceId + modelRequestId",
+  "modelRequests": {
+    "started": 39,
+    "completed": 36,
+    "failed": 3,
+    "open": 0,
+    "conflictingTerminal": 0,
+    "terminalWithoutStarted": 0,
+    "repeatedStateEvents": 0,
+    "completionUsageConflicts": 0,
+    "missingIdentityEvents": {
+      "started": 0,
+      "completed": 0,
+      "failed": 0
+    },
+    "completedEventsWithoutUsage": 0
+  },
+  "usageFieldCoverage": [
+    {
+      "field": "input_tokens",
+      "observedSubtotal": 366756,
+      "coveredCompletedEvents": 36,
+      "missingCompletedEvents": 0,
+      "providerFieldUnavailable": null,
+      "completeTotal": 366756
+    },
+    {
+      "field": "output_tokens",
+      "observedSubtotal": 30991,
+      "coveredCompletedEvents": 36,
+      "missingCompletedEvents": 0,
+      "providerFieldUnavailable": null,
+      "completeTotal": 30991
+    },
+    {
+      "field": "cache_read_input_tokens",
+      "observedSubtotal": 686400,
+      "coveredCompletedEvents": 36,
+      "missingCompletedEvents": 0,
+      "providerFieldUnavailable": null,
+      "completeTotal": 686400
+    },
+    {
+      "field": "cache_creation_input_tokens",
+      "observedSubtotal": 0,
+      "coveredCompletedEvents": 0,
+      "missingCompletedEvents": 36,
+      "providerFieldUnavailable": null,
+      "completeTotal": null
+    }
+  ],
+  "observedCompletedUsage": {
+    "input_tokens": 366756,
+    "output_tokens": 30991,
+    "cache_read_input_tokens": 686400,
+    "cache_creation_input_tokens": 0
+  },
+  "completeCompletedUsage": {
+    "input_tokens": 366756,
+    "output_tokens": 30991,
+    "cache_read_input_tokens": 686400,
+    "cache_creation_input_tokens": null
+  },
+  "failedAndOpenUsage": null,
+  "engineReportedCumulativeUsage": [
+    {
+      "traceId": "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
+      "eventName": "agent.run.failed",
+      "observedAt": "2026-10-03T07:26:08.042Z",
+      "usage": {
+        "input_tokens": 280919,
+        "output_tokens": 14384,
+        "cache_read_input_tokens": 473152,
+        "inputTokens": 280919,
+        "outputTokens": 14384,
+        "inputCacheTokens": 473152
+      }
+    },
+    {
+      "traceId": "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
+      "eventName": "agent.run.failed",
+      "observedAt": "2026-10-03T07:38:52.765Z",
+      "usage": {
+        "input_tokens": 85837,
+        "output_tokens": 16607,
+        "cache_read_input_tokens": 213248,
+        "inputTokens": 85837,
+        "outputTokens": 16607,
+        "inputCacheTokens": 213248
+      }
+    }
+  ],
+  "requestedToolCalls": null,
+  "tools": {
+    "executionAttempts": 42,
+    "terminalExecutedTrue": 42,
+    "terminalExecutedFalse": 0,
+    "rejectedOrDeferred": 0,
+    "deferred": 0,
+    "unavailable": 0,
+    "succeeded": 40,
+    "failed": 2,
+    "open": 0,
+    "terminalExecutionUnknown": 0,
+    "terminalWithoutAttempt": 0,
+    "repeatedStateEvents": 0,
+    "requestCountsFrom": "agent.turn.completed.data.toolCallCount",
+    "observedRequestedToolCalls": 42,
+    "coveredRequestTurns": 32,
+    "missingRequestTurns": 7,
+    "requestTurnsWithoutStarted": 0,
+    "requestEventsWithoutTurnId": 0,
+    "executionEventsWithoutToolUseId": 0,
+    "permissionDenied": 0,
+    "backendRoundTrips": null
+  },
+  "modelProxyRequests": 39,
+  "compactionCompletions": 0,
+  "targetedParameterRecoveryRequestedEvents": 4,
+  "reworkCount": null,
+  "duplicateMetadataEvents": 0,
+  "retainedMetadataEvents": 418,
+  "observedFrom": "2026-10-03T07:18:08.343Z",
+  "observedThrough": "2026-10-03T07:38:52.811Z",
+  "requestCountsAreObservedMetadata": true,
+  "wallTimeMs": null,
+  "boundaries": [
+    "Only registered native traces and their matching session contribute. Metadata retention does not prove full history.",
+    "Model counts deduplicate traceId + modelRequestId; failed requests are terminal and are not open. Missing IDs and starts remain explicit.",
+    "Only model.turn.completed supplies usage. Each raw field has its own coverage; missing fields, failed/open requests and compaction usage are never estimated.",
+    "Engine cumulative usage and proxy request counts are separate and must not be added to completed-model usage or request counts.",
+    "Tool execution.started marks an execution attempt before availability, permission and backoff checks. terminal executed=true means entering the tool layer, not a confirmed backend round trip.",
+    "Requested tools use completed-turn reports when present. Missing turn reports, schema rejections and checkpoint-skipped calls prevent a complete count.",
+    "Permission, model, tool and maintenance intervals can overlap; no synthetic wall-time total or full-task savings claim is calculated.",
+    "Rework and human/Codex interventions require independent annotations; repeated tool names do not establish retries or work."
+  ],
+  "perTrace": [
+    {
+      "traceId": "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
+      "nativeRunId": "run_d37f6070-cd95-4a01-b137-4624f3afe7c2",
+      "metadataCompleteRecords": 966,
+      "partialTrailingRecord": false,
+      "sourceMetadataFirstAt": "2026-10-03T07:18:08.341Z",
+      "sourceMetadataLastAt": "2026-10-03T07:26:08.287Z",
+      "snapshotKind": "terminated_metadata_snapshot",
+      "nativeStatus": "aborted",
+      "agentTerminalObserved": true,
+      "agentTerminalEventName": "agent.run.failed",
+      "agentTerminalAt": "2026-10-03T07:26:08.042Z",
+      "nativeRunWallTimeMs": 479699,
+      "modelRequests": {
+        "started": 31,
+        "completed": 29,
+        "failed": 2,
+        "open": 0,
+        "conflictingTerminal": 0,
+        "terminalWithoutStarted": 0,
+        "repeatedStateEvents": 0,
+        "completionUsageConflicts": 0,
+        "missingIdentityEvents": {
+          "started": 0,
+          "completed": 0,
+          "failed": 0
+        },
+        "completedEventsWithoutUsage": 0
+      },
+      "tools": {
+        "executionAttempts": 35,
+        "terminalExecutedTrue": 35,
+        "terminalExecutedFalse": 0,
+        "rejectedOrDeferred": 0,
+        "deferred": 0,
+        "unavailable": 0,
+        "succeeded": 34,
+        "failed": 1,
+        "open": 0,
+        "terminalExecutionUnknown": 0,
+        "terminalWithoutAttempt": 0,
+        "repeatedStateEvents": 0,
+        "requestCountsFrom": "agent.turn.completed.data.toolCallCount",
+        "observedRequestedToolCalls": 35,
+        "coveredRequestTurns": 25,
+        "missingRequestTurns": 6,
+        "requestTurnsWithoutStarted": 0,
+        "requestEventsWithoutTurnId": 0,
+        "executionEventsWithoutToolUseId": 0,
+        "permissionDenied": 0,
+        "backendRoundTrips": null
+      },
+      "toolNames": {
+        "Glob": {
+          "started": 1,
+          "completed": 1,
+          "failed": 0,
+          "executedTrue": 1,
+          "executedFalse": 0,
+          "isErrorTrue": 0
+        },
+        "Skill": {
+          "started": 2,
+          "completed": 2,
+          "failed": 0,
+          "executedTrue": 2,
+          "executedFalse": 0,
+          "isErrorTrue": 0
+        },
+        "Read": {
+          "started": 1,
+          "completed": 1,
+          "failed": 0,
+          "executedTrue": 1,
+          "executedFalse": 0,
+          "isErrorTrue": 0
+        },
+        "ReadMcpResource": {
+          "started": 13,
+          "completed": 12,
+          "failed": 1,
+          "executedTrue": 13,
+          "executedFalse": 0,
+          "isErrorTrue": 1
+        },
+        "ToolSearch": {
+          "started": 10,
+          "completed": 10,
+          "failed": 0,
+          "executedTrue": 10,
+          "executedFalse": 0,
+          "isErrorTrue": 0
+        },
+        "mcp__locode_context__get": {
+          "started": 2,
+          "completed": 2,
+          "failed": 0,
+          "executedTrue": 2,
+          "executedFalse": 0,
+          "isErrorTrue": 0
+        },
+        "mcp__locode_file__search": {
+          "started": 2,
+          "completed": 2,
+          "failed": 0,
+          "executedTrue": 2,
+          "executedFalse": 0,
+          "isErrorTrue": 0
+        },
+        "mcp__locode_file__read": {
+          "started": 1,
+          "completed": 1,
+          "failed": 0,
+          "executedTrue": 1,
+          "executedFalse": 0,
+          "isErrorTrue": 0
+        },
+        "[REDACTED_SECRET]": {
+          "started": 2,
+          "completed": 2,
+          "failed": 0,
+          "executedTrue": 2,
+          "executedFalse": 0,
+          "isErrorTrue": 0
+        },
+        "mcp__locode_ontology__schema": {
+          "started": 1,
+          "completed": 1,
+          "failed": 0,
+          "executedTrue": 1,
+          "executedFalse": 0,
+          "isErrorTrue": 0
+        }
+      },
+      "permissions": {
+        "requestedEvents": 0,
+        "resolvedEvents": 0,
+        "identifiedRequests": 0,
+        "identifiedResolutions": 0,
+        "matchedRequestResolutionPairs": 0,
+        "outstandingIdentifiedRequests": 0,
+        "resolutionsWithoutRequest": 0,
+        "plaintextDecisionValues": 0,
+        "redactedOrMissingDecisionValues": 0,
+        "metadataAllowCount": null,
+        "metadataDenyCount": null,
+        "metadataAlwaysGrantCount": null,
+        "decisionCoverage": "Decision behavior is a digest in metadata; hashes are not decoded or used to infer policy"
+      },
+      "unclassifiedToolFailures": [
+        {
+          "toolName": "ReadMcpResource",
+          "at": "2026-10-03T07:19:23.140Z",
+          "modelRequestId": "model_bc9a5543-4f38-48f6-8e7c-2809d55fd852",
+          "toolUseId": "call_d681bcc373dd4939a5128218",
+          "executed": true,
+          "errorCode": null,
+          "reason": null,
+          "reasonCoverage": "Detailed error message is excluded; metadata does not identify the cause"
+        }
+      ],
+      "artifactObservation": {
+        "explicitStageOrCommitEventTypes": {},
+        "explicitStageOrCommitToolNames": [],
+        "workspaceWriterAcquiredEvents": 0,
+        "workspaceWriterReleasedEvents": 0,
+        "artifactStageOrCommitOccurrence": null,
+        "scope": "No explicit artifact stage/commit occurrence can be established from these event types and tool names. Workspace writes and synchronization must not be reported as zero change"
+      },
+      "usageFieldCoverage": [
+        {
+          "field": "input_tokens",
+          "observedSubtotal": 280919,
+          "coveredCompletedEvents": 29,
+          "missingCompletedEvents": 0,
+          "providerFieldUnavailable": null,
+          "completeTotal": 280919
+        },
+        {
+          "field": "output_tokens",
+          "observedSubtotal": 14384,
+          "coveredCompletedEvents": 29,
+          "missingCompletedEvents": 0,
+          "providerFieldUnavailable": null,
+          "completeTotal": 14384
+        },
+        {
+          "field": "cache_read_input_tokens",
+          "observedSubtotal": 473152,
+          "coveredCompletedEvents": 29,
+          "missingCompletedEvents": 0,
+          "providerFieldUnavailable": null,
+          "completeTotal": 473152
+        },
+        {
+          "field": "cache_creation_input_tokens",
+          "observedSubtotal": 0,
+          "coveredCompletedEvents": 0,
+          "missingCompletedEvents": 29,
+          "providerFieldUnavailable": null,
+          "completeTotal": null
+        }
+      ],
+      "completeCompletedUsage": {
+        "input_tokens": 280919,
+        "output_tokens": 14384,
+        "cache_read_input_tokens": 473152,
+        "cache_creation_input_tokens": null
+      },
+      "engineReportedCumulativeUsage": [
+        {
+          "traceId": "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
+          "eventName": "agent.run.failed",
+          "observedAt": "2026-10-03T07:26:08.042Z",
+          "usage": {
+            "input_tokens": 280919,
+            "output_tokens": 14384,
+            "cache_read_input_tokens": 473152,
+            "inputTokens": 280919,
+            "outputTokens": 14384,
+            "inputCacheTokens": 473152
+          }
+        }
+      ],
+      "failedAndOpenUsage": null,
+      "fullRunUsage": null
+    },
+    {
+      "traceId": "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
+      "nativeRunId": "run_3dee3e81-86ae-4a9b-b710-c622c877343a",
+      "metadataCompleteRecords": 253,
+      "partialTrailingRecord": false,
+      "sourceMetadataFirstAt": "2026-10-03T07:31:34.136Z",
+      "sourceMetadataLastAt": "2026-10-03T07:38:52.811Z",
+      "snapshotKind": "terminated_metadata_snapshot",
+      "nativeStatus": "aborted",
+      "agentTerminalObserved": true,
+      "agentTerminalEventName": "agent.run.failed",
+      "agentTerminalAt": "2026-10-03T07:38:52.765Z",
+      "nativeRunWallTimeMs": 438628,
+      "modelRequests": {
+        "started": 8,
+        "completed": 7,
+        "failed": 1,
+        "open": 0,
+        "conflictingTerminal": 0,
+        "terminalWithoutStarted": 0,
+        "repeatedStateEvents": 0,
+        "completionUsageConflicts": 0,
+        "missingIdentityEvents": {
+          "started": 0,
+          "completed": 0,
+          "failed": 0
+        },
+        "completedEventsWithoutUsage": 0
+      },
+      "tools": {
+        "executionAttempts": 7,
+        "terminalExecutedTrue": 7,
+        "terminalExecutedFalse": 0,
+        "rejectedOrDeferred": 0,
+        "deferred": 0,
+        "unavailable": 0,
+        "succeeded": 6,
+        "failed": 1,
+        "open": 0,
+        "terminalExecutionUnknown": 0,
+        "terminalWithoutAttempt": 0,
+        "repeatedStateEvents": 0,
+        "requestCountsFrom": "agent.turn.completed.data.toolCallCount",
+        "observedRequestedToolCalls": 7,
+        "coveredRequestTurns": 7,
+        "missingRequestTurns": 1,
+        "requestTurnsWithoutStarted": 0,
+        "requestEventsWithoutTurnId": 0,
+        "executionEventsWithoutToolUseId": 0,
+        "permissionDenied": 0,
+        "backendRoundTrips": null
+      },
+      "toolNames": {
+        "ToolSearch": {
+          "started": 1,
+          "completed": 1,
+          "failed": 0,
+          "executedTrue": 1,
+          "executedFalse": 0,
+          "isErrorTrue": 0
+        },
+        "mcp__locode_id__generate": {
+          "started": 1,
+          "completed": 1,
+          "failed": 0,
+          "executedTrue": 1,
+          "executedFalse": 0,
+          "isErrorTrue": 0
+        },
+        "mcp__locode_file_tree__list": {
+          "started": 1,
+          "completed": 1,
+          "failed": 0,
+          "executedTrue": 1,
+          "executedFalse": 0,
+          "isErrorTrue": 0
+        },
+        "Write": {
+          "started": 1,
+          "completed": 1,
+          "failed": 0,
+          "executedTrue": 1,
+          "executedFalse": 0,
+          "isErrorTrue": 0
+        },
+        "Edit": {
+          "started": 3,
+          "completed": 2,
+          "failed": 1,
+          "executedTrue": 3,
+          "executedFalse": 0,
+          "isErrorTrue": 1
+        }
+      },
+      "permissions": {
+        "requestedEvents": 3,
+        "resolvedEvents": 3,
+        "identifiedRequests": 3,
+        "identifiedResolutions": 3,
+        "matchedRequestResolutionPairs": 3,
+        "outstandingIdentifiedRequests": 0,
+        "resolutionsWithoutRequest": 0,
+        "plaintextDecisionValues": 0,
+        "redactedOrMissingDecisionValues": 3,
+        "metadataAllowCount": null,
+        "metadataDenyCount": null,
+        "metadataAlwaysGrantCount": null,
+        "decisionCoverage": "Decision behavior is a digest in metadata; hashes are not decoded or used to infer policy",
+        "rootReportedAllowOnceCount": 3,
+        "rootReportedAlwaysGrantCount": 0,
+        "rootEvidenceScope": "Root reviewed one Write and two Edit permissions in UI; the third failed Edit had no additional permission confirmation"
+      },
+      "unclassifiedToolFailures": [
+        {
+          "toolName": "Edit",
+          "at": "2026-10-03T07:38:30.513Z",
+          "modelRequestId": "model_92632408-8b46-4465-b45f-75cf0594a644",
+          "toolUseId": "call_ef6f2a41d8484120809327da",
+          "executed": true,
+          "errorCode": null,
+          "reason": null,
+          "reasonCoverage": "Metadata has no native errorCode and its detailed error message remains excluded. Independent UI receipt readback confirms old-string-not-found; raw metadata reason remains null.",
+          "independentUiObservation": {
+            "confirmedReason": "old-string-not-found",
+            "errorText": "String to replace not found in file.",
+            "nativeErrorCode": null,
+            "evidenceRef": "batch-01-recovery.json",
+            "source": "Root independently expanded the original UI tool receipt for this exact toolUseId",
+            "scope": "Confirms failed old-string replacement; this is an independently observed UI reason, not an errorCode emitted by metadata"
+          }
+        }
+      ],
+      "artifactObservation": {
+        "explicitStageOrCommitEventTypes": {},
+        "explicitStageOrCommitToolNames": [],
+        "workspaceWriterAcquiredEvents": 3,
+        "workspaceWriterReleasedEvents": 3,
+        "artifactStageOrCommitOccurrence": null,
+        "scope": "No explicit artifact stage/commit occurrence can be established from these event types and tool names. Workspace writes and synchronization must not be reported as zero change",
+        "rootNativeReadback": {
+          "workspaceRevision": 4,
+          "generation": 0,
+          "graderplanCount": 0,
+          "source": "Root native GET after recovery; Write/Edit synchronization changed workspace revision"
+        }
+      },
+      "usageFieldCoverage": [
+        {
+          "field": "input_tokens",
+          "observedSubtotal": 85837,
+          "coveredCompletedEvents": 7,
+          "missingCompletedEvents": 0,
+          "providerFieldUnavailable": null,
+          "completeTotal": 85837
+        },
+        {
+          "field": "output_tokens",
+          "observedSubtotal": 16607,
+          "coveredCompletedEvents": 7,
+          "missingCompletedEvents": 0,
+          "providerFieldUnavailable": null,
+          "completeTotal": 16607
+        },
+        {
+          "field": "cache_read_input_tokens",
+          "observedSubtotal": 213248,
+          "coveredCompletedEvents": 7,
+          "missingCompletedEvents": 0,
+          "providerFieldUnavailable": null,
+          "completeTotal": 213248
+        },
+        {
+          "field": "cache_creation_input_tokens",
+          "observedSubtotal": 0,
+          "coveredCompletedEvents": 0,
+          "missingCompletedEvents": 7,
+          "providerFieldUnavailable": null,
+          "completeTotal": null
+        }
+      ],
+      "completeCompletedUsage": {
+        "input_tokens": 85837,
+        "output_tokens": 16607,
+        "cache_read_input_tokens": 213248,
+        "cache_creation_input_tokens": null
+      },
+      "engineReportedCumulativeUsage": [
+        {
+          "traceId": "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
+          "eventName": "agent.run.failed",
+          "observedAt": "2026-10-03T07:38:52.765Z",
+          "usage": {
+            "input_tokens": 85837,
+            "output_tokens": 16607,
+            "cache_read_input_tokens": 213248,
+            "inputTokens": 85837,
+            "outputTokens": 16607,
+            "inputCacheTokens": 213248
+          }
+        }
+      ],
+      "failedAndOpenUsage": null,
+      "fullRunUsage": null
+    }
+  ],
+  "aggregateCoverage": {
+    "registeredTraceCount": 2,
+    "observedTraceCount": 2,
+    "terminatedTraceCount": 2,
+    "runningTraceCount": 0,
+    "allAgentTerminalsObserved": true,
+    "modelRequests": {
+      "started": 39,
+      "completed": 36,
+      "failed": 3,
+      "open": 0,
+      "conflictingTerminal": 0,
+      "terminalWithoutStarted": 0,
+      "repeatedStateEvents": 0,
+      "completionUsageConflicts": 0,
+      "missingIdentityEvents": {
+        "started": 0,
+        "completed": 0,
+        "failed": 0
+      },
+      "completedEventsWithoutUsage": 0
+    },
+    "usageScope": "Aggregate observed model.turn.completed usage across registered traces with independent raw-field coverage. Three failed requests have no completion usage; terminated traces do not establish full-task or billing totals",
+    "fullRunUsage": null
+  },
+  "snapshot": {
+    "kind": "terminated_metadata_snapshot",
+    "sourceMetadataFirstAt": "2026-10-03T07:18:08.341Z",
+    "sourceMetadataLastAt": "2026-10-03T07:38:52.811Z",
+    "copiedCompleteRecords": 1219,
+    "allAgentTerminalsObserved": true,
+    "modelInFlightClosed": true,
+    "toolInFlightClosed": true,
+    "fullRunUsage": null,
+    "note": "Both registered native traces are terminated and all observed identified requests and tool attempts have terminals. First final metadata is retained unchanged. Same-trace progress snapshots are replaced, never added."
+  },
+  "manifestSha256Scope": "Manifest consumed before this cost annotation update",
+  "interventionCounts": {
+    "codex": 13,
+    "human": 5,
+    "preparationTargetedParameterRetries": 1,
+    "source": "run-manifest.json#interventions counted by unique independent instruction or maintenance-action ID",
+    "coverage": {
+      "scope": "All registered independent instructions and maintenance actions",
+      "source": "run-manifest.json#interventions",
+      "identity": "Unique intervention.id",
+      "registeredEntries": 18,
+      "uniqueRegisteredIds": 18,
+      "codexEntries": 13,
+      "humanEntries": 5,
+      "unclassifiedEntries": 0,
+      "attributionVerification": "Verified against intervention.initiator",
+      "countingRules": [
+        "Related replies forming one independent instruction are consolidated",
+        "Source tests and message fragments do not add interventions",
+        "Status-only questions and answers do not add interventions"
+      ]
+    }
+  },
+  "recoveryObservationStop": {
+    "traceId": "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
+    "initiatedBy": "Codex UI stop",
+    "observerPolicy": {
+      "completedRequests": 12,
+      "wallClockMinutes": 7
+    },
+    "observedCompletedRequests": 7,
+    "reason": "Root stopped the recovery after the seven-minute observer interval was reached",
+    "hardRuntimeBudgetExhausted": null
+  }
+}
