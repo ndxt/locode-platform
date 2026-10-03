@@ -20,7 +20,7 @@ mvn -f locode-background-apis/pom.xml package -DskipTests -Dmaven.jar.forceCreat
 pnpm install --frozen-lockfile
 ```
 
-代码c51bd422e0706b14d5247433de9d7e7db38210bd已推送，root约11:22新读origin/master同值。当前core JAR `b98d254815ab195cc6d36301cba1e9240716fbe96ea5d33165060554fcfa08db`/API JAR `de3474a77fe22fb004128719fe2d3488c17db75f2c6352dc9f61c352f73d8593`与部署记录匹配，API PID36540、Vite5173 PID18656、runtime8890 PID37532、MySQL PID25020保留，无5180。产品源`f3c2e7402cf6a53ace13ee38f02e518fd029a402`/Restore前向`174b8bbad1c21632e7e81b54215e74399c170e69`与代码HEAD分别登记；文档最终提交/新读远端在本报告提交推送后另存`phase1-final-repository-proof-20261003.json`，避免报告自hash。
+代码c51bd422e0706b14d5247433de9d7e7db38210bd已推送，root约11:22新读origin/master同值。当前core JAR `b98d254815ab195cc6d36301cba1e9240716fbe96ea5d33165060554fcfa08db`/API JAR `de3474a77fe22fb004128719fe2d3488c17db75f2c6352dc9f61c352f73d8593`与部署记录匹配，API PID36540、Vite5173 PID18656、runtime8890 PID37532、MySQL PID25020保留，无5180。产品源`f3c2e7402cf6a53ace13ee38f02e518fd029a402`/Restore前向`174b8bbad1c21632e7e81b54215e74399c170e69`与代码HEAD分别登记；文档最终本地提交/新读远端另存`phase1-final-repository-user-deferral-proof-20261003.json`，避免报告自hash。
 
 first/reuse/update native读取proof分别72eb38e8…/41dbb87d…/027cee47…，正常auth与4GET全85零各自分窗。reuse仅native/workspace不变，8mapping刷新+新operation，不称零DB；其snapshot为READ_BEFORE_PLAN、3标签仍clean。首次ZIP后workspace GET/clean sentinel关闭有真实证据。
 
@@ -35,3 +35,5 @@ UPDATE初始弹窗关闭原因UNKNOWN，保留原plan，再开新只读plan，�
 Done原proof的actualNetworkSha256字段实际保存UTF8原文字符串的JSON hash，并非文件字节hash；独立补充`zip-update-done-network-string-hash-supplement-20261003.json`（digest `687b3d603538669b55a5f84aafb5f83039f50819e647d7d39d2cfa194db45816`）分别精确核两种hash及全85零链。原proof与网络一字节未改，补充已接入ZIP最终索引。
 
 文档提交前共享分支另出现外部admin提交 `3689ea4f761532a3d2e2a4cf9ed219405a5af0cc`，不属本轮实现或验收；本轮只暂存/提交此报告与五个最新入口。推送前须先新读远端，避免随同发布尚未授权的外部提交。
+
+用户最终选择“文档保留本地，暂不推送”。本轮代码修复c51已推送，文档仅本地提交；外部admin提交3689不由本轮推送，不自动续推。最新本地HEAD/新读远端和服务状态见私有`phase1-final-repository-user-deferral-proof-20261003.json`。
