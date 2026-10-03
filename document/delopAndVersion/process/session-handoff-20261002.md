@@ -1,5 +1,71 @@
 # 项目版本与发布：会话交接（2026-10-02）
 
+## 最新交接：单文件版本管理、正式浏览画布与 S15 新夹具（2026-10-03）
+
+用户手工验收补充：用户明确报告“我在系统的浏览器中测试是可以下载的，测试了单页下载和这个导出包下载，都可以，没有问题”。因此系统浏览器的单页/单JSON下载与导出ZIP记为用户报告PASS；尚未在本机独立核路径/字节，不能作为工具IAB那次6064字节下载的落盘证据。普通下载设置已由用户确认配置完成；工具IAB原canceled/0Bytes、无complete/path记录仍NOT_VERIFIED，二者分别记录，不能将全部下载笼统标成未验证。
+
+当前最新基线与新预检：Uif90ce2 为revision7/gen0/ws4/config1/head319，Flow仍version0。原30d→新371df99d只发生外部6表变化：该app revision/audit共3列、Page/API草稿各publish_time，共3旧行变化；UserD正常新登录1行、Page/API同native ID正式对象各1行，共3新增行。其他旧native/module/context/workspace/runtime/业务及Source/B/C/Ui936f80闭包、schema严格保持，没有新增operation/ApplicationVersion。不能推测下载导致发布，也不将外部正式新增记为root成功写。
+
+root独立新CURRENT flow-only预检plan `TNMoLyMiQ4GqPEKRlkuZcQ` 为6对象/6payload，contentDigest `772d630480024683af7bc674522231aab099827110fa56c1bfd2d812d50de265`；较旧DRAFT 6对象/5payload多API PUBLISHED BODY，两结果分别保留，当前native/旧字节重算digest及fingerprint精确吻合。预检已正常关闭，Download.click从未派发。371df99d→a723464a完整85 strictzero，独立 `s15-ui-after-settings-20261003-review-state/independent-proof.json` proofDigest `60ec0dbdbd9403d9c01caefac6e9d771053fb56a98b77c832c57380be4a48bd1`；该审查只读私有证据。原319成功operation的revision5保持原时点；原rev5离线release计划未派发即过期，root当前仅准备独立rev7 release意图，尚无新release成功。
+
+### 最新实际接续：全量快照、单文件恢复与部分导出
+
+新夹具全量Git采集已实际UI预检11对象/8文件并明确确认一次，operation `w_kNByXTRWWcj6y7cMXOTg` 为 SUCCEEDED/COMPLETED/REMOTE_VERIFIED，commit `319ef87bfb764946295d2317f46151c55100e0eb`，contentDigest `da9b1b290127aca4222c56b5d33f18b32be283d6a2829929ed8a48134cb71d00`。完整85对象仅该operation新增1行，所有旧typed rows相同；原生Page/API V2、Flow V4、两module、workspace及4节点精确核齐。冷repo固定319的9 blobs与不可变ZIP逐字节相等，原8refs完整保持、唯一新增开发分支为319；独立proof `cef532f5b211149da22a848ea9b4314fede691379b0456912a54a33f4d413518`。319快照完成时Uif90ce2为rev5/gen0/ws4/config1/head319；下方head=null及read/write未验仅为配置完成时历史，不再是当前状态。没有把代码仓库push当作产品Git证明，也不重放成功snapshot。
+
+随后单流程历史新意图：V5未保存定义导入确认一次→319历史恢复确认一次→undo回V5→跨API标签返回Flow并redo回V4→两次undo回原clean V4，全链没有normalSave。当前JSON实读V4三nodes/两edges，12项identity/module/audit字段保持、variables/stages/roles/organizes四类context为空；完整85 df35→cd83严格零差异，proof `46fc23811b3be990aeb59549a1558ede0a6c828f8f26b6d8d30341f187bba4a8`。新Flow历史max画布543.9px，底832/panel844并填满可用空间。该恢复替换工作副本，不是整项目Restore或clean replacement/recovery验收。
+
+flow-only CURRENT DRAFT PARTIAL的checkbox已实际选择，预检plan `A8pXajrOTVWRDXn4G1DoDQ` 为6对象/5payload，闭包包含flow、同app API、explicit module、2fileNodes及父dir；Page/common module/application/workspace对象不在选择闭包。application描述context文件按合同仍在5files，不能把对象未选误写成字节不存在。contentDigest `7b90a12b0db61236fbed5cd17d23dd8ac444ebd36a4fa926bb0f93c1d3310954`。一次ZIP下载实际Page.downloadProgress canceled、0/6064bytes，没有complete/path；独立新失败记录保留，旧B0/单JSONWillBegin原状态保持。导出后完整85 cd83→30d严格零差异proof `350068562d8ac77039e3e9f1cb905caee5acd857f6d691b99ca48c2e93e1d5b4`。工具IAB下载落盘仍NOT_VERIFIED。只读源码与数据调查已完成：当前ZIP延迟1秒释放URL、单JSON60秒，完整待下载bytes已校验；取消事件没有时间戳，未建立URL释放与取消的因果，未改产品代码，不重发原下载来覆盖失败。
+
+用户已明确浏览器落盘目标为 `D:\projects\RunData\temp`；其IAB下载列表截图显示多项“已停止”，且用户确认没有弹出保存提示。本次6064字节下载仍只确认canceled/0Bytes、无complete/path，不能认定为安全拦截。已实际读取[官方浏览器文档](https://learn.chatgpt.com/docs/browser)正文（937行），其中支持在 Settings > Browser 设置下载位置及 Ask where to save downloads；已向用户提供普通下载偏好配置步骤，用户已确认普通下载设置配置完成；root新预检已关闭（dialog不可见），Download.click从未派发，不再继续下载代码调查；工具IAB原取消记录、原因未确定与落盘NOT_VERIFIED保持独立。没有修改安全策略，也未重试下载。
+
+独立后审 `s15-ui-history-partial-20261003-review-state/independent-proof.json` proofDigest `c0b0439040ecbc51c15bca72ae4753999078bdd0231fc14137dc9af29e1b52d3` 核两个完整85零变化窗口、12身份/归属/audit字段、当前V4原生结构与Git319 BODY全等、8条声明引用原值匹配及6对象/5files精确闭包。5files为API/flow/module/三节点index/application描述context，application对象未选仍保描述字节；以固定原包重建index的contentDigest精确吻合，未核浏览器实际下载ZIP字节。后审仅读私有原证据，HTTP/auth/SQL/Git为0。
+
+S15仍部分完成；上述不升级为typed更新/导入执行、发布、整项目Restore clean/recovery、当前draftModel或A/B运行角色UI已完成。后续仅从新实际baseline/新意图推进，原成功、unknown和失败均保留。
+
+本节覆盖下方旧 checkpoint，旧段字节完整保留。研发持续；未自动切换会话。功能代码 `017d687cca7fd30bc9a61070d7a9199238e31412` 已推送并新读远端一致。此后仅六文件的自适应预览高度修复 `1d1e05ea75c164a86dd858b64e2077ee6213fa09` 也已推送，新读 master = 本地 HEAD。该前端高度修复没有新增后端部署；文档自身后续提交另核 Git 状态。
+
+### 实现与对象保护
+
+控制台在文件资源后提供版本管理。页面/API/流程按实际 native ID 查询当前对象的 Git 历史，以 manifest typed sourceKey 精确匹配并跨路径重命名定位，优先 DRAFT、无草稿时取正式正文；固定 commit/path 读文件，界面选择历史后只读预览。当前单 JSON 导出叠加实际编辑器未保存内存，不取旧 Git/VFS 替代。history 可在正文加载前读；object-current 纯读支持 PUBLISHED-only，不通过 GET 自愈建草稿；新未初存对象可导出当前定义但明确没有 Git 历史。
+
+restore/import 只经类型及最小图结构校验、同文件 expectedContent CAS、切换/工作区/冻结门禁替换工作正文，进入正常 dirty/undo/redo/save，没有整项目 Restore 或自动数据库保存。页面 schema、Gateway及Flow通过正式文档桥维护 workingContent；undo/redo立即同步宿主正文，切标签不会丢撤销。Flow attrs-only替换先按正常文档归一化再入history，修复原正文已变但dirty/undo被host echo重置的问题。错误节点/边结构必须拒绝，不能静默过滤或生成默认开始/结束图冒充有效导入。
+
+目标 native ID、文件名称、所属应用/模块、SOURCE_ID、创建/发布等元数据由当前对象保持。来自外部文件的 module/audit/publication 字段不能替换目标归属；正常save仍更新既有两项服务端审计列，非“全部日期永不变化”。原生 JSON和统一PrettyFormat保持，内层脚本/不透明字符串不二次改写。一般交换的SOURCE_ID规则、typed mapping/CAS、明确UPDATE确认、共享资源REUSE及B/C独立键保持。
+
+流程单文件最终只含定义：只移除顶层和 flowJsonDesc 声明的 variables/stages/roles/organizes，其他未知成员/内层字符串不宽泛删除。历史原文件读取仍保留固定Git原文；流程单文件下载是定义投影后PrettyFormat，不承诺与完整历史blob原字节SHA相等。导入/恢复忽略外来四类context，保留当前context并提示需正确维护才能运行；没有 contextScope、新模块上下文旁路或运行引擎改造。正常flow保存不因未改变的当前stage重复模块CRUD。native root flowClass保持目标值；定义attrs的flowClass与根身份字段分别处理。
+
+页面预览沿用设计态渲染，不执行业务动作。API/Flow预览直接复用正式 GatewayCanvas/FlowCanvas、节点/端口/连线、分组/阶段、布局与CSS，不再自画SVG或实例化会请求上下文的完整编辑器。新只读组件只持有本地显示与选择，禁拖放/连接/删除/菜单/运行/自动布局/保存，禁全局sidebar/inspector发布及执行结果串入历史；capture与bubble快捷键明确隔离。旧边可本地派生显示路由，迟到结果不得串入另一历史snapshot。独立源码边界复核通过，不把此结论扩大为任意流程执行安全或运行验收。
+
+### 本轮定向测试与部署
+
+| 范围 | 实际结果与限制 |
+| --- | --- |
+| 后端最终 | 45/45，零failure/error/skipped：GitColdRepository9、GitObjectHistory7、GitVersionPackage5、ProjectGitManager6、ProjectObjectCurrent11、ProjectSnapshotDatabaseLoader7。日志 file-version-20261003-backend-tests-current-final.log；原current.log的44pass/1error失败轮保留 |
+| 前端最新分区 | 100/100 = shell/native桥与provider23 + Gateway40 + workflow14 + editor-ui定向3 + UI panel13/工作台7；editor-ui AppShell另152 skipped。高度2+2为重复定向，不另相加；不是全仓测试 |
+| 静态验证 | shell/Gateway/workflow/editor-ui/app-settings/preview受影响typecheck及目标格式/限定diff检查通过；两份task-histories不改、不格式化、不提交 |
+| 实际部署 | 先核停旧后端，core reactor install及API package成功，58 workspace pnpm frozen成功，Java17 API PID15524完整Started；skipTests构建与测试分开 |
+| 精确部署指纹 | JAR `b0241f96dfbfc15b7cf7c82cdf4bc7a0ae6d6bb51f7793f899ef88753a755278`；core `b95a360cf4a2d4c1677ad791c9094146075637cf7bbd5f7e228c8e38c4c6f60f`；正常登录/5173受影响代理smoke proof `75bc37b322f7c97b69b2e9bd5b51cccef384836daef755ae03516f552a1cd808` |
+
+PID仅为该次记录，停服务先核实际命令。没有pull/sync/分支切换；今后发生这些操作的重启仍执行AGENTS的core install/API package/pnpm frozen完整链，首页200不代替登录/代理/受影响模块验证。
+
+### 独立夹具的实际UI与原失败链
+
+本机独立 Uif90ce2，identity `cBshwp-IT0uja-cwefRgew`，由codefan正常三POST初始化、UserD为PM；不是UserD在UI成功创建。独立完整增量 proof `07641670d14a179ae2f9b0a8f0a33a326d8752ad94310b0677233b3e8966c677` 核14新增行/10表（设计7行/6表、正常runtime7行/4表），全部旧行/schema保持。最初Ui936f80写意图仍UNKNOWN，实际查询无app行不等于可重发，不补写或改原intent。
+
+页面/API V2和流程V4已通过正常保存，保存完成点revision5/gen0/ws4。完整五既有行/全85对象严格证明 `0de811ff424170f1a1ad35bab2800f50e730f430785a7e95e234a4730139b10b` 核目标定义、workspace/counter及精确正常审计增量，原模块、sourceId:null、发布/创建信息保留，其余schema/formal/runtime/business与旧项目闭包严格保持。
+
+原流程V2的一次确认曾更新working正文，但dirty/undo失败且未save；原DOM和intent保留，HMR后实际回到后台V1。新V3意图从实读V1出发，确认/undo/跨标签redo已通过；一次normalSave被既有“只有开始/结束，需至少一业务节点”校验拒绝，DB仍V1而workV3，原失败和全85零变化保留，不改业务校验、不重放save。独立V4新输入追加合法业务节点，按新意图从working V3确认、undo、跨标签redo及一次正常保存成功，没有运行流程/API。当前最终页面/API为V2、流程V4，不能把V2/V3失败改成成功；“当前最新JSON”曾实读未保存V3，证明当前导出使用内存正文。
+
+Source三类原历史只读已观察：API18节点/17边/34handles、Flow3节点使用正式画布；页面与设计态一致。原height0空白和固定480px留白截图保持。新高度链由console剩余空间/普通面板/modal提供，viewer为100%/min-height0/grid单行minmax(0,1fr)，图与详情同高；最新IAB最大化API约613.9px、底832而panel底844（12px内边距），18节点全部在画布内；普通约224px、toolbar约169px且外面板可滚动；Flow modal约276.3px、toolbar约199px均在内，查看working V4后Cancel无replace/save。独立只读全85零变化 proof `0859dbeb983552e06715748ed5f75b518708548560e6ae12681679ea0217d475`，不将布局DOM存在或单次fit当整套S15通过。
+
+### 阶段2初始起点记录与仍未闭合项
+
+新窗口正常codefan登录的独立proof `c8dd724b31cd9790ca1178e5d806b771d578ef405a5e1edca9d5bda3c8889672` 只允许原既有登录行 LOGIN_TIME/ACCESS_TOKEN两列变化，UserD行保持，不把登录过程归入只读零变化窗口。随后新夹具Git配置单PUT与只读连接单POST，proof `4304e6eda4101f799d14a5f10dd4cdc3e155d80fa17783ed8a56e4a97adaf913`；Uif90ce2实际5/gen0/ws4/config1/enabled=true/head=null，仅本目标配置正常4列审计变化。产品远端8refs前后相同，新开发/发布分支和tag不存在；READ_VERIFIED、write NOT_VERIFIED，该时点尚未以新snapshot写证明写权限或远端字节；后续319已实际闭合见本节最新补录，代码仓库push成功不能替代产品Git验收。
+
+实际Source77/gen1/ws25/config1、B8/gen4/ws7/config0、C6/gen3/ws5/config3；源产品head仍 `028ced498fb4692b1fd54395ea1af68f4d8ba9b8`，旧Source75及全部原成功操作保留原计数。旧B/C 110/110声明匹配、40opaque保持，任意脚本跨项目运行仍未验证。
+
+S15仍部分完成。后续从新意图核实际baseline继续其余导入闭包、typed更新确认、发布/导出/导入确认、整项目Restore clean replacement/recovery、draftModel和A/B运行角色余项；已通过的319全量采集、单流程历史恢复和部分导出闭包不重放。工具IAB下载落盘仍NOT_VERIFIED，原B0 API ZIP和按钮存在不替代落盘证据；旧9 PASS/2 PARTIAL/1 NOT_VERIFIED单独保留。禁止重放原成功/unknown写、初始化/OA/类别或申请表发布。公司原stage只读原receipt，不用本机成功闭合。私有根为 `C:/Users/codef/.locode/version-work/2026-10-02-local-mysql/`，相邻公司目录保持；秘密不输出/不入库。用户已授权同一已登录IAB，先核实际tab/身份；旧协议拒绝仅为历史，不绕过。
+
 ## GitLab 恢复后的仓库推送（2026-10-03）
 
 用户确认 GitLab 恢复可达后，`git push origin master` 成功（exit 0），现有 `560e69acaede137ffaa201893adc06ac42564dfa` 与 `ca8781f0ada91efa6479dc51bf336fef7526e225` 两笔提交已推送。随后再次实际执行 `git ls-remote origin refs/heads/master`，返回 `ca8781f0ada91efa6479dc51bf336fef7526e225`，与本地 HEAD/origin/master 一致。本节覆盖下方首次失败的当前状态；原失败记录保持，新增私有成功记录 `s15-browser-readonly-observed-20261003/repository-push.succeeded.json` SHA `2affd8cb72e99bc33e35f197aded0710b4fdb3e0eed1f8fddf1726e20481b0e1`。本次仅仓库推送与三份交接文档接续，没有新增测试、服务重启或应用写操作；两份 task-histories.md 字节保持且排除提交，S15 仍部分完成。后续文档接续提交的同步状态以实际 Git HEAD 与新读取的远端 refs 核实。
