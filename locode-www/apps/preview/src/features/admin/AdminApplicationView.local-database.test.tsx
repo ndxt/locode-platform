@@ -204,6 +204,16 @@ describe('AdminApplicationView local database actions', () => {
     await user.click(await screen.findByRole('button', { name: '确认创建' }));
 
     await waitFor(() => expect(getActionCalls(execute)).toContain('createLocalDatabase'));
+    expect(execute).toHaveBeenCalledWith(
+      'admin.invoke',
+      expect.objectContaining({
+        action: 'createLocalDatabase',
+        params: {
+          applicationId: 'app-1',
+          expectedGeneration: '9007199254740993',
+        },
+      }),
+    );
     await waitFor(() =>
       expect(getActionCalls(execute).filter((action) => action === 'listServices').length).toBe(
         initialResourceLoads + 1,
@@ -300,23 +310,37 @@ describe('AdminApplicationView local database actions', () => {
     expect(within(row!).getByLabelText('解除资源关联')).toBeInTheDocument();
   });
 
-  it('hides the right detail panel for non-admin tenant roles', async () => {
-    setupView({ tenantRole: 'developer' });
-    await screen.findAllByText('Demo App');
+  it.each(['developer', 'orgAdmin'])(
+    'only loads the application list without resource initialization for %s',
+    async (tenantRole) => {
+      const { execute } = setupView({ tenantRole });
+      await screen.findAllByText('Demo App');
 
-    expect(screen.queryByText('资源配置')).toBeNull();
-    expect(screen.queryByText('字典配置')).toBeNull();
-    expect(document.querySelector('.admin-detail-panel')).toBeNull();
-  });
+      expect(screen.queryByText('资源配置')).toBeNull();
+      expect(screen.queryByText('字典配置')).toBeNull();
+      expect(document.querySelector('.admin-detail-panel')).toBeNull();
+      expect(getActionCalls(execute)).toEqual(['list']);
+    },
+  );
 
-  it('keeps the right detail panel visible for tenant admin roles', async () => {
-    setupView({ tenantRole: 'tenantAdmin' });
-    await screen.findAllByText('Demo App');
+  it.each(['tenantOwner', 'tenantAdmin', 'resourceAdmin'])(
+    'loads the resource editing baseline for %s',
+    async (tenantRole) => {
+      const { execute } = setupView({ tenantRole });
+      await screen.findAllByText('Demo App');
 
-    expect(screen.getByText('资源配置')).toBeInTheDocument();
-    expect(screen.getByText('字典配置')).toBeInTheDocument();
-    expect(document.querySelector('.admin-detail-panel')).not.toBeNull();
-  });
+      expect(screen.getByText('资源配置')).toBeInTheDocument();
+      expect(screen.getByText('字典配置')).toBeInTheDocument();
+      expect(document.querySelector('.admin-detail-panel')).not.toBeNull();
+      expect(execute).toHaveBeenCalledWith(
+        'admin.invoke',
+        expect.objectContaining({
+          action: 'resourceState',
+          params: { applicationId: 'app-1' },
+        }),
+      );
+    },
+  );
 
   it('不向资源管理员显示应用删除入口', async () => {
     setupView({ tenantRole: 'resourceAdmin' });

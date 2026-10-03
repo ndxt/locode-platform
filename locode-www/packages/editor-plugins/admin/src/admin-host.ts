@@ -13,6 +13,7 @@ export type { AdminHostInvokeParseResult };
 export const ADMIN_HOST_COMMAND_ID = 'admin.invoke';
 
 const ADMIN_HOST_ACTIONS: AdminHostAction[] = [
+  'resourceState',
   'list',
   'listAll',
   'refresh',

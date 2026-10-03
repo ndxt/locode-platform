@@ -483,32 +483,10 @@ export function AdminApplicationView({
       setServiceRows([]);
       setDictionaryRows([]);
       setManagerDraft(null);
-      if (selectedApp) {
-        let active = true;
-        void invoke('resourceState', { applicationId: selectedApp.applicationId })
-          .then((result) => {
-            const state = unwrapPayload(result.data);
-            if (!active) return;
-            if (!result.ok || !isRecord(state) || state.applicationId !== selectedApp.applicationId)
-              throw new Error('项目资源版本上下文读取失败');
-            projectWriteHeaders(state.generation);
-            setResourceBaseline({
-              applicationId: selectedApp.applicationId,
-              generation: String(state.generation),
-            });
-          })
-          .catch((error) => {
-            if (active)
-              notifyError(error instanceof Error ? error.message : '项目资源版本上下文读取失败');
-          });
-        return () => {
-          active = false;
-        };
-      }
       return;
     }
     void loadResources(selectedApp);
-  }, [canViewApplicationDetails, invoke, loadResources, notifyError, selectedApp]);
+  }, [canViewApplicationDetails, loadResources, selectedApp]);
 
   useEffect(() => {
     try {
