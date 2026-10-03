@@ -345,9 +345,16 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
           恢复选择版本
         </Button>
       </div>
-      <Spin spinning={reading}>
+      <Spin
+        spinning={reading}
+        classNames={{
+          root: 'file-version-panel__loading',
+          container: 'file-version-panel__loading-content',
+        }}
+      >
         {historical ? (
           <Tabs
+            className="file-version-tabs"
             size="small"
             items={[
               {
@@ -404,7 +411,7 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
         }
       >
         {replacement ? (
-          <>
+          <div className="file-version-replacement">
             <Alert
               type="warning"
               showIcon
@@ -415,6 +422,7 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
               <Alert type="info" showIcon title={flowDefinitionHelp} />
             ) : null}
             <Tabs
+              className="file-version-tabs"
               items={[
                 {
                   key: 'preview',
@@ -440,7 +448,7 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
                 },
               ]}
             />
-          </>
+          </div>
         ) : null}
       </Modal>
     </div>

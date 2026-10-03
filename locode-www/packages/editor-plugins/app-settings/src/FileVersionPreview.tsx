@@ -45,15 +45,16 @@ export function FileVersionPreview({
   fileType: string;
 }) {
   const value = versionRecord(document);
+  let preview: React.ReactNode;
   if (fileType === 'page' || fileType === 'mobile') {
     if (!value.body) throw new Error('页面版本缺少页面正文');
-    return <PageVersionPreview document={value as unknown as PageSchema} />;
+    preview = <PageVersionPreview document={value as unknown as PageSchema} />;
+  } else if (fileType === 'flow') {
+    preview = <FlowDefinitionView document={value as unknown as FlowDocumentSchema} />;
+  } else if (fileType === 'api') {
+    preview = <GatewayDefinitionView document={value as unknown as GatewayDocumentSchema} />;
+  } else {
+    throw new Error('此对象类型不支持版本预览');
   }
-  if (fileType === 'flow') {
-    return <FlowDefinitionView document={value as unknown as FlowDocumentSchema} />;
-  }
-  if (fileType === 'api') {
-    return <GatewayDefinitionView document={value as unknown as GatewayDocumentSchema} />;
-  }
-  throw new Error('此对象类型不支持版本预览');
+  return <div className="file-version-preview">{preview}</div>;
 }

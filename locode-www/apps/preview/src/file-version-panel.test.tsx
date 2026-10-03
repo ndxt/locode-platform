@@ -42,6 +42,10 @@ const gatewayStyles = readFileSync(
   resolve(sourceDirectory, '../../../packages/editor-plugins/gateway/src/styles/gateway.css'),
   'utf8',
 );
+const versionStyles = readFileSync(
+  resolve(sourceDirectory, '../../../packages/editor-plugins/app-settings/src/version-style.css'),
+  'utf8',
+);
 
 function provideCanvasGeometry() {
   vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (
@@ -251,6 +255,82 @@ describe('single object version panel', () => {
     expect(
       execute.mock.calls.filter(([id]) => id === PROJECT_VERSION_COMMANDS.restore),
     ).toHaveLength(0);
+  });
+
+  it('fills the resized console through the complete preview and JSON height chain while sizing confirmation separately', async () => {
+    const { context, execute } = host();
+    const panel = (height: number) => (
+      <>
+        <style>{versionStyles}</style>
+        <div data-testid="console-content" style={{ height }}>
+          <FileVersionPanel context={context} />
+        </div>
+      </>
+    );
+    const view = render(panel(920));
+    await screen.findByText('历史页面标题');
+    const expectFill = () => {
+      expect(view.container.querySelector('.file-version-panel')).toHaveStyle({
+        display: 'flex',
+        flexDirection: 'column',
+        boxSizing: 'border-box',
+        height: '100%',
+        minHeight: '0',
+        overflow: 'auto',
+      });
+      expect(view.container.querySelector('.file-version-panel__loading')).toHaveStyle({
+        display: 'flex',
+        flexGrow: '1',
+        minHeight: '280px',
+      });
+      for (const selector of [
+        '.file-version-panel__loading-content',
+        '.file-version-tabs',
+        '.file-version-tabs > .ant-tabs-content-holder',
+      ])
+        expect(view.container.querySelector(selector)).toHaveStyle({
+          flexGrow: '1',
+          minHeight: '0',
+        });
+      for (const selector of [
+        '.file-version-tabs > .ant-tabs-content-holder > .ant-tabs-content',
+        '.file-version-tabs .ant-tabs-tabpane-active',
+        '.file-version-preview',
+        '.file-version-page',
+      ])
+        expect(view.container.querySelector(selector)).toHaveStyle({
+          height: '100%',
+          minHeight: '0',
+        });
+    };
+    expectFill();
+    view.rerender(panel(260));
+    expect(screen.getByTestId('console-content')).toHaveStyle({ height: '260px' });
+    expectFill();
+    view.rerender(panel(1320));
+    expect(screen.getByTestId('console-content')).toHaveStyle({ height: '1320px' });
+    expectFill();
+    fireEvent.click(screen.getByRole('tab', { name: '原始 JSON' }));
+    await waitFor(() =>
+      expect(view.container.querySelector('.version-file-text')).toHaveTextContent('historical'),
+    );
+    expect(view.container.querySelector('.version-file-text')).toHaveStyle({
+      height: '100%',
+      maxHeight: 'none',
+      boxSizing: 'border-box',
+    });
+    fireEvent.click(screen.getByRole('button', { name: '恢复选择版本' }));
+    await screen.findByRole('button', { name: '确认替换工作副本' });
+    expect(document.querySelector('.file-version-replacement')).toHaveStyle({
+      display: 'flex',
+      flexDirection: 'column',
+      height: 'clamp(320px, 65vh, 680px)',
+    });
+    expect(document.querySelector('.file-version-replacement .file-version-tabs')).toHaveStyle({
+      flexGrow: '1',
+      minHeight: '0',
+    });
+    expect(execute.mock.calls.filter(([id]) => id === IDS.replace)).toHaveLength(0);
   });
 
   it('can download a history body when visual conversion is unavailable and rejects a mismatched import without replacing anything', async () => {
@@ -515,14 +595,22 @@ describe('single object version panel', () => {
     const before = JSON.stringify(document);
     const view = render(
       <>
-        <style>{gatewayStyles}</style>
-        <FileVersionPreview fileType="api" document={document} />
+        <style>{versionStyles + gatewayStyles}</style>
+        <div style={{ height: 640 }}>
+          <FileVersionPreview fileType="api" document={document} />
+        </div>
       </>,
     );
     await screen.findByText('历史接口查询');
     expect(view.container.querySelector('.gateway-definition-view')).toHaveStyle({
       display: 'grid',
-      height: '480px',
+      height: '100%',
+      minHeight: '0',
+      gridTemplateRows: 'minmax(0, 1fr)',
+    });
+    expect(view.container.querySelector('.file-version-preview')).toHaveStyle({
+      height: '100%',
+      minHeight: '0',
     });
     expect(view.container.querySelector('.gateway-definition-view__canvas')).toHaveStyle({
       position: 'relative',
@@ -664,8 +752,10 @@ describe('single object version panel', () => {
     const before = JSON.stringify(document);
     const view = render(
       <>
-        <style>{workflowStyles}</style>
-        <FileVersionPreview fileType="flow" document={document} />
+        <style>{versionStyles + workflowStyles}</style>
+        <div style={{ height: 640 }}>
+          <FileVersionPreview fileType="flow" document={document} />
+        </div>
       </>,
     );
     await waitFor(() =>
@@ -673,7 +763,13 @@ describe('single object version panel', () => {
     );
     expect(view.container.querySelector('.flow-definition-view')).toHaveStyle({
       display: 'grid',
-      height: '480px',
+      height: '100%',
+      minHeight: '0',
+      gridTemplateRows: 'minmax(0, 1fr)',
+    });
+    expect(view.container.querySelector('.file-version-preview')).toHaveStyle({
+      height: '100%',
+      minHeight: '0',
     });
     expect(view.container.querySelector('.flow-definition-view__canvas')).toHaveStyle({
       position: 'relative',

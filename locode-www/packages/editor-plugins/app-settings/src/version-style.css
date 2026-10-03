@@ -45,12 +45,18 @@
   font-size: 12px;
 }
 .file-version-panel {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
   height: 100%;
+  min-width: 0;
+  min-height: 0;
   overflow: auto;
   padding: 12px 16px;
   color: var(--editor-text-primary, #1f2937);
 }
 .file-version-panel__toolbar {
+  flex: none;
   margin-bottom: 10px;
 }
 .file-version-panel__toolbar .version-help {
@@ -58,14 +64,77 @@
 }
 .file-version-panel__selection {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin: 10px 0;
 }
+.file-version-panel > .ant-alert,
+.file-version-replacement > .ant-alert {
+  flex: none;
+}
+.file-version-panel__loading,
+.file-version-panel__loading-content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.file-version-panel__loading {
+  min-height: 280px;
+}
+.file-version-tabs {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+.file-version-tabs > .ant-tabs-nav {
+  flex: none;
+  margin-bottom: 8px;
+}
+.file-version-tabs > .ant-tabs-content-holder {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.file-version-tabs > .ant-tabs-content-holder > .ant-tabs-content,
+.file-version-tabs .ant-tabs-tabpane {
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+.file-version-tabs .ant-tabs-tabpane {
+  overflow: auto;
+}
+.file-version-tabs .version-file-text {
+  box-sizing: border-box;
+  height: 100%;
+  max-height: none;
+}
+.file-version-preview {
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.file-version-replacement {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: clamp(320px, 65vh, 680px);
+  min-width: 0;
+  min-height: 0;
+}
 .file-version-page {
-  min-height: 220px;
-  max-height: 60vh;
+  box-sizing: border-box;
+  height: 100%;
+  min-height: 0;
   overflow: auto;
   background: white;
   padding: 12px;

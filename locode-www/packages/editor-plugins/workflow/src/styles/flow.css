@@ -47,8 +47,10 @@
 .flow-definition-view {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 260px;
+  grid-template-rows: minmax(0, 1fr);
   min-width: 0;
-  height: 480px;
+  min-height: 0;
+  height: 100%;
 }
 
 .flow-definition-view__canvas {
@@ -62,6 +64,7 @@
 
 .flow-definition-view__details {
   min-width: 0;
+  min-height: 0;
   padding: 12px;
   overflow: auto;
   border-left: 1px solid var(--color-border, #e2e8f0);
