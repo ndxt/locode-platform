@@ -1,5 +1,30 @@
 # 数据库表结构设计前后端重构执行计划与测试方案
 
+## 最新指令：2026-10-03 提交并推送MySQL验收变更
+
+用户在三项真实验收完成后明确授权“提交 并推送”。本次授权覆盖locode-platform本轮代码/测试/README、计划/接续记录、独立MySQL报告及17张实际引用截图，以及centit-persistence四个MySQL源码/测试文件。两份task-histories.md、persistence四个用户IDE文件、无关document/delopAndVersion及本机.metadata/私有配置继续排除。下方未提交/不推送描述是验收阶段快照，已被本条授权更新；严格只读和数据保护要求仍适用。
+
+提交前远端origin/master与本地HEAD同为5f329880c849b91807513586de0a71d7158c8a80，origin/jdk17与本地HEAD同为b5be14dc0179de50256e0fde2341053daf9c0f97。本次仅正常提交与快进推送，不拉取、合并、改写历史或强制推送，不重启服务。提交SHA及推送结果以本次Git返回为准。
+
+
+## 最新状态：2026-10-03 MySQL 补充验收完成
+
+本轮仅补此前未实测三项，真实步骤、失败、最小修复及复验见 [MySQL 验收报告](20261003-database-design-mysql-validation.md)，没有重跑全部历史测试。
+
+| 本轮项 | 结果及边界 |
+| --- | --- |
+| F03额外专用项目绑定 | 通过；用户正常切换codefan，M1003绑定既有MySQL，连接/读取/独立文件保存/重开/刷新及TestDB切换目标正确 |
+| F04页面文件删除与现有回收站还原 | 修复后通过；普通页面与db文件原身份/正文/标签/同步/刷新恢复，无关未保存输入、共享草稿/正式/物理/文件图保全 |
+| MySQL真实闭环 | 修复后通过所列支持范围；TestDB新MAIN/GUARD/MISSING草稿、CREATE、实际回读、外部ADD/DROP/改类型、选择性反向与原生恢复ALTER、缺表W/N后CREATE清W及未选数据保护 |
+| 最终Diff | 最终代码正常reload+页面全资源Diff，三新表synced/零待发布；全资源仅旧REQUEST备注D1差异，保留不改，不宣称全库零差异 |
+| 类型与限制 | 当前MySQL补真实JDBC证据；别名退化忽略，List排除。无索引非PK identity创建实际拒绝，LOB普通索引/BLOB上限/金额大数页面精度等限制保留；其他未测方言未通过 |
+
+复用MySQL8.0.46/PID25020、平台locotest/目标testapp/ConnectorJ8.2.0，全程在线回读未初始化。最终后端27740/8080、Vite28244/5173；末次core/API/pnpm frozen构建及安装成功，skipTests仅记部署成功。后续只改前端并正常刷新，运行身份下次仍须重新核对，禁止按历史PID停进程，不启动5180。
+
+最小修复覆盖MySQL元数据identifier/注释转义/裸boolean默认比较、恢复内容版本、JSON当前getter、现有回收类型两层遗漏、formal空备注与identity投影、单资源实时方言聚合。最新相关回归按范围分列：persistence9、core默认7、恢复27、ER37、shell67、JSON2、回收host3/core5；不与重叠或历史数量相加，详见报告。
+
+起点HEAD76f605506576190e74b316ccd7c9625a3330dae7，中途其他会话提交原有page JSON使HEAD变为5f329880c849b91807513586de0a71d7158c8a80；persistence为b5be14dc0179de50256e0fde2341053daf9c0f97。本轮没有拉取/回退/暂存/提交/推送，两份task-histories严格只读且SHA保持、原四IDE文件未编辑。原项目/资源/绑定/旧元数据/OA数据保护独立核对，正常共享资源revision和同期gate probe另记。历史H2证据与下方原计划按字节保留，不能当MySQL或其他方言证明。
+
 ## 最新状态：2026-10-02 10:33 +08:00 S10 H2范围完成
 
 仅接续上一轮暂缓的类型专题，未重做S01–S09或重跑全部历史测试。执行范围及逐项证据见 [字段类型验证报告](20261002-database-design-field-type-validation.md)，下方较早的S10暂缓保留为历史。

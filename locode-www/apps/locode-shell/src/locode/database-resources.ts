@@ -985,7 +985,7 @@ function normalizeMetadataTableDetail(
   const x = pickNumber(detail, ['x', 'posX', 'pos_x']);
   const y = pickNumber(detail, ['y', 'posY', 'pos_y']);
   const tableLabelName = pickString(detail, ['tableLabelName']) ?? fallback.tableLabelName;
-  const tableComment = pickString(detail, ['tableComment', 'tableSummary', 'comment']);
+  const tableComment = pickString(detail, ['tableComment', 'comment']);
   const accessType = pickString(detail, ['accessType']);
   const tableType = pickString(detail, ['tableType']);
 
@@ -996,7 +996,7 @@ function normalizeMetadataTableDetail(
     ...(accessType ? { accessType } : {}),
     ...(tableType ? { tableType } : {}),
     ...(tableLabelName ? { tableLabelName } : {}),
-    ...(tableComment ? { tableComment } : {}),
+    tableComment: tableComment ?? '',
     position: x !== undefined && y !== undefined ? { x, y } : buildPhysicalTablePosition(index),
     columns: extractList<unknown>(columnsPayload)
       .map((column) => normalizeMetadataColumn(column))
@@ -2270,13 +2270,14 @@ function parseMetadataTableDesignContent(
     return undefined;
   }
   const tableLabelName = pickString(value, ['tableLabelName']);
-  const tableComment = pickString(value, ['tableComment']);
+  const tableComment =
+    typeof value.tableComment === 'string' ? value.tableComment.trim() : undefined;
   return {
     id,
     tableName,
     ...readTableBusinessProperties(value),
     ...(tableLabelName ? { tableLabelName } : {}),
-    ...(tableComment ? { tableComment } : {}),
+    ...(tableComment !== undefined ? { tableComment } : {}),
     columns: parseTableDesignColumns<MetadataColumnSnapshot>(value.columns, 'metadata'),
   };
 }

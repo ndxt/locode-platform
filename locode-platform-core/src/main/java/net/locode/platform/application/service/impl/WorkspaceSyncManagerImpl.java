@@ -1011,7 +1011,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
             }
             node.put("id", nodeId);
             node.put("nodeRevision", revision);
-            if (operation.getDraft() != null) {
+            if (operation.getDraft() != null || "restore".equals(kind) && "file".equals(node.getString("type"))) {
                 node.put("contentRevision", revision);
             }
             replaceNode(nodes, node);

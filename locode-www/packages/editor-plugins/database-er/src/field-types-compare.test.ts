@@ -62,6 +62,72 @@ function compare(
 }
 
 describe('logical field types compared with current physical definitions', () => {
+  it('converges identity metadata with a native BIGINT type without losing real identity drift', () => {
+    const draft = {
+      name: 'ID',
+      type: 'identity',
+      fieldType: 'identity',
+      isPrimaryKey: true,
+      notNull: true,
+    };
+    const published = {
+      ...draft,
+      type: 'BIGINT',
+      length: 19,
+    };
+    expect(compare(draft, published, 'mysql').result.tables[0]?.compareKind).toBe('synced');
+    const metadata = {
+      databaseType: 'mysql' as const,
+      tables: [{ id: 'meta', tableName: 'T', position: { x: 0, y: 0 }, columns: [published] }],
+    };
+    expect(
+      computePhysicalDrift(metadata, {
+        databaseType: 'mysql',
+        tables: [
+          {
+            id: 'native',
+            tableName: 'T',
+            position: { x: 0, y: 0 },
+            columns: [{ ...published, autoIncrement: true }],
+          },
+        ],
+      }).matchedCount,
+    ).toBe(1);
+    expect(
+      computePhysicalDrift(metadata, {
+        databaseType: 'mysql',
+        tables: [
+          {
+            id: 'native',
+            tableName: 'T',
+            position: { x: 0, y: 0 },
+            columns: [{ ...published, fieldType: 'long' }],
+          },
+        ],
+      }).matchedCount,
+    ).toBe(0);
+  });
+
+  it.each([
+    ['true', '1'],
+    ['FALSE', '0'],
+  ])('compares MySQL boolean constant %s with the native character default %s', (sql, value) => {
+    expect(
+      compare(
+        { name: 'FLAG', type: 'boolean', fieldType: 'boolean', defaultValue: sql },
+        { name: 'FLAG', type: 'VARCHAR', length: 1, defaultValue: value },
+        'mysql',
+      ).result.tables[0]?.compareKind,
+    ).toBe('synced');
+    expect(
+      compare(
+        { name: 'FLAG', type: 'boolean', fieldType: 'boolean', defaultValue: `'${sql}'` },
+        { name: 'FLAG', type: 'VARCHAR', length: 1, defaultValue: value },
+        'mysql',
+      ).result.tables[0]?.compareKind,
+    ).toBe('different');
+  });
+
   it('compares PostgreSQL money with fixed decimal capacity instead of locale-dependent MONEY', () => {
     const draft = { name: 'VALUE', type: 'money', fieldType: 'money' };
     expect(

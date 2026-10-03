@@ -96,6 +96,38 @@ class TableDdlDefaultsTest {
     }
 
     @Test
+    void mysqlBooleanConstantsConvergeWithNativeNumericDefaultsWithoutRewritingLiterals() {
+        Assertions.assertEquals(
+                TableDdlDefaults.normalizeDefaultValue("1", FieldType.STRING, DBType.MySql, true),
+                TableDdlDefaults.normalizeDefaultValue("true", FieldType.STRING, DBType.MySql, false));
+        Assertions.assertEquals(
+                TableDdlDefaults.normalizeDefaultValue("0", FieldType.STRING, DBType.MySql, true),
+                TableDdlDefaults.normalizeDefaultValue("FALSE", FieldType.STRING, DBType.MySql, false));
+        Assertions.assertEquals(
+                TableDdlDefaults.normalizeDefaultValue("1", FieldType.INTEGER, DBType.MySql, true),
+                TableDdlDefaults.normalizeDefaultValue("TRUE", FieldType.INTEGER, DBType.MySql, false));
+        Assertions.assertNotEquals(
+                TableDdlDefaults.normalizeDefaultValue("1", FieldType.STRING, DBType.MySql, true),
+                TableDdlDefaults.normalizeDefaultValue("'true'", FieldType.STRING, DBType.MySql, false));
+        Assertions.assertEquals("literal:true", TableDdlDefaults.normalizeDefaultValue("true", FieldType.STRING, DBType.MySql, true));
+        Assertions.assertEquals("expression:true", TableDdlDefaults.normalizeDefaultValue("true", FieldType.STRING, DBType.H2, false));
+        Assertions.assertEquals("expression:(true)", TableDdlDefaults.normalizeDefaultValue("(true)", FieldType.STRING, DBType.MySql, false));
+
+        MetaColumn physical = new MetaColumn(); physical.setColumnName("FLAG");
+        physical.setFieldType(FieldType.STRING); physical.setColumnType("VARCHAR");
+        physical.setColumnLength(1); physical.setScale(0); physical.setDefaultValue("1");
+        MetaColumn requested = new MetaColumn(); requested.setColumnName("FLAG");
+        requested.setFieldType(FieldType.STRING); requested.setColumnType("varchar");
+        requested.setColumnLength(1); requested.setScale(0); requested.setDefaultValue("true");
+        var ddl = TableDdlDefaults.wrap(GeneralDDLOperations.createDDLOperations(DBType.MySql), DBType.MySql);
+        Assertions.assertEquals(List.of(), ddl.makeModifyColumnSqls("MYSQL_BOOLEAN_DEFAULT", physical, requested));
+        requested.setDefaultValue("false");
+        Assertions.assertTrue(ddl.makeModifyColumnSqls("MYSQL_BOOLEAN_DEFAULT", physical, requested).get(0).contains(" default false "));
+        Assertions.assertEquals("1", physical.getDefaultValue());
+        Assertions.assertEquals("false", requested.getDefaultValue());
+    }
+
+    @Test
     void mysqlProjectionUsesLargeBinaryAndSingleFixedPrecisionDefinitions() {
         TableStruct table = new TableStruct(); table.setTableName("GENERIC_TYPES"); table.setTableType("T");
         JSONArray columns = new JSONArray();

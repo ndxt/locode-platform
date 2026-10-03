@@ -108,6 +108,11 @@ public final class TableDdlDefaults {
             return "literal:" + value;
         String trimmed = StringUtils.trimToEmpty(value);
         if (trimmed.isEmpty()) return "";
+        // MySQL TRUE/FALSE are numeric constants, including when assigned to VARCHAR defaults.
+        if (dbType == DBType.MySql && !physicalDefault
+                && StringUtils.equalsAnyIgnoreCase(trimmed, "true", "false")) {
+            trimmed = "true".equalsIgnoreCase(trimmed) ? "1" : "0";
+        }
         String decoded = decodeUnicodeLiteral(trimmed);
         boolean quoted = trimmed.matches("'(?:''|[^'])*'") || trimmed.matches("(?i)U&'(?:''|[^'])*'");
         String literal = quoted ? unquoteLiteral(decoded) : trimmed;

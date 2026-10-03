@@ -1,5 +1,27 @@
 # 数据库表结构设计：新会话接续记录
 
+## 最新指令：2026-10-03 提交并推送MySQL验收变更
+
+用户在三项真实验收完成后明确授权“提交 并推送”。本次授权覆盖locode-platform本轮代码/测试/README、计划/接续记录、独立MySQL报告及17张实际引用截图，以及centit-persistence四个MySQL源码/测试文件。两份task-histories.md、persistence四个用户IDE文件、无关document/delopAndVersion及本机.metadata/私有配置继续排除。下方未提交/不推送描述是验收阶段快照，已被本条授权更新；严格只读和数据保护要求仍适用。
+
+提交前远端origin/master与本地HEAD同为5f329880c849b91807513586de0a71d7158c8a80，origin/jdk17与本地HEAD同为b5be14dc0179de50256e0fde2341053daf9c0f97。本次仅正常提交与快进推送，不拉取、合并、改写历史或强制推送，不重启服务。提交SHA及推送结果以本次Git返回为准。
+
+
+## 最新接续：2026-10-03 MySQL 实库验收完成
+
+当前用户仅授权真实验收、最小修复、复验与文档更新，明确禁止本轮自行拉取、暂存、提交或推送；下方历史提交授权不适用于本轮。两份task-histories严格只读、起点与终态SHA一致。原persistence四个IDE修改保留；起点未登记其hash，不能声称hash前后相同。
+
+此前未测三项现已完成，详见 [独立MySQL验收报告](20261003-database-design-mysql-validation.md)：F03专用M1003新项目正常绑定/连接/资源读取/独立设计文件写入/重开/刷新及项目切换通过；F04普通页面与db文件从产品现有回收站“还原”修复后通过；TestDB新专用三表MySQL闭环在所列支持范围修复后通过。没有新增恢复功能/产品表/通用框架，H2证据保留。
+
+- M1003 / TD_20261003_MYSQL_专用验收绑定XUXxHkbcRa6ZzkZ0bmtX4w，资源目标testapp；自动设计文件1248354c8e634784ae2e816fa070028f。M1003不重复做DDL，物理闭环在TestDB完成。
+- 普通页面TD_20261003_MYSQL_PAGE原ID murwn59v2noz62；db文件TD_20261003_MYSQL_UI.db.json原ID91883b17b2794441a1bdb3d081d8047a，3引用/原分组/位置/边保全，原保存正文与恢复正文精确相同；无关UNRELATED_UNSAVED跨删除/还原仍保留，收尾受控页面恢复SAVED并正常同步。
+- 表TD_20261003_MYSQL_UI_MAIN/GUARD/MISSING：新共享草稿保存、CREATE回读、原生ADD/MODIFY/DROP、外部增删列/改类型→仅选MAIN反向→原生恢复发布、MISSING零行DROP→W/N→CREATE清W均真实执行。数据恢复仅由在线客户端回填已保全TEMP原值，未伪造恢复记录；未选GUARD与原OA五行等保持。
+- 13:31:04前端最终冻结后正常reload+真实全资源Diff，三新表均synced/零待发布，全资源唯一旧REQUEST备注D1差异保留。最新在线JDBC通过实际前端聚合链亦一致，不能把JSON保存来源旧摘要当当前比较失败。最终DOM与截图均已更新。
+- 最小修复和必要定向证据分列登记报告。persistence9、core默认7、恢复27、ER37、shell67、查看器2、回收host3/core5是各末次范围，不累计重叠/历史；skipTests不计测试。已安装依赖并重建core/API，前端最终修复经HMR后正常reload真实复验。
+- 仍有边界：无索引非PK identity同次CREATE实际1075拒绝；大额金额页面JSON Number精度/写回未解决，LOB索引和容量/native默认便捷重建等限制如实记录；List和其他未测方言仍未验收，不扩别名恢复功能。没有本轮三项范围内待续步骤。
+
+最终复用MySQL8.0.46/PID25020，平台locotest/目标testapp/ConnectorJ8.2.0；后端27740/8080、Vite28244/5173仍运行，本轮未初始化MySQL、不用H2停服离线、不启动5180。起点HEAD76f605506576190e74b316ccd7c9625a3330dae7；其他会话page JSON提交后HEAD5f329880c849b91807513586de0a71d7158c8a80，persistence HEADb5be14dc0179de50256e0fde2341053daf9c0f97。两仓index为空；无本轮Git写。专用对象与17张报告使用截图留置，原历史尾部按字节保留。宽范围工具检查误带出历史敏感字段的疏漏已披露并停止，报告不写其值。
+
 ## 最新用户指令：提交并推送本轮两仓库代码及文档
 
 用户在字段类型验证完成后明确授权提交并推送本轮更新。提交范围为验证报告中的locode-platform代码/文档/9张验收截图及centit-persistence六个源码/测试文件；继续排除严格只读的 `task-histories.md`、四个用户IDE文件和无关的 `document/delopAndVersion/`。目标为现有 `origin/master` 和 `origin/jdk17`，仅正常快进推送。locode远程仍为d22828d0c，因此会一并带上已有本地25abe572c；不拉取、合并、改写历史或强制推送。实际提交/推送结果以本次Git操作返回为准。

@@ -1143,6 +1143,7 @@ describe('database resources adapters', () => {
       id: 'meta-users',
       tableName: 'users',
       tableLabelName: '用户表',
+      tableComment: '',
       position: { x: 300, y: 400 },
       columns: [
         expect.objectContaining({
@@ -1642,6 +1643,96 @@ describe('database resources adapters', () => {
     ).rejects.toThrow('草稿表读取失败（1 张表）：ORDERS: detail failed');
   });
 
+  it.each(['', undefined])(
+    'preserves absent metadata comments without substituting table summaries (%s)',
+    async (tableComment) => {
+      const client = {
+        request: vi
+          .fn()
+          .mockResolvedValueOnce({
+            objList: [{ tableId: 'meta-empty-comment', tableName: 'GUARD' }],
+          })
+          .mockResolvedValueOnce({
+            tableId: 'meta-empty-comment',
+            tableName: 'GUARD',
+            tableComment,
+            tableSummary: 'GUARD GUARD null; ID ID;',
+          })
+          .mockResolvedValueOnce({ objList: [] }),
+      } as unknown as LocodeApiClient;
+      const table = await readLocodeDatabaseMetadataTableSnapshot(
+        client,
+        { serviceId: 'empty-comment', serviceName: 'test', dbtype: 'mysql' },
+        { tableName: 'GUARD' },
+      );
+      expect(table?.tableComment ?? '').toBe('');
+      const stale = {
+        type: 'database-er-module-table-design',
+        format: 'unified',
+        version: 2,
+        resources: [{ resourceId: 'empty-comment', resourceName: 'test' }],
+        tables: [
+          {
+            id: 'node-guard',
+            resourceId: 'empty-comment',
+            tableName: 'GUARD',
+            sources: {
+              draft: { id: 'draft-guard', tableName: 'GUARD', tableComment: '', columns: [] },
+              metadata: {
+                id: 'meta-empty-comment',
+                tableName: 'GUARD',
+                tableComment: 'GUARD GUARD null; ID ID;',
+                columns: [],
+                sourceExtension: true,
+              },
+            },
+          },
+        ],
+        graph: {
+          id: 'comment-design',
+          name: 'comment-design',
+          tables: [
+            {
+              id: 'node-guard',
+              resourceId: 'empty-comment',
+              tableName: 'GUARD',
+              groupIds: [],
+              position: { x: 12, y: 34 },
+            },
+          ],
+          groups: [],
+          relations: [],
+          viewport: { x: 1, y: 2, zoom: 0.5 },
+        },
+      };
+      const parsed = parseLocodeDatabaseModuleTableDesignContent(stale)!;
+      const part = parsed.byResource['empty-comment']!;
+      part.metadata.tables = [table!];
+      const fresh = createLocodeDatabaseModuleTableDesignContent(
+        { serviceId: 'empty-comment', serviceName: 'test' },
+        part,
+        { ...normalizeDatabaseDocument(stale), docId: 'remote-design' },
+      );
+      expect(fresh.tables[0]?.sources.metadata).toMatchObject({
+        tableComment: '',
+        sourceExtension: true,
+      });
+      expect(normalizeDatabaseDocument(fresh).nodes[0]?.data.tableComment).toBe('');
+      expect(fresh.graph.tables).toEqual(stale.graph.tables);
+      const reopened =
+        parseLocodeDatabaseModuleTableDesignContent(fresh)!.byResource['empty-comment']!;
+      const refreshedAgain = createLocodeDatabaseModuleTableDesignContent(
+        { serviceId: 'empty-comment', serviceName: 'test' },
+        reopened,
+        { ...normalizeDatabaseDocument(stale), docId: 'remote-design' },
+      );
+      expect(refreshedAgain.tables[0]?.sources.metadata).toMatchObject({
+        tableComment: '',
+        sourceExtension: true,
+      });
+    },
+  );
+
   it('reads published metadata tables plus columns into a metadata snapshot', async () => {
     const client = {
       request: vi
@@ -1659,6 +1750,7 @@ describe('database resources adapters', () => {
           tableId: 'meta-1',
           tableName: 'CUSTOMER',
           tableLabelName: '客户',
+          tableComment: '客户主数据',
           tableSummary: '客户主数据',
         })
         .mockResolvedValueOnce({

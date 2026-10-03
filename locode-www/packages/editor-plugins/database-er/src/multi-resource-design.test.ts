@@ -54,6 +54,47 @@ const raw = {
   })),
 };
 describe('multi-resource designs', () => {
+  it('keeps the live dialect when comparing a single aggregated resource', () => {
+    const live = bundle('mysql-db');
+    const draftColumns = [
+      { name: 'ID', type: 'identity', fieldType: 'identity', isPrimaryKey: true, notNull: true },
+      { name: 'TITLE', type: 'string', fieldType: 'string', length: 160, defaultValue: "'seed'" },
+      { name: 'FLAG', type: 'boolean', fieldType: 'boolean', defaultValue: 'true' },
+    ];
+    const metadataColumns = [
+      { name: 'ID', type: 'BIGINT', fieldType: 'identity', isPrimaryKey: true, notNull: true },
+      { name: 'TITLE', type: 'VARCHAR', fieldType: 'string', length: 160, defaultValue: 'seed' },
+      { name: 'FLAG', type: 'VARCHAR', fieldType: 'boolean', length: 1, defaultValue: '1' },
+    ];
+    live.draft.databaseType = 'mysql';
+    live.metadata.databaseType = 'mysql';
+    live.physical.databaseType = 'mysql';
+    live.draft.tables[0]!.columns = draftColumns;
+    live.metadata.tables[0]!.columns = metadataColumns;
+    live.physical.tables[0]!.columns = metadataColumns;
+    live.physicalDrift = computePhysicalDrift(live.metadata, live.physical);
+    const document = {
+      ...createEmptyDatabaseDocument('mysql-design'),
+      resources: [{ resourceId: 'mysql-db', resourceName: 'MySQL', databaseType: 'postgresql' }],
+    };
+    const combined = aggregateResourceBundles(document.id, document.name, { 'mysql-db': live });
+    const result = compareDatabaseSchemas(document, combined.metadata, {
+      draftSnapshot: combined.draft,
+      physicalDrift: combined.physicalDrift,
+    });
+    expect(result.tables[0]?.compareKind).toBe('synced');
+    expect(combined.draft.databaseType).toBe('mysql');
+    expect(combined.metadata.databaseType).toBe('mysql');
+    expect(combined.physical.databaseType).toBe('mysql');
+    combined.draft.tables[0]!.columns[2]!.defaultValue = "'true'";
+    expect(
+      compareDatabaseSchemas(document, combined.metadata, {
+        draftSnapshot: combined.draft,
+        physicalDrift: combined.physicalDrift,
+      }).tables[0]?.columns.find((column) => column.columnName === 'FLAG')?.changedFields,
+    ).toContain('defaultValue');
+  });
+
   it('uses the current live resource dialects for logical fields without hiding comment or index differences', () => {
     const definitions = [
       {

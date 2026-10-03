@@ -7,7 +7,7 @@ import {
   type FileMetadata,
   type FileStorageAdapter,
 } from './adapters/file-storage';
-import type { VirtualFileSystemAdapter } from './adapters/virtual-fs';
+import type { RecycleFileType, VirtualFileSystemAdapter } from './adapters/virtual-fs';
 import { TabManager } from './tab-manager';
 
 function createSchema(name: string): PageSchema {
@@ -1177,29 +1177,60 @@ describe('createEditor', () => {
     const recycleChanged = vi.fn();
     editor.eventBus.on('fs:treeChanged', treeChanged);
     editor.eventBus.on('fs:recycleChanged', recycleChanged);
+    const targets = (['page', 'api', 'flow', 'md', 'db', 'ontology', 'document'] as const).map(
+      (fileType: RecycleFileType) => ({ id: `${fileType}-1`, fileType }),
+    );
+    const unsavedPage = createSchema('unrelated unsaved page');
+    editor.sessions.ensureSession({
+      fileId: 'unrelated-page',
+      fileType: 'page',
+      content: unsavedPage,
+      dirty: true,
+    });
 
     await expect(editor.commands.execute('fs.listRecycleFiles')).resolves.toEqual([
       { id: 'page-1', name: 'Deleted Page', fileType: 'page' },
     ]);
     await editor.commands.execute('fs.restoreRecycleFiles', {
-      targets: [{ id: 'page-1', fileType: 'page' }],
+      targets,
     });
     await editor.commands.execute('fs.deleteRecycleFiles', {
-      targets: [{ id: 'api-1', fileType: 'api' }],
+      targets,
     });
     await editor.commands.execute('fs.clearRecycleBin');
 
     expect(listRecycleFiles).toHaveBeenCalledWith('project-1');
-    expect(restoreRecycleFiles).toHaveBeenCalledWith('project-1', [
-      { id: 'page-1', fileType: 'page' },
-    ]);
-    expect(deleteRecycleFiles).toHaveBeenCalledWith('project-1', [
-      { id: 'api-1', fileType: 'api' },
-    ]);
+    expect(restoreRecycleFiles).toHaveBeenCalledWith('project-1', targets);
+    expect(deleteRecycleFiles).toHaveBeenCalledWith('project-1', targets);
     expect(clearRecycleBin).toHaveBeenCalledWith('project-1');
     expect(recycleChanged).toHaveBeenCalledTimes(3);
     expect(treeChanged).toHaveBeenCalledTimes(3);
+    expect(editor.sessions.getSession('unrelated-page')).toMatchObject({
+      workingContent: unsavedPage,
+      dirty: true,
+    });
   });
+
+  it.each(['fs.restoreRecycleFiles', 'fs.deleteRecycleFiles'])(
+    '%s rejects invalid recycle target types before calling VFS',
+    async (commandId) => {
+      const vfs = createMemoryVFS();
+      const restoreRecycleFiles = vi.fn(async () => undefined);
+      const deleteRecycleFiles = vi.fn(async () => undefined);
+      Object.assign(vfs, { restoreRecycleFiles, deleteRecycleFiles });
+      const editor = createEditor({ tabManager: new TabManager(), vfs, projectId: 'project-1' });
+      await expect(
+        editor.commands.execute(commandId, {
+          targets: [
+            { id: 'db-1', fileType: 'db' },
+            { id: 'invalid', fileType: 'unknown' },
+          ],
+        }),
+      ).rejects.toThrow('expects targets: { id, fileType }[]');
+      expect(restoreRecycleFiles).not.toHaveBeenCalled();
+      expect(deleteRecycleFiles).not.toHaveBeenCalled();
+    },
+  );
 
   it('dispatches shared file tree sync and emits tree refresh events', async () => {
     const vfs = createMemoryVFS();

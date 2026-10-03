@@ -89,7 +89,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
-const RECYCLE_FILE_TYPES = new Set<RecycleFileType>(['page', 'api', 'flow']);
+const RECYCLE_FILE_TYPES = new Set<RecycleFileType>([
+  'page',
+  'api',
+  'flow',
+  'md',
+  'db',
+  'ontology',
+  'document',
+]);
 
 function isRecycleFileType(value: unknown): value is RecycleFileType {
   return typeof value === 'string' && RECYCLE_FILE_TYPES.has(value as RecycleFileType);

@@ -4401,6 +4401,60 @@ describe('AppShell', () => {
     },
   );
 
+  it('reopens JSON viewer with the current page schema from a stable document getter', async () => {
+    let schema = { id: 'page', name: 'Saved page', body: [] };
+    const tabs = [{ ...createPageTab(), isDirty: true }];
+    const pluginContext = { document: { getSchema: () => schema as never } };
+    render(
+      <AppShell tabs={tabs} activeTabId="page-1" pluginContext={pluginContext}>
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /(?:View|查看) JSON/ }));
+    await waitFor(() =>
+      expect(document.querySelector('textarea[spellcheck="false"]')).toHaveValue(
+        JSON.stringify(schema, null, 2),
+      ),
+    );
+    fireEvent.keyDown(window, { key: 'Escape' });
+
+    schema = { ...schema, name: 'Unsaved page input' };
+    fireEvent.click(screen.getByRole('button', { name: /(?:View|查看) JSON/ }));
+    await waitFor(() =>
+      expect(document.querySelector('textarea[spellcheck="false"]')).toHaveValue(
+        JSON.stringify(schema, null, 2),
+      ),
+    );
+  });
+
+  it('reopens JSON viewer with the current database working content from a stable getter', async () => {
+    let content = { id: 'db-1', graph: { groups: [] as { id: string; name: string }[] } };
+    const tabs = [{ ...createDbTab(), isDirty: true }];
+    const getRendererContent = () => content;
+    render(
+      <AppShell tabs={tabs} activeTabId="db-1" getRendererContent={getRendererContent}>
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /(?:View|查看) JSON/ }));
+    await waitFor(() =>
+      expect(document.querySelector('textarea[spellcheck="false"]')).toHaveValue(
+        JSON.stringify(content, null, 2),
+      ),
+    );
+    fireEvent.keyDown(window, { key: 'Escape' });
+
+    content = { ...content, graph: { groups: [{ id: 'new-group', name: 'Unsaved group' }] } };
+    fireEvent.click(screen.getByRole('button', { name: /(?:View|查看) JSON/ }));
+    await waitFor(() =>
+      expect(document.querySelector('textarea[spellcheck="false"]')).toHaveValue(
+        JSON.stringify(content, null, 2),
+      ),
+    );
+  });
+
   it('renderer 通过 documentContext.replaceDocument 更新同文件内容后会刷新宿主可见内容', async () => {
     function RendererProbe({ context }: { context: CanvasRendererRenderContext }) {
       React.useEffect(() => {

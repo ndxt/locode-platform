@@ -336,7 +336,11 @@ function resolveComparisonTypeParts(
 }
 
 function columnAutoIncrement(column: ColumnTypeLike & { autoIncrement?: boolean }) {
-  return column.type.trim().toLowerCase() === 'identity' || Boolean(column.autoIncrement);
+  return (
+    column.type.trim().toLowerCase() === 'identity' ||
+    column.fieldType?.trim().toLowerCase() === 'identity' ||
+    Boolean(column.autoIncrement)
+  );
 }
 
 function formatColumnTypeForDisplay(
@@ -424,12 +428,15 @@ function normalizeDefaultValue(
 ): string {
   const value = column.defaultValue;
   if (value === undefined) return '';
-  const normalized = value.trim();
+  let normalized = value.trim();
   const type = resolveComparisonTypeParts(column, databaseType).base;
   const stringType = ['VARCHAR', 'NVARCHAR', 'CHAR', 'NCHAR', 'TEXT'].includes(type);
   const mysqlLiteral = jdbcDefault && databaseType === 'mysql' && stringType;
   if (mysqlLiteral && !normalized.startsWith('(')) return `literal:${value}`;
   if (!normalized) return mysqlLiteral ? `literal:${value}` : '';
+  if (databaseType === 'mysql' && !jdbcDefault && /^(true|false)$/i.test(normalized)) {
+    normalized = normalized.toLowerCase() === 'true' ? '1' : '0';
+  }
   const unicodeLiteral = /^u&'(?:[^']|'')*'$/is.test(normalized);
   const quoted = unicodeLiteral || /^'(?:[^']|'')*'$/s.test(normalized);
   let literal = quoted

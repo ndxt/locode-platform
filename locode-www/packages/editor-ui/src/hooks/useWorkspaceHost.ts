@@ -114,7 +114,15 @@ function formatSharedFileTreeSyncSuccessMessage(
 }
 
 function isRecycleFileType(value: unknown): value is RecycleFileMetadata['fileType'] {
-  return value === 'page' || value === 'api' || value === 'flow';
+  return (
+    value === 'page' ||
+    value === 'api' ||
+    value === 'flow' ||
+    value === 'md' ||
+    value === 'db' ||
+    value === 'ontology' ||
+    value === 'document'
+  );
 }
 
 function normalizeRecycleFiles(value: unknown): RecycleFileMetadata[] {

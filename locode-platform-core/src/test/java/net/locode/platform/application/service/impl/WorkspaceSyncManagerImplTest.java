@@ -402,6 +402,62 @@ class WorkspaceSyncManagerImplTest {
     }
 
     @Test
+    void restoredFileSnapshotAndContentReadShareAStableContentRevision() {
+        WorkspaceSyncCommitCommand restore = command("requirement");
+        WorkspaceSyncOperation operation = restore.getOperations().get(0);
+        operation.setKind("restore");
+        operation.setDraft(null);
+        JSONObject tombstone = JSON.parseObject(operation.getNode().toJSONString());
+        tombstone.put("nodeRevision", "1");
+        tombstone.put("contentRevision", "1");
+        tombstone.put("deletedAt", "2026-10-03T00:00:00Z");
+        workspace.setDocContent(JSONObject.of("workspaceSync", JSONObject.of("revision", "2"),
+            "fileTree", JSONObject.of("nodes", List.of(), "tombstones", List.of(tombstone))).toJSONString());
+        restore.setBaseRevision("2");
+        Mockito.doAnswer(call -> { workspace.setDocContent(call.getArgument(1)); return null; })
+            .when(documents).updateLockedDocument(Mockito.eq(workspace), Mockito.anyString(), Mockito.anyString(), Mockito.any());
+        Mockito.when(documents.getDocumentJson("app", null, "workspace", null))
+            .thenAnswer(call -> JSON.parseObject(workspace.getDocContent()));
+        ApplicationDocument draft = new ApplicationDocument();
+        draft.setApplicationId("app");
+        draft.setDocType("requirement");
+        draft.setDocContent("saved body before deletion");
+        Mockito.when(documents.getDocumentById(operation.getRemoteId())).thenReturn(draft);
+
+        JSONObject committed = manager.commit("app", restore, user);
+        JSONObject restoredNode = manager.getSnapshot("app").getJSONObject("fileTree")
+            .getJSONArray("nodes").getJSONObject(0);
+        Assertions.assertEquals("3", committed.getString("revision"));
+        Assertions.assertEquals("3", restoredNode.getString("contentRevision"));
+        var request = JSONObject.of("remoteId", operation.getRemoteId(), "fileType", "md",
+            "contentRevision", restoredNode.getString("contentRevision"));
+        JSONObject item = manager.getContents("app", com.alibaba.fastjson2.JSONArray.of(request))
+            .getJSONArray("items").getJSONObject(0);
+        Assertions.assertEquals("ok", item.getString("status"));
+        Assertions.assertEquals(restoredNode.getString("contentRevision"), item.getString("contentRevision"));
+        Assertions.assertEquals("saved body before deletion", item.getJSONObject("draft").getString("docContent"));
+        Assertions.assertEquals(operation.getNodeId(), restoredNode.getString("id"));
+        Assertions.assertEquals(operation.getRemoteId(), restoredNode.getString("remoteId"));
+        Mockito.verify(documents).restoreDocument(operation.getRemoteId());
+        Mockito.verify(documents, Mockito.never()).saveWorkspaceDocument(Mockito.any(), Mockito.anyString());
+
+        WorkspaceSyncOperation directory = new WorkspaceSyncOperation();
+        directory.setKind("metadata");
+        directory.setNodeId("folder");
+        directory.setNode(JSONObject.of("id", "folder", "type", "directory", "name", "Other folder",
+            "createdAt", 1, "updatedAt", 1));
+        WorkspaceSyncCommitCommand next = command("requirement");
+        next.setOperationId("operation-2");
+        next.setBaseRevision("3");
+        next.setOperations(List.of(directory));
+        Assertions.assertEquals("4", manager.commit("app", next, user).getString("revision"));
+        item = manager.getContents("app", com.alibaba.fastjson2.JSONArray.of(request))
+            .getJSONArray("items").getJSONObject(0);
+        Assertions.assertEquals("ok", item.getString("status"));
+        Assertions.assertEquals("3", item.getString("contentRevision"));
+    }
+
+    @Test
     void missingOrWrongTypeContentsNeverReadAnUnregisteredDraftOrCreateWorkspace() {
         var request = JSONObject.of("remoteId", "orphan", "fileType", "md");
         Assertions.assertEquals("not_found", manager.getContents("app", com.alibaba.fastjson2.JSONArray.of(request))

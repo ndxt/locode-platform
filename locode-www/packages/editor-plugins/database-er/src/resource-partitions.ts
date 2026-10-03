@@ -21,6 +21,7 @@ export function aggregateResourceBundles(
   byResource: Record<string, DatabaseSchemaBundle>,
 ): DatabaseSchemaBundle {
   const entries = Object.entries(byResource);
+  const singleBundle = entries.length === 1 ? entries[0]?.[1] : undefined;
   const tables = <K extends 'draft' | 'metadata' | 'physical'>(source: K) =>
     entries.flatMap(([resourceId, bundle]) =>
       bundle[source].tables.map((table) => ({ ...table, resourceId })),
@@ -32,14 +33,31 @@ export function aggregateResourceBundles(
         .map(([, bundle]) => bundle.scannedAt)
         .sort()
         .at(-1) ?? '',
-    draft: { id, name, tables: tables('draft') },
+    draft: {
+      id,
+      name,
+      ...(singleBundle?.draft.databaseType
+        ? { databaseType: singleBundle.draft.databaseType }
+        : {}),
+      tables: tables('draft'),
+    },
     metadata: {
       id,
       name,
+      ...(singleBundle?.metadata.databaseType
+        ? { databaseType: singleBundle.metadata.databaseType }
+        : {}),
       tables: tables('metadata'),
       relations: entries.flatMap(([, bundle]) => bundle.metadata.relations ?? []),
     },
-    physical: { id, name, tables: tables('physical') },
+    physical: {
+      id,
+      name,
+      ...(singleBundle?.physical.databaseType
+        ? { databaseType: singleBundle.physical.databaseType }
+        : {}),
+      tables: tables('physical'),
+    },
     physicalDrift: {
       tables: entries.flatMap(([resourceId, bundle]) =>
         bundle.physicalDrift.tables.map((table) => ({ ...table, resourceId })),

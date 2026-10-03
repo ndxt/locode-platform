@@ -4005,6 +4005,7 @@ export function AppShell({
     canvasRendererContent,
     getRendererContent,
     resolvedPluginContext.document,
+    showJsonViewer,
     workbenchContentByTabId,
   ]);
 

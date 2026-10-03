@@ -2530,9 +2530,20 @@ describe('useWorkspaceHost', () => {
       deleteRecycleFiles: vi.fn(async () => undefined),
       clearRecycleBin: vi.fn(async () => undefined),
     };
+    const recycleFiles = ['page', 'api', 'flow', 'md', 'db', 'ontology', 'document'].map(
+      (fileType) => ({
+        id: `${fileType}-1`,
+        name: `Deleted ${fileType}`,
+        fileType,
+        path: `/recycle/${fileType}-1`,
+        moduleId: 'test-module',
+        createdAt: 1,
+        updatedAt: 2,
+      }),
+    );
     const execute = vi.fn(async (commandId: string) =>
       commandId === 'fs.listRecycleFiles'
-        ? [{ id: 'page-1', name: 'Deleted Page', fileType: 'page' }]
+        ? [...recycleFiles, { id: 'unsupported', name: 'Unknown', fileType: 'unknown' }]
         : undefined,
     );
 
@@ -2568,9 +2579,7 @@ describe('useWorkspaceHost', () => {
     });
     await waitFor(() => {
       expect(result.current.recycleBinSupported).toBe(true);
-      expect(result.current.recycleBinFiles).toEqual([
-        { id: 'page-1', name: 'Deleted Page', fileType: 'page' },
-      ]);
+      expect(result.current.recycleBinFiles).toEqual(recycleFiles);
     });
     expect(execute).toHaveBeenCalledTimes(1);
   });
@@ -2706,7 +2715,11 @@ describe('useWorkspaceHost', () => {
         success: vi.fn(),
       },
     });
-    const targets = [{ id: 'page-1', fileType: 'page' as const }];
+    const targets = [
+      { id: 'page-1', fileType: 'page' as const },
+      { id: 'db-1', fileType: 'db' as const },
+      { id: 'md-1', fileType: 'md' as const },
+    ];
 
     await waitFor(() => {
       expect(result.current.recycleBinSupported).toBe(true);
