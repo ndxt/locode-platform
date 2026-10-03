@@ -1,0 +1,49 @@
+{
+  "batchId": "B01-T02-PUBLISH-DISCOVERY",
+  "runId": "local-20261003-143730-6fb2",
+  "status": "completed-checkpoint",
+  "promptRef": "batch-01-t02-publish-discovery.prompt.md",
+  "promptSha256": "83bc9846dde8d6461fda4fb3ee322fb78c233d5584f95b0af1e62c87759b1a65",
+  "promptChars": 810,
+  "actualAgentSessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+  "traceIds": [
+    "trace_dfee7973-3d04-4746-ac9e-e8915cd2dcef"
+  ],
+  "mainTargetIds": [
+    "T02"
+  ],
+  "maxCompletedModelRequests": 8,
+  "maxWallMinutes": 6,
+  "budgetIsRuntimeHardLimit": false,
+  "predecessorCheckpointRef": "t02-resume-stop-readback.json",
+  "newBusinessDefinitionChangesAllowed": false,
+  "publicationAllowedOnlyAfterFreshEmptyDdlPreview": true,
+  "unknownOperations": [],
+  "businessAcceptance": "unverified",
+  "startedAt": "2026-10-03T10:15:36.217Z",
+  "actualAgentRunId": "run_95322557-2bd1-48d2-a73f-0ad864dd62c8",
+  "interventionId": "I37",
+  "uiPromptVerification": {
+    "chars": 810,
+    "sha256": "83bc9846dde8d6461fda4fb3ee322fb78c233d5584f95b0af1e62c87759b1a65",
+    "matched": true
+  },
+  "uiConfig": {
+    "engine": "Max",
+    "model": "glm-5.3",
+    "provider": "zhipu",
+    "thinking": "medium",
+    "nativeThinking": true,
+    "subagents": false
+  },
+  "idleConfigRestored": true,
+  "endedAt": "2026-10-03T10:16:57.996Z",
+  "stopReason": "batch_checkpoint",
+  "checkpointObserved": true,
+  "completedModelRequests": 8,
+  "publicationAttemptId": "3f0257bd6acf3559f90421d8abb37f92",
+  "publicationResult": "passed",
+  "readbackRef": "t02-readback-1791022638927-d3627b2e.json",
+  "publicationReceiptRef": "t02-publication-receipt-resume-readback.json",
+  "nativeDatabaseLayerStatus": "pending-unresolved-checks"
+}

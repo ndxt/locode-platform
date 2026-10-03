@@ -1,0 +1,37 @@
+{
+  "kind": "readonly-native-terminal-projection",
+  "runId": "local-20261003-143730-6fb2",
+  "observedAt": "2026-10-03T10:19:50.073Z",
+  "traceId": "trace_dfee7973-3d04-4746-ac9e-e8915cd2dcef",
+  "nativeRunId": "run_95322557-2bd1-48d2-a73f-0ad864dd62c8",
+  "nativeRunStatus": "completed",
+  "startedAt": "2026-10-03T10:15:36.217Z",
+  "endedAt": "2026-10-03T10:16:57.996Z",
+  "stopReason": "batch_checkpoint",
+  "batchId": "b01-r2",
+  "ledgerTargetCount": 18,
+  "businessTargetDenominator": 15,
+  "requirementRows": 12,
+  "sourceDefinitionSubcheckDenominator": 41,
+  "sourceStatus": "completed",
+  "T01Status": "completed",
+  "databaseAllocationCount": 1,
+  "databaseLayerStatus": [
+    "pending",
+    "pending",
+    "pending"
+  ],
+  "databaseLayerCheckCounts": [
+    0,
+    0,
+    0
+  ],
+  "checkpointRequestedAt": 1791022617780,
+  "checkpointObserved": true,
+  "settled": false,
+  "globalCompleteObserved": null,
+  "newPublicationAttemptId": "3f0257bd6acf3559f90421d8abb37f92",
+  "publicationReceiptRef": "t02-publication-receipt-resume-readback.json",
+  "independentReadbackRef": "t02-readback-1791022638927-d3627b2e.json",
+  "businessAcceptance": "unverified"
+}

@@ -1,6 +1,5 @@
 package net.locode.platform.dde.service.impl;
 
-import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
@@ -17,6 +16,7 @@ import net.locode.platform.dde.dao.OptApiInfoDao;
 import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.dde.service.ApiMetaDataService;
 import net.locode.platform.dde.utils.ApiDefinitionDigest;
+import net.locode.platform.dde.utils.ApiFakeDataCodec;
 import net.locode.platform.dde.utils.ApiDocAssembler;
 import net.locode.platform.dde.utils.ExtPropsSupport;
 import net.locode.platform.dde.utils.PostmanCollectionExporter;
@@ -191,7 +191,7 @@ public class ApiMetaDataServiceImpl implements ApiMetaDataService {
                 "select route_url from F_OPT_API_INFO where OPT_API_ID = ?",
                 new Object[]{optApiId}));
         List<String> warnings = ExtPropsSupport.validate(extProps, routeUrl);
-        String fakeDataStr = normalizeFakeData(fakeData);
+        String fakeDataStr = ApiFakeDataCodec.toText(fakeData);
         optApiInfoDao.updateApiDocument(optApiId, extProps, fakeDataStr);
         optApiDraftDao.updateApiDocument(optApiId, extProps, fakeDataStr);
         // updateApiDocument 改 EXT_PROPS/fakeData 但不更新 publish_time，需主动失效缓存
@@ -262,15 +262,5 @@ public class ApiMetaDataServiceImpl implements ApiMetaDataService {
             entry.put("applicationName", app != null && StringUtils.isNotBlank(app.getAppName()) ? app.getAppName() : appId);
         }
         return apps;
-    }
-
-    private String normalizeFakeData(Object fakeData) {
-        if (fakeData == null) {
-            return null;
-        }
-        if (fakeData instanceof String fakeDataStr) {
-            return fakeDataStr;
-        }
-        return JSON.toJSONString(fakeData);
     }
 }

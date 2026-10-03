@@ -2,6 +2,7 @@ package net.locode.platform.dde.po;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONWriter;
 import com.alibaba.fastjson2.annotation.JSONField;
 import com.centit.support.algorithm.GeneralAlgorithm;
 import com.centit.support.database.orm.GeneratorType;
@@ -15,6 +16,7 @@ import lombok.Setter;
 import net.locode.platform.dde.engine.ExecutableOptApiInfo;
 import net.locode.platform.dde.model.DataOptStep;
 import net.locode.platform.dde.utils.ExtPropsSupport;
+import net.locode.platform.dde.utils.ApiFakeDataCodec;
 
 import java.util.Date;
 import java.util.HashMap;
@@ -61,16 +63,19 @@ public class OptApiInfo implements ExecutableOptApiInfo {
     private Long optOrder;
 
     @Column(name = "data_opt_desc_json")
+    @JSONField(serializeFeatures = JSONWriter.Feature.WriteMapNullValue)
     @Schema(title = "操作流程图")
     @Basic(fetch = FetchType.LAZY)
     private JSONObject dataOptDescJson;
 
     @Column(name = "EXT_PROPS")
+    @JSONField(serializeFeatures = JSONWriter.Feature.WriteMapNullValue)
     @Schema(title = "扩展信息 请求默认参数信息、返回值格式描述，其他参数等等")
     @Basic(fetch = FetchType.LAZY)
     private JSONObject extProps;
 
     @Column(name = "schema_props")
+    @JSONField(serializeFeatures = JSONWriter.Feature.WriteMapNullValue)
     @Schema(title = "模式信息")
     @Basic(fetch = FetchType.LAZY)
     private JSONObject schemaProps;
@@ -139,6 +144,7 @@ public class OptApiInfo implements ExecutableOptApiInfo {
     private String apiTag;
 
     @Column(name = "fake_data")
+    @JSONField(deserializeUsing = ApiFakeDataCodec.class)
     @Schema(title = "桩数据")
     @Basic(fetch = FetchType.LAZY)
     private String fakeData;

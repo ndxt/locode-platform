@@ -1,0 +1,49 @@
+{
+  "batchId": "B01-T02-LAYER-CHECKS",
+  "runId": "local-20261003-143730-6fb2",
+  "status": "completed-checkpoint-observer-budget-exceeded",
+  "promptRef": "batch-01-t02-layer-checks.prompt.md",
+  "promptSha256": "ab4efa3346f07b7cb4a6132e22026053411e597dcae76438eb6403f366aa7b91",
+  "promptChars": 1340,
+  "actualAgentSessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+  "traceIds": [
+    "trace_b05a7607-7320-4a5b-8f3b-a8ae43e2549b"
+  ],
+  "mainTargetIds": [
+    "T02"
+  ],
+  "allowedWriteTargets": [
+    "same-native-batch-three-database-layer-checks-and-verification"
+  ],
+  "noBusinessArtifactWrites": true,
+  "maxCompletedModelRequests": 12,
+  "maxWallMinutes": 10,
+  "budgetIsRuntimeHardLimit": false,
+  "predecessorCheckpointRef": "t02-publish-native-checkpoint.json",
+  "businessAcceptance": "unverified",
+  "unknownOperations": [],
+  "actualAgentRunId": "run_012682df-cade-480b-95c8-eee3413186e6",
+  "startedAt": "2026-10-03T10:22:36.177Z",
+  "uiPromptVerification": {
+    "chars": 1340,
+    "sha256": "ab4efa3346f07b7cb4a6132e22026053411e597dcae76438eb6403f366aa7b91",
+    "matched": true
+  },
+  "interventionId": "I38",
+  "endedAt": "2026-10-03T10:27:10.390Z",
+  "stopReason": "batch_checkpoint",
+  "checkpointObserved": true,
+  "startedModelRequests": 14,
+  "completedModelRequests": 14,
+  "failedModelRequests": 0,
+  "observerBudget": {
+    "plannedCompleted": 12,
+    "actualCompleted": 14,
+    "overrun": 2,
+    "result": "failed",
+    "stopAttempt": "Codex Stop attempted after native checkpoint was already complete; no abort observed",
+    "budgetIsRuntimeHardLimit": false
+  },
+  "nativeDatabaseLayerStatus": "completed",
+  "nativeCheckpointRef": "t02-layer-checks-native-checkpoint.json"
+}

@@ -1,11 +1,13 @@
 {
   "batchId": "B01-T02-RESUME",
   "runId": "local-20261003-143730-6fb2",
-  "status": "prepared",
+  "status": "aborted-for-no-progress",
   "promptRef": "batch-01-t02-resume.prompt.md",
   "promptSha256": "b1f516d93d63a4e85050ddcb43591050895ceea299e22df7a02d5975784299ba",
   "actualAgentSessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
-  "traceIds": [],
+  "traceIds": [
+    "trace_6c771f6a-120b-43be-9c18-87370c94978c"
+  ],
   "mainTargetIds": [
     "T02"
   ],
@@ -22,5 +24,23 @@
   "unknownOperations": [],
   "businessAcceptance": "unverified",
   "predecessorCheckpointRef": "t01-t02-native-terminal-checkpoint.json",
-  "runtimeReadinessRef": "runtime-readiness-1791021377414-49b5956d.json"
+  "runtimeReadinessRef": "runtime-readiness-1791021377414-49b5956d.json",
+  "dispatchPreparedAt": "2026-10-03T10:07:49.919Z",
+  "interventionId": "I36",
+  "sourceCommit": "b96a8abc08512cd6c02b37aafa8ca22a17446791",
+  "sourcePublication": "pending-SSH-connectivity",
+  "actualAgentRunId": "run_0778430b-f235-4c2d-b946-56cdcd6b7ff1",
+  "startedAt": "2026-10-03T10:08:26.236Z",
+  "uiPromptVerification": {
+    "chars": 2064,
+    "sha256": "b1f516d93d63a4e85050ddcb43591050895ceea299e22df7a02d5975784299ba",
+    "matched": true
+  },
+  "endedAt": "2026-10-03T10:11:57.223Z",
+  "stopInitiator": "Codex",
+  "nativeStopLabel": "Stopped by user.",
+  "checkpointObserved": false,
+  "newPublicationDispatched": false,
+  "identityAllocation": "confirmed",
+  "readbackRef": "t02-resume-stop-readback.json"
 }

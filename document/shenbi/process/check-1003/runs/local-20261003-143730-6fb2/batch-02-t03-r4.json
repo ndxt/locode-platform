@@ -1,0 +1,38 @@
+{
+  "runId": "local-20261003-143730-6fb2",
+  "batchId": "B02-T03-R4",
+  "actualAgentSessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+  "mainTargetIds": [
+    "T03"
+  ],
+  "allowedWriteTargets": [
+    "/workspace/领用申请保存.api.json",
+    "/workspace/T03_领用申请保存.api.json",
+    "same-native-ledger-checks-and-checkpoint"
+  ],
+  "status": "registered-not-dispatched",
+  "maxCompletedModelRequests": 30,
+  "maxWallMinutes": 20,
+  "observerEarlyStopAtCompleted": 26,
+  "budgetIsRuntimeHardLimit": false,
+  "businessAndWorkflowRuntimeWritesAllowed": false,
+  "publicationAllowed": false,
+  "promptRef": "batch-02-t03-r4.prompt.md",
+  "promptSha256": "569e118b2cf7e64fa77f17fe1fb519c27ea4562aef8cbe1d2a9a11be44406ed7",
+  "promptChars": 1667,
+  "traceIds": [],
+  "sourceCommit": "b96a8abc08512cd6c02b37aafa8ca22a17446791",
+  "sourceRepairRef": "platform-null-preservation-repair.json",
+  "sourceRepairPublication": "pending",
+  "registeredAt": "2026-10-03T11:55:16.504Z",
+  "interventionId": "I46",
+  "businessAcceptance": "unverified",
+  "uiConfig": {
+    "engine": "Max",
+    "provider": "zhipu",
+    "model": "glm-5.3",
+    "thinking": "medium",
+    "nativeThinking": true,
+    "subagents": false
+  }
+}

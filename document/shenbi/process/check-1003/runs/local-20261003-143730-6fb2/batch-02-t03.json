@@ -1,0 +1,67 @@
+{
+  "batchId": "B02-T03",
+  "runId": "local-20261003-143730-6fb2",
+  "status": "stopped-for-directed-write-contract-recovery",
+  "promptRef": "batch-02-t03.prompt.md",
+  "promptSha256": "b452e77bf88b81b4fea42449175fe87249e55d9c0257cb6be0cf5c57333734b0",
+  "promptChars": 2023,
+  "actualAgentSessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+  "traceIds": [
+    "trace_e1dcc8a9-aea0-4570-8a81-692ed5239ede"
+  ],
+  "mainTargetIds": [
+    "T03"
+  ],
+  "allowedWriteTargets": [
+    "/workspace/T03_领用申请保存.api.json",
+    "same-native-ledger-checks-dependencies-and-checkpoint"
+  ],
+  "predecessorBatchRef": "batch-02.json",
+  "maxCompletedModelRequests": 30,
+  "maxWallMinutes": 15,
+  "budgetIsRuntimeHardLimit": false,
+  "observerEarlyStopAtCompleted": 28,
+  "businessAndWorkflowRuntimeWritesAllowed": false,
+  "firstSubmitGate": "Published T14 + genuine T10 real page/context adoption and fresh republication + independent readback",
+  "unknownOperations": [],
+  "businessAcceptance": "unverified",
+  "interventionId": "I40",
+  "uiConfig": {
+    "engine": "Max",
+    "model": "glm-5.3",
+    "provider": "zhipu",
+    "thinking": "medium",
+    "nativeThinking": true,
+    "subagents": false
+  },
+  "sourceCommit": "b96a8abc08512cd6c02b37aafa8ca22a17446791",
+  "sourcePushed": true,
+  "actualAgentRunId": "run_d4231a6a-8809-476a-984a-64afeca2168d",
+  "startedAt": "2026-10-03T10:40:40.561Z",
+  "uiPromptVerification": {
+    "chars": 2023,
+    "sha256": "b452e77bf88b81b4fea42449175fe87249e55d9c0257cb6be0cf5c57333734b0",
+    "matched": true
+  },
+  "endedAt": "2026-10-03T10:44:58.955Z",
+  "stop": {
+    "initiator": "Codex",
+    "nativeStopReason": "error",
+    "uiError": "CLIENT_ABORTED",
+    "reason": "Two completed max_tokens thinking-only responses, then Write requested with file_path only; missing required content rejected before host execution. Observer stopped during directed-recovery model request."
+  },
+  "writeRejection": {
+    "tool": "Write",
+    "errorCode": "TOOL_INPUT_SCHEMA_INVALID",
+    "inputKeys": [
+      "file_path"
+    ],
+    "schemaIssues": [
+      "/ is missing required field \"content\""
+    ],
+    "executed": false
+  },
+  "maxTokensStops": 2,
+  "actualHostToolExecutionsObserved": 0,
+  "nextBatchRef": "batch-02-t03-r1.json"
+}

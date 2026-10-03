@@ -20,6 +20,7 @@ import net.locode.platform.application.service.WorkspaceSyncManager;
 import net.locode.platform.application.utils.WorkspaceFilePaths;
 import net.locode.platform.dde.dao.OptApiDraftDao;
 import net.locode.platform.dde.po.OptApiDraft;
+import net.locode.platform.dde.utils.ApiFakeDataCodec;
 import net.locode.platform.dde.service.OptApiInfoManager;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.page.po.PageDraft;
@@ -1090,6 +1091,11 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
             return null;
         }
         if ("api".equals(fileType)) {
+            // Map-to-bean conversion bypasses the field's streaming JSON reader.
+            // Normalize structured examples before Fastjson coerces them to String.
+            if (draftData.containsKey("fakeData")) {
+                draftData.put("fakeData", ApiFakeDataCodec.toText(draftData.get("fakeData")));
+            }
             OptApiDraft draft = draftData.toJavaObject(OptApiDraft.class);
             OptApiDraft existing = (OptApiDraft) stored;
             draft.setOptApiId(remoteId);

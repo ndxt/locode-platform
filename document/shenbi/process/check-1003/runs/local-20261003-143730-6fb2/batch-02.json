@@ -1,0 +1,105 @@
+{
+  "batchId": "B02",
+  "runId": "local-20261003-143730-6fb2",
+  "status": "stopped-at-observer-budget-after-contract-discovery",
+  "promptRef": "batch-02.prompt.md",
+  "promptSha256": "a0de327346fa5311b95b571749c65fdce9e52f541a1e85a86065ddf09eb870a8",
+  "promptChars": 2562,
+  "actualAgentSessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+  "traceIds": [
+    "trace_3edeef82-cb80-4a44-9ad4-de83965c3ac9"
+  ],
+  "mainTargetIds": [
+    "T03",
+    "T06",
+    "T10"
+  ],
+  "allowedWriteTargets": [
+    "/workspace/T03_领用申请保存.api.json",
+    "/workspace/T06_领用审批详情.api.json",
+    "/workspace/T10_领用审批流程.flow.json",
+    "same-native-ledger-checks-dependencies-and-checkpoint"
+  ],
+  "maxCompletedModelRequests": 30,
+  "maxWallMinutes": 20,
+  "budgetIsRuntimeHardLimit": false,
+  "businessAndWorkflowRuntimeWritesAllowed": false,
+  "firstSubmitGate": "Published T14 + genuine T10 real page/context adoption and fresh republication + independent readback",
+  "predecessorBatchRef": "batch-01-t02-layer-checks.json",
+  "unknownOperations": [],
+  "businessAcceptance": "unverified",
+  "predecessorCheckpointRef": "t02-layer-checks-native-checkpoint.json",
+  "preconditions": {
+    "T01NativeGate": "passed",
+    "T02NativeThreeLayerGates": "passed",
+    "T02Publication": "passed",
+    "T02PhysicalProbe": "passed",
+    "T02WholeBusinessAcceptance": "unverified"
+  },
+  "observerEarlyStopAtCompleted": 28,
+  "observerStopBeforeMax": true,
+  "interventionId": "I39",
+  "actualAgentRunId": "run_5154c26b-56a9-428a-a6cb-d75ceb124ece",
+  "startedAt": "2026-10-03T10:29:33.056Z",
+  "uiPromptVerification": {
+    "chars": 2562,
+    "sha256": "a0de327346fa5311b95b571749c65fdce9e52f541a1e85a86065ddf09eb870a8",
+    "matched": true
+  },
+  "sourceCommit": "b96a8abc08512cd6c02b37aafa8ca22a17446791",
+  "sourcePushed": true,
+  "uiConfig": {
+    "engine": "Max",
+    "model": "glm-5.3",
+    "provider": "zhipu",
+    "thinking": "medium",
+    "nativeThinking": true,
+    "subagents": false
+  },
+  "endedAt": "2026-10-03T10:34:51.952Z",
+  "stop": {
+    "initiator": "Codex",
+    "uiError": "CLIENT_ABORTED",
+    "nativeStopReason": "error",
+    "reason": "Contract discovery consumed observed completed-request budget without business artifact generation; no active tool at stop. Narrow next batch to T03."
+  },
+  "nextBatchRef": "batch-02-t03.json",
+  "modelCounts": {
+    "started": 30,
+    "completed": 29,
+    "failed": 1,
+    "unterminated": 0
+  },
+  "hostToolCounts": {
+    "attempts": 36,
+    "success": 34,
+    "failed": 2,
+    "open": 0
+  },
+  "failedTools": [
+    "ReadMcpResource",
+    "ReadMcpResource"
+  ],
+  "metadata": {
+    "path": "locode-www/.agent-runtime/traces/2026-10-03/trace_3edeef82-cb80-4a44-9ad4-de83965c3ac9.jsonl",
+    "bytes": 1219484,
+    "lines": 955,
+    "sha256": "fa26c9c8da9bc26ab30be639fd1243167ceac55a683f6e7aab9d07ccff39167d"
+  },
+  "observedCompletedUsage": {
+    "input_tokens": 752138,
+    "output_tokens": 1372,
+    "cache_read_input_tokens": 3355264,
+    "cache_creation_input_tokens": null
+  },
+  "actualNativeArtifactWritesObserved": 0,
+  "actualBusinessAndWorkflowRuntimeWritesObserved": 0,
+  "allHostToolsAreDiscoveryOrReads": true,
+  "observedBudget": {
+    "result": "passed",
+    "completed": 29,
+    "limit": 30,
+    "wallMs": 318894,
+    "limitWallMs": 1200000
+  }
+}

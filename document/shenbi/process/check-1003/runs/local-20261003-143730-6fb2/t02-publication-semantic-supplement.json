@@ -1,0 +1,865 @@
+{
+  "kind": "independent_t02_publication_semantic_supplement",
+  "runId": "local-20261003-143730-6fb2",
+  "observedAt": "2026-10-03T10:21:36.910Z",
+  "reviewScope": "Offline read-only comparison of registered native GET evidence and exact native publication receipts. This review issues no HTTP/SQL or business writes.",
+  "sources": [
+    {
+      "ref": "t02-readback-1791022638927-d3627b2e.json",
+      "bytes": 64152,
+      "sha256": "6f19aacdb99b6eec09630df56227a2fbb2610bbee2bb2be65501dc8d14524f5d"
+    },
+    {
+      "ref": "t02-publication-receipt-resume-readback.json",
+      "bytes": 2345,
+      "sha256": "7783d07685cb3637ed57727282a48a3248eede9256b575e55b438d437b3e2783"
+    },
+    {
+      "ref": "t02-readback-1791020612023-22601ad2.json",
+      "bytes": 61706,
+      "sha256": "760c7744b348d7b8205dc1d1d6261069fcdd64edb9286065299d99f30ca46695"
+    },
+    {
+      "ref": "t02-semantic-review.json",
+      "bytes": 75664,
+      "sha256": "68a516e5f374c99dc2646fbbd7c98d9c2b2944b8071711648ca635baa1cfc313"
+    },
+    {
+      "ref": "t02-publication-receipt-readback.json",
+      "bytes": 1613,
+      "sha256": "616f7213e2988fdfc31942a5c89930a2500fbacaec0353a84f1041da047db1d9"
+    },
+    {
+      "ref": "c01-database-probe-20261003-1754.json",
+      "bytes": 50961,
+      "sha256": "4e765602dc4a309b2dbba69e1b5210f6606375d51a2018cbd8efeea826927206"
+    }
+  ],
+  "frozenDefinition": {
+    "expectedSha256": "4af380a75a4db9b9684c1baa03e718914bd8a6ac72c93cadd5ac1e1bfae0c626",
+    "actualByteSha256": "4af380a75a4db9b9684c1baa03e718914bd8a6ac72c93cadd5ac1e1bfae0c626",
+    "matched": true,
+    "denominator": {
+      "requirements": 12,
+      "subchecks": 41,
+      "targets": 15,
+      "nativeCases": 20,
+      "apiContracts": 7,
+      "pages": 4,
+      "tableFields": 11
+    },
+    "unchangedByReview": true
+  },
+  "identities": {
+    "resourceId": "KIjh8CsqOwq93LPR6eux4w",
+    "draftTableId": "phEzC2vUTk-TluX6Usk1hw",
+    "metadataTableId": "nFBkvPl5a-IX3XphcsNHXA",
+    "draftTableName": "AI_TEST_6FB2_REQUISITION",
+    "metadataTableName": "ai_test_6fb2_requisition",
+    "physicalTableName": "ai_test_6fb2_requisition",
+    "catalog": "shenbi_check_1003_6fb2",
+    "schema": null,
+    "identityResolution": "unquoted-case-fold",
+    "unquotedIdentifierCase": "lower",
+    "moduleId": null,
+    "moduleIdNote": "No table-level moduleId in this readback; no value inferred.",
+    "checkedAt": "2026-10-03T10:17:18.928Z",
+    "stableBeforeAfter": true,
+    "layerSha256": {
+      "draft": "80d470627f8bd2eab2deaab181e30fde73f09610f58db5479dcd10659d9144df",
+      "metadataColumns": "c7a364deb0fe0174b40b79d4a654274d4b002aaccdda8622f556e2e213d8f7f9",
+      "physical": "01bef6c7e6350188b80d6533a08d70f820310d5c1882952f2354fb062a3c43db"
+    },
+    "draftFingerprint": "a25d9e50d1fcb181dcab1094c4aba6e08f0d4bbeb818fb7672a73ac0284f6ecc",
+    "nativeLayerReadbackRef": "t02-readback-1791022638927-d3627b2e.json",
+    "probeReadbackRef": "c01-database-probe-20261003-1754.json"
+  },
+  "evidenceLayers": {
+    "nativeThreeLayerGet": {
+      "ref": "t02-readback-1791022638927-d3627b2e.json",
+      "observedAt": "2026-10-03T10:17:18.928Z",
+      "traceIds": [
+        "trace_dfee7973-3d04-4746-ac9e-e8915cd2dcef"
+      ],
+      "batchRef": "batch-01-t02-publish-discovery.json",
+      "requestCount": 10,
+      "allRequestsGet": true,
+      "allHttp200BusinessCode0": true,
+      "stable": true,
+      "counts": {
+        "draft": 11,
+        "metadata": 11,
+        "physical": 11
+      }
+    },
+    "nativePublicationLog": {
+      "ref": "t02-publication-receipt-resume-readback.json",
+      "observedAt": "2026-10-03T10:18:42.860833+00:00",
+      "scopedIdentityMatched": true,
+      "writesPerformed": 0
+    },
+    "toolResult": "Supplementary only; not used to infer publication or business success."
+  },
+  "publication": {
+    "result": "passed",
+    "freshness": "current",
+    "basis": "Independent exact native publication-log SELECT plus same-ID stable before/after three-layer GET; no reliance on tool success.",
+    "nativeState": {
+      "draftPublishStatus": "S",
+      "metadataTableState": "S"
+    },
+    "latestReceipt": {
+      "attemptId": "3f0257bd6acf3559f90421d8abb37f92",
+      "status": "published",
+      "metadataTableId": "nFBkvPl5a-IX3XphcsNHXA",
+      "executedDdlCount": 0,
+      "remainingDdlCount": 0,
+      "errorCount": 0,
+      "publisher": "Up2s66wx",
+      "publishTimeNative": "2026-10-03T18:16:07",
+      "publishTimeTimezone": "not supplied by native field; retained unchanged"
+    },
+    "firstFailure": {
+      "attemptId": "70f607e6f8169c66c10907938873fd99",
+      "status": "failed",
+      "executedDdlCount": 2,
+      "remainingDdlCount": 0,
+      "errors": [
+        "物理索引证据缺失或不匹配；请先回读，不要重放发布。"
+      ],
+      "publishTimeNative": "2026-10-03T17:37:02",
+      "firstFailureReceiptUnchanged": true
+    },
+    "receiptRef": "t02-publication-receipt-resume-readback.json",
+    "receiptObservedAt": "2026-10-03T10:18:42.860833+00:00",
+    "repeatDdlNotObserved": true,
+    "doesNotProveBusinessRuntime": true
+  },
+  "metadataIntentPreservation": {
+    "result": "passed",
+    "scope": "Exactly compared table label/comment, all 11 field labels/detailed comments/logical fieldType, metadata property identities and PK/mandatory flags; not full downstream semantic adoption.",
+    "fieldLabels": {
+      "result": "passed",
+      "matched": 11,
+      "total": 11
+    },
+    "detailedColumnComments": {
+      "result": "passed",
+      "matched": 11,
+      "total": 11
+    },
+    "logicalTypes": {
+      "result": "passed",
+      "matched": 11,
+      "total": 11,
+      "enumFields": [
+        "status",
+        "decision"
+      ],
+      "previousMetadataType": "string",
+      "currentMetadataType": "enum"
+    },
+    "tableLabel": {
+      "result": "passed",
+      "previous": "ai_test_6fb2_requisition",
+      "current": "领用申请表"
+    },
+    "tableComment": {
+      "result": "passed",
+      "previous": null,
+      "currentMatchesDraft": true
+    },
+    "limitations": [
+      "Logical enum restoration does not create SQL ENUM/domain enforcement; physical VARCHAR(64), not the declared logical 16 limit, remains unchanged.",
+      "Purpose remains LONGTEXT; the draft 1024 declaration is not an enforced physical boundary.",
+      "Metadata references/checkRule/autoCreate/default rules were not populated by restoring comments. Source lineage/adoption and real business validation remain unverified.",
+      "Metadata tableSummary is a generated summary and was not used as source-intent or business proof."
+    ]
+  },
+  "rowComparisons": [
+    {
+      "logicalField": "id",
+      "columnName": "ID",
+      "draftPointer": "/before/draft/columns/0",
+      "metadataPointer": "/before/metadataColumns/4",
+      "physicalPointer": "/before/physical/columns/4",
+      "previousMetadataFieldType": "identity",
+      "currentMetadataFieldType": "identity",
+      "draftFieldType": "identity",
+      "columnCommentMatch": true,
+      "labelMatch": true,
+      "logicalFieldTypeMatch": true,
+      "primaryKeyMatch": true,
+      "mandatoryMatch": true,
+      "changedMetadataKeys": [
+        "columnComment"
+      ],
+      "dimensionValues": {
+        "draft": {
+          "fieldType": "identity",
+          "maxLength": 0,
+          "scale": 0,
+          "mandatory": true,
+          "defaultValue": "",
+          "primaryKey": true
+        },
+        "metadata": {
+          "fieldType": "identity",
+          "columnType": "BIGINT",
+          "maxLength": 19,
+          "columnLength": 19,
+          "scale": 0,
+          "mandatory": true,
+          "defaultValue": null,
+          "primaryKey": true
+        },
+        "physical": {
+          "fieldType": "identity",
+          "columnType": "BIGINT",
+          "jdbcType": -5,
+          "maxLength": 19,
+          "scale": null,
+          "mandatory": true,
+          "defaultDefinition": {
+            "present": false
+          },
+          "primaryKey": true
+        }
+      },
+      "businessGuardResult": "unverified",
+      "semanticAdoptionResult": "unverified"
+    },
+    {
+      "logicalField": "requestNo",
+      "columnName": "REQUEST_NO",
+      "draftPointer": "/before/draft/columns/1",
+      "metadataPointer": "/before/metadataColumns/8",
+      "physicalPointer": "/before/physical/columns/8",
+      "previousMetadataFieldType": "string",
+      "currentMetadataFieldType": "string",
+      "draftFieldType": "string",
+      "columnCommentMatch": true,
+      "labelMatch": true,
+      "logicalFieldTypeMatch": true,
+      "primaryKeyMatch": true,
+      "mandatoryMatch": true,
+      "changedMetadataKeys": [
+        "columnComment"
+      ],
+      "dimensionValues": {
+        "draft": {
+          "fieldType": "string",
+          "maxLength": 64,
+          "scale": 0,
+          "mandatory": true,
+          "defaultValue": "",
+          "primaryKey": false
+        },
+        "metadata": {
+          "fieldType": "string",
+          "columnType": "VARCHAR",
+          "maxLength": 64,
+          "columnLength": 64,
+          "scale": 0,
+          "mandatory": true,
+          "defaultValue": null,
+          "primaryKey": false
+        },
+        "physical": {
+          "fieldType": "string",
+          "columnType": "VARCHAR",
+          "jdbcType": 12,
+          "maxLength": 64,
+          "scale": null,
+          "mandatory": true,
+          "defaultDefinition": {
+            "present": false
+          },
+          "primaryKey": false
+        }
+      },
+      "businessGuardResult": "unverified",
+      "semanticAdoptionResult": "unverified"
+    },
+    {
+      "logicalField": "itemName",
+      "columnName": "ITEM_NAME",
+      "draftPointer": "/before/draft/columns/2",
+      "metadataPointer": "/before/metadataColumns/5",
+      "physicalPointer": "/before/physical/columns/5",
+      "previousMetadataFieldType": "string",
+      "currentMetadataFieldType": "string",
+      "draftFieldType": "string",
+      "columnCommentMatch": true,
+      "labelMatch": true,
+      "logicalFieldTypeMatch": true,
+      "primaryKeyMatch": true,
+      "mandatoryMatch": true,
+      "changedMetadataKeys": [
+        "columnComment"
+      ],
+      "dimensionValues": {
+        "draft": {
+          "fieldType": "string",
+          "maxLength": 128,
+          "scale": 0,
+          "mandatory": true,
+          "defaultValue": "",
+          "primaryKey": false
+        },
+        "metadata": {
+          "fieldType": "string",
+          "columnType": "VARCHAR",
+          "maxLength": 128,
+          "columnLength": 128,
+          "scale": 0,
+          "mandatory": true,
+          "defaultValue": null,
+          "primaryKey": false
+        },
+        "physical": {
+          "fieldType": "string",
+          "columnType": "VARCHAR",
+          "jdbcType": 12,
+          "maxLength": 128,
+          "scale": null,
+          "mandatory": true,
+          "defaultDefinition": {
+            "present": false
+          },
+          "primaryKey": false
+        }
+      },
+      "businessGuardResult": "unverified",
+      "semanticAdoptionResult": "unverified"
+    },
+    {
+      "logicalField": "quantity",
+      "columnName": "QUANTITY",
+      "draftPointer": "/before/draft/columns/3",
+      "metadataPointer": "/before/metadataColumns/7",
+      "physicalPointer": "/before/physical/columns/7",
+      "previousMetadataFieldType": "integer",
+      "currentMetadataFieldType": "integer",
+      "draftFieldType": "integer",
+      "columnCommentMatch": true,
+      "labelMatch": true,
+      "logicalFieldTypeMatch": true,
+      "primaryKeyMatch": true,
+      "mandatoryMatch": true,
+      "changedMetadataKeys": [
+        "columnComment"
+      ],
+      "dimensionValues": {
+        "draft": {
+          "fieldType": "integer",
+          "maxLength": 0,
+          "scale": 0,
+          "mandatory": true,
+          "defaultValue": "",
+          "primaryKey": false
+        },
+        "metadata": {
+          "fieldType": "integer",
+          "columnType": "INT",
+          "maxLength": 10,
+          "columnLength": 10,
+          "scale": 0,
+          "mandatory": true,
+          "defaultValue": null,
+          "primaryKey": false
+        },
+        "physical": {
+          "fieldType": "integer",
+          "columnType": "INT",
+          "jdbcType": 4,
+          "maxLength": 10,
+          "scale": null,
+          "mandatory": true,
+          "defaultDefinition": {
+            "present": false
+          },
+          "primaryKey": false
+        }
+      },
+      "businessGuardResult": "unverified",
+      "semanticAdoptionResult": "unverified"
+    },
+    {
+      "logicalField": "purpose",
+      "columnName": "PURPOSE",
+      "draftPointer": "/before/draft/columns/4",
+      "metadataPointer": "/before/metadataColumns/6",
+      "physicalPointer": "/before/physical/columns/6",
+      "previousMetadataFieldType": "text",
+      "currentMetadataFieldType": "text",
+      "draftFieldType": "text",
+      "columnCommentMatch": true,
+      "labelMatch": true,
+      "logicalFieldTypeMatch": true,
+      "primaryKeyMatch": true,
+      "mandatoryMatch": true,
+      "changedMetadataKeys": [
+        "columnComment"
+      ],
+      "dimensionValues": {
+        "draft": {
+          "fieldType": "text",
+          "maxLength": 1024,
+          "scale": 0,
+          "mandatory": true,
+          "defaultValue": "",
+          "primaryKey": false
+        },
+        "metadata": {
+          "fieldType": "text",
+          "columnType": "LONGTEXT",
+          "maxLength": 2147483647,
+          "columnLength": 2147483647,
+          "scale": 0,
+          "mandatory": true,
+          "defaultValue": null,
+          "primaryKey": false
+        },
+        "physical": {
+          "fieldType": "text",
+          "columnType": "LONGTEXT",
+          "jdbcType": -1,
+          "maxLength": 2147483647,
+          "scale": null,
+          "mandatory": true,
+          "defaultDefinition": {
+            "present": false
+          },
+          "primaryKey": false
+        }
+      },
+      "businessGuardResult": "unverified",
+      "semanticAdoptionResult": "unverified"
+    },
+    {
+      "logicalField": "applicantId",
+      "columnName": "APPLICANT_ID",
+      "draftPointer": "/before/draft/columns/5",
+      "metadataPointer": "/before/metadataColumns/0",
+      "physicalPointer": "/before/physical/columns/0",
+      "previousMetadataFieldType": "string",
+      "currentMetadataFieldType": "string",
+      "draftFieldType": "string",
+      "columnCommentMatch": true,
+      "labelMatch": true,
+      "logicalFieldTypeMatch": true,
+      "primaryKeyMatch": true,
+      "mandatoryMatch": true,
+      "changedMetadataKeys": [
+        "columnComment"
+      ],
+      "dimensionValues": {
+        "draft": {
+          "fieldType": "string",
+          "maxLength": 64,
+          "scale": 0,
+          "mandatory": true,
+          "defaultValue": "",
+          "primaryKey": false
+        },
+        "metadata": {
+          "fieldType": "string",
+          "columnType": "VARCHAR",
+          "maxLength": 64,
+          "columnLength": 64,
+          "scale": 0,
+          "mandatory": true,
+          "defaultValue": null,
+          "primaryKey": false
+        },
+        "physical": {
+          "fieldType": "string",
+          "columnType": "VARCHAR",
+          "jdbcType": 12,
+          "maxLength": 64,
+          "scale": null,
+          "mandatory": true,
+          "defaultDefinition": {
+            "present": false
+          },
+          "primaryKey": false
+        }
+      },
+      "businessGuardResult": "unverified",
+      "semanticAdoptionResult": "unverified"
+    },
+    {
+      "logicalField": "createdAt",
+      "columnName": "CREATED_AT",
+      "draftPointer": "/before/draft/columns/6",
+      "metadataPointer": "/before/metadataColumns/1",
+      "physicalPointer": "/before/physical/columns/1",
+      "previousMetadataFieldType": "datetime",
+      "currentMetadataFieldType": "datetime",
+      "draftFieldType": "datetime",
+      "columnCommentMatch": true,
+      "labelMatch": true,
+      "logicalFieldTypeMatch": true,
+      "primaryKeyMatch": true,
+      "mandatoryMatch": true,
+      "changedMetadataKeys": [
+        "columnComment"
+      ],
+      "dimensionValues": {
+        "draft": {
+          "fieldType": "datetime",
+          "maxLength": 0,
+          "scale": 0,
+          "mandatory": true,
+          "defaultValue": "",
+          "primaryKey": false
+        },
+        "metadata": {
+          "fieldType": "datetime",
+          "columnType": "DATETIME",
+          "maxLength": 19,
+          "columnLength": 19,
+          "scale": 0,
+          "mandatory": true,
+          "defaultValue": null,
+          "primaryKey": false
+        },
+        "physical": {
+          "fieldType": "datetime",
+          "columnType": "DATETIME",
+          "jdbcType": 93,
+          "maxLength": 19,
+          "scale": null,
+          "mandatory": true,
+          "defaultDefinition": {
+            "present": false
+          },
+          "primaryKey": false
+        }
+      },
+      "businessGuardResult": "unverified",
+      "semanticAdoptionResult": "unverified"
+    },
+    {
+      "logicalField": "status",
+      "columnName": "STATUS",
+      "draftPointer": "/before/draft/columns/7",
+      "metadataPointer": "/before/metadataColumns/10",
+      "physicalPointer": "/before/physical/columns/10",
+      "previousMetadataFieldType": "string",
+      "currentMetadataFieldType": "enum",
+      "draftFieldType": "enum",
+      "columnCommentMatch": true,
+      "labelMatch": true,
+      "logicalFieldTypeMatch": true,
+      "primaryKeyMatch": true,
+      "mandatoryMatch": true,
+      "changedMetadataKeys": [
+        "columnComment",
+        "fieldType"
+      ],
+      "dimensionValues": {
+        "draft": {
+          "fieldType": "enum",
+          "maxLength": 16,
+          "scale": 0,
+          "mandatory": true,
+          "defaultValue": "",
+          "primaryKey": false
+        },
+        "metadata": {
+          "fieldType": "enum",
+          "columnType": "VARCHAR",
+          "maxLength": 64,
+          "columnLength": 64,
+          "scale": 0,
+          "mandatory": true,
+          "defaultValue": null,
+          "primaryKey": false
+        },
+        "physical": {
+          "fieldType": "string",
+          "columnType": "VARCHAR",
+          "jdbcType": 12,
+          "maxLength": 64,
+          "scale": null,
+          "mandatory": true,
+          "defaultDefinition": {
+            "present": false
+          },
+          "primaryKey": false
+        }
+      },
+      "businessGuardResult": "unverified",
+      "semanticAdoptionResult": "unverified"
+    },
+    {
+      "logicalField": "flowInstId",
+      "columnName": "FLOW_INST_ID",
+      "draftPointer": "/before/draft/columns/8",
+      "metadataPointer": "/before/metadataColumns/3",
+      "physicalPointer": "/before/physical/columns/3",
+      "previousMetadataFieldType": "string",
+      "currentMetadataFieldType": "string",
+      "draftFieldType": "string",
+      "columnCommentMatch": true,
+      "labelMatch": true,
+      "logicalFieldTypeMatch": true,
+      "primaryKeyMatch": true,
+      "mandatoryMatch": true,
+      "changedMetadataKeys": [
+        "columnComment"
+      ],
+      "dimensionValues": {
+        "draft": {
+          "fieldType": "string",
+          "maxLength": 64,
+          "scale": 0,
+          "mandatory": false,
+          "defaultValue": "",
+          "primaryKey": false
+        },
+        "metadata": {
+          "fieldType": "string",
+          "columnType": "VARCHAR",
+          "maxLength": 64,
+          "columnLength": 64,
+          "scale": 0,
+          "mandatory": false,
+          "defaultValue": null,
+          "primaryKey": false
+        },
+        "physical": {
+          "fieldType": "string",
+          "columnType": "VARCHAR",
+          "jdbcType": 12,
+          "maxLength": 64,
+          "scale": null,
+          "mandatory": false,
+          "defaultDefinition": {
+            "present": false
+          },
+          "primaryKey": false
+        }
+      },
+      "businessGuardResult": "unverified",
+      "semanticAdoptionResult": "unverified"
+    },
+    {
+      "logicalField": "decision",
+      "columnName": "DECISION",
+      "draftPointer": "/before/draft/columns/9",
+      "metadataPointer": "/before/metadataColumns/2",
+      "physicalPointer": "/before/physical/columns/2",
+      "previousMetadataFieldType": "string",
+      "currentMetadataFieldType": "enum",
+      "draftFieldType": "enum",
+      "columnCommentMatch": true,
+      "labelMatch": true,
+      "logicalFieldTypeMatch": true,
+      "primaryKeyMatch": true,
+      "mandatoryMatch": true,
+      "changedMetadataKeys": [
+        "columnComment",
+        "fieldType"
+      ],
+      "dimensionValues": {
+        "draft": {
+          "fieldType": "enum",
+          "maxLength": 16,
+          "scale": 0,
+          "mandatory": false,
+          "defaultValue": "",
+          "primaryKey": false
+        },
+        "metadata": {
+          "fieldType": "enum",
+          "columnType": "VARCHAR",
+          "maxLength": 64,
+          "columnLength": 64,
+          "scale": 0,
+          "mandatory": false,
+          "defaultValue": null,
+          "primaryKey": false
+        },
+        "physical": {
+          "fieldType": "string",
+          "columnType": "VARCHAR",
+          "jdbcType": 12,
+          "maxLength": 64,
+          "scale": null,
+          "mandatory": false,
+          "defaultDefinition": {
+            "present": false
+          },
+          "primaryKey": false
+        }
+      },
+      "businessGuardResult": "unverified",
+      "semanticAdoptionResult": "unverified"
+    },
+    {
+      "logicalField": "reviewedAt",
+      "columnName": "REVIEWED_AT",
+      "draftPointer": "/before/draft/columns/10",
+      "metadataPointer": "/before/metadataColumns/9",
+      "physicalPointer": "/before/physical/columns/9",
+      "previousMetadataFieldType": "datetime",
+      "currentMetadataFieldType": "datetime",
+      "draftFieldType": "datetime",
+      "columnCommentMatch": true,
+      "labelMatch": true,
+      "logicalFieldTypeMatch": true,
+      "primaryKeyMatch": true,
+      "mandatoryMatch": true,
+      "changedMetadataKeys": [
+        "columnComment"
+      ],
+      "dimensionValues": {
+        "draft": {
+          "fieldType": "datetime",
+          "maxLength": 0,
+          "scale": 0,
+          "mandatory": false,
+          "defaultValue": "",
+          "primaryKey": false
+        },
+        "metadata": {
+          "fieldType": "datetime",
+          "columnType": "DATETIME",
+          "maxLength": 19,
+          "columnLength": 19,
+          "scale": 0,
+          "mandatory": false,
+          "defaultValue": null,
+          "primaryKey": false
+        },
+        "physical": {
+          "fieldType": "datetime",
+          "columnType": "DATETIME",
+          "jdbcType": 93,
+          "maxLength": 19,
+          "scale": null,
+          "mandatory": false,
+          "defaultDefinition": {
+            "present": false
+          },
+          "primaryKey": false
+        }
+      },
+      "businessGuardResult": "unverified",
+      "semanticAdoptionResult": "unverified"
+    }
+  ],
+  "physicalContinuity": {
+    "result": "passed",
+    "draftContentUnchanged": true,
+    "physicalDefinitionUnchanged": true,
+    "previousPhysicalSha256": "01bef6c7e6350188b80d6533a08d70f820310d5c1882952f2354fb062a3c43db",
+    "currentPhysicalSha256": "01bef6c7e6350188b80d6533a08d70f820310d5c1882952f2354fb062a3c43db",
+    "primaryKeys": [
+      {
+        "columnName": "ID",
+        "name": "PRIMARY",
+        "sequence": 1
+      }
+    ],
+    "indexes": [
+      {
+        "name": "PRIMARY",
+        "unique": true,
+        "type": 3,
+        "sequence": 1,
+        "columnName": "ID",
+        "direction": "A",
+        "filter": null
+      },
+      {
+        "name": "UQ_REQUEST_NO",
+        "unique": true,
+        "type": 3,
+        "sequence": 1,
+        "columnName": "REQUEST_NO",
+        "direction": "A",
+        "filter": null
+      }
+    ],
+    "defaultDefinitionsUnchanged": true,
+    "physicalEffectsEvidence": {
+      "ref": "c01-database-probe-20261003-1754.json",
+      "caseCount": 43,
+      "dmlCount": 45,
+      "classification": "Previously executed probe retained against exactly unchanged physical definition; not rerun in this recovery or review.",
+      "result": "passed",
+      "rollbackAndFreshConnectionEvidenceRetained": true,
+      "autoIncrementEffectPreviouslyObserved": {
+        "before": 1,
+        "after": 11
+      },
+      "counterValueObservedInNewGet": false,
+      "currentSqlModeOrTriggersReprobed": false,
+      "limitations": [
+        "IDNULLINSERT is generation, not NOTNULLrejection.",
+        "Explicit duplicateID/PKuniquenessnegative not among43probes; PKstructure evidenced separatelyR03-01.",
+        "LONGTEXT1024/enummembership/quantity0-negative-fraction/whitespace/serverdefaults not physicalprobe assertions.",
+        "Original45mutations retain provisional outcomeunknown; confirmedcasereceipts and rollback/newconnection prove zeropersistedrows without changing historicalarray."
+      ]
+    }
+  },
+  "subchecks": [
+    {
+      "id": "R03-01",
+      "result": "passed",
+      "freshness": "current",
+      "scope": "Same native resource/draft/metadata/physical identities, complete stable 11 fields, PK ID and UQ_REQUEST_NO structure."
+    },
+    {
+      "id": "R03-02",
+      "result": "passed",
+      "freshness": "current",
+      "scope": "Existing 66 storage-dimension comparisons retained against unchanged physical/draft and independently reviewed metadata changes; logical enum restoration recorded separately.",
+      "businessLimitsAndAdoption": "unverified"
+    },
+    {
+      "id": "R03-03",
+      "result": "passed",
+      "freshness": "current",
+      "scope": "Previously measured declared physical constraint effects against unchanged physical definition; no new probe execution."
+    },
+    {
+      "id": "R03-04",
+      "result": "unverified",
+      "freshness": "current",
+      "scope": "Actual API/server positive-integer/nonblank/session/time/draft/null initialization and owned-field behavior remain unverified."
+    }
+  ],
+  "target": {
+    "id": "T02",
+    "result": "unverified",
+    "freshness": "current",
+    "requiredPublication": "passed",
+    "metadataIntentPreservation": "passed",
+    "structureComparison": "passed",
+    "declaredPhysicalConstraintEffects": "passed",
+    "contentResult": "unverified",
+    "businessRuntime": "unverified",
+    "semanticAdoption": "unverified",
+    "reason": "Native publication and specifically reviewed metadata intent have recovered. API guards/defaults, model-to-field/API serialization adoption and downstream mappings are not proven; T02 is not wholly passed."
+  },
+  "historyControls": {
+    "initialReviewRef": "t02-semantic-review.json",
+    "originalFailedReceiptRef": "t02-publication-receipt-readback.json",
+    "firstFailureRetained": true,
+    "previousMetadataIntentFailureRetained": true,
+    "originalProbeNotRewritten": true,
+    "manifestOrCostEdited": false
+  },
+  "scopeControls": {
+    "businessWritesPerformed": 0,
+    "httpOrSqlIssuedByReview": 0,
+    "activeSourceOrSkillsEdited": false,
+    "denominatorsUnchanged": true,
+    "globalCompletionPromoted": false
+  }
+}

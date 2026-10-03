@@ -1,4 +1,4 @@
-package net.locode.platform.page.dao;
+package net.locode.platform.framework.dao;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONWriter;
@@ -13,40 +13,39 @@ import java.io.IOException;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.Collection;
-import java.util.List;
 import java.util.Map;
 
-/** Preserve page JSON null members when binding to the existing text columns. */
-final class PageJsonJdbcWriter {
-    private PageJsonJdbcWriter() {}
+/** Bind owned JSON text columns without dropping explicit null object members. */
+public final class JsonTextJdbcWriter {
+    private JsonTextJdbcWriter() {}
 
-    static void insert(Connection connection, Object page) throws SQLException {
-        TableMapInfo mapping = JpaMetadata.fetchTableMapInfo(page.getClass());
+    public static void insert(Connection connection, Object object, Collection<String> jsonFields) throws SQLException {
+        TableMapInfo mapping = JpaMetadata.fetchTableMapInfo(object.getClass());
         JsonObjectDao dialect = GeneralJsonObjectDao.createJsonObjectDao(connection, mapping);
         try {
-            OrmUtils.prepareObjectForInsert(page, mapping, dialect);
+            OrmUtils.prepareObjectForInsert(object, mapping, dialect);
         } catch (IOException exception) {
             throw new ObjectException(exception);
         }
-        dialect.saveNewObject(fields(page, mapping));
+        dialect.saveNewObject(fields(object, mapping, jsonFields));
     }
 
-    static int update(Connection connection, Collection<String> selected, Object page)
-            throws SQLException {
-        TableMapInfo mapping = JpaMetadata.fetchTableMapInfo(page.getClass());
+    public static int update(Connection connection, Collection<String> selected, Object object,
+            Collection<String> jsonFields) throws SQLException {
+        TableMapInfo mapping = JpaMetadata.fetchTableMapInfo(object.getClass());
         JsonObjectDao dialect = GeneralJsonObjectDao.createJsonObjectDao(connection, mapping);
         try {
-            OrmUtils.prepareObjectForUpdate(page, mapping, dialect);
+            OrmUtils.prepareObjectForUpdate(object, mapping, dialect);
         } catch (IOException exception) {
             throw new ObjectException(exception);
         }
-        Map<String, Object> values = fields(page, mapping);
+        Map<String, Object> values = fields(object, mapping, jsonFields);
         return dialect.updateObject(selected == null ? values.keySet() : selected, values);
     }
 
-    private static Map<String, Object> fields(Object page, TableMapInfo mapping) {
-        Map<String, Object> values = OrmUtils.fetchObjectDatabaseField(page, mapping);
-        for (String name : List.of("pageDefinition", "appPageDefinition", "dataStructure")) {
+    private static Map<String, Object> fields(Object object, TableMapInfo mapping, Collection<String> jsonFields) {
+        Map<String, Object> values = OrmUtils.fetchObjectDatabaseField(object, mapping);
+        for (String name : jsonFields) {
             Object value = values.get(name);
             if (value != null) {
                 values.put(name, JSON.toJSONString(value, JSONWriter.Feature.WriteMapNullValue));

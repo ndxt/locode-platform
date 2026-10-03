@@ -1,0 +1,135 @@
+{
+  "runId": "local-20261003-143730-6fb2",
+  "actualAgentSessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+  "mainTargetIds": [
+    "T03"
+  ],
+  "allowedWriteTargets": [
+    "/workspace/T03_领用申请保存.api.json",
+    "same-native-ledger-checks-dependencies-and-checkpoint"
+  ],
+  "budgetIsRuntimeHardLimit": false,
+  "businessAndWorkflowRuntimeWritesAllowed": false,
+  "firstSubmitGate": "Published T14 + genuine T10 real page/context adoption and fresh republication + independent readback",
+  "businessAcceptance": "unverified",
+  "uiConfig": {
+    "engine": "Max",
+    "model": "glm-5.3",
+    "provider": "zhipu",
+    "thinking": "medium",
+    "nativeThinking": true,
+    "subagents": false
+  },
+  "sourceCommit": "b96a8abc08512cd6c02b37aafa8ca22a17446791",
+  "sourcePushed": true,
+  "batchId": "B02-T03-R3",
+  "status": "failed-native-checkpoint-input-after-saved-draft-with-budget-overrun",
+  "promptRef": "batch-02-t03-r3.prompt.md",
+  "promptSha256": "7ce95da5769b109ec536c95770e88974712e1b74cb1e509a4855ee48a2b6a6f4",
+  "promptChars": 1488,
+  "traceIds": [
+    "trace_92894072-0e18-4fa8-837a-62a3d5db6157"
+  ],
+  "predecessorBatchRef": "batch-02-t03-r2.json",
+  "maxCompletedModelRequests": 18,
+  "maxWallMinutes": 12,
+  "observerEarlyStopAtCompleted": 16,
+  "interventionId": "I43",
+  "registeredAt": "2026-10-03T11:13:16.466138Z",
+  "publicationAllowed": false,
+  "unknownOperations": [],
+  "independentBridgeProof": {
+    "absolutePath": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t03-graal-bridge-probe-20261003-01/proof.json",
+    "sha256": "2ede914e0b71607223c19fa8fcb98e9bfa3cdecfec9bf5774c1094d85adada6e"
+  },
+  "actualAgentRunId": "run_481421af-6db8-4fa1-afde-770149d190b1",
+  "startedAt": "2026-10-03T11:13:58.262Z",
+  "uiPromptVerification": {
+    "chars": 1488,
+    "sha256": "7ce95da5769b109ec536c95770e88974712e1b74cb1e509a4855ee48a2b6a6f4",
+    "matched": true
+  },
+  "endedAt": "2026-10-03T11:22:05.591Z",
+  "stopReason": "tool_input_invalid",
+  "errorCode": "TOOL_INPUT_RECOVERY_EXHAUSTED",
+  "nativeCheckpointPassed": false,
+  "observerStopRequested": false,
+  "observerPolicyResult": "failed",
+  "observerPolicyFailure": "36 completed model requests exceeded planned18; observer did not stop at16. Actual terminal is native input error, not observer abort.",
+  "runtimeCounters": {
+    "modelRequestsStarted": 36,
+    "modelRequestsCompleted": 36,
+    "modelRequestsFailed": 0,
+    "modelRequestsOpen": 0,
+    "hostToolAttempts": 33,
+    "hostToolExecuted": 33,
+    "hostToolSucceeded": 31,
+    "hostToolFailed": 2,
+    "hostToolOpen": 0,
+    "permissionRequested": 12,
+    "permissionResolved": 12,
+    "workspaceWriterAcquired": 11,
+    "workspaceWriterReleased": 11,
+    "compactionCalls": 1,
+    "compactionUsage": "unknown"
+  },
+  "wallDurationMs": 487329,
+  "wallBudgetResult": "passed",
+  "requestBudgetResult": "failed",
+  "traceEvidence": {
+    "absolutePath": "D:/projects/centit/locode-platform/locode-www/.agent-runtime/traces/2026-10-03/trace_92894072-0e18-4fa8-837a-62a3d5db6157.jsonl",
+    "sha256": "22c33dd6404a2503779d14d61afb3ff53e4d0da660e82822ac4381fc607245c7",
+    "bytes": 1466794,
+    "lineCount": 1143
+  },
+  "backendObservation": {
+    "result": "passed",
+    "kind": "same-ID-stable-draft-module-identity",
+    "absolutePath": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t03-r3-terminal-draft-1791026568231.json",
+    "sha256": "60e885ceb67cf6679f010d77fc0bcf9694ed58c97b26e13072d52127df7840b6",
+    "moduleId": "TUU-VzJYL-_uUWQzXXau7A",
+    "observedRevision": "46",
+    "publicationResult": "unverified",
+    "businessRuntimeResult": "unverified"
+  },
+  "nativeLedgerObservation": {
+    "observedUpdatedAt": "2026-10-03T11:22:05.592Z",
+    "path": "/workspace/T03_领用申请保存.api.json",
+    "status": "in_progress",
+    "verification": {
+      "saved": false,
+      "valid": false,
+      "checksPassed": false,
+      "readback": "unknown",
+      "details": [
+        "Workspace artifact does not exist: /workspace/T03_领用申请保存.api.json"
+      ]
+    },
+    "scope": "Read-only CUA IndexedDB native agentMetadata observation; no ledger mutations by observer"
+  },
+  "nativeStructureResult": "unverified",
+  "independentRuntimeBridgeObservation": {
+    "result": "failed",
+    "freshness": "current",
+    "absolutePath": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t03-r3-guard-canonical-review.json",
+    "sha256": "a81398b394d5a3ea347e56cc398a08aefe16fbc627503d33ead295ddee1e7756",
+    "sourceProofSha256": "60e885ceb67cf6679f010d77fc0bcf9694ed58c97b26e13072d52127df7840b6",
+    "fixtureCounts": {
+      "total": 82,
+      "matched": 80,
+      "failed": 2
+    },
+    "failure": "numeric string2 accepted contrary to integer request-body contract",
+    "httpRequests": 0,
+    "sqlStatements": 0,
+    "businessRuntimeAcceptance": "unverified",
+    "dayTagObservation": {
+      "pureCalls": 2,
+      "matched": 2,
+      "absolutePath": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t03-graal-bridge-probe-20261003-04/proof.json",
+      "sha256": "d48cda01f1d8988b9a078393c7f01089698ec16b179b1375d6813e8b8597e834",
+      "result": "passed",
+      "scope": "Actual packaged ExpressionOpt/OptNodeParamUtil in memory; no SQL sequence or uniqueness execution"
+    }
+  }
+}

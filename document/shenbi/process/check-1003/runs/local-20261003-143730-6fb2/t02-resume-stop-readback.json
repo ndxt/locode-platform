@@ -1,0 +1,49 @@
+{
+  "kind": "readonly-native-terminal-projection",
+  "runId": "local-20261003-143730-6fb2",
+  "observedAt": "2026-10-03T10:12:49.829Z",
+  "source": "Browser IndexedDB readonly via supported CUA CDP",
+  "traceId": "trace_6c771f6a-120b-43be-9c18-87370c94978c",
+  "nativeRunId": "run_0778430b-f235-4c2d-b946-56cdcd6b7ff1",
+  "nativeRunStatus": "aborted",
+  "startedAt": "2026-10-03T10:08:26.236Z",
+  "endedAt": "2026-10-03T10:11:57.223Z",
+  "stopInitiator": "Codex",
+  "reason": "Repeated provider-generated unrelated image text and three tool-input recovery cycles without a publication preview; no tool in flight before stop",
+  "batchId": "b01-r2",
+  "ledgerTargetCount": 18,
+  "businessTargetDenominator": 15,
+  "requirementRows": 12,
+  "subcheckDenominator": 41,
+  "sourceAndT01NativeStatus": "completed",
+  "databaseAllocationCount": 1,
+  "databaseAllocationAuditSha256": "55c5f86826fd53d1c09f294046ccc3d7961e398b5dacfb8787735e86c0707311",
+  "allocation": {
+    "before": 19,
+    "after": 18,
+    "completionAssigned": false,
+    "resourceId": "KIjh8CsqOwq93LPR6eux4w",
+    "draftTableId": "phEzC2vUTk-TluX6Usk1hw",
+    "metadataTableId": "nFBkvPl5a-IX3XphcsNHXA",
+    "draftTableName": "AI_TEST_6FB2_REQUISITION",
+    "metadataAndPhysicalTableName": "ai_test_6fb2_requisition",
+    "physicalCatalog": "shenbi_check_1003_6fb2",
+    "unquotedIdentifierCase": "lower"
+  },
+  "databaseLayerStatuses": [
+    "pending",
+    "pending",
+    "pending"
+  ],
+  "databaseLayerCheckCounts": [
+    0,
+    0,
+    0
+  ],
+  "settled": false,
+  "checkpoint": null,
+  "newPublicationDispatched": false,
+  "unknownOperations": [],
+  "historicalR4Orphan": "retained-not-replayed",
+  "businessAcceptance": "unverified"
+}

@@ -12,6 +12,7 @@ import com.centit.support.database.metadata.TableField;
 import com.centit.support.database.orm.JpaMetadata;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.page.po.PageDefine;
+import net.locode.platform.framework.dao.JsonTextJdbcWriter;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.springframework.jdbc.core.ConnectionCallback;
@@ -23,10 +24,12 @@ import java.util.List;
 @Repository("pageDefineDao")
 public class PageDefineDao extends BaseDaoImpl<PageDefine, String> {
 
+    private static final List<String> JSON_FIELDS = List.of("pageDefinition", "appPageDefinition", "dataStructure");
+
     @Override
     public void saveNewObject(PageDefine page) {
         jdbcTemplate.execute((ConnectionCallback<Void>) connection -> {
-            PageJsonJdbcWriter.insert(connection, page);
+            JsonTextJdbcWriter.insert(connection, page, JSON_FIELDS);
             return null;
         });
     }
@@ -39,7 +42,7 @@ public class PageDefineDao extends BaseDaoImpl<PageDefine, String> {
     @Override
     public int updateObject(Collection<String> fields, PageDefine page) {
         Integer changed = jdbcTemplate.execute((ConnectionCallback<Integer>) connection ->
-                PageJsonJdbcWriter.update(connection, fields, page));
+                JsonTextJdbcWriter.update(connection, fields, page, JSON_FIELDS));
         return changed == null ? 0 : changed;
     }
 
@@ -139,4 +142,3 @@ public class PageDefineDao extends BaseDaoImpl<PageDefine, String> {
         return page;
     }
 }
-

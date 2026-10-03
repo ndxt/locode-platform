@@ -1,0 +1,9 @@
+继续同run local-20261003-143730-6fb2、SC6FB2、原SID和b01-r2，当前只补齐原T02三层内容checks/原生verify后checkpoint；15业务目标、12要求、41子检查保持，业务整体未验。
+
+真实T02已原生发布：resource KIjh8CsqOwq93LPR6eux4w，draft phEzC2vUTk-TluX6Usk1hw / AI_TEST_6FB2_REQUISITION，metadata与physical nFBkvPl5a-IX3XphcsNHXA / ai_test_6fb2_requisition，catalog shenbi_check_1003_6fb2。fresh空DDL一次publish成功，attempt3f0257bd6acf3559f90421d8abb37f92 published/executed[]/remaining[]；独立2轮稳定11/11/11，draft S/metadata S，完整labels/comments/enum意图已恢复，原PK ID和UQ_REQUEST_NO不变。首次失败和历史R4孤儿保留，不能重放。
+
+当前18ledger项中source与T01completed；T02三真实层pending/checks[]。不要再allocate/register、不创建.db文件、不重新publish/逆向sync、不改需求/T01/表设计。先ToolSearch发现当前 mcp__locode_db__read_context，读取原3层完整verificationDocument。以原需求R03和你原draft设计的业务意图审阅后登记各层正确内容checks；必须按当前TodoWrite schema使用pointer+equals/contains/equalsFrom，不使用exists等未声明谓词，不能把读取到的actual直接抄成expected规避冻结意图。
+
+逐11字段、代码/逻辑映射、各层类型/长度/precision/scale/null/default及PK/UQ分别检查。遵守本轮已明确承载边界：enum物理VARCHAR64不代表枚举域/逻辑16受支持，text不物理限制1024，integer/datetime驱动长度不是字符限长，null/空串/默认表达式分别处理。结构checks只证明结构。43项独立物理probe已有passed，但R03-04 API正整数/非空白/服务器默认、T15语义采用和整任务仍未验，不能用contains已通过伪造运行证据。
+
+仅3真实层依次登记审阅后的checks并native verify。若内容意图/原生fingerprint不匹配或工具能力不支持，如实checkpoint阻碍，不改成actual镜像/文档contains。原生内容门完成允许后续依赖生成，绝不能把整个R03或task标全部业务通过。完成后真实checkpoint终止，本批不写T03～T15、不调用图像工具。最多12完成普通请求/10分钟；同类协议失败一次定向修正仍失败就checkpoint。

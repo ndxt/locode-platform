@@ -1,0 +1,141 @@
+{
+  "runId": "local-20261003-143730-6fb2",
+  "batchId": "B03-READ-01",
+  "actualAgentSessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+  "mainTargetIds": [
+    "T04",
+    "T05"
+  ],
+  "allowedWriteTargets": [
+    "/workspace/T04_领用申请列表.api.json",
+    "/workspace/T05_领用申请详情.api.json",
+    "same-native-ledger-checks-dependencies-and-checkpoint"
+  ],
+  "status": "stopped-at-observer-budget-with-saved-drafts-and-null-serialization-defect",
+  "maxCompletedModelRequests": 30,
+  "maxWallMinutes": 20,
+  "observerEarlyStopAtCompleted": 26,
+  "budgetIsRuntimeHardLimit": false,
+  "businessAndWorkflowRuntimeWritesAllowed": false,
+  "publicationAllowed": false,
+  "promptRef": "batch-03-read-01.prompt.md",
+  "promptSha256": "b4aa754ea3970a974b49a74d7234d8e321beabc826e10a997fe5d42ca80da2ba",
+  "promptChars": 1507,
+  "traceIds": [
+    "trace_592c19f7-7d09-46bc-9c69-d85633d47b01"
+  ],
+  "sourceCommit": "b96a8abc08512cd6c02b37aafa8ca22a17446791",
+  "sourcePushed": true,
+  "businessAcceptance": "unverified",
+  "dependencySplit": "T04/T05 rely on published T02 only; T07 still waits actual T10 identity",
+  "registeredAt": "2026-10-03T11:27:49.449Z",
+  "uiConfig": {
+    "engine": "Max",
+    "model": "glm-5.3",
+    "provider": "zhipu",
+    "thinking": "medium",
+    "nativeThinking": true,
+    "subagents": false
+  },
+  "interventionId": "I44",
+  "actualAgentRunId": "run_e832c553-b089-4ebd-a927-7a0612acbf37",
+  "startedAt": "2026-10-03T11:28:18.402Z",
+  "endedAt": "2026-10-03T11:34:29.384Z",
+  "stopReason": "aborted",
+  "errorCode": "CLIENT_ABORTED",
+  "observerStopRequested": true,
+  "observerInitiator": "Codex",
+  "observerPolicyResult": "passed",
+  "runtimeCounters": {
+    "modelRequestsStarted": 26,
+    "modelRequestsCompleted": 25,
+    "modelRequestsFailed": 1,
+    "modelRequestsOpen": 0,
+    "hostToolAttempts": 25,
+    "hostToolExecuted": 25,
+    "hostToolSucceeded": 23,
+    "hostToolFailed": 2,
+    "hostToolOpen": 0,
+    "permissionRequested": 5,
+    "permissionResolved": 5,
+    "workspaceWriterAcquired": 4,
+    "workspaceWriterReleased": 4,
+    "compactionCalls": 1,
+    "compactionUsage": "unknown"
+  },
+  "wallDurationMs": 370983,
+  "requestBudgetResult": "passed",
+  "wallBudgetResult": "passed",
+  "nativeCheckpointPassed": false,
+  "backendObservation": {
+    "absolutePath": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/b03-terminal-drafts-1791027333092.json",
+    "sha256": "5045df57269c06f8f70d2a84731a28a7ceb5baee6c71350544a39f50df66d143",
+    "result": "passed",
+    "scope": "Identity, same-ID stability, module and saved draft only; no publication or business success"
+  },
+  "traceEvidence": {
+    "absolutePath": "D:/projects/centit/locode-platform/locode-www/.agent-runtime/traces/2026-10-03/trace_592c19f7-7d09-46bc-9c69-d85633d47b01.jsonl",
+    "sha256": "09cfa28f28c8165094a67e9c49170a5193517eb5f702405600fb5f5aa6f459bc",
+    "bytes": 1054715,
+    "lineCount": 824
+  },
+  "defect": "Actual fakeData serialization drops three required explicit-null approval fields; do not weaken frozen checks",
+  "nativeLedgerObservation": {
+    "source": "read-only CUA CDP IndexedDB agentMetadata",
+    "updatedAt": "2026-10-03T11:34:29.386Z",
+    "businessAcceptance": "unverified",
+    "items": [
+      {
+        "path": "/workspace/T04_领用申请列表.api.json",
+        "status": "in_progress",
+        "checksCount": 16,
+        "verification": {
+          "checkedAt": 1791027248899,
+          "saved": false,
+          "valid": true,
+          "checksPassed": false,
+          "readback": "mismatch",
+          "fingerprint": "727049b50d3cc19210f47072c004ecd4cc9fe33c6922fa50551761b06b08b04e",
+          "details": [
+            "Saved content differs at /meta/fakeData",
+            "Acceptance check failed at /meta/fakeData/objList/0/id"
+          ]
+        }
+      },
+      {
+        "path": "/workspace/T05_领用申请详情.api.json",
+        "status": "in_progress",
+        "checksCount": 12,
+        "verification": {
+          "checkedAt": 1791027248937,
+          "saved": false,
+          "valid": true,
+          "checksPassed": false,
+          "readback": "mismatch",
+          "fingerprint": "690f6f9f496837b6c5b2615a0278187c6a272868ec60ff79b15a69df4fca0c3a",
+          "details": [
+            "Saved content differs at /meta/fakeData",
+            "Acceptance check failed at /meta/fakeData/id"
+          ]
+        }
+      }
+    ],
+    "representationIssue": "Expected fakeData object versus actual canonical JSON-string; illegal object pointers on actual string must be revised under native audit, with3explicit-null content requirements retained"
+  },
+  "nativeLedgerObservationRef": {
+    "absolutePath": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/b03-native-terminal-ledger-observation.json",
+    "sha256": "390b3b2f586e8ae0153e54a46987526e6b220cd081a14fcb20d1d7b3389efca7"
+  },
+  "independentScriptObservation": {
+    "absolutePath": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/b03-t04-t05-script-review.json",
+    "sha256": "721f95b2fd68d4eb6d0755d9e73cb9362b083d53a4c6bb8e06f59162dab620f0",
+    "fixtureCounts": {
+      "total": 69,
+      "matched": 67,
+      "failed": 2
+    },
+    "httpRequests": 0,
+    "sqlStatements": 0,
+    "businessRuntimeAcceptance": "unverified"
+  }
+}

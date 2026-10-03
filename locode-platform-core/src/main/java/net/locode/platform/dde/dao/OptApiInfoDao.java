@@ -3,6 +3,7 @@ package net.locode.platform.dde.dao;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONWriter;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
@@ -11,14 +12,38 @@ import com.centit.support.database.jsonmaptable.GeneralJsonObjectDao;
 import com.centit.support.database.metadata.TableField;
 import com.centit.support.database.orm.JpaMetadata;
 import net.locode.platform.dde.po.OptApiInfo;
+import net.locode.platform.framework.dao.JsonTextJdbcWriter;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.springframework.stereotype.Repository;
+import org.springframework.jdbc.core.ConnectionCallback;
 
 import java.util.*;
 
 @Repository
 public class OptApiInfoDao extends BaseDaoImpl<OptApiInfo, String> {
+
+    private static final List<String> JSON_FIELDS = List.of("dataOptDescJson", "extProps", "schemaProps");
+
+    @Override
+    public void saveNewObject(OptApiInfo api) {
+        jdbcTemplate.execute((ConnectionCallback<Void>) connection -> {
+            JsonTextJdbcWriter.insert(connection, api, JSON_FIELDS);
+            return null;
+        });
+    }
+
+    @Override
+    public int updateObject(OptApiInfo api) {
+        return updateObject((Collection<String>) null, api);
+    }
+
+    @Override
+    public int updateObject(Collection<String> fields, OptApiInfo api) {
+        Integer changed = jdbcTemplate.execute((ConnectionCallback<Integer>) connection ->
+                JsonTextJdbcWriter.update(connection, fields, api, JSON_FIELDS));
+        return changed == null ? 0 : changed;
+    }
 
     public Date getApiPublishTime(String optApiId) {
         Object obj = DatabaseOptUtils.getScalarObjectQuery(this,
@@ -92,7 +117,7 @@ public class OptApiInfoDao extends BaseDaoImpl<OptApiInfo, String> {
     public void updateApiDocument(String optApiId, JSONObject extProps, String fakeData) {
         DatabaseOptUtils.doExecuteSql(this,
                 "update F_OPT_API_INFO set EXT_PROPS = ?, fake_data = ? where OPT_API_ID = ?",
-                new Object[]{extProps == null ? null : extProps.toJSONString(), fakeData, optApiId});
+                new Object[]{extProps == null ? null : JSON.toJSONString(extProps, JSONWriter.Feature.WriteMapNullValue), fakeData, optApiId});
     }
 
     public JSONObject getApiDocument(String optApiId) {

@@ -1,0 +1,38 @@
+{
+  "kind": "offline-api-consumer-grader-date-boundary-regression",
+  "observedAt": "2026-10-03T11:51:06.5483928+00:00",
+  "sourceFiles": [
+    {
+      "repoRef": "document/shenbi/process/check-1003/check-api-contract.mjs",
+      "sha256": "b56da678e23e66fbf128c942ddccee4ff598b0de3b2656e242e49607376f682f"
+    },
+    {
+      "repoRef": "document/shenbi/process/check-1003/check-api-contract.test.mjs",
+      "sha256": "b9443c52f0b5f7ac813988c37b7fcce71532c187e5be39994c6c8911d32efd14"
+    }
+  ],
+  "tests": {
+    "command": "node --test document/shenbi/process/check-1003/check-api-contract.test.mjs",
+    "tests": 25,
+    "passed": 25,
+    "failed": 0,
+    "skipped": 0,
+    "exitCode": 0,
+    "actualToolOutputChunk": "3d6cfe",
+    "stdoutTail": "tests 25; pass 25; fail 0; cancelled 0; skipped 0; todo 0; duration_ms 571.6543"
+  },
+  "original21ProofRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/check-api-contract-offline-proof.json",
+  "intermediate24LogRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/check-api-contract-offline-tests-24-date.log",
+  "scope": [
+    "Offline isolated schemas and payloads; no HTTP or native/business writes",
+    "Missing date format remains unverified; no invented RFC3339 requirement",
+    "Exact declared platform local-datetime pattern validates calendar; refs/unions/nullable values preserve semantics",
+    "AJV receives cloned schemas; input schemas and payloads unchanged",
+    "OpenAPI dialect subset only; full meta-schema conformance remains unverified"
+  ],
+  "privateProofRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/check-api-contract-offline-date-proof.json",
+  "privateProofSha256": "2ef93642f1efb057f08c0b7f47d89a536fb000a24e84d87ea8616f6364a439af",
+  "syntaxCheckExit": 0,
+  "prettierCheckExit": 0,
+  "businessAcceptance": "unverified"
+}

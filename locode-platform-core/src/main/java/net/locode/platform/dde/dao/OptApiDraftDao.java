@@ -2,6 +2,8 @@ package net.locode.platform.dde.dao;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONWriter;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
@@ -12,14 +14,39 @@ import com.centit.support.database.jsonmaptable.GeneralJsonObjectDao;
 import com.centit.support.database.metadata.TableField;
 import com.centit.support.database.orm.JpaMetadata;
 import net.locode.platform.dde.po.OptApiDraft;
+import net.locode.platform.framework.dao.JsonTextJdbcWriter;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.springframework.stereotype.Repository;
+import org.springframework.jdbc.core.ConnectionCallback;
 
 import java.util.List;
+import java.util.Collection;
 
 @Repository
 public class OptApiDraftDao extends BaseDaoImpl<OptApiDraft, String> {
+
+    private static final List<String> JSON_FIELDS = List.of("dataOptDescJson", "extProps", "schemaProps");
+
+    @Override
+    public void saveNewObject(OptApiDraft draft) {
+        jdbcTemplate.execute((ConnectionCallback<Void>) connection -> {
+            JsonTextJdbcWriter.insert(connection, draft, JSON_FIELDS);
+            return null;
+        });
+    }
+
+    @Override
+    public int updateObject(OptApiDraft draft) {
+        return updateObject((Collection<String>) null, draft);
+    }
+
+    @Override
+    public int updateObject(Collection<String> fields, OptApiDraft draft) {
+        Integer changed = jdbcTemplate.execute((ConnectionCallback<Integer>) connection ->
+                JsonTextJdbcWriter.update(connection, fields, draft, JSON_FIELDS));
+        return changed == null ? 0 : changed;
+    }
 
     /** 权限清单覆盖整个应用：优先草稿，包含仅有发布版本的接口。 */
     public JSONArray listPermissionInventory(String applicationId) {
@@ -124,6 +151,6 @@ public class OptApiDraftDao extends BaseDaoImpl<OptApiDraft, String> {
     public void updateApiDocument(String optApiId, JSONObject extProps, String fakeData) {
         DatabaseOptUtils.doExecuteSql(this,
                 "update F_OPT_API_DRAFT set EXT_PROPS = ?, fake_data = ? where OPT_API_ID = ?",
-                new Object[]{extProps == null ? null : extProps.toJSONString(), fakeData, optApiId});
+                new Object[]{extProps == null ? null : JSON.toJSONString(extProps, JSONWriter.Feature.WriteMapNullValue), fakeData, optApiId});
     }
 }
