@@ -956,6 +956,7 @@ export function AdminDatabaseView({
   const pluginContextRef = useRef(pluginContext);
   const listInFlightKeyRef = useRef('');
   const tableInFlightKeyRef = useRef('');
+  const tableRequestIdRef = useRef(0);
   const initializedListViewKeyRef = useRef('');
   const tableDesignerDdlRequestIdRef = useRef(0);
   pageModuleRef.current = pageModule;
@@ -1229,18 +1230,19 @@ export function AdminDatabaseView({
 
   const loadTables = useCallback(
     async (
-      database = activeDatabase,
-      nextFilters = tableFilters,
-      nextPagination = tablePagination,
+      database: AdminDatabaseRow | null | undefined,
+      nextFilters: AdminDatabaseTableFilters,
+      nextPagination: AdminListPaginationState,
       force = false,
     ) => {
-      if (!database?.serviceId) return;
+      if (!database?.serviceId || database.serviceType !== 'D') return;
       const requestKey = JSON.stringify({
         serviceId: database.serviceId,
         nextFilters,
         nextPagination,
       });
       if (!force && tableInFlightKeyRef.current === requestKey) return;
+      const requestId = ++tableRequestIdRef.current;
       tableInFlightKeyRef.current = requestKey;
       setTableLoading(true);
       try {
@@ -1253,6 +1255,7 @@ export function AdminDatabaseView({
             pageSize: nextPagination.pageSize,
           },
         });
+        if (requestId !== tableRequestIdRef.current) return;
         if (!result.ok) {
           setTableRows([]);
           setTableTotal(0);
@@ -1263,11 +1266,13 @@ export function AdminDatabaseView({
         setTableRows(nextRows);
         setTableTotal(extractTotal(result.data, nextRows.length));
       } finally {
-        tableInFlightKeyRef.current = '';
-        setTableLoading(false);
+        if (requestId === tableRequestIdRef.current) {
+          tableInFlightKeyRef.current = '';
+          setTableLoading(false);
+        }
       }
     },
-    [activeDatabase, invoke, message, tableFilters, tablePagination],
+    [invoke, message],
   );
 
   const applyFilters = useCallback(() => {
@@ -1317,15 +1322,17 @@ export function AdminDatabaseView({
       const values = (await databaseForm.validateFields())[row.key];
       if (!values) return;
       const isNew = row.key === NEW_DATABASE_KEY;
+      const record = buildDatabasePayload(values, isNew ? null : row);
       const result = await invoke(isNew ? 'create' : 'update', {
-        record: buildDatabasePayload(values, isNew ? null : row),
+        record,
       });
       if (!result.ok) {
         void message.error(result.reason ?? '资源库保存失败。');
         return;
       }
       void message.success(result.reason ?? '保存成功');
-      const savedRow = normalizeDatabase(unwrapPayload(result.data)) ?? row;
+      const savedRow =
+        normalizeDatabase(unwrapPayload(result.data)) ?? normalizeDatabase(record) ?? row;
       cancelDatabaseEdit();
       setActiveDatabase(savedRow);
       await loadList(filters, pagination, true);
@@ -1425,15 +1432,9 @@ export function AdminDatabaseView({
       if (isReadOnly) {
         return;
       }
-      setSelectedTableRows([]);
-      setTableFiltersDraft(EMPTY_TABLE_FILTERS);
-      setTableFilters(EMPTY_TABLE_FILTERS);
-      const nextPagination = { current: 1, pageSize: TABLE_PAGE_SIZE };
-      setTablePagination(nextPagination);
       databaseForm.setFieldsValue({ [row.key]: buildDatabaseValues(row) });
-      void loadTables(row, EMPTY_TABLE_FILTERS, nextPagination, true);
     },
-    [databaseForm, isReadOnly, loadTables],
+    [databaseForm, isReadOnly],
   );
 
   const selectedDatabase = useMemo(() => {
@@ -1451,7 +1452,8 @@ export function AdminDatabaseView({
   const currentDatabaseType = Form.useWatch([currentDatabaseKey, 'serviceType'], databaseForm) as
     | string
     | undefined;
-  const metadataDatabase = selectedDatabase;
+  const metadataDatabase =
+    !selectionMode && selectedDatabase?.serviceType === 'D' ? selectedDatabase : null;
   const metadataActionDisabled = !metadataDatabase;
   const metadataDatabaseName =
     metadataDatabase?.serviceName ||
@@ -1463,6 +1465,24 @@ export function AdminDatabaseView({
     (title: string) => `${title}：${metadataDatabaseName}`,
     [metadataDatabaseName],
   );
+
+  useEffect(() => {
+    setTableRows([]);
+    setSelectedTableRows([]);
+    setTableTotal(0);
+    setTableLoading(false);
+    setTableFiltersDraft(EMPTY_TABLE_FILTERS);
+    setTableFilters(EMPTY_TABLE_FILTERS);
+    const nextPagination = { current: 1, pageSize: TABLE_PAGE_SIZE };
+    setTablePagination(nextPagination);
+    if (metadataDatabase && !isReadOnly) {
+      void loadTables(metadataDatabase, EMPTY_TABLE_FILTERS, nextPagination, true);
+    }
+    return () => {
+      tableRequestIdRef.current += 1;
+      tableInFlightKeyRef.current = '';
+    };
+  }, [isReadOnly, loadTables, metadataDatabase]);
 
   const exportDatabase = useCallback(
     async (row: AdminDatabaseRow) => {
@@ -3503,7 +3523,7 @@ export function AdminDatabaseView({
 
   return (
     <section className="admin-page admin-management-page">
-      {isReadOnly ? (
+      {isReadOnly || !metadataDatabase ? (
         listPanel
       ) : (
         <ResizableSplitPane defaultLeftWidth={600}>
@@ -3729,13 +3749,17 @@ export function AdminDatabaseView({
         destroyOnHidden
         onCancel={cancelDatabaseEdit}
         footer={[
-          <Button
-            key="test"
-            disabled={!currentDatabase}
-            onClick={() => currentDatabase && void testDatabase(currentDatabase)}
-          >
-            连接测试
-          </Button>,
+          ...((currentDatabaseType ?? currentDatabase?.serviceType) === 'D'
+            ? [
+                <Button
+                  key="test"
+                  disabled={!currentDatabase}
+                  onClick={() => currentDatabase && void testDatabase(currentDatabase)}
+                >
+                  连接测试
+                </Button>,
+              ]
+            : []),
           <Button key="cancel" onClick={cancelDatabaseEdit}>
             取消
           </Button>,
