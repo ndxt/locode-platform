@@ -118,6 +118,7 @@ describe('refreshLocodeResourceDraftAfterResourceUpdate', () => {
 
     await refreshLocodeResourceDraftAfterResourceUpdate({
       execute,
+      isActive: () => true,
       resource: { serviceId: 'svc-1', serviceName: '测试数据库' },
       onWarning,
     });
@@ -144,6 +145,7 @@ describe('refreshLocodeResourceDraftAfterResourceUpdate', () => {
 
     await refreshLocodeResourceDraftAfterResourceUpdate({
       execute,
+      isActive: () => true,
       resource: { serviceId: 'svc-1', serviceName: '测试数据库' },
     });
 
@@ -165,6 +167,7 @@ describe('refreshLocodeResourceDraftAfterResourceUpdate', () => {
     await expect(
       refreshLocodeResourceDraftAfterResourceUpdate({
         execute,
+        isActive: () => true,
         resource: { serviceId: 'svc-1', serviceName: '测试数据库' },
       }),
     ).resolves.toBeUndefined();

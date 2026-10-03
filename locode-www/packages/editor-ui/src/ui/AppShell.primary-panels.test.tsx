@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { FileText, Rocket } from 'lucide-react';
 import { defineEditorPlugin } from '@shenbi/editor-plugin-api';
-import type { TabState } from '@shenbi/editor-core';
+import { FILE_TYPE_EXTENSIONS, type TabState } from '@shenbi/editor-core';
 import { AppShell as RawAppShell } from './AppShell';
 import { resolveSidebarTabs } from './sidebar-tabs';
 import type { WorkspacePersistenceAdapter } from '../persistence/workspace-persistence';
@@ -32,60 +32,62 @@ function createTab(fileType: TabState['fileType']): TabState {
 }
 
 describe('AppShell primary panels', () => {
-  it('打开 db 文件时使用数据与资源面板，即使数据库活动入口已隐藏', async () => {
+  it.each(['db', 'dict'] as const)('opens %s files in the shared Files panel', async (fileType) => {
     render(
       <AppShell
         plugins={[
           defineEditorPlugin({
-            id: 'plugin.database-resources-routing-test',
-            name: 'Database Resources Routing Test',
+            id: 'plugin.shared-files-routing-test',
+            name: 'Shared Files Routing Test',
             contributes: {
               activityBarItems: [
                 {
-                  id: 'data',
-                  label: '数据库',
+                  id: 'files',
+                  label: '文件',
                   icon: FileText,
-                  order: 50,
-                  hidden: true,
-                  target: { type: 'panel', panelId: 'data' },
+                  order: 30,
+                  active: true,
+                  target: { type: 'panel', panelId: 'files' },
+                  relatedFileTypes: Object.keys(FILE_TYPE_EXTENSIONS),
                 },
                 {
                   id: 'dict',
-                  label: '数据与资源',
+                  label: '配置与管理',
                   icon: FileText,
                   order: 60,
                   target: { type: 'panel', panelId: 'dictionary' },
-                  relatedFileTypes: ['dict', 'db'],
                 },
               ],
               primaryPanels: [
                 {
-                  id: 'data',
-                  label: '数据库',
-                  render: () => <div>Database Panel</div>,
+                  id: 'files',
+                  label: '文件',
+                  render: () => <div>Shared Files Panel</div>,
                 },
                 {
                   id: 'dictionary',
-                  label: '数据与资源',
-                  render: () => <div>Data Resources Panel</div>,
+                  label: '配置与管理',
+                  render: () => <div>Configuration Panel</div>,
                 },
               ],
             },
           }),
         ]}
-        tabs={[createTab('page'), createTab('db')]}
+        tabs={[createTab('page'), createTab(fileType)]}
         activeTabId="page-1"
       >
         <div>Canvas</div>
       </AppShell>,
     );
 
-    fireEvent.click(screen.getByText('db-1'));
+    fireEvent.click(screen.getByRole('button', { name: '配置与管理' }));
+    expect(screen.getByText('Configuration Panel')).toBeInTheDocument();
+    fireEvent.click(screen.getByText(`${fileType}-1`));
     await waitFor(() => {
-      expect(screen.getByText('Data Resources Panel')).toBeInTheDocument();
+      expect(screen.getByText('Shared Files Panel')).toBeInTheDocument();
     });
-    expect(screen.queryByRole('button', { name: '数据库' })).toBeNull();
-    expect(screen.getByRole('button', { name: '数据与资源' })).toBeInTheDocument();
+    expect(screen.queryByText('Configuration Panel')).toBeNull();
+    expect(screen.getByRole('button', { name: '文件' })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('renders a files primary panel and page file context panel at the same time', () => {
@@ -171,12 +173,16 @@ describe('AppShell primary panels', () => {
     expect(screen.getByText('Files Primary Panel')).toBeInTheDocument();
     expect(screen.getByPlaceholderText('搜索组件...')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /Toggle Components Sidebar|切换组件侧边栏/ }));
+    fireEvent.click(
+      screen.getByRole('button', { name: /Toggle Components Sidebar|切换组件侧边栏/ }),
+    );
 
     expect(screen.getByText('Files Primary Panel')).toBeInTheDocument();
     expect(screen.queryByPlaceholderText('搜索组件...')).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: /Toggle Components Sidebar|切换组件侧边栏/ }));
+    fireEvent.click(
+      screen.getByRole('button', { name: /Toggle Components Sidebar|切换组件侧边栏/ }),
+    );
 
     expect(screen.getByPlaceholderText('搜索组件...')).toBeInTheDocument();
   });
@@ -217,7 +223,9 @@ describe('AppShell primary panels', () => {
     expect(screen.getByText('Flow Canvas')).toBeInTheDocument();
     expect(screen.getByText('Flow Components Panel')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /Toggle Components Sidebar|切换组件侧边栏/ }));
+    fireEvent.click(
+      screen.getByRole('button', { name: /Toggle Components Sidebar|切换组件侧边栏/ }),
+    );
 
     expect(screen.getByText('Flow Canvas')).toBeInTheDocument();
     expect(screen.queryByText('Flow Components Panel')).toBeNull();

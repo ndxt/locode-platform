@@ -1,11 +1,8 @@
 import type { DatabaseEditSessions } from './edit-sessions';
 import { defineEditorPlugin } from '@shenbi/editor-plugin-api';
-import { DatabaseZap } from 'lucide-react';
-import { DatabaseSidebarPanel } from './panels/DatabaseSidebarPanel';
 import { DatabaseGroupPanel } from './panels/DatabaseGroupPanel';
 import { ERCanvasRenderer } from './components/ErCanvas';
 import {
-  DatabaseResourceEditorHost,
   OPEN_RESOURCE_EDITOR_COMMAND_ID,
   requestDatabaseResourceEditor,
 } from './components/DatabaseResourceEditorHost';
@@ -15,31 +12,6 @@ export const createDatabaseErPlugin = (editSessions?: DatabaseEditSessions) =>
     id: 'database-er',
     name: 'Database ER Diagram',
     contributes: {
-      activityBarItems: [
-        {
-          id: 'data',
-          order: 50,
-          hidden: true,
-          label: '数据库',
-          icon: DatabaseZap,
-          target: { type: 'panel', panelId: 'data' },
-        },
-      ],
-      primaryPanels: [
-        {
-          id: 'data',
-          label: '数据库',
-          // The plugin API has no global overlay contribution point, so the
-          // command-driven resource editor modal host is mounted alongside the
-          // always-present primary panel.
-          render: (context) => (
-            <>
-              <DatabaseSidebarPanel context={context} />
-              <DatabaseResourceEditorHost />
-            </>
-          ),
-        },
-      ],
       fileContextPanels: [
         {
           id: 'database.groups',

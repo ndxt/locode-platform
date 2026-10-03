@@ -104,7 +104,6 @@ describe('DatabaseGroupPanel', () => {
       expect(
         within(row as HTMLElement).getByRole('button', { name: `删除分组「${name}」` }),
       ).toHaveAttribute('title', '删除分组');
-      expect(row.querySelector('.database-sidebar__resource-actions')).toBeNull();
     }
     const overview = screen.getByRole('button', { name: '全部', exact: true });
     expect(overview).toHaveAttribute(
@@ -251,7 +250,9 @@ describe('DatabaseGroupPanel', () => {
     });
     expect(await screen.findByRole('alert')).toHaveTextContent('设计文件已关闭');
     expect(useDatabaseErStore.getState().documentsByFileId['file-1']).toBe(original);
-    expect(useDatabaseErStore.getState().selectedGroupByFileId['file-1']).toBe(ALL_DATABASE_GROUP_ID);
+    expect(useDatabaseErStore.getState().selectedGroupByFileId['file-1']).toBe(
+      ALL_DATABASE_GROUP_ID,
+    );
   });
 
   it('honors the existing workspace protection before syncing and keeps the source unchanged', async () => {

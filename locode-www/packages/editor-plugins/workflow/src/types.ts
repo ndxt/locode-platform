@@ -5,7 +5,7 @@ import type {
 } from '@shenbi/schema';
 import type * as React from 'react';
 import type { CanvasToolMode, PaletteAssetGroup, PaletteAssetInsertKind } from '@shenbi/editor-ui';
-import type { FSTreeNode, HistorySnapshot } from '@shenbi/editor-core';
+import type { HistorySnapshot } from '@shenbi/editor-core';
 import type {
   CanvasRendererDocumentContext,
   CanvasRendererHostRuntime,
@@ -1076,47 +1076,6 @@ export interface FlowEditorProps {
   onCanvasRuntimeReady?: ((runtime: CanvasRendererHostRuntime | null) => void) | undefined;
   documentContext?: CanvasRendererDocumentContext | undefined;
 }
-
-export type FlowManagementContextMenu =
-  | { open: false }
-  | {
-      open: true;
-      x: number;
-      y: number;
-      kind: 'blank';
-      parentId: string | null;
-      node?: FSTreeNode;
-    }
-  | {
-      open: true;
-      x: number;
-      y: number;
-      kind: 'flow';
-      node: FSTreeNode;
-      parentId: string | null;
-    };
-
-export type FlowCreatingState = {
-  parentId: string | null;
-  kind: 'flow' | 'folder';
-};
-
-export type FlowCopyingState = {
-  sourceNode: FSTreeNode;
-  parentId: string | null;
-};
-
-export type FlowDropZone = 'before' | 'after' | 'inside';
-
-export type FlowDragState = {
-  dragNodeId: string;
-  targetNodeId: string | null;
-  zone: FlowDropZone;
-};
-
-export type FlowSortOrder = 'asc' | 'desc';
-
-export type FlowSortBy = 'name' | 'type' | 'updatedAt';
 
 export type FlowNodeMenuAction =
   | 'change'

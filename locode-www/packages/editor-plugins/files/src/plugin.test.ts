@@ -19,9 +19,15 @@ describe('createFilesPlugin', () => {
       'page',
       'mobile',
       'api',
+      'flow',
+      'db',
+      'dict',
+      'menu',
       'md',
-      'react-page',
       'ontology',
+      'document',
+      'react-page',
+      'react-page-module',
     ]);
     expect(plugin.contributes?.primaryPanels?.map((panel) => panel.id)).toEqual(['files']);
     expect(plugin.contributes?.sidebarTabs).toBeUndefined();

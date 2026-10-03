@@ -5,7 +5,7 @@ This is runtime workflow management behavior, not a standalone `.flow.json` work
 
 ## Source Landmarks
 
-- `packages/editor-plugins/workflow/src/components/FlowManagementPanel.tsx`: opens the list view from the workflow tree.
+- `packages/editor-plugins/workflow/src/flow/FlowEditor.tsx`: opens the list view from the flow editor's `流程实例` button.
 - `packages/editor-plugins/workflow/src/instance/InstanceListView.tsx`: renders filters, table, create modal, and row operations.
 - `packages/editor-plugins/workflow/src/flow-host-adapter.ts`: owns `FLOW_HOST_COMMAND_IDS`.
 - `packages/editor-plugins/workflow/src/types.ts`: owns instance list payload/result types.
@@ -29,7 +29,7 @@ commandAccess.execute('workbench.openView', {
 
 - `flowCode` is required. If it is missing, `InstanceListView` renders an empty-state message.
 - `flowName` is used as the list title context and as the default value when creating an instance.
-- The workflow management panel opens this view from the `流程实例` action on each `.flow` tree item.
+- Open the workflow file from Files, then use the flow editor's `流程实例` button to open this view.
 
 ## Query Model
 

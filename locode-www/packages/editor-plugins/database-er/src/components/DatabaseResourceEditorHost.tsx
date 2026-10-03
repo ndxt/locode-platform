@@ -76,9 +76,7 @@ export function requestDatabaseResourceEditor(
     return Promise.resolve({ saved: false });
   }
   if (mountedHostCount === 0) {
-    // No host component is mounted (e.g. the plugin panel was never
-    // rendered), so there is nowhere to show the modal. Resolve instead of
-    // hanging the caller forever.
+    // The application mounts this host with its workspace dialogs.
     return Promise.resolve({ saved: false });
   }
   // Only one editor session at a time: a new request supersedes the
@@ -98,7 +96,11 @@ export function resetDatabaseResourceEditorStateForTests() {
 
 export function DatabaseResourceEditorHost() {
   const [request, setRequest] = useState<PendingResourceEditorRequest | null>(pendingRequest);
-  const [editorState, setEditorState] = useState<ResourceEditorState | null>(null);
+  const [preparedEditor, setPreparedEditor] = useState<{
+    request: PendingResourceEditorRequest;
+    state: ResourceEditorState;
+  } | null>(null);
+  const editorState = preparedEditor?.request === request ? preparedEditor.state : null;
   const requestRef = useRef<PendingResourceEditorRequest | null>(request);
   requestRef.current = request;
 
@@ -112,35 +114,46 @@ export function DatabaseResourceEditorHost() {
     return () => {
       mountedHostCount -= 1;
       listeners.delete(listener);
+      requestRef.current = null;
+      if (mountedHostCount === 0) {
+        pendingRequest?.resolve({ saved: false });
+        pendingRequest = null;
+      }
     };
   }, []);
 
-  const finish = useCallback((target: PendingResourceEditorRequest, result: DatabaseResourceEditorResult) => {
-    if (pendingRequest === target) {
-      pendingRequest = null;
-    }
-    if (requestRef.current === target) {
-      requestRef.current = null;
-      setRequest(null);
-      setEditorState(null);
-    }
-    target.resolve(result);
-  }, []);
+  const finish = useCallback(
+    (target: PendingResourceEditorRequest, result: DatabaseResourceEditorResult) => {
+      if (pendingRequest === target) {
+        pendingRequest = null;
+      }
+      if (requestRef.current === target) {
+        requestRef.current = null;
+        setRequest(null);
+        setPreparedEditor(null);
+      }
+      target.resolve(result);
+    },
+    [],
+  );
 
   // Prepare the modal state for each new request. Edit mode fetches the
   // resource detail first; create mode opens immediately.
   useEffect(() => {
-    if (!request) {
-      setEditorState(null);
+    if (!request || pendingRequest !== request) {
+      setPreparedEditor(null);
       return undefined;
     }
 
     const { payload, context } = request;
 
     if (payload.mode === 'create') {
-      setEditorState({
-        mode: 'create',
-        ...(payload.initialName ? { initialName: payload.initialName } : {}),
+      setPreparedEditor({
+        request,
+        state: {
+          mode: 'create',
+          ...(payload.initialName ? { initialName: payload.initialName } : {}),
+        },
       });
       return undefined;
     }
@@ -158,7 +171,7 @@ export function DatabaseResourceEditorHost() {
         const detail = (await context.commands?.execute?.('locode.database.getResourceDetail', {
           resourceId,
         })) as DatabaseResourceDetail | undefined;
-        if (canceled || requestRef.current !== request) {
+        if (canceled || requestRef.current !== request || pendingRequest !== request) {
           return;
         }
         if (!detail) {
@@ -166,9 +179,9 @@ export function DatabaseResourceEditorHost() {
           finish(request, { saved: false });
           return;
         }
-        setEditorState({ mode: 'edit', resourceId, detail });
+        setPreparedEditor({ request, state: { mode: 'edit', resourceId, detail } });
       } catch (error) {
-        if (canceled || requestRef.current !== request) {
+        if (canceled || requestRef.current !== request || pendingRequest !== request) {
           return;
         }
         context.notifications?.error?.(
@@ -186,18 +199,18 @@ export function DatabaseResourceEditorHost() {
   const handleTestConnection = useCallback(
     async (input: DatabaseResourceCreateInput) => {
       const current = requestRef.current;
-      await current?.context.commands?.execute?.(
-        'locode.database.testResourceConnection',
-        input,
-      );
+      if (!current || current !== request || pendingRequest !== current) {
+        return;
+      }
+      await current?.context.commands?.execute?.('locode.database.testResourceConnection', input);
     },
-    [],
+    [request],
   );
 
   const handleSubmit = useCallback(
     async (input: DatabaseResourceCreateInput) => {
       const current = requestRef.current;
-      if (!current || !editorState) {
+      if (!current || current !== request || pendingRequest !== current || !editorState) {
         return;
       }
       const { context } = current;
@@ -212,6 +225,9 @@ export function DatabaseResourceEditorHost() {
           const created = (await execute('locode.database.createResource', input)) as
             | DatabaseResourceSummary
             | undefined;
+          if (requestRef.current !== current || pendingRequest !== current) {
+            return;
+          }
           if (!created) {
             context.notifications?.error?.('数据库资源创建失败。');
             return;
@@ -225,6 +241,9 @@ export function DatabaseResourceEditorHost() {
               resource: created,
               openTab: true,
             })) as DatabaseResourceDraftOpenResult | undefined;
+            if (requestRef.current !== current || pendingRequest !== current) {
+              return;
+            }
             if (draft) {
               const warning = applyResourceDraftResultToStore(draft, {
                 debugSourcePrefix: 'resourceEditor.openResourceDraft',
@@ -236,6 +255,9 @@ export function DatabaseResourceEditorHost() {
               context.notifications?.warning?.('未找到数据库资源对应的内部草稿。');
             }
           } catch (error) {
+            if (requestRef.current !== current || pendingRequest !== current) {
+              return;
+            }
             context.notifications?.warning?.(
               error instanceof Error && error.message
                 ? `数据库资源打开失败：${error.message}`
@@ -254,6 +276,9 @@ export function DatabaseResourceEditorHost() {
 
           finish(current, { saved: true, resource: created });
         } catch (error) {
+          if (requestRef.current !== current || pendingRequest !== current) {
+            return;
+          }
           context.notifications?.error?.(
             error instanceof Error && error.message ? error.message : '数据库资源创建失败。',
           );
@@ -267,13 +292,16 @@ export function DatabaseResourceEditorHost() {
           ...input,
         })) as DatabaseResourceSummary | undefined;
 
+        if (requestRef.current !== current || pendingRequest !== current) {
+          return;
+        }
+
         if (!updatedResource) {
           context.notifications?.error?.('数据库资源更新失败。');
           return;
         }
 
-        // If the edited resource's draft is the active database, refresh it
-        // exactly like the sidebar flow did (draft re-open + forced diff scan).
+        // Refresh the active resource's draft and its diff scan after the update.
         const storeState = useDatabaseErStore.getState();
         const activeDatabaseId = storeState.activeDatabaseId;
         const draftFileId = Object.entries(storeState.documentsByFileId).find(
@@ -281,14 +309,15 @@ export function DatabaseResourceEditorHost() {
         )?.[0];
         const shouldRefreshDraft = Boolean(
           activeDatabaseId &&
-            (draftFileId === activeDatabaseId ||
-              activeDatabaseId === editorState.resourceId ||
-              activeDatabaseId.endsWith(`_${editorState.resourceId}`)),
+          (draftFileId === activeDatabaseId ||
+            activeDatabaseId === editorState.resourceId ||
+            activeDatabaseId.endsWith(`_${editorState.resourceId}`)),
         );
 
         if (shouldRefreshDraft) {
           await refreshLocodeResourceDraftAfterResourceUpdate({
             execute,
+            isActive: () => requestRef.current === current && pendingRequest === current,
             resource: {
               ...editorState.detail,
               ...updatedResource,
@@ -296,18 +325,25 @@ export function DatabaseResourceEditorHost() {
             debugSourcePrefix: 'resourceEditor.refreshDraft',
             onWarning: (message) => context.notifications?.warning?.(message),
           });
+          if (requestRef.current !== current || pendingRequest !== current) {
+            return;
+          }
         }
 
         context.notifications?.success?.(`已更新数据库资源「${updatedResource.serviceName}」。`);
         finish(current, { saved: true, resource: updatedResource });
       } catch (error) {
-        if (!(error instanceof Error)) {
+        if (
+          requestRef.current !== current ||
+          pendingRequest !== current ||
+          !(error instanceof Error)
+        ) {
           return;
         }
         context.notifications?.error?.(error.message || '数据库资源更新失败。');
       }
     },
-    [editorState, finish],
+    [request, editorState, finish],
   );
 
   if (!request || !editorState) {

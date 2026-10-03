@@ -639,12 +639,95 @@ describe('FileExplorer', () => {
     expect(screen.queryByText('文档')).not.toBeInTheDocument();
   });
 
-  it('opens manifest sync dropdown on hover and calls the selected mode', async () => {
+  it('shows only a tooltip on manifest sync hover or focus and loads the menu on click', async () => {
+    const onInspectSharedFileTree = vi.fn(async () => sharedFileTreeInspection);
+    const onRefreshWorkspaceSync = vi.fn(async () => undefined);
+    const onSyncSharedFileTree = vi.fn(async () => undefined);
+    renderExplorer({
+      onInspectSharedFileTree,
+      onRefreshWorkspaceSync,
+      onSyncSharedFileTree,
+    });
+    const trigger = screen.getByRole('button', { name: '同步 Manifest' });
+
+    fireEvent.mouseEnter(trigger);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('同步 Manifest');
+    expect(screen.queryByText('合并同步')).not.toBeInTheDocument();
+    expect(onInspectSharedFileTree).not.toHaveBeenCalled();
+    expect(onRefreshWorkspaceSync).not.toHaveBeenCalled();
+
+    fireEvent.mouseLeave(trigger);
+    fireEvent.focus(trigger);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('同步 Manifest');
+    expect(screen.queryByText('合并同步')).not.toBeInTheDocument();
+    expect(onInspectSharedFileTree).not.toHaveBeenCalled();
+    expect(onRefreshWorkspaceSync).not.toHaveBeenCalled();
+
+    fireEvent.click(trigger);
+    expect(await screen.findByText('合并同步')).toBeInTheDocument();
+    expect(onInspectSharedFileTree).toHaveBeenCalledTimes(1);
+    expect(onRefreshWorkspaceSync).toHaveBeenCalledTimes(1);
+    expect(onSyncSharedFileTree).not.toHaveBeenCalled();
+  });
+
+  it('keeps the manifest sync menu open on pointer leave and toggles it closed on trigger click', async () => {
+    const onRefreshWorkspaceSync = vi.fn(async () => undefined);
+    renderExplorer({
+      onRefreshWorkspaceSync,
+      onSyncSharedFileTree: vi.fn(async () => undefined),
+    });
+    const trigger = screen.getByRole('button', { name: '同步 Manifest' });
+
+    fireEvent.click(trigger);
+    const mergeItem = await screen.findByText('合并同步');
+    const menu = mergeItem.closest('button')!.parentElement!;
+    fireEvent.mouseLeave(trigger);
+    fireEvent.mouseEnter(menu);
+    fireEvent.mouseLeave(menu);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    });
+    expect(screen.getByText('合并同步')).toBeInTheDocument();
+
+    // Browser clicks send mousedown before click. The outside-click handler must
+    // not close the menu first and let the trigger click reopen it.
+    fireEvent.mouseDown(trigger);
+    fireEvent.mouseUp(trigger);
+    fireEvent.click(trigger);
+    expect(screen.queryByText('合并同步')).not.toBeInTheDocument();
+    expect(onRefreshWorkspaceSync).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(trigger);
+    expect(await screen.findByText('合并同步')).toBeInTheDocument();
+    expect(onRefreshWorkspaceSync).toHaveBeenCalledTimes(2);
+  });
+
+  it('closes the manifest sync menu on outside click or Escape without syncing', async () => {
+    const onSyncSharedFileTree = vi.fn(async () => undefined);
+    renderExplorer({ onSyncSharedFileTree });
+    const trigger = screen.getByRole('button', { name: '同步 Manifest' });
+
+    fireEvent.click(trigger);
+    await screen.findByText('合并同步');
+    await act(async () => {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    });
+    fireEvent.mouseDown(document.body);
+    expect(screen.queryByText('合并同步')).not.toBeInTheDocument();
+
+    fireEvent.click(trigger);
+    await screen.findByText('合并同步');
+    fireEvent.keyDown(trigger, { key: 'Escape' });
+    expect(screen.queryByText('合并同步')).not.toBeInTheDocument();
+    expect(onSyncSharedFileTree).not.toHaveBeenCalled();
+  });
+
+  it('opens manifest sync dropdown on click and calls the selected mode', async () => {
     const onSyncSharedFileTree = vi.fn(async () => undefined);
     const onInspectSharedFileTree = vi.fn(async () => sharedFileTreeInspection);
     renderExplorer({ onInspectSharedFileTree, onSyncSharedFileTree });
 
-    fireEvent.mouseEnter(screen.getByRole('button', { name: '同步 Manifest' }));
+    fireEvent.click(screen.getByRole('button', { name: '同步 Manifest' }));
     fireEvent.click(await screen.findByText('合并同步'));
 
     await waitFor(() => {
@@ -655,13 +738,13 @@ describe('FileExplorer', () => {
       expect(screen.getByRole('button', { name: '同步 Manifest' })).not.toBeDisabled();
     });
 
-    fireEvent.mouseEnter(screen.getByRole('button', { name: '同步 Manifest' }));
+    fireEvent.click(screen.getByRole('button', { name: '同步 Manifest' }));
     fireEvent.click(await screen.findByText('从 Manifest 同步'));
     await waitFor(() => {
       expect(onSyncSharedFileTree).toHaveBeenNthCalledWith(2, 'pullManifest');
       expect(screen.getByRole('button', { name: '同步 Manifest' })).not.toBeDisabled();
     });
-    fireEvent.mouseEnter(screen.getByRole('button', { name: '同步 Manifest' }));
+    fireEvent.click(screen.getByRole('button', { name: '同步 Manifest' }));
     fireEvent.click(await screen.findByText('同步到 Manifest'));
 
     await waitFor(() => {
@@ -677,7 +760,7 @@ describe('FileExplorer', () => {
       onSyncSharedFileTree: vi.fn(async () => undefined),
     });
 
-    fireEvent.mouseEnter(screen.getByRole('button', { name: '同步 Manifest' }));
+    fireEvent.click(screen.getByRole('button', { name: '同步 Manifest' }));
 
     expect(await screen.findByText('VFS / Manifest 差异')).toBeInTheDocument();
     expect(screen.getByText('共 5 项')).toBeInTheDocument();
@@ -708,13 +791,13 @@ describe('FileExplorer', () => {
       onSyncSharedFileTree: vi.fn(),
       onInspectRemoteFiles: inspect,
     });
-    fireEvent.mouseEnter(screen.getByRole('button', { name: '同步 Manifest' }));
+    fireEvent.click(screen.getByRole('button', { name: '同步 Manifest' }));
     fireEvent.click(await screen.findByText('检查目录与后台一致性'));
     expect(await screen.findByRole('dialog', { name: '检查目录与后台一致性' })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('后台版本不支持'));
     fireEvent.click(screen.getByRole('button', { name: '关闭一致性检查' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    fireEvent.mouseEnter(screen.getByRole('button', { name: '同步 Manifest' }));
+    fireEvent.click(screen.getByRole('button', { name: '同步 Manifest' }));
     expect(await screen.findByText('合并同步')).toBeInTheDocument();
   });
 
@@ -748,12 +831,12 @@ describe('FileExplorer', () => {
         ],
       },
     });
-    fireEvent.mouseEnter(screen.getByRole('button', { name: '同步 Manifest' }));
+    fireEvent.click(screen.getByRole('button', { name: '同步 Manifest' }));
     expect(await screen.findByText('待恢复 10')).toBeInTheDocument();
     expect(screen.getByText('本地没有可用正文，请从远端恢复')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '处理 home 的同步问题' }));
     expect(openRecovery).toHaveBeenLastCalledWith('file-1');
-    fireEvent.mouseEnter(screen.getByRole('button', { name: '同步 Manifest' }));
+    fireEvent.click(screen.getByRole('button', { name: '同步 Manifest' }));
     fireEvent.click(await screen.findByRole('button', { name: '批量处理同步问题 / 查看恢复副本' }));
     expect(openRecovery).toHaveBeenLastCalledWith();
   });
@@ -783,7 +866,7 @@ describe('FileExplorer', () => {
         ],
       } as never,
     });
-    fireEvent.mouseEnter(screen.getByRole('button', { name: '同步 Manifest' }));
+    fireEvent.click(screen.getByRole('button', { name: '同步 Manifest' }));
     expect(await screen.findByRole('button', { name: '查看本地副本' })).toBeEnabled();
     expect(screen.queryByRole('button', { name: '保留本地' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '接受远端' })).not.toBeInTheDocument();
@@ -829,7 +912,7 @@ describe('FileExplorer', () => {
         ],
       } as never,
     });
-    fireEvent.mouseEnter(screen.getByRole('button', { name: '同步 Manifest' }));
+    fireEvent.click(screen.getByRole('button', { name: '同步 Manifest' }));
     const cleanup = await screen.findByRole('button', { name: '清理空副本提示' });
     expect(cleanup).toBeEnabled();
     expect(
@@ -857,7 +940,7 @@ describe('FileExplorer', () => {
     );
     renderExplorer({ onSyncSharedFileTree });
 
-    fireEvent.mouseEnter(screen.getByRole('button', { name: '同步 Manifest' }));
+    fireEvent.click(screen.getByRole('button', { name: '同步 Manifest' }));
     fireEvent.click(await screen.findByText('合并同步'));
 
     await waitFor(() => {

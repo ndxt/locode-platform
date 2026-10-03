@@ -1,4 +1,4 @@
-﻿﻿import {
+﻿import {
   defineEditorPlugin,
   type EditorPluginManifest,
   type InspectorTabRenderContext,
@@ -13,7 +13,6 @@ import { FlowPropsPanel } from './components/FlowPropsPanel';
 import { InstanceProgressPanel } from './instance/InstanceProgressPanel';
 import { FlowLogsPanel } from './components/FlowLogsPanel';
 import { FlowLogicPanel } from './components/FlowLogicPanel';
-import { FlowManagementPanel } from './components/FlowManagementPanel';
 import { FlowParamsPanel } from './components/FlowParamsPanel';
 import { FlowNodePanel } from './flow/FlowNodePanel';
 import { FlowCatalogsPanel } from './components/FlowCatalogsPanel';
@@ -57,28 +56,6 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
     id: 'shenbi.plugin.workflow',
     name: '流程管理',
     contributes: {
-      activityBarItems: [
-        {
-          id: 'workflow',
-          label: '流程管理',
-          icon: Network,
-          order: 40,
-          hidden: true,
-          section: 'main',
-          target: { type: 'panel', panelId: 'workflow' },
-          // 不声明 relatedFileTypes / relatedViewIds：流程文件标签与流程实例
-          // 列表/实例图激活时，活动栏应保持原位（如「文件」）或回落到「文件」，
-          // 不要切到本隐藏项
-        },
-      ],
-      primaryPanels: [
-        {
-          id: 'workflow',
-          label: '流程管理',
-          order: 6,
-          render: (context) => <FlowManagementPanel context={context} />,
-        },
-      ],
       workbenchViews: [
         {
           id: 'workflow.instances',

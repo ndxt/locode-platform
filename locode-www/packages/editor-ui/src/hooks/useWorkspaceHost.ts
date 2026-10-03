@@ -1850,7 +1850,7 @@ export function useWorkspaceHost({
         };
         const createViaTableDesignDocument = () => {
           // In locode mode the shell registers a dedicated database-design creation
-          // flow (mirrors DatabaseSidebarPanel.handleCreateTableDesignDocument):
+          // flow:
           // it creates the table-design document itself, so skip fs.createFile and
           // the automatic tab.open here.
           if (!hasHostCommand('locode.database.createTableDesignDocument')) {

@@ -60,10 +60,10 @@ describe('host-command-registry', () => {
     const commands = createHostCommandRegistry(createOptions({ openPrimaryPanel }));
     const command = commands.find((item) => item.id === 'workbench.openPrimaryPanel');
 
-    const result = command?.execute({ panelId: 'workflow' });
+    const result = command?.execute({ panelId: 'issues' });
 
-    expect(result).toEqual({ opened: true, panelId: 'workflow' });
-    expect(openPrimaryPanel).toHaveBeenCalledWith('workflow');
+    expect(result).toEqual({ opened: true, panelId: 'issues' });
+    expect(openPrimaryPanel).toHaveBeenCalledWith('issues');
   });
 
   it('workbench.openAuxiliaryPanel opens a named panel without toggling it', () => {

@@ -96,9 +96,9 @@ describe('DatabaseResourceEditorHost', () => {
   it('resolves with saved=false when no host is mounted', async () => {
     const { context } = createPluginContext(vi.fn());
 
-    await expect(
-      requestDatabaseResourceEditor(context, { mode: 'create' }),
-    ).resolves.toEqual({ saved: false });
+    await expect(requestDatabaseResourceEditor(context, { mode: 'create' })).resolves.toEqual({
+      saved: false,
+    });
   });
 
   it('resolves with saved=false for invalid payloads', async () => {
@@ -111,6 +111,165 @@ describe('DatabaseResourceEditorHost', () => {
     await expect(requestDatabaseResourceEditor(context, null)).resolves.toEqual({
       saved: false,
     });
+  });
+
+  it('cancels the request when its workspace unmounts and ignores late detail reads', async () => {
+    let resolveDetail!: (detail: unknown) => void;
+    const detailPromise = new Promise((resolve) => {
+      resolveDetail = resolve;
+    });
+    const { context } = createPluginContext(vi.fn(() => detailPromise));
+    const { unmount } = render(<DatabaseResourceEditorHost />);
+    let resultPromise!: Promise<unknown>;
+    act(() => {
+      resultPromise = requestDatabaseResourceEditor(context, { mode: 'edit', resourceId: 'old' });
+    });
+
+    unmount();
+    await expect(resultPromise).resolves.toEqual({ saved: false });
+    await act(async () => {
+      resolveDetail({ serviceId: 'old', serviceName: '旧项目数据库' });
+    });
+
+    expect(screen.queryByTestId('resource-editor-modal')).not.toBeInTheDocument();
+    await expect(requestDatabaseResourceEditor(context, { mode: 'create' })).resolves.toEqual({
+      saved: false,
+    });
+  });
+
+  it('does not open a created resource in a workspace that has already unmounted', async () => {
+    let resolveCreate!: (resource: unknown) => void;
+    const createPromise = new Promise((resolve) => {
+      resolveCreate = resolve;
+    });
+    const execute = vi.fn((id: string) =>
+      id === 'locode.database.createResource' ? createPromise : Promise.resolve(undefined),
+    );
+    const { context, notifications } = createPluginContext(execute);
+    const { unmount } = render(<DatabaseResourceEditorHost />);
+    let resultPromise!: Promise<unknown>;
+    act(() => {
+      resultPromise = requestDatabaseResourceEditor(context, { mode: 'create' });
+    });
+    await screen.findByTestId('resource-editor-modal');
+    const onSubmit = modalPropsRef.current?.onSubmit as (
+      input: DatabaseResourceCreateInput,
+    ) => Promise<void>;
+    let submission!: Promise<void>;
+    act(() => {
+      submission = onSubmit(CREATE_INPUT);
+    });
+
+    unmount();
+    await expect(resultPromise).resolves.toEqual({ saved: false });
+    await act(async () => {
+      resolveCreate({ serviceId: 'created-old', serviceName: '旧项目数据库' });
+      await submission;
+    });
+
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(notifications.success).not.toHaveBeenCalled();
+  });
+
+  it('ignores a draft refresh that finishes after the connection editor workspace unmounts', async () => {
+    const resource = { serviceId: 'old-resource', serviceName: '旧项目数据库' };
+    const document = {
+      ...createEmptyDatabaseDocument(resource.serviceName, 'mysql'),
+      locodeResource: { ...resource, applicationId: 'old-app' },
+    };
+    useDatabaseErStore.getState().setDocument('old-file', document);
+    useDatabaseErStore.getState().setActiveDatabaseId('old-file');
+    let resolveDraft!: (draft: unknown) => void;
+    const draftPromise = new Promise((resolve) => {
+      resolveDraft = resolve;
+    });
+    const execute = vi.fn(async (id: string) => {
+      if (id === 'locode.database.getResourceDetail' || id === 'locode.database.updateResource')
+        return resource;
+      if (id === 'locode.database.openResourceDraft') return draftPromise;
+      return undefined;
+    });
+    const { context } = createPluginContext(execute);
+    const { unmount } = render(<DatabaseResourceEditorHost />);
+    let resultPromise!: Promise<unknown>;
+    act(() => {
+      resultPromise = requestDatabaseResourceEditor(context, {
+        mode: 'edit',
+        resourceId: resource.serviceId,
+      });
+    });
+    await screen.findByTestId('resource-editor-modal');
+    const onSubmit = modalPropsRef.current?.onSubmit as (
+      input: DatabaseResourceCreateInput,
+    ) => Promise<void>;
+    let submission!: Promise<void>;
+    act(() => {
+      submission = onSubmit(CREATE_INPUT);
+    });
+    await waitFor(() => {
+      expect(execute).toHaveBeenCalledWith('locode.database.openResourceDraft', expect.anything());
+    });
+
+    unmount();
+    await expect(resultPromise).resolves.toEqual({ saved: false });
+    useDatabaseErStore.setState({ activeDatabaseId: 'new-file', documentsByFileId: {} });
+    await act(async () => {
+      resolveDraft({ resource, fileId: 'old-file', document });
+      await submission;
+    });
+
+    expect(useDatabaseErStore.getState().activeDatabaseId).toBe('new-file');
+    expect(useDatabaseErStore.getState().documentsByFileId).toEqual({});
+    expect(execute).not.toHaveBeenCalledWith('locode.database.enqueueDiffScan', expect.anything());
+  });
+
+  it('hides the previous modal while a superseding edit request loads its own detail', async () => {
+    let resolveDetail!: (detail: unknown) => void;
+    const detailPromise = new Promise((resolve) => {
+      resolveDetail = resolve;
+    });
+    const execute = vi.fn(() => detailPromise);
+    const { context } = createPluginContext(execute);
+    render(<DatabaseResourceEditorHost />);
+    let firstPromise!: Promise<unknown>;
+    act(() => {
+      firstPromise = requestDatabaseResourceEditor(context, { mode: 'create' });
+    });
+    await screen.findByTestId('resource-editor-modal');
+    const staleSubmit = modalPropsRef.current?.onSubmit as (
+      input: DatabaseResourceCreateInput,
+    ) => Promise<void>;
+
+    let nextPromise!: Promise<unknown>;
+    act(() => {
+      nextPromise = requestDatabaseResourceEditor(context, { mode: 'edit', resourceId: 'next' });
+    });
+    await expect(firstPromise).resolves.toEqual({ saved: false });
+    expect(screen.queryByTestId('resource-editor-modal')).not.toBeInTheDocument();
+    await act(async () => {
+      await staleSubmit(CREATE_INPUT);
+    });
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(execute).toHaveBeenCalledWith('locode.database.getResourceDetail', {
+      resourceId: 'next',
+    });
+
+    await act(async () => {
+      resolveDetail({ serviceId: 'next', serviceName: '下一个数据库' });
+    });
+    await screen.findByTestId('resource-editor-modal');
+    expect(modalPropsRef.current?.initialResource).toEqual({
+      serviceId: 'next',
+      serviceName: '下一个数据库',
+    });
+    await act(async () => {
+      await staleSubmit(CREATE_INPUT);
+    });
+    expect(execute).toHaveBeenCalledTimes(1);
+    act(() => {
+      (modalPropsRef.current?.onCancel as () => void)();
+    });
+    await expect(nextPromise).resolves.toEqual({ saved: false });
   });
 
   it('create flow: creates the resource, opens its draft into the store, and refreshes the tree', async () => {
@@ -351,9 +510,6 @@ describe('DatabaseResourceEditorHost', () => {
       await onTestConnection?.(CREATE_INPUT);
     });
 
-    expect(execute).toHaveBeenCalledWith(
-      'locode.database.testResourceConnection',
-      CREATE_INPUT,
-    );
+    expect(execute).toHaveBeenCalledWith('locode.database.testResourceConnection', CREATE_INPUT);
   });
 });

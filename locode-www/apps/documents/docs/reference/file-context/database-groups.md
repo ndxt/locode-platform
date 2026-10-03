@@ -2,8 +2,6 @@
 
 数据库文件的 `分组` 标签展示 ER 图分组面板。
 
-![数据库分组入口](/screenshots/data-permission/database-sidebar.png)
-
 ## 对应能力
 
 - 管理 ER 画布中的逻辑分组。

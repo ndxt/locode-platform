@@ -105,9 +105,7 @@ describe('DatabaseResourceCreateModal', () => {
     ).toBeGreaterThanOrEqual(2);
     expect(screen.getByText('PostgreSQL')).toBeInTheDocument();
     for (const label of ['达梦 DM', '人大金仓 Kingbase', 'ClickHouse']) {
-      expect(
-        getDatabaseTypeOption(label).querySelector('img.database-sidebar__database-glyph'),
-      ).not.toBeNull();
+      expect(getDatabaseTypeOption(label).querySelector('img.database-brand-glyph')).not.toBeNull();
     }
 
     fireEvent.click(await screen.findByText('Oracle'));
@@ -127,8 +125,8 @@ describe('DatabaseResourceCreateModal', () => {
       </>,
     );
 
-    expect(document.body.querySelectorAll('img.database-sidebar__database-glyph')).toHaveLength(6);
-    expect(document.body.querySelector('svg.database-sidebar__database-glyph')).toBeNull();
+    expect(document.body.querySelectorAll('img.database-brand-glyph')).toHaveLength(6);
+    expect(document.body.querySelector('svg.database-brand-glyph')).toBeNull();
   });
 
   it('renders type-specific structured fields and keeps unsupported types in jdbc-only mode', async () => {

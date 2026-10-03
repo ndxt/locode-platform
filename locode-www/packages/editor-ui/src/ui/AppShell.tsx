@@ -4644,9 +4644,7 @@ export function AppShell({
               <div
                 className={`flex-1 min-h-0 bg-bg-sidebar border-r border-border-ide flex flex-col ${activePrimaryPanel?.allowOverflow ? 'overflow-visible' : 'overflow-hidden'}`}
               >
-                {activePrimaryPanel &&
-                activePrimaryPanel.id !== 'files' &&
-                activePrimaryPanel.id !== 'workflow' ? (
+                {activePrimaryPanel && activePrimaryPanel.id !== 'files' ? (
                   <div className="h-9 shrink-0 flex items-center px-3 border-b border-border-ide bg-bg-panel text-[11px] font-semibold uppercase tracking-wide text-text-secondary">
                     {activePrimaryPanel.label}
                   </div>

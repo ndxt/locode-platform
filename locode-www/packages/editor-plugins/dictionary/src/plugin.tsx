@@ -22,7 +22,6 @@ const dictionaryPlugin = defineEditorPlugin({
         icon: BookText,
         section: 'main',
         target: { type: 'panel', panelId: 'dictionary' },
-        relatedFileTypes: ['dict', 'db', 'menu'],
         relatedViewIds: [
           'dictionary.resources',
           'permission.menu',

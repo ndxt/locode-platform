@@ -105,7 +105,6 @@ const operationSidebar: DefaultTheme.SidebarItem[] = [
         collapsed: true,
         items: [
           { text: '总览', link: '/guide/database-modeling' },
-          { text: '数据库入口', link: '/reference/activity-bar/database' },
           { text: '分组面板', link: '/reference/file-context/database-groups' },
         ],
       },

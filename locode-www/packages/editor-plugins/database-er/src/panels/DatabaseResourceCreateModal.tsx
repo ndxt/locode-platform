@@ -23,6 +23,7 @@ import {
   type DatabaseResourceWizardFormValues,
 } from './database-resource-wizard';
 import type { DatabaseResourceDetail } from '../types';
+import '../styles/er.css';
 
 type DatabaseResourceModalInitialResource = Pick<
   DatabaseResourceDetail,

@@ -212,7 +212,7 @@ export function DatabaseGroupPanel({ context }: DatabaseGroupPanelProps) {
           </div>
           <button
             type="button"
-            className="database-sidebar__icon-button"
+            className="database-group-panel__icon-button"
             title="新增分组"
             disabled={!canUpdateDocument || isSaving}
             onClick={() => {

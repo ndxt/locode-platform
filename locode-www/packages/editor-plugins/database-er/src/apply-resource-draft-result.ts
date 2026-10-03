@@ -10,7 +10,7 @@ export interface ApplyResourceDraftResultOptions {
   activate?: boolean;
   /**
    * Prefix for the compare debug source label. Defaults to
-   * `sidebar.openResourceDraft` to preserve the historical behavior.
+   * `database.openResourceDraft`.
    */
   debugSourcePrefix?: string;
 }
@@ -53,7 +53,7 @@ export function applyResourceDraftResultToStore(
         physicalDrift: result.schemaBundle.physicalDrift,
         scannedAt: result.schemaBundle.scannedAt,
         debugDifferences: true,
-        debugSource: `${options?.debugSourcePrefix ?? 'sidebar.openResourceDraft'}:${
+        debugSource: `${options?.debugSourcePrefix ?? 'database.openResourceDraft'}:${
           result.schemaBundleSource ?? 'unknown'
         }`,
       }),
@@ -71,6 +71,8 @@ export function applyResourceDraftResultToStore(
 
 export interface RefreshLocodeResourceDraftOptions {
   execute: (commandId: string, payload?: unknown) => unknown | Promise<unknown>;
+  /** Whether the editor request still belongs to the active workspace. */
+  isActive: () => boolean;
   /** Resource summary merged with the latest update result. */
   resource: DatabaseResourceSummary;
   debugSourcePrefix?: string;
@@ -85,13 +87,16 @@ export interface RefreshLocodeResourceDraftOptions {
 export async function refreshLocodeResourceDraftAfterResourceUpdate(
   options: RefreshLocodeResourceDraftOptions,
 ): Promise<void> {
+  if (!options.isActive()) {
+    return;
+  }
   const refreshedDraft = (await options.execute('locode.database.openResourceDraft', {
     resource: options.resource,
     openTab: false,
     refreshSchemaBundle: true,
   })) as DatabaseResourceDraftOpenResult | undefined;
 
-  if (!refreshedDraft) {
+  if (!options.isActive() || !refreshedDraft) {
     return;
   }
 

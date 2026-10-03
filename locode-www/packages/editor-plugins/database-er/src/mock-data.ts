@@ -50,12 +50,6 @@ function createMockResource(
   };
 }
 
-export function createMockDatabaseResources(): MockDatabaseResource[] {
-  return MOCK_DATABASE_PRESETS.map((preset) =>
-    createMockResource(preset.key, preset.name, preset.type),
-  );
-}
-
 function normalizeMockName(value: string) {
   return value
     .trim()

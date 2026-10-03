@@ -313,11 +313,6 @@ function createWorkspaceCommandPlugin(context: PreviewPluginFactoryContext) {
                   target: focusTarget,
                 });
               }
-              if (fileType === 'flow' && shouldReveal) {
-                await pluginContext.commands?.execute?.('workbench.openPrimaryPanel', {
-                  panelId: 'workflow',
-                });
-              }
               return { opened: true, fileId: node.id, fileType };
             }
             return { opened: false, fileId: node.id, fileType, reason: 'unsupported-file-type' };

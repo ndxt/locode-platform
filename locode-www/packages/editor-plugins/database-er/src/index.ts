@@ -1,6 +1,4 @@
 export { databaseErPlugin, createDatabaseErPlugin } from './plugin';
-export { DatabaseSidebarPanel } from './panels/DatabaseSidebarPanel';
-export type { DatabaseSidebarPanelProps } from './panels/DatabaseSidebarPanel';
 export {
   applyResourceDraftResultToStore,
   refreshLocodeResourceDraftAfterResourceUpdate,

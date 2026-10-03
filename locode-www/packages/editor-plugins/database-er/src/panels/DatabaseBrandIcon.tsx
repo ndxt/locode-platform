@@ -57,9 +57,7 @@ function DatabaseBrandGlyph({ kind, label }: { kind: DatabaseBrandIconKind; labe
   const logoSrc = DATABASE_BRAND_LOGOS[kind];
 
   if (logoSrc) {
-    return (
-      <img alt="" aria-hidden="true" className="database-sidebar__database-glyph" src={logoSrc} />
-    );
+    return <img alt="" aria-hidden="true" className="database-brand-glyph" src={logoSrc} />;
   }
 
   return <GenericDatabaseGlyph label={label} />;
@@ -67,12 +65,7 @@ function DatabaseBrandGlyph({ kind, label }: { kind: DatabaseBrandIconKind; labe
 
 function GenericDatabaseGlyph({ label }: { label: string }) {
   return (
-    <svg
-      aria-hidden="true"
-      className="database-sidebar__database-glyph"
-      focusable="false"
-      viewBox="0 0 24 24"
-    >
+    <svg aria-hidden="true" className="database-brand-glyph" focusable="false" viewBox="0 0 24 24">
       <title>{label}</title>
       <path
         d="M5.5 7.5c0-1.4 2.9-2.5 6.5-2.5s6.5 1.1 6.5 2.5v9c0 1.4-2.9 2.5-6.5 2.5s-6.5-1.1-6.5-2.5v-9Z"

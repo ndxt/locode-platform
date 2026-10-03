@@ -357,6 +357,12 @@ interface DirectoryPickerOption {
 type FileExplorerFilterType = 'all' | (string & {});
 type FileExplorerSortBy = 'name' | 'type' | 'updatedAt';
 
+const SORT_FIELDS: { key: FileExplorerSortBy; labelKey: string; labelZh: string }[] = [
+  { key: 'name', labelKey: 'sort.name', labelZh: '文件名' },
+  { key: 'type', labelKey: 'sort.type', labelZh: '类型' },
+  { key: 'updatedAt', labelKey: 'sort.time', labelZh: '修改时间' },
+];
+
 // ─── File type definitions ───────────────────────────────────────────────────
 // All file-type menu/filter/icon metadata now lives in explorer-type-registry.ts.
 
@@ -416,16 +422,20 @@ function MenuItemBtn({
   onClick,
   danger,
   disabled,
+  checked,
 }: {
   children: React.ReactNode;
   onClick?: () => void;
   danger?: boolean;
   disabled?: boolean | undefined;
+  checked?: boolean | undefined;
 }) {
   const [hover, setHover] = useState(false);
   return (
     <button
       type="button"
+      role={checked === undefined ? undefined : 'menuitemradio'}
+      aria-checked={checked}
       onClick={onClick}
       disabled={disabled}
       onMouseEnter={() => setHover(true)}
@@ -525,17 +535,13 @@ function FileTypeDropdown({
   );
 }
 
-// ─── Filter & Sort dropdown ───────────────────────────────────────────────────
+// ─── View filter dropdown ─────────────────────────────────────────────────────
 
-function FilterSortDropdown({
+function FilterDropdown({
   top,
   left,
   filterType,
   setFilterType,
-  sortBy,
-  setSortBy,
-  sortOrder,
-  setSortOrder,
   visibleFileTypes,
   onClose,
   t,
@@ -544,10 +550,6 @@ function FilterSortDropdown({
   left: number;
   filterType: FileExplorerFilterType;
   setFilterType: (ft: FileExplorerFilterType) => void;
-  sortBy: 'name' | 'type' | 'updatedAt';
-  setSortBy: (sb: 'name' | 'type' | 'updatedAt') => void;
-  sortOrder: 'asc' | 'desc';
-  setSortOrder: (so: 'asc' | 'desc') => void;
   visibleFileTypes?: ReadonlySet<FileExplorerFilterType> | undefined;
   onClose: () => void;
   t: (key: string, _def: string) => string;
@@ -624,73 +626,90 @@ function FilterSortDropdown({
           </MenuItemBtn>
         ),
       )}
-      <div style={{ margin: '4px 4px', height: 1, background: 'var(--border-ide)' }} />
+    </div>
+  );
+}
 
+function SortDropdown({
+  top,
+  left,
+  sortBy,
+  sortOrder,
+  onSelect,
+  onClose,
+  triggerRef,
+  t,
+}: {
+  top: number;
+  left: number;
+  sortBy: FileExplorerSortBy;
+  sortOrder: 'asc' | 'desc';
+  onSelect: (field: FileExplorerSortBy) => void;
+  onClose: () => void;
+  triggerRef: React.RefObject<HTMLButtonElement | null>;
+  t: (key: string, fallback: string) => string;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const handleClick = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (!ref.current?.contains(target) && !triggerRef.current?.contains(target)) {
+        onClose();
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    document.addEventListener('mousedown', handleClick);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClick);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [onClose, triggerRef]);
+
+  const DirectionIcon = sortOrder === 'asc' ? ArrowUp : ArrowDown;
+  return (
+    <div
+      ref={ref}
+      role="menu"
+      aria-label={t('sort.field', '文件排序')}
+      style={{
+        position: 'fixed',
+        zIndex: 50,
+        minWidth: 180,
+        borderRadius: 5,
+        border: '1px solid var(--color-border-ide)',
+        background: 'var(--color-bg-panel)',
+        padding: '4px 0',
+        boxShadow: '0 4px 16px rgba(0,0,0,0.4)',
+        top,
+        left,
+      }}
+    >
+      {SORT_FIELDS.map((field) => (
+        <MenuItemBtn
+          key={field.key}
+          checked={sortBy === field.key}
+          onClick={() => onSelect(field.key)}
+        >
+          <span style={{ width: 14 }}>
+            {sortBy === field.key && <Check size={14} color="var(--color-primary)" />}
+          </span>
+          <span>{t(field.labelKey, field.labelZh)}</span>
+          {sortBy === field.key && (
+            <span style={{ display: 'flex', alignItems: 'center', gap: 2, marginLeft: 'auto' }}>
+              <DirectionIcon size={14} />
+              {sortOrder === 'asc' ? t('sort.asc', '升序') : t('sort.desc', '降序')}
+            </span>
+          )}
+        </MenuItemBtn>
+      ))}
       <div
-        style={{
-          padding: '4px 12px',
-          fontSize: 10,
-          fontWeight: 600,
-          color: 'var(--text-secondary)',
-          textTransform: 'uppercase',
-          letterSpacing: '0.05em',
-        }}
+        style={{ padding: '4px 12px', maxWidth: 200, fontSize: 10, color: 'var(--text-secondary)' }}
       >
-        {t('sort.field', '文件排序')}
+        {t('sort.hint', '选择新字段升序排列，再次选择当前字段切换升降序。')}
       </div>
-      <MenuItemBtn
-        onClick={() => {
-          setSortBy('name');
-        }}
-      >
-        <span style={{ width: 14 }}>
-          {sortBy === 'name' && <Check size={14} color="var(--color-primary)" />}
-        </span>
-        <span>{t('sort.name', '文件名')}</span>
-      </MenuItemBtn>
-      <MenuItemBtn
-        onClick={() => {
-          setSortBy('type');
-        }}
-      >
-        <span style={{ width: 14 }}>
-          {sortBy === 'type' && <Check size={14} color="var(--color-primary)" />}
-        </span>
-        <span>{t('sort.type', '类型')}</span>
-      </MenuItemBtn>
-      <MenuItemBtn
-        onClick={() => {
-          setSortBy('updatedAt');
-        }}
-      >
-        <span style={{ width: 14 }}>
-          {sortBy === 'updatedAt' && <Check size={14} color="var(--color-primary)" />}
-        </span>
-        <span>{t('sort.time', '修改时间')}</span>
-      </MenuItemBtn>
-
-      <div style={{ margin: '4px 4px', height: 1, background: 'var(--border-ide)' }} />
-
-      <MenuItemBtn
-        onClick={() => {
-          setSortOrder('asc');
-        }}
-      >
-        <span style={{ width: 14 }}>
-          {sortOrder === 'asc' && <Check size={14} color="var(--color-primary)" />}
-        </span>
-        <span>{t('sort.changeDesc', '升序排列')}</span>
-      </MenuItemBtn>
-      <MenuItemBtn
-        onClick={() => {
-          setSortOrder('desc');
-        }}
-      >
-        <span style={{ width: 14 }}>
-          {sortOrder === 'desc' && <Check size={14} color="var(--color-primary)" />}
-        </span>
-        <span>{t('sort.changeAsc', '降序排列')}</span>
-      </MenuItemBtn>
     </div>
   );
 }
@@ -716,8 +735,7 @@ function SharedFileTreeSyncDropdown({
   onRecoverFiles,
   onViewLocalConflict,
   onClose,
-  onMouseEnter,
-  onMouseLeave,
+  triggerRef,
   t,
 }: {
   tree: FSTreeNode[];
@@ -740,8 +758,7 @@ function SharedFileTreeSyncDropdown({
   onRecoverFiles: () => void;
   onViewLocalConflict?: ((conflictId: string) => void) | undefined;
   onClose: () => void;
-  onMouseEnter?: React.MouseEventHandler<HTMLDivElement> | undefined;
-  onMouseLeave?: React.MouseEventHandler<HTMLDivElement> | undefined;
+  triggerRef: React.RefObject<HTMLButtonElement | null>;
   t: (key: string, _def: string, values?: Record<string, string | number>) => string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -750,18 +767,28 @@ function SharedFileTreeSyncDropdown({
 
   useEffect(() => {
     const handleClick = (e: MouseEvent) => {
-      if (!conflictsBusy && ref.current && !ref.current.contains(e.target as Node)) {
+      if (
+        !conflictsBusy &&
+        ref.current &&
+        !ref.current.contains(e.target as Node) &&
+        !triggerRef.current?.contains(e.target as Node)
+      ) {
         onClose();
       }
     };
-    const raf = requestAnimationFrame(() => {
-      document.addEventListener('mousedown', handleClick);
-    });
-    return () => {
-      cancelAnimationFrame(raf);
-      document.removeEventListener('mousedown', handleClick);
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !conflictsBusy) {
+        onClose();
+        triggerRef.current?.focus();
+      }
     };
-  }, [onClose, conflictsBusy]);
+    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('mousedown', handleClick);
+    return () => {
+      document.removeEventListener('mousedown', handleClick);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [onClose, conflictsBusy, triggerRef]);
 
   const items: Array<{
     mode: SharedFileTreeSyncMode;
@@ -853,8 +880,6 @@ function SharedFileTreeSyncDropdown({
   return (
     <div
       ref={ref}
-      onMouseEnter={onMouseEnter}
-      onMouseLeave={onMouseLeave}
       style={{
         position: 'fixed',
         zIndex: 50,
@@ -1135,7 +1160,7 @@ function SharedFileTreeSyncDropdown({
           )
         ) : (
           <div style={{ marginTop: 6, fontSize: 12, color: 'var(--color-text-secondary)' }}>
-            {t('sync.diffUnavailable', '移动到按钮上时读取差异')}
+            {t('sync.diffUnavailable', '暂无差异检查结果')}
           </div>
         )}
       </div>
@@ -2018,41 +2043,31 @@ function ToolbarBtn({
   icon: Icon,
   title,
   onClick,
-  onFocus,
-  onBlur,
-  onMouseEnter,
-  onMouseLeave,
   disabled,
   isActive,
   badge,
+  buttonRef,
+  expanded,
 }: {
   icon: LucideIcon;
   title: string;
   onClick?: React.MouseEventHandler<HTMLButtonElement> | undefined;
-  onFocus?: React.FocusEventHandler<HTMLButtonElement> | undefined;
-  onBlur?: React.FocusEventHandler<HTMLButtonElement> | undefined;
-  onMouseEnter?: React.MouseEventHandler<HTMLButtonElement> | undefined;
-  onMouseLeave?: React.MouseEventHandler<HTMLButtonElement> | undefined;
   disabled?: boolean | undefined;
   isActive?: boolean | undefined;
   badge?: number | undefined;
+  buttonRef?: React.Ref<HTMLButtonElement> | undefined;
+  expanded?: boolean | undefined;
 }) {
   const [hover, setHover] = useState(false);
   return (
     <TooltipButton
+      ref={buttonRef}
       label={title}
+      aria-expanded={expanded}
       onClick={onClick}
       disabled={disabled}
-      onFocus={onFocus}
-      onBlur={onBlur}
-      onMouseEnter={(event) => {
-        setHover(true);
-        onMouseEnter?.(event);
-      }}
-      onMouseLeave={(event) => {
-        setHover(false);
-        onMouseLeave?.(event);
-      }}
+      onMouseEnter={() => setHover(true)}
+      onMouseLeave={() => setHover(false)}
       className={`
         relative flex h-[22px] w-[22px] items-center justify-center rounded border-0 transition-all
         ${isActive && !disabled ? 'bg-[var(--color-hover-bg)] text-[var(--color-primary)]' : ''}
@@ -2589,6 +2604,11 @@ export function FileExplorer({
     top: number;
     left: number;
   } | null>(null);
+  const [sortDropdownOpen, setSortDropdownOpen] = useState<{
+    top: number;
+    left: number;
+  } | null>(null);
+  const sortDropdownTriggerRef = useRef<HTMLButtonElement>(null);
   const [syncDropdownOpen, setSyncDropdownOpen] = useState<{
     top: number;
     left: number;
@@ -2603,7 +2623,7 @@ export function FileExplorer({
     setRecoveryDialogWorkspace(null);
     setLocalConflictDialog(undefined);
   }, [recoveryWorkspaceId]);
-  const syncDropdownCloseTimerRef = useRef<number | undefined>(undefined);
+  const syncDropdownTriggerRef = useRef<HTMLButtonElement>(null);
   const syncInspectionPromiseRef = useRef<Promise<
     SharedFileTreeInspectionResult | undefined
   > | null>(null);
@@ -3845,23 +3865,6 @@ export function FileExplorer({
 
   const showRootCreateInput = creating && creating.parentId === null;
 
-  const keepSyncDropdownOpen = useCallback(() => {
-    clearTimeout(syncDropdownCloseTimerRef.current);
-  }, []);
-
-  const scheduleCloseSyncDropdown = useCallback(() => {
-    clearTimeout(syncDropdownCloseTimerRef.current);
-    // Keep the management panel open while selecting or confirming batches.
-    // It closes explicitly or on an outside click, not on pointer movement.
-  }, []);
-
-  useEffect(
-    () => () => {
-      clearTimeout(syncDropdownCloseTimerRef.current);
-    },
-    [],
-  );
-
   const requestSharedFileTreeInspection = useCallback(() => {
     if (!onInspectSharedFileTree || syncInspectionPromiseRef.current) {
       return;
@@ -3880,21 +3883,20 @@ export function FileExplorer({
     syncInspectionPromiseRef.current = promise;
   }, [onInspectSharedFileTree, sharedFileTreeInspection?.inspectedAt]);
 
-  const openSyncDropdownFromButton = useCallback(
+  const toggleSyncDropdownFromButton = useCallback(
     (button: HTMLButtonElement) => {
-      keepSyncDropdownOpen();
+      if (syncDropdownOpen) {
+        setSyncDropdownOpen(null);
+        return;
+      }
       const rect = button.getBoundingClientRect();
+      setFilterDropdownOpen(null);
+      setSortDropdownOpen(null);
       setSyncDropdownOpen({ top: rect.bottom + 4, left: rect.left });
-      if (syncDropdownOpen) return;
       requestSharedFileTreeInspection();
       void onRefreshWorkspaceSync?.().catch(() => undefined);
     },
-    [
-      keepSyncDropdownOpen,
-      onRefreshWorkspaceSync,
-      requestSharedFileTreeInspection,
-      syncDropdownOpen,
-    ],
+    [onRefreshWorkspaceSync, requestSharedFileTreeInspection, syncDropdownOpen],
   );
 
   const workspaceSyncBadge = workspaceSyncDetails
@@ -4013,11 +4015,11 @@ export function FileExplorer({
                   title={t('toolbar.syncManifest')}
                   disabled={syncingSharedFileTree}
                   badge={workspaceSyncBadge}
-                  onFocus={(e) => openSyncDropdownFromButton(e.currentTarget)}
-                  onMouseEnter={(e) => openSyncDropdownFromButton(e.currentTarget)}
-                  onMouseLeave={scheduleCloseSyncDropdown}
+                  buttonRef={syncDropdownTriggerRef}
+                  expanded={Boolean(syncDropdownOpen)}
+                  isActive={Boolean(syncDropdownOpen)}
                   onClick={(e) => {
-                    openSyncDropdownFromButton(e.currentTarget);
+                    toggleSyncDropdownFromButton(e.currentTarget);
                   }}
                 />
               ) : null}
@@ -4049,6 +4051,8 @@ export function FileExplorer({
                 const rect = (
                   e as React.MouseEvent<HTMLButtonElement>
                 ).currentTarget.getBoundingClientRect();
+                setSortDropdownOpen(null);
+                setSyncDropdownOpen(null);
                 setFilterDropdownOpen({ top: rect.bottom + 4, left: rect.left });
               }}
             />
@@ -4076,12 +4080,23 @@ export function FileExplorer({
 
           <ToolbarBtn
             icon={sortOrder === 'asc' ? ArrowUp : ArrowDown}
-            title={
-              sortOrder === 'asc'
-                ? t('sort.asc', '当前：升序 (点击切换)')
-                : t('sort.desc', '当前：降序 (点击切换)')
-            }
-            onClick={() => setSortOrder((o) => (o === 'asc' ? 'desc' : 'asc'))}
+            title={t('sort.settings', {
+              field: t(SORT_FIELDS.find((field) => field.key === sortBy)!.labelKey),
+              direction: t(sortOrder === 'asc' ? 'sort.asc' : 'sort.desc'),
+            })}
+            buttonRef={sortDropdownTriggerRef}
+            expanded={Boolean(sortDropdownOpen)}
+            isActive={Boolean(sortDropdownOpen)}
+            onClick={(event) => {
+              if (sortDropdownOpen) {
+                setSortDropdownOpen(null);
+                return;
+              }
+              const rect = event.currentTarget.getBoundingClientRect();
+              setFilterDropdownOpen(null);
+              setSyncDropdownOpen(null);
+              setSortDropdownOpen({ top: rect.bottom + 4, left: rect.left });
+            }}
           />
 
           <div
@@ -4278,12 +4293,8 @@ export function FileExplorer({
                   setLocalConflictDialog({ workspace: recoveryWorkspaceId ?? '', conflictId })
               : undefined
           }
-          onClose={() => {
-            clearTimeout(syncDropdownCloseTimerRef.current);
-            setSyncDropdownOpen(null);
-          }}
-          onMouseEnter={keepSyncDropdownOpen}
-          onMouseLeave={scheduleCloseSyncDropdown}
+          onClose={() => setSyncDropdownOpen(null)}
+          triggerRef={syncDropdownTriggerRef}
           t={(k, def, values) => {
             const r = values ? t(k, values) : t(k);
             if (r !== k) {
@@ -4322,22 +4333,38 @@ export function FileExplorer({
           document.body,
         )}
 
-      {/* ── Filter & Sort dropdown ── */}
+      {/* ── View filter dropdown ── */}
       {filterDropdownOpen && (
-        <FilterSortDropdown
+        <FilterDropdown
           top={filterDropdownOpen.top}
           left={filterDropdownOpen.left}
           filterType={filterType}
           setFilterType={setFilterType}
-          sortBy={sortBy}
-          setSortBy={setSortBy}
-          sortOrder={sortOrder}
-          setSortOrder={setSortOrder}
           visibleFileTypes={visibleFilterTypeSet}
           onClose={() => setFilterDropdownOpen(null)}
           t={(k, def) => {
             const r = t(k);
             return r === k ? def : r;
+          }}
+        />
+      )}
+
+      {/* ── Sort field and direction dropdown ── */}
+      {sortDropdownOpen && (
+        <SortDropdown
+          top={sortDropdownOpen.top}
+          left={sortDropdownOpen.left}
+          sortBy={sortBy}
+          sortOrder={sortOrder}
+          onSelect={(field) => {
+            setSortOrder(field === sortBy ? (sortOrder === 'asc' ? 'desc' : 'asc') : 'asc');
+            setSortBy(field);
+          }}
+          onClose={() => setSortDropdownOpen(null)}
+          triggerRef={sortDropdownTriggerRef}
+          t={(key, fallback) => {
+            const result = t(key);
+            return result === key ? fallback : result;
           }}
         />
       )}

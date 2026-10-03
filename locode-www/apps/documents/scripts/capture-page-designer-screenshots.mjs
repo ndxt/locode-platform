@@ -24,7 +24,6 @@ const screenshotSpecs = {
   projectMenu: { x: 0, y: 0, width: 520, height: 480 },
   activityBar: { x: 0, y: 40, width: 76, height: 760 },
   fileTree: { x: 0, y: 40, width: 390, height: 540 },
-  databaseSidebar: { x: 0, y: 40, width: 320, height: 560 },
   workbenchPanel: { x: 0, y: 40, width: 980, height: 720 },
   auxiliaryPanel: { x: 1130, y: 40, width: 470, height: 920 },
   consolePanel: { x: 540, y: 650, width: 1060, height: 350 },
@@ -840,9 +839,12 @@ async function openFileFromTree(page, folderName, fileName) {
 }
 
 async function openProjectMenu(page) {
-  await page.getByRole('button', { name: /考勤管理系统|文档截图演示项目/ }).first().click({
-    timeout: 30_000,
-  });
+  await page
+    .getByRole('button', { name: /考勤管理系统|文档截图演示项目/ })
+    .first()
+    .click({
+      timeout: 30_000,
+    });
   await stabilize(page);
 }
 
@@ -926,8 +928,7 @@ async function main() {
     });
 
     await runStep(page, 'workflow-panels', async () => {
-      await clickActivity(page, '流程管理');
-      await saveScreenshot(page, 'management-panel', screenshotSpecs.workbenchPanel, 'workflow');
+      await clickActivity(page, '文件');
       await openFileFromTree(page, '请假/加班', '考勤审批流程');
       await clickLeftTab(page, '组件');
       await saveScreenshot(page, 'components-panel', screenshotSpecs.leftPanel, 'workflow');
@@ -1001,29 +1002,38 @@ async function main() {
 
     await runStep(page, 'file-resources', async () => {
       await clickConsoleTab(page, '文件资源');
-      await saveScreenshot(page, 'file-resources', screenshotSpecs.consolePanel, 'project-resources');
+      await saveScreenshot(
+        page,
+        'file-resources',
+        screenshotSpecs.consolePanel,
+        'project-resources',
+      );
     });
 
     await runStep(page, 'dictionary-center', async () => {
       await clickActivity(page, '数据字典');
-      await saveScreenshot(page, 'dictionary-center', screenshotSpecs.workbenchPanel, 'data-permission');
+      await saveScreenshot(
+        page,
+        'dictionary-center',
+        screenshotSpecs.workbenchPanel,
+        'data-permission',
+      );
     });
 
     await runStep(page, 'permission-center', async () => {
       await clickActivity(page, '权限管理');
-      await saveScreenshot(page, 'permission-center', screenshotSpecs.workbenchPanel, 'data-permission');
-    });
-
-    await runStep(page, 'database-sidebar', async () => {
-      await clickActivity(page, '数据库');
-      await saveScreenshot(page, 'database-sidebar', screenshotSpecs.databaseSidebar, 'data-permission');
+      await saveScreenshot(
+        page,
+        'permission-center',
+        screenshotSpecs.workbenchPanel,
+        'data-permission',
+      );
     });
 
     await runStep(page, 'settings-panel', async () => {
       await clickActivity(page, '设置');
       await saveScreenshot(page, 'settings-panel', screenshotSpecs.workbenchPanel, 'ide-shell');
     });
-
   } finally {
     await browser.close();
     if (server) {

@@ -15,6 +15,7 @@ import {
 } from '../persistence/workspace-persistence';
 import type { ComponentContract } from '@shenbi/schema';
 import { createPageCanvasPlugin } from '@shenbi/editor-plugin-page-canvas';
+import { FILE_TYPE_EXTENSIONS } from '@shenbi/editor-core';
 import { usePageDebugStore } from '../store/pageDebugStore';
 import { useDiagnosticStore } from '../store/diagnosticStore';
 import { i18n } from '@shenbi/i18n';
@@ -311,30 +312,7 @@ function createFilesWorkbenchRelatedSyncPlugin() {
             type: 'panel',
             panelId: 'files',
           },
-          relatedFileTypes: ['page', 'mobile', 'api', 'md'],
-        },
-        {
-          id: 'data',
-          label: '数据库',
-          icon: MockIcon,
-          order: 30,
-          target: {
-            type: 'panel',
-            panelId: 'data',
-          },
-          relatedFileTypes: ['db'],
-        },
-        {
-          id: 'workflow',
-          label: '流程管理',
-          icon: MockIcon,
-          order: 6,
-          target: {
-            type: 'panel',
-            panelId: 'workflow',
-          },
-          relatedFileTypes: ['flow'],
-          relatedViewIds: ['workflow.instances', 'workflow.instance'],
+          relatedFileTypes: Object.keys(FILE_TYPE_EXTENSIONS),
         },
         {
           id: 'dict',
@@ -345,7 +323,6 @@ function createFilesWorkbenchRelatedSyncPlugin() {
             type: 'panel',
             panelId: 'dictionary',
           },
-          relatedFileTypes: ['dict'],
           relatedViewIds: [
             'dictionary.dict',
             'dictionary.validation',
@@ -361,7 +338,6 @@ function createFilesWorkbenchRelatedSyncPlugin() {
             type: 'panel',
             panelId: 'permission',
           },
-          relatedFileTypes: ['menu'],
           relatedViewIds: ['permission.menu', 'permission.role', 'permission.grant'],
         },
       ],
@@ -370,16 +346,6 @@ function createFilesWorkbenchRelatedSyncPlugin() {
           id: 'files',
           label: 'Files',
           render: () => <div>Files Panel</div>,
-        },
-        {
-          id: 'data',
-          label: '数据库',
-          render: () => <div>Data Panel</div>,
-        },
-        {
-          id: 'workflow',
-          label: '流程管理',
-          render: () => <div>Workflow Panel</div>,
         },
         {
           id: 'dictionary',
@@ -2313,7 +2279,7 @@ describe('AppShell', () => {
     expect(screen.getByText('Quick Outline Panel')).toBeInTheDocument();
   });
 
-  it('syncs permission, dictionary, and workflow workbench tabs to their activity panels', async () => {
+  it('syncs related workbench tabs and retains Files for workflow instances', async () => {
     const adapter: WorkspacePersistenceAdapter = {
       getJSON: vi.fn().mockResolvedValue(undefined),
       setJSON: vi.fn().mockResolvedValue(undefined),
@@ -2376,8 +2342,8 @@ describe('AppShell', () => {
       {
         tab: workflowTab,
         tabLabel: '流程实例列表',
-        panelLabel: 'Workflow Panel',
-        activityLabel: '流程管理',
+        panelLabel: 'Files Panel',
+        activityLabel: 'Files',
       },
     ];
 
@@ -2385,7 +2351,9 @@ describe('AppShell', () => {
       fireEvent.click(screen.getByText(target.tabLabel));
       expect(onActivateTab).toHaveBeenCalledWith(target.tab.fileId);
       expect(await screen.findByText(target.panelLabel)).toBeInTheDocument();
-      expect(screen.queryByText('Files Panel')).not.toBeInTheDocument();
+      if (target.panelLabel !== 'Files Panel') {
+        expect(screen.queryByText('Files Panel')).not.toBeInTheDocument();
+      }
       const activityBar = document.querySelector('[data-shenbi-shortcut-area="activity-bar"]');
       expect(activityBar).not.toBeNull();
       expect(
@@ -2425,7 +2393,7 @@ describe('AppShell', () => {
     }
   });
 
-  it('syncs file tabs to their related activity panels by file type', async () => {
+  it('uses the shared Files panel for page, API, database, dictionary, flow, menu and markdown tabs', async () => {
     const adapter: WorkspacePersistenceAdapter = {
       getJSON: vi.fn().mockResolvedValue(undefined),
       setJSON: vi.fn().mockResolvedValue(undefined),
@@ -2468,24 +2436,24 @@ describe('AppShell', () => {
     expect(await screen.findByText('Files Panel')).toBeInTheDocument();
     const targets = [
       { tabLabel: 'API 1', fileId: 'api-1', panelLabel: 'Files Panel', activityLabel: 'Files' },
-      { tabLabel: 'DB 1', fileId: 'db-1', panelLabel: 'Data Panel', activityLabel: '数据库' },
+      { tabLabel: 'DB 1', fileId: 'db-1', panelLabel: 'Files Panel', activityLabel: 'Files' },
       {
         tabLabel: 'Dictionary 1',
         fileId: 'dict-1',
-        panelLabel: 'Dictionary Panel',
-        activityLabel: '资源',
+        panelLabel: 'Files Panel',
+        activityLabel: 'Files',
       },
       {
         tabLabel: 'Flow 1',
         fileId: 'flow-1',
-        panelLabel: 'Workflow Panel',
-        activityLabel: '流程管理',
+        panelLabel: 'Files Panel',
+        activityLabel: 'Files',
       },
       {
         tabLabel: 'Menu 1',
         fileId: 'menu-1',
-        panelLabel: 'Permission Panel',
-        activityLabel: '权限管理',
+        panelLabel: 'Files Panel',
+        activityLabel: 'Files',
       },
       { tabLabel: 'README', fileId: 'readme-1', panelLabel: 'Files Panel', activityLabel: 'Files' },
     ];
@@ -2737,7 +2705,7 @@ describe('AppShell', () => {
     ).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('keeps the Files panel when clicking Files activity even if the activated file has another default panel', async () => {
+  it('opens the shared Files panel when clicking Files activity from a standalone workbench', async () => {
     const adapter: WorkspacePersistenceAdapter = {
       getJSON: vi.fn().mockResolvedValue(undefined),
       setJSON: vi.fn().mockResolvedValue(undefined),
@@ -2776,7 +2744,6 @@ describe('AppShell', () => {
 
     expect(activateSpy).toHaveBeenCalledWith('db-1');
     expect(await screen.findByText('Files Panel')).toBeInTheDocument();
-    expect(screen.queryByText('Data Panel')).not.toBeInTheDocument();
     expect(
       within(activityBar as HTMLElement).getByRole('button', { name: 'Files' }),
     ).toHaveAttribute('aria-pressed', 'true');
@@ -2866,7 +2833,7 @@ describe('AppShell', () => {
     expect(screen.queryByText('应用设置')).not.toBeInTheDocument();
   });
 
-  it('restores a related file-type panel after switching back from a standalone workbench tab', async () => {
+  it('restores the shared Files panel for a database file after switching back from a standalone workbench tab', async () => {
     const adapter: WorkspacePersistenceAdapter = {
       getJSON: vi.fn().mockResolvedValue(undefined),
       setJSON: vi.fn().mockResolvedValue(undefined),
@@ -2893,7 +2860,7 @@ describe('AppShell', () => {
     });
 
     fireEvent.click(screen.getByText('DB 1'));
-    expect(await screen.findByText('Data Panel')).toBeInTheDocument();
+    expect(await screen.findByText('Files Panel')).toBeInTheDocument();
     expect(document.querySelector('[data-shenbi-shortcut-area="sidebar"]')).not.toBeNull();
 
     rerender(
@@ -2908,7 +2875,7 @@ describe('AppShell', () => {
       </AppShell>,
     );
 
-    expect(await screen.findByText('Data Panel')).toBeInTheDocument();
+    expect(await screen.findByText('Files Panel')).toBeInTheDocument();
     expect(document.querySelector('[data-shenbi-shortcut-area="sidebar"]')).not.toBeNull();
     expect(screen.queryByText('应用设置')).not.toBeInTheDocument();
   });

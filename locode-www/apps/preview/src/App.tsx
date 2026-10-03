@@ -19,6 +19,7 @@ import {
   type ResourcePublicationTarget,
 } from '../../locode-shell/src/locode/resource-publication';
 import { DocumentsShell } from '@shenbi/editor-plugin-documents';
+import { DatabaseResourceEditorHost } from '@shenbi/editor-plugin-database-er';
 import {
   convertFigmaToPageSchema,
   parseFigmaImportPackage,
@@ -3911,6 +3912,7 @@ function PreviewShellAppContent({
           />
         )}
       </AppShell>
+      <DatabaseResourceEditorHost key={databaseWorkspaceScope} />
       {publicationEnabled ? (
         <ResourcePublicationPanel
           open={publication.open}

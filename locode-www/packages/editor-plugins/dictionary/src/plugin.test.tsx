@@ -27,11 +27,7 @@ describe('createDictionaryPlugin', () => {
     });
     expect(plugin.contributes?.activityBarItems?.[0]?.label).toBe('配置与管理');
     expect(plugin.contributes?.activityBarItems?.[0]?.order).toBe(60);
-    expect(plugin.contributes?.activityBarItems?.[0]?.relatedFileTypes).toEqual([
-      'dict',
-      'db',
-      'menu',
-    ]);
+    expect(plugin.contributes?.activityBarItems?.[0]?.relatedFileTypes).toBeUndefined();
     expect(plugin.contributes?.activityBarItems?.[0]?.relatedViewIds).toEqual([
       'dictionary.resources',
       'permission.menu',

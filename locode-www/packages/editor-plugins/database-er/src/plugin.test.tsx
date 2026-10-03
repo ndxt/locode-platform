@@ -17,14 +17,15 @@ vi.mock('./components/DatabaseResourceEditorHost', async () => {
 });
 
 describe('databaseErPlugin', () => {
-  it('contributes the database primary panel, db file-context panel, and db canvas renderer', () => {
-    expect(databaseErPlugin.contributes?.activityBarItems?.map((item) => item.id)).toEqual(['data']);
-    expect(databaseErPlugin.contributes?.activityBarItems?.[0]?.hidden).toBe(true);
-    expect(databaseErPlugin.contributes?.activityBarItems?.[0]?.order).toBe(50);
-    expect(databaseErPlugin.contributes?.activityBarItems?.[0]?.relatedFileTypes).toBeUndefined();
-    expect(databaseErPlugin.contributes?.primaryPanels?.map((panel) => panel.id)).toEqual(['data']);
-    expect(databaseErPlugin.contributes?.fileContextPanels?.map((panel) => panel.id)).toEqual(['database.groups']);
-    expect(databaseErPlugin.contributes?.canvasRenderers?.map((renderer) => renderer.fileTypes)).toEqual([['db']]);
+  it('contributes database editing and groups while file management remains in Files', () => {
+    expect(databaseErPlugin.contributes?.activityBarItems).toBeUndefined();
+    expect(databaseErPlugin.contributes?.primaryPanels).toBeUndefined();
+    expect(databaseErPlugin.contributes?.fileContextPanels?.map((panel) => panel.id)).toEqual([
+      'database.groups',
+    ]);
+    expect(
+      databaseErPlugin.contributes?.canvasRenderers?.map((renderer) => renderer.fileTypes),
+    ).toEqual([['db']]);
   });
 
   it('registers the global resource editor command', () => {
@@ -34,4 +35,3 @@ describe('databaseErPlugin', () => {
     expect(command?.execute).toBeTypeOf('function');
   });
 });
-

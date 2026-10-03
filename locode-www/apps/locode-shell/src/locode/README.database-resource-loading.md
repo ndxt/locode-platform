@@ -61,7 +61,7 @@
 
 | 层级              | 入口/文件                                                                                                                                                                       | 当前职责                                                       |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| UI 入口           | `DatabaseSidebarPanel`、`ErCanvas`                                                                                                                                              | 打开资源、触发首开 hydration、触发手动 Diff、消费 compare 结果 |
+| UI 入口           | `DatabaseResourceEditorHost`、`ErCanvas`                                                                                                                                        | 打开资源、触发首开 hydration、触发手动 Diff、消费 compare 结果 |
 | host command      | `locode.database.openResourceDraft`、`locode.database.enqueueDiffScan`、`locode.database.readCachedSchemaBundle`、`locode.database.readTableData`、`locode.database.syncTables` | 隔离 UI 与后端调用                                             |
 | host 编排         | `database-resource-host.ts`                                                                                                                                                     | 资源解析、隐藏 `.db` 草稿复用、缓存、后台任务、去重            |
 | adapter / request | `database-resources.ts`                                                                                                                                                         | 发真实请求、归一化三层快照、计算 `physicalDrift`               |
@@ -75,7 +75,7 @@
 
 ```mermaid
 sequenceDiagram
-  participant UI as DatabaseSidebarPanel / ErCanvas
+  participant UI as DatabaseResourceEditorHost / ErCanvas
   participant Host as openResourceDraft
   participant Draft as 内部.db草稿
   participant API as database-resources

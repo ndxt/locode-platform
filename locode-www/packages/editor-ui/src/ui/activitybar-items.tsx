@@ -1,4 +1,4 @@
-import { BugPlay, Database, Package, Search, Map, Network, BookText, Rocket } from 'lucide-react';
+import { BugPlay, Package, Search, Map, BookText, Rocket } from 'lucide-react';
 import { i18n } from '@shenbi/i18n';
 import { mergeContributions, type ActivityBarItemContribution } from '@shenbi/editor-plugin-api';
 
@@ -20,29 +20,11 @@ function createBuiltinActivityItems(): ActivityBarItemContribution[] {
       target: { type: 'action' },
     },
     {
-      id: 'workflow',
-      label: i18n.t('workbench.workflow', { ns: 'editorUi', defaultValue: '流程管理' }),
-      icon: Network,
-      order: 40,
-      hidden: true,
-      section: 'main',
-      target: { type: 'action' },
-    },
-    {
       id: 'search',
       label: i18n.t('workbench.search', { ns: 'editorUi', defaultValue: '搜索' }),
       icon: Search,
       order: 10,
       hidden: true, // 搜索页面尚未实现，先隐藏入口
-      section: 'main',
-      target: { type: 'action' },
-    },
-    {
-      id: 'data',
-      label: i18n.t('workbench.data', { ns: 'editorUi', defaultValue: '数据' }),
-      icon: Database,
-      order: 50,
-      hidden: true,
       section: 'main',
       target: { type: 'action' },
     },

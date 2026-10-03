@@ -4,6 +4,10 @@ The workflow plugin owns definition/instance rendering, editing, history and bac
 It consumes the pure `@shenbi/workflow-layout` engine shared with external MCP and the built-in agent.
 Layout business rules and ELK routing must not be duplicated in this plugin.
 
+Workflow files use the shared Files panel for creation, opening, copying, moving, renaming and
+deletion. The workflow plugin contributes the flow canvas, file context and inspector panels, and
+instance workbench views. Open the instance list from the flow editor's `流程实例` button.
+
 Single-file version restore/import uses the ordinary working document, dirty flag and undo/redo
 history. Its download contains the flow definition; declared variables/stages/roles/organizes are
 excluded. Import and restore ignore incoming context and retain the current flow/module context.
