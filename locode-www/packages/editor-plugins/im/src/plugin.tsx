@@ -26,10 +26,10 @@ export function createImPlugin(context: CreateImPluginContext) {
       activityBarItems: [
         {
           id: 'locode.projectMembers',
-          label: '项目组员',
+          label: '组员交流',
           icon: ProjectMembersIcon,
-          order: 100,
-          section: 'main',
+          order: 0,
+          section: 'bottom',
           target: { type: 'action' },
           onClick: () => {
             void context.commands.executeAppCommand(MEMBER_COMMAND_IDS.openModal);
