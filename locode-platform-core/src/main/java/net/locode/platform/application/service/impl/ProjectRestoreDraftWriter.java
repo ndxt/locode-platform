@@ -122,7 +122,8 @@ public class ProjectRestoreDraftWriter {
             }
             if ("module".equals(key.kind()) && change.decision() == Decision.REMOVE) {
                 String module = key.key().getString("moduleId");
-                if (ModuleInfo.commonModuleId(application.getApplicationId()).equals(module)) throw blocked("COMMON_MODULE_REMOVAL", key);
+                ModuleInfo common = modules.getCommonModule(application.getApplicationId());
+                if (common != null && common.getModuleId().equals(module)) throw blocked("COMMON_MODULE_REMOVAL", key);
                 if (!safe(publishedPages.listObjectsBySql("select * from F_PAGE_DEFINE where MODULE_ID=?" + suffix, new Object[]{module})).isEmpty()
                         || !safe(publishedApis.listObjectsBySql("select * from F_OPT_API_INFO where MODULE_ID=?" + suffix, new Object[]{module})).isEmpty()
                         || !safe(flows.listObjectsBySql("select * from F_FLOW_DEFINE where MODULE_ID=? and FLOW_VERSION>0" + suffix, new Object[]{module})).isEmpty()

@@ -3695,10 +3695,22 @@ test('LocodeArtifactService submits unindexed api drafts through workspace upser
       if (response) return response;
       if (path.endsWith('/app/info/app1'))
         return jsonResponse({ code: 0, data: { generation: '7', applicationId: 'app1' } });
+      if (path.endsWith('/app/module/list/app1'))
+        return jsonResponse({
+          code: 0,
+          data: [
+            {
+              applicationId: 'app1',
+              moduleId: 'native-common',
+              moduleName: '通用模块',
+              moduleType: 'C',
+            },
+          ],
+        });
       return jsonResponse({ code: 0, data: [] });
     },
   });
-  assert.equal((await service.getContext()).defaultModuleIds.api, 'app1_common');
+  assert.equal((await service.getContext()).defaultModuleIds.api, 'native-common');
   const stage = await service.stageArtifacts([{ fileType: 'api', content: apiDoc }]);
   assert.equal(stage.ok, true);
   const result = await service.commitStage(stage.stageId!);
@@ -3706,7 +3718,50 @@ test('LocodeArtifactService submits unindexed api drafts through workspace upser
   assert.equal(writes.length, 1);
   assert.equal(readCommitOperations(writes[0]!.body)[0]!.kind, 'upsert');
   assert.equal(readCommitOperations(writes[0]!.body)[0]!.remoteId, apiDoc.id);
+  assert.equal(readCommitDraft(writes[0]!.body, 'api').moduleId, 'native-common');
   assert.equal(result.committed[0]!.published, false);
+});
+
+test('LocodeArtifactService defaults only to one native C module in the current application', async () => {
+  for (const modules of [
+    [
+      {
+        applicationId: 'app1',
+        moduleId: 'existing-native-C',
+        moduleName: '通用模块',
+        moduleType: 'C',
+      },
+    ],
+    [{ applicationId: 'other', moduleId: 'foreign-C', moduleName: '外部模块', moduleType: 'C' }],
+    [
+      { applicationId: 'app1', moduleId: 'common-one', moduleName: '通用一', moduleType: 'C' },
+      { applicationId: 'app1', moduleId: 'common-two', moduleName: '通用二', moduleType: 'C' },
+    ],
+  ]) {
+    const workspaceBackend = workspaceFixture();
+    const service = new LocodeArtifactService({
+      projectGeneration: '7',
+      applicationId: 'app1',
+      baseUrl: 'https://locode.example',
+      fetchImpl: async (url) => {
+        const resourceState = resourceWriteStateResponse(url, 'app1');
+        if (resourceState) return resourceState;
+        const path = new URL(String(url)).pathname;
+        const workspaceResponse = workspaceBackend(path);
+        if (workspaceResponse) return workspaceResponse;
+        if (path.endsWith('/app/info/app1'))
+          return jsonResponse({ code: 0, data: { generation: '7', applicationId: 'app1' } });
+        if (path.endsWith('/app/module/list/app1')) return jsonResponse({ code: 0, data: modules });
+        return jsonResponse({ code: 0, data: [] });
+      },
+    });
+    assert.equal(
+      (await service.getContext()).defaultModuleIds.api,
+      modules.length === 1 && modules[0]!.applicationId === 'app1'
+        ? modules[0]!.moduleId
+        : undefined,
+    );
+  }
 });
 
 test('LocodeArtifactService stages and saves explicitly confirmed react-page drafts', async () => {

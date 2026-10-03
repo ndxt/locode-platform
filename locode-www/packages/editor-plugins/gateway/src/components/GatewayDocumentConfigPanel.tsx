@@ -223,6 +223,7 @@ export function GatewayDocumentConfigPanel({
     const backend = pluginContext?.backend;
     setModules([enumOption('', '通用模块（默认）')]);
     setCommonModuleId('');
+    setModuleError('');
     if (!backend?.request || !backend.applicationId) return;
     void backend
       .request<unknown>(`/app/module/list/${encodeURIComponent(backend.applicationId)}`)
@@ -230,14 +231,22 @@ export function GatewayDocumentConfigPanel({
         const rows = Array.isArray(payload) ? payload : (payload as { data?: unknown })?.data;
         if (!Array.isArray(rows)) throw new Error('模块清单格式错误');
         if (active) {
-          const common = rows.find(
-            (row) => row.moduleType === 'C' || row.moduleId === `${backend.applicationId}_common`,
+          const currentModules = rows.filter(
+            (row) =>
+              row &&
+              row.applicationId === backend.applicationId &&
+              typeof row.moduleId === 'string' &&
+              row.moduleId.trim() &&
+              typeof row.moduleName === 'string' &&
+              row.moduleName.trim(),
           );
-          const options = rows.map((row) =>
-            enumOption(String(row.moduleId), String(row.moduleName)),
-          );
-          setCommonModuleId(common ? String(common.moduleId) : '');
-          setModules(common ? options : [enumOption('', '通用模块（默认）'), ...options]);
+          if (new Set(currentModules.map((row) => row.moduleId)).size !== currentModules.length)
+            throw new Error('模块身份重复');
+          const common = currentModules.filter((row) => row.moduleType === 'C');
+          if (common.length > 1) throw new Error('当前应用通用模块身份不唯一');
+          const options = currentModules.map((row) => enumOption(row.moduleId, row.moduleName));
+          setCommonModuleId(common[0]?.moduleId ?? '');
+          setModules(common.length === 1 ? options : [enumOption('', '请选择模块'), ...options]);
           setModuleError('');
         }
       })

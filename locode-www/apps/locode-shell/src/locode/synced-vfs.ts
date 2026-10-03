@@ -4950,6 +4950,23 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     if (fileType === 'ontology') {
       const model = isRecord(content) ? content : {};
       const scope = isRecord(model.scope) ? model.scope : {};
+      let moduleId = scope.moduleId;
+      if (!moduleId) {
+        const modules = await this.client.request<unknown>(
+          `/app/module/list/${encodeURIComponent(this.options.applicationId)}`,
+        );
+        if (!Array.isArray(modules)) throw new Error('当前应用模块列表格式不正确');
+        const common = modules.filter(
+          (module) =>
+            isRecord(module) &&
+            module.applicationId === this.options.applicationId &&
+            module.moduleType === 'C' &&
+            typeof module.moduleId === 'string' &&
+            module.moduleId.trim(),
+        );
+        if (common.length !== 1) throw new Error('无法确认当前应用唯一的通用模块');
+        moduleId = common[0]!.moduleId;
+      }
       content = {
         $schema: 'locode.business-ontology/v1',
         ontologyId: 'model',
@@ -4963,7 +4980,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         scope: {
           topUnit: this.options.getTopUnit?.(),
           applicationId: this.options.applicationId,
-          moduleId: scope.moduleId || `${this.options.applicationId}_common`,
+          moduleId,
         },
         'x-ontology-group': '',
       };

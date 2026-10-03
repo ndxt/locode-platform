@@ -689,7 +689,7 @@ export class LocodeArtifactService {
       application,
       modules,
       artifacts,
-      defaultModuleIds: { api: `${this.applicationId}_common` },
+      defaultModuleIds: { api: this.commonModuleId(modules) },
       skills: [
         'locode',
         'locode-api',
@@ -853,7 +853,9 @@ export class LocodeArtifactService {
         ['moduleId'],
       ) ??
       existing?.moduleId ??
-      (artifact.fileType === 'api' ? `${this.applicationId}_common` : undefined)
+      (artifact.fileType === 'api'
+        ? this.applicationContextCache?.value.defaultModuleIds.api
+        : undefined)
     );
   }
 
@@ -994,10 +996,11 @@ export class LocodeArtifactService {
             module.applicationId === this.applicationId &&
             !this.isRetiredArtifactModule(id),
         );
+      const commonModuleId = this.commonModuleId(modules);
       const replacement = valid(existing?.moduleId)
         ? existing!.moduleId
-        : valid(`${this.applicationId}_common`)
-          ? `${this.applicationId}_common`
+        : valid(commonModuleId)
+          ? commonModuleId
           : undefined;
       if (!replacement || (artifact.fileType === 'flow' && !existing)) {
         issues.push({
@@ -1056,7 +1059,7 @@ export class LocodeArtifactService {
       severity: 'error',
       code: 'LOCODE_LEGACY_INTERNAL_MODULE',
       target: 'moduleId',
-      message: `moduleId ${moduleId} 是已停用的内部文件模块，请显式选择当前应用的业务模块${fileType === 'api' ? `（通用接口可选择 ${this.applicationId}_common）` : ''}；不会自动修改权限归属。`,
+      message: `moduleId ${moduleId} 是已停用的内部文件模块，请显式选择当前应用的业务模块${fileType === 'api' ? '（通用接口可选择当前通用模块）' : ''}；不会自动修改权限归属。`,
     };
   }
 
@@ -2971,6 +2974,15 @@ export class LocodeArtifactService {
         : {}),
       raw,
     };
+  }
+
+  private commonModuleId(modules: LocodeModuleInfo[]): string | undefined {
+    const common = modules.filter(
+      (module) => module.applicationId === this.applicationId && module.moduleType === 'C',
+    );
+    return common.length === 1 && !this.isRetiredArtifactModule(common[0]!.moduleId)
+      ? common[0]!.moduleId
+      : undefined;
   }
 
   private async listModules(): Promise<LocodeModuleInfo[]> {

@@ -245,6 +245,96 @@ describe('LocodeSyncedVfsAdapter', () => {
     });
   });
 
+  it.each(['existing-common-identity', 'native-current-common'])(
+    'new model defaults to the observed common identity %s',
+    async (moduleId) => {
+      const node = {
+        ...createNode(),
+        fileType: 'ontology' as const,
+        path: '/.agent-runtime/model',
+      };
+      const baseVfs = createBaseVfs(node);
+      const request = vi.fn(async (path: string) => {
+        expect(path).toBe('/app/module/list/app1');
+        return [
+          { applicationId: 'other', moduleId: 'foreign-common', moduleType: 'C' },
+          { applicationId: 'app1', moduleId, moduleType: 'C' },
+        ];
+      });
+      const adapter = new LocodeSyncedVfsAdapter({
+        applicationId: 'app1',
+        baseVfs,
+        client: { request } as never,
+      });
+      vi.spyOn(
+        adapter as unknown as { ensureWorkspaceSyncReady: () => Promise<void> },
+        'ensureWorkspaceSyncReady',
+      ).mockResolvedValue(undefined);
+      await adapter.createFile('project', null, 'Model', 'ontology', {});
+      expect(request).toHaveBeenCalledOnce();
+      expect(baseVfs.createFile).toHaveBeenCalledWith(
+        'project',
+        null,
+        'Model',
+        'ontology',
+        expect.objectContaining({
+          scope: expect.objectContaining({ applicationId: 'app1', moduleId }),
+        }),
+        expect.any(Object),
+      );
+    },
+  );
+
+  it('refuses an ambiguous common identity before creating a model', async () => {
+    const baseVfs = createBaseVfs(createNode());
+    const request = vi.fn(async () => [
+      { applicationId: 'app1', moduleId: 'common-one', moduleType: 'C' },
+      { applicationId: 'app1', moduleId: 'common-two', moduleType: 'C' },
+    ]);
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app1',
+      baseVfs,
+      client: { request } as never,
+    });
+    vi.spyOn(
+      adapter as unknown as { ensureWorkspaceSyncReady: () => Promise<void> },
+      'ensureWorkspaceSyncReady',
+    ).mockResolvedValue(undefined);
+    await expect(adapter.createFile('project', null, 'Model', 'ontology', {})).rejects.toThrow(
+      '无法确认当前应用唯一的通用模块',
+    );
+    expect(baseVfs.createFile).not.toHaveBeenCalled();
+  });
+
+  it.each([22, 32])(
+    'preserves an unchanged %i-character stored model scope on save',
+    async (length) => {
+      const node = {
+        ...createNode(),
+        fileType: 'ontology' as const,
+        path: '/.agent-runtime/model',
+      };
+      const baseVfs = createBaseVfs(node);
+      vi.spyOn(baseVfs as IndexedDBFileSystemAdapter, 'getWorkspaceMeta').mockResolvedValue(
+        undefined,
+      );
+      const request = vi.fn();
+      const adapter = new LocodeSyncedVfsAdapter({
+        applicationId: 'app1',
+        baseVfs,
+        client: { request } as never,
+      });
+      vi.spyOn(
+        adapter as unknown as { ensureWorkspaceSyncReady: () => Promise<void> },
+        'ensureWorkspaceSyncReady',
+      ).mockResolvedValue(undefined);
+      const content = { scope: { applicationId: 'app1', moduleId: 'M'.repeat(length) } };
+      await adapter.writeFile('project', node.id, content);
+      expect(baseVfs.writeFile).toHaveBeenCalledExactlyOnceWith('project', node.id, content);
+      expect(request).not.toHaveBeenCalled();
+    },
+  );
+
   it('aggregates paginated page, api, and flow recycle files for the current app', async () => {
     const pageRows = Array.from({ length: 500 }, (_, index) => ({
       pageId: `page-${index}`,

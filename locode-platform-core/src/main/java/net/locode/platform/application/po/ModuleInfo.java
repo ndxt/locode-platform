@@ -9,6 +9,10 @@ import jakarta.persistence.*;
 import lombok.Data;
 
 import java.util.Date;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 
 @Data
 @Entity
@@ -16,23 +20,29 @@ import java.util.Date;
 @Schema(title = "业务模块")
 public class ModuleInfo {
 
-    /** 通用模块使用应用级确定性标识，普通业务模块仍使用 UUID。 */
+    /** 新通用模块使用完整应用 ID 的命名空间摘要；读取时使用持久化的真实 C 模块身份。 */
     public static String commonModuleId(String applicationId) {
-        return applicationId + "_common";
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(
+                    ("locode:common-module:v1\0" + applicationId).getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest, 0, 16);
+        } catch (NoSuchAlgorithmException error) {
+            throw new IllegalStateException("SHA-256 is unavailable", error);
+        }
     }
 
 
     @Id
-    @Column(name = "MODULE_ID")
+    @Column(name = "MODULE_ID", length = 32)
     @Schema(title = "业务模块ID")
     @ValueGenerator(strategy = GeneratorType.UUID22, occasion = GeneratorTime.NEW)
     private String moduleId;
 
-    @Column(name = "APPLICATION_ID")
+    @Column(name = "APPLICATION_ID", length = 32)
     @Schema(title = "归属业务系统")
     private String applicationId;
 
-    @Column(name = "PRE_MODULE_ID")
+    @Column(name = "PRE_MODULE_ID", length = 32)
     @Schema(title = "上级业务模块")
     private String preModuleId;
 

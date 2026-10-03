@@ -846,7 +846,7 @@ CREATE TABLE `f_mobile_apk_info` (
 
 CREATE TABLE `f_module_info` (
                                  `MODULE_ID` varchar(32) NOT NULL COMMENT '业务模块ID',
-                                 `APPLICATION_ID` varchar(8) NOT NULL COMMENT '归属业务系统',
+                                 `APPLICATION_ID` varchar(32) NOT NULL COMMENT '归属业务系统',
                                  `PRE_MODULE_ID` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '上级业务模块',
                                  `MODULE_NAME` varchar(100) NOT NULL COMMENT '业务名称',
                                  `MODULE_TYPE` varchar(32) DEFAULT NULL COMMENT '模块类别',
@@ -1505,7 +1505,7 @@ CREATE TABLE `F_ONTOLOGY_DEFINE` (
                                 `VERSION` int NOT NULL COMMENT '发布版本号，从 1 递增',
                                 `TOP_UNIT` varchar(32) NOT NULL COMMENT '租户ID',
                                 `APPLICATION_ID` varchar(32) NOT NULL COMMENT '业务系统ID',
-                                `MODULE_ID` varchar(32) NOT NULL COMMENT '业务模块ID（应用级共享本体使用 applicationId_common）',
+                                `MODULE_ID` varchar(32) NOT NULL COMMENT '业务模块ID（应用级共享本体使用当前应用实际通用模块ID）',
                                 `PUBLISH_STATE` varchar(16) NOT NULL DEFAULT 'published' COMMENT '发布状态: published/deprecated',
                                 `DEFINITION_JSON` longtext NOT NULL COMMENT '合并后的完整本体定义 JSON（locode.business-ontology/v1）',
                                 `DEPENDENCY_HASH` varchar(64) DEFAULT NULL COMMENT '发布时来源工件版本依赖 hash',

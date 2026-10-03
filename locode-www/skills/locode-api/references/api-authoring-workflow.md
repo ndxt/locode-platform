@@ -11,7 +11,11 @@ Read for concrete graph creation or editing. For metadata-only enrichment, use
    `skill://locode/references/artifact-identity.md`. Do not regenerate an API to evade a save error.
    Context is a compact index, not the drafts or proof of permission. Request includeDescriptions:true
    for requirements and optionally moduleId; follow nextOffset for complete module/file discovery.
-   New common APIs use the live context's API default module; preserve valid existing ownership.
+   New common APIs use the live context's API default module, resolved from the current application's
+   single native moduleType `C` record. Use its stored moduleId (at most 32 characters), not an ID
+   derived from applicationId or a module name. Missing or multiple common records block the default;
+   do not allocate a substitute. Preserve valid existing ownership, including an existing common ID
+   that differs from the new-application generation rule.
 2. For database APIs, resolve the resource and target table through `locode-db` tools
    `db_list_resources` / `db_read_context` and derived `database-er-ai-context` /
    `database-er-ai-table-context`. Use the real `metadataTableId` and public `propertyName` fields;

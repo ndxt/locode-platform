@@ -169,7 +169,9 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
             boolean owned = values.isEmpty() || values.stream().allMatch(value -> authorized(application, value, definitions, serviceAccess));
             List<ProjectImportDefinition> current = currentDefinitions(values); boolean deleted = current.stream().anyMatch(value -> Boolean.TRUE.equals(value.body().get("deleted")) || "ontology".equals(key.kind()) && "deprecated".equals(value.body().getString("publishState")));
             String access = "table".equals(key.kind()) || "relation".equals(key.kind()) ? tableAccess(key, values, definitions, serviceAccess) : "W";
-            boolean multiple = "module".equals(key.kind()) && current.size() == 1 && "C".equals(current.get(0).body().getString("moduleType")) && ModuleInfo.commonModuleId(application.getApplicationId()).equals(key.key().getString("moduleId"));
+            boolean multiple = "module".equals(key.kind()) && owned && current.size() == 1
+                    && "C".equals(current.get(0).body().getString("moduleType"))
+                    && modules.requireCommonModuleId(application.getApplicationId()).equals(key.key().getString("moduleId"));
             result.put(key, new NativeTarget(key, owned, fits.contains(key), existing.contains(key), deleted, access,
                     current.isEmpty() ? null : portableDigest(key.kind(), values), values, receipts.getOrDefault(key, Set.of()), multiple));
         }

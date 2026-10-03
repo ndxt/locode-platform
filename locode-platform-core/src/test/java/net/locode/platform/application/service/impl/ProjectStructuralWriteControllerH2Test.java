@@ -108,7 +108,7 @@ class ProjectStructuralWriteControllerH2Test {
         final OptScopeController scopes;
         final I18nController i18n;
         Fixture() {
-            environment.jdbc.execute("create table F_MODULE_INFO (MODULE_ID varchar(64),APPLICATION_ID varchar(64))");
+            environment.jdbc.execute("create table F_MODULE_INFO (MODULE_ID varchar(64),APPLICATION_ID varchar(32))");
             environment.jdbc.execute("create table F_OPT_DATA_SCOPE (OPT_SCOPE_CODE varchar(64),MODULE_ID varchar(64))");
             environment.jdbc.update("insert into F_MODULE_INFO values ('module','app'),('foreign','other-app')");
             environment.jdbc.update("insert into F_OPT_DATA_SCOPE values ('scope','module')");

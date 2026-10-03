@@ -329,7 +329,7 @@ public class ProjectImportBindingVerifierImpl implements ProjectImportBindingVer
         if ("module".equals(kind)) {
             String type = source.getString("moduleType");
             return Set.of("O", "A", "C").contains(String.valueOf(type)) && type.equals(target.getString("moduleType"))
-                    && (!"C".equals(type) || ModuleInfo.commonModuleId(application.getApplicationId()).equals(target.getString("moduleId")));
+                    && application.getApplicationId().equals(target.getString("applicationId"));
         }
         List<String> fields = switch (kind) {
             case "service" -> List.of("serviceType");

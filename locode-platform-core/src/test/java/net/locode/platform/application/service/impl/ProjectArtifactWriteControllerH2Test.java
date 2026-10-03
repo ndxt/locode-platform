@@ -58,7 +58,7 @@ class ProjectArtifactWriteControllerH2Test {
     @Test
     void staleActualModuleGenerationRejectsAllCreateRequestsBeforeDomainMutation() {
         var environment = new ProjectWriteGateManagerH2Test.Environment();
-        environment.jdbc.execute("create table F_MODULE_INFO (MODULE_ID varchar(64), APPLICATION_ID varchar(64))");
+        environment.jdbc.execute("create table F_MODULE_INFO (MODULE_ID varchar(64), APPLICATION_ID varchar(32))");
         environment.jdbc.update("insert into F_MODULE_INFO values ('module','app')");
         ProjectWriteTargetResolver resolver = resolver(environment);
         WorkspaceSyncManager workspace = Mockito.mock(WorkspaceSyncManager.class);

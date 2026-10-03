@@ -7,32 +7,58 @@ import { GatewayDocumentConfigPanel } from './GatewayDocumentConfigPanel';
 afterEach(cleanup);
 
 describe('Gateway document module options', () => {
-  it.each([undefined, 'app_common'])(
-    'shows one common module for stored module %s',
-    async (moduleId) => {
-      const request = vi.fn().mockResolvedValue([
-        { moduleId: 'entry', moduleName: '应用入口', moduleType: 'A' },
-        { moduleId: 'app_common', moduleName: '通用模块', moduleType: 'C' },
-      ]);
-      const onChange = vi.fn();
-      render(
-        <GatewayDocumentConfigPanel
-          pluginContext={{ backend: { applicationId: 'app', request } } as PluginContext}
-          meta={{ moduleId }}
-          onChange={onChange}
-        />,
-      );
-      const select = screen.getByRole('combobox', { name: 'moduleId' });
-      await waitFor(() => expect(within(select).getAllByRole('option')).toHaveLength(2));
-      expect(within(select).getAllByRole('option', { name: /通用模块/ })).toHaveLength(1);
-      expect(select).toHaveValue('string:app_common');
-      expect(onChange).not.toHaveBeenCalled();
-      fireEvent.change(select, { target: { value: 'string:entry' } });
-      expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ moduleId: 'entry' }));
-      fireEvent.change(select, { target: { value: 'string:app_common' } });
-      expect(onChange).toHaveBeenLastCalledWith(
-        expect.objectContaining({ moduleId: 'app_common' }),
-      );
-    },
-  );
+  it.each([
+    ['app_common', undefined],
+    ['app_common', 'app_common'],
+    ['native-current-common', undefined],
+    ['existing-common-identity', 'existing-common-identity'],
+  ])('shows the native common module %s for stored module %s', async (commonModuleId, moduleId) => {
+    const request = vi.fn().mockResolvedValue([
+      { applicationId: 'app', moduleId: 'entry', moduleName: '应用入口', moduleType: 'A' },
+      { applicationId: 'app', moduleId: commonModuleId, moduleName: '通用模块', moduleType: 'C' },
+      {
+        applicationId: 'other',
+        moduleId: 'foreign-common',
+        moduleName: '外部通用模块',
+        moduleType: 'C',
+      },
+    ]);
+    const onChange = vi.fn();
+    render(
+      <GatewayDocumentConfigPanel
+        pluginContext={{ backend: { applicationId: 'app', request } } as PluginContext}
+        meta={{ moduleId }}
+        onChange={onChange}
+      />,
+    );
+    const select = screen.getByRole('combobox', { name: 'moduleId' });
+    await waitFor(() => expect(within(select).getAllByRole('option')).toHaveLength(2));
+    expect(within(select).getAllByRole('option', { name: /通用模块/ })).toHaveLength(1);
+    expect(select).toHaveValue(`string:${commonModuleId}`);
+    expect(within(select).queryByRole('option', { name: '外部通用模块' })).not.toBeInTheDocument();
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.change(select, { target: { value: 'string:entry' } });
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ moduleId: 'entry' }));
+    fireEvent.change(select, { target: { value: `string:${commonModuleId}` } });
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ moduleId: commonModuleId }),
+    );
+  });
+
+  it('does not select an ambiguous common identity', async () => {
+    const request = vi.fn().mockResolvedValue([
+      { applicationId: 'app', moduleId: 'common-one', moduleName: '通用一', moduleType: 'C' },
+      { applicationId: 'app', moduleId: 'common-two', moduleName: '通用二', moduleType: 'C' },
+    ]);
+    const onChange = vi.fn();
+    render(
+      <GatewayDocumentConfigPanel
+        pluginContext={{ backend: { applicationId: 'app', request } } as PluginContext}
+        onChange={onChange}
+      />,
+    );
+    await screen.findByRole('alert');
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByRole('combobox', { name: 'moduleId' })).toHaveValue('string:');
+  });
 });

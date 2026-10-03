@@ -5,6 +5,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.application.dao.ApplicationInfoDao;
+import net.locode.platform.application.dao.ModuleInfoDao;
 import net.locode.platform.application.dto.ProjectImportBindingIndex;
 import net.locode.platform.application.dto.ProjectImportBindingIndex.Binding;
 import net.locode.platform.application.dto.ProjectImportBindingIndex.TypedKey;
@@ -39,6 +40,7 @@ import java.util.Set;
 @Transactional(readOnly = true)
 public class ProjectImportReferenceManagerImpl implements ProjectImportReferenceManager {
     @Autowired private ApplicationInfoDao applicationInfoDao;
+    @Autowired private ModuleInfoDao modules;
     private static final Set<String> RESOURCE_KINDS = Set.of("service", "catalog", "rule", "formula");
     private static final List<String> NONPORTABLE = List.of("archiveSources", "creator", "createTime", "lastUpdator",
             "lastUpdateTime", "publishedBy", "publishTime", "publishedTime", "flowPublishTime", "dependencyHash", "publishedDigest",
@@ -188,7 +190,7 @@ public class ProjectImportReferenceManagerImpl implements ProjectImportReference
                 if (Set.of("directory", "file-node").contains(source.kind())) workspaceNode(body, source, index, verified);
                 else identity(body, source, own.target(), application, references);
                 if ("module".equals(source.kind()) && "C".equals(body.getString("moduleType"))
-                        && (!"EXISTING".equals(own.mode()) || !ModuleInfo.commonModuleId(application.getApplicationId()).equals(body.getString("moduleId"))))
+                        && (!"EXISTING".equals(own.mode()) || !modules.requireCommonModuleId(application.getApplicationId()).equals(body.getString("moduleId"))))
                     throw new IllegalArgumentException("Common module must bind to the actual target common module");
                 if ("role".equals(source.kind()) && body.containsKey("optApiId")) rolePower(body, own.target());
                 if ("flow".equals(source.kind())) flowContainment(body, source, definition.body(), application);

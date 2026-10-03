@@ -21,7 +21,7 @@ import java.util.Date;
 public class ApplicationInfo {
 
     @Id
-    @Column(name = "APPLICATION_ID")
+    @Column(name = "APPLICATION_ID", length = 32)
     @Schema(title = "业务系统ID")
     @ValueGenerator(strategy = GeneratorType.RANDOM_ID, value = "7:P")
     private String applicationId;

@@ -51,12 +51,17 @@ public class ModuleManagerImpl implements ModuleManager {
             throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, I18nSupport.getMessage("error.611.application_id_blank"));
         }
         if ("C".equals(moduleInfo.getModuleType()) || "A".equals(moduleInfo.getModuleType())
-                || StringUtils.equals(moduleInfo.getModuleId(), ModuleInfo.commonModuleId(moduleInfo.getApplicationId()))
                 || StringUtils.equals(moduleInfo.getModuleId(), moduleInfo.getApplicationId() + "_files")
                 || StringUtils.equals(moduleInfo.getModuleId(), moduleInfo.getApplicationId() + "_flow")) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "不能创建内部模块；通用模块由应用初始化创建");
         }
         moduleInfo.setPageCode(validatePageBinding(moduleInfo.getApplicationId(), moduleInfo.getPageCode()));
+        ModuleInfo existing = StringUtils.isBlank(moduleInfo.getModuleId()) ? null
+                : moduleInfoDao.getModuleById(moduleInfo.getModuleId());
+        if (existing != null && "C".equals(existing.getModuleType())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.common_module_identity_collision", moduleInfo.getApplicationId()));
+        }
         Date now = DatetimeOpt.currentUtilDate();
         moduleInfo.setCreator(currentUser.getUserCode());
         moduleInfo.setCreateTime(now);
@@ -68,8 +73,11 @@ public class ModuleManagerImpl implements ModuleManager {
 
     @Override
     public void deleteModule(ModuleInfo moduleInfo) {
-        if ("C".equals(moduleInfo.getModuleType())
-                || StringUtils.equals(moduleInfo.getModuleId(), ModuleInfo.commonModuleId(moduleInfo.getApplicationId()))) {
+        if ("C".equals(moduleInfo.getModuleType())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "通用模块不能删除");
+        }
+        ModuleInfo existing = moduleInfoDao.getModuleById(moduleInfo.getModuleId());
+        if (existing != null && "C".equals(existing.getModuleType())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "通用模块不能删除");
         }
         if (moduleInfoDao.hasBusinessDependencies(moduleInfo.getModuleId())) {

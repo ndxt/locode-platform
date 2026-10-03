@@ -149,7 +149,9 @@ public class ProjectSnapshotDatabaseLoader {
         List<ModuleInfo> projectModules = safe(modules.listObjectsByProperties(Map.of("applicationId", id)));
         addRows(definitions, "module", projectModules, "moduleId");
         List<String> moduleIds = projectModules.stream().map(ModuleInfo::getModuleId).toList();
-        if (!moduleIds.contains(ModuleInfo.commonModuleId(id))) diagnostic(diagnostics, "common_module_missing", "ERROR", id);
+        if (projectModules.stream().filter(module -> "C".equals(module.getModuleType())
+                && id.equals(module.getApplicationId())).count() != 1)
+            diagnostic(diagnostics, "common_module_missing", "ERROR", id);
         addRows(definitions, "flow-role", byModules(flowRoles, moduleIds), "moduleId", "roleCode");
         addRows(definitions, "flow-organize", byModules(flowOrganizes, moduleIds), "moduleId", "roleCode");
         addRows(definitions, "flow-stage", byModules(flowStages, moduleIds), "moduleId", "stageCode");

@@ -992,9 +992,29 @@ describe('FileExplorer', () => {
     });
   });
 
+  it('离线手填模块 ID 超过16字符时阻止按钮和回车提交', async () => {
+    const { onCreateFile } = renderExplorer();
+    fireEvent.click(screen.getByRole('button', { name: '新建文件' }));
+    fireEvent.click(await screen.findByText('模型'));
+    const inputs = await screen.findAllByRole('textbox');
+    fireEvent.change(inputs[0]!, { target: { value: '测试模型' } });
+    const moduleInput = screen.getByLabelText('模型作用域模块');
+    expect(moduleInput).toHaveAttribute('maxLength', '16');
+    fireEvent.change(moduleInput, { target: { value: 'M'.repeat(17) } });
+    expect(screen.getByRole('alert')).toHaveTextContent('16');
+    expect(screen.getByRole('button', { name: '创建模型' })).toBeDisabled();
+    fireEvent.keyDown(inputs[0]!, { key: 'Enter' });
+    expect(onCreateFile).not.toHaveBeenCalled();
+    fireEvent.change(moduleInput, { target: { value: 'M'.repeat(16) } });
+    fireEvent.click(screen.getByRole('button', { name: '创建模型' }));
+    expect(onCreateFile).toHaveBeenCalledExactlyOnceWith(null, '测试模型', 'ontology', {
+      scope: { moduleId: 'M'.repeat(16) },
+    });
+  });
+
   it('在线模型按名称选择当前应用模块，目录不决定模块', async () => {
     const request = vi.fn().mockResolvedValue([
-      { applicationId: 'app', moduleId: 'app_common', moduleName: '通用模块' },
+      { applicationId: 'app', moduleId: 'app_common', moduleName: '通用模块', moduleType: 'C' },
       { applicationId: 'app', moduleId: 'sales', moduleName: '销售业务' },
       { applicationId: 'other', moduleId: 'foreign', moduleName: '外部模块' },
     ]);
@@ -1020,7 +1040,7 @@ describe('FileExplorer', () => {
       .fn()
       .mockRejectedValueOnce(new Error('无模块读取权限'))
       .mockResolvedValueOnce([
-        { applicationId: 'app', moduleId: 'app_common', moduleName: '通用模块' },
+        { applicationId: 'app', moduleId: 'app_common', moduleName: '通用模块', moduleType: 'C' },
       ]);
     const { onCreateFile } = renderExplorer({ modelBackend: { applicationId: 'app', request } });
     fireEvent.click(screen.getByRole('button', { name: '新建文件' }));
@@ -1063,6 +1083,45 @@ describe('FileExplorer', () => {
       finish([{ applicationId: 'app', moduleId: 'app_common', moduleName: '通用模块' }]);
     });
     expect(screen.queryByLabelText('模型作用域模块')).not.toBeInTheDocument();
+    expect(onCreateFile).not.toHaveBeenCalled();
+  });
+
+  it.each(['native-current-common', 'existing-common-identity'])(
+    '在线模型默认使用后台唯一通用模块身份 %s',
+    async (commonModuleId) => {
+      const request = vi.fn().mockResolvedValue([
+        {
+          applicationId: 'other',
+          moduleId: 'foreign-common',
+          moduleName: '外部通用模块',
+          moduleType: 'C',
+        },
+        { applicationId: 'app', moduleId: commonModuleId, moduleName: '通用模块', moduleType: 'C' },
+      ]);
+      const { onCreateFile } = renderExplorer({ modelBackend: { applicationId: 'app', request } });
+      fireEvent.click(screen.getByRole('button', { name: '新建文件' }));
+      fireEvent.click(await screen.findByText('模型'));
+      await screen.findByRole('option', { name: '通用模块' });
+      expect(screen.getByLabelText('模型作用域模块')).toHaveValue(commonModuleId);
+      expect(screen.queryByRole('option', { name: '外部通用模块' })).not.toBeInTheDocument();
+      fireEvent.change(screen.getByRole('textbox'), { target: { value: '测试模型' } });
+      fireEvent.click(screen.getByRole('button', { name: '创建模型' }));
+      expect(onCreateFile).toHaveBeenCalledExactlyOnceWith(null, '测试模型', 'ontology', {
+        scope: { moduleId: commonModuleId },
+      });
+    },
+  );
+
+  it('通用模块身份不唯一时阻止默认创建', async () => {
+    const request = vi.fn().mockResolvedValue([
+      { applicationId: 'app', moduleId: 'common-one', moduleName: '通用一', moduleType: 'C' },
+      { applicationId: 'app', moduleId: 'common-two', moduleName: '通用二', moduleType: 'C' },
+    ]);
+    const { onCreateFile } = renderExplorer({ modelBackend: { applicationId: 'app', request } });
+    fireEvent.click(screen.getByRole('button', { name: '新建文件' }));
+    fireEvent.click(await screen.findByText('模型'));
+    await screen.findByRole('alert');
+    expect(screen.getByRole('button', { name: '创建模型' })).toBeDisabled();
     expect(onCreateFile).not.toHaveBeenCalled();
   });
 

@@ -4,10 +4,13 @@ import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.StringBaseOpt;
+import com.centit.support.common.ObjectException;
 import net.locode.platform.application.po.ModuleInfo;
+import net.locode.platform.framework.common.I18nSupport;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Map;
 
 @Repository("moduleInfoDao")
 public class ModuleInfoDao extends BaseDaoImpl<ModuleInfo, String> {
@@ -45,9 +48,25 @@ public class ModuleInfoDao extends BaseDaoImpl<ModuleInfo, String> {
         return children != null && !children.isEmpty();
     }
     public ModuleInfo getCommonModule(String applicationId) {
-        ModuleInfo module = this.getObjectById(ModuleInfo.commonModuleId(applicationId));
-        return module != null && applicationId.equals(module.getApplicationId())
-                && "C".equals(module.getModuleType()) ? module : null;
+        List<ModuleInfo> modules = this.listObjectsByProperties(Map.of(
+                "applicationId", applicationId, "moduleType", "C"));
+        if (modules == null || modules.isEmpty()) return null;
+        if (modules.size() != 1) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.common_module_ambiguous", applicationId));
+        }
+        ModuleInfo module = modules.get(0);
+        return applicationId.equals(module.getApplicationId()) && "C".equals(module.getModuleType())
+                ? module : null;
+    }
+
+    public String requireCommonModuleId(String applicationId) {
+        ModuleInfo module = getCommonModule(applicationId);
+        if (module == null) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.artifact_common_module_missing"));
+        }
+        return module.getModuleId();
     }
 
     /**

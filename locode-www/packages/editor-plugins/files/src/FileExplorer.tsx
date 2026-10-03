@@ -1202,11 +1202,15 @@ function InlineCreateInput({
   const [reload, setReload] = useState(0);
   const applicationId = modelBackend?.applicationId;
   const onlineModel = fileType === 'ontology' && Boolean(modelBackend);
+  const { t } = useTranslation('pluginFiles');
+  const manualModuleIdTooLong =
+    fileType === 'ontology' && !onlineModel && moduleId.trim().length > 16;
   const moduleReady =
-    !onlineModel ||
-    (loadedBackend === modelBackend &&
-      loadedApplication === applicationId &&
-      modules.some((item) => item.moduleId === moduleId));
+    !manualModuleIdTooLong &&
+    (!onlineModel ||
+      (loadedBackend === modelBackend &&
+        loadedApplication === applicationId &&
+        modules.some((item) => item.moduleId === moduleId)));
   const moduleNameCounts = new Map<string, number>();
   for (const item of modules)
     moduleNameCounts.set(item.moduleName, (moduleNameCounts.get(item.moduleName) ?? 0) + 1);
@@ -1228,7 +1232,7 @@ function InlineCreateInput({
         if (cancelled) return;
         if (!Array.isArray(payload)) throw new Error('模块列表格式不正确');
         const list = payload.filter(
-          (item): item is { moduleId: string; moduleName: string } =>
+          (item): item is { moduleId: string; moduleName: string; moduleType?: string } =>
             item &&
             typeof item === 'object' &&
             item.applicationId === applicationId &&
@@ -1240,12 +1244,10 @@ function InlineCreateInput({
         if (!list.length) throw new Error('当前应用没有可选择的模块');
         if (new Set(list.map((item) => item.moduleId)).size !== list.length)
           throw new Error('模块身份重复，请刷新后重试');
+        const common = list.filter((item) => item.moduleType === 'C');
+        if (common.length > 1) throw new Error('当前应用通用模块身份不唯一，请刷新后重试');
         setModules(list);
-        setModuleId(
-          list.some((item) => item.moduleId === `${applicationId}_common`)
-            ? `${applicationId}_common`
-            : '',
-        );
+        setModuleId(common[0]?.moduleId ?? '');
         setLoadedBackend(modelBackend);
         setLoadedApplication(applicationId);
       })
@@ -1358,13 +1360,17 @@ function InlineCreateInput({
               )}
             </>
           ) : (
-            <input
-              aria-label="模型作用域模块"
-              placeholder="离线模块 ID（留空使用通用模块）"
-              className="min-w-0 border rounded bg-transparent px-1"
-              value={moduleId}
-              onChange={(event) => setModuleId(event.target.value)}
-            />
+            <>
+              <input
+                aria-label="模型作用域模块"
+                placeholder="离线模块 ID（留空使用通用模块）"
+                className="min-w-0 border rounded bg-transparent px-1"
+                maxLength={16}
+                value={moduleId}
+                onChange={(event) => setModuleId(event.target.value)}
+              />
+              {manualModuleIdTooLong && <div role="alert">{t('manualModuleIdTooLong')}</div>}
+            </>
           )}
           <span className="text-xs text-text-secondary">
             每个模块一个顶层模型；目录与模块独立。

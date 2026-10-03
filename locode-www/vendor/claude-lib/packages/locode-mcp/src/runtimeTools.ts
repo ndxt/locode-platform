@@ -526,9 +526,11 @@ function runtimeToolDescription(
   description +=
     ' Workflow .flow.json ownership belongs in attrs.moduleId; select an actual business module before writing and preserve it on update. ' +
     'A root moduleId or stage argument does not set the workflow draft owner. ' +
-    ' Markdown plans/notes use {paths:[{path:"/workspace/plan.md",fileId:"<stable remote id>",docType:"plan"}]}. ' +
-    'Resolve an existing document ID with file_search/file_read before updating; allocate a stable ID only for a new document. ' +
-    'Omit docType on existing Markdown to preserve its type; new notes use requirement. Read back committed text with file_read.';
+    ' Embedded Markdown Write/Edit queues automatic workspace synchronization; new .md documents default to requirement and receive a host-allocated ID. ' +
+    'Resolve the actual saved ID/type with file_search/file_read and compare the complete backend source before source verification. ' +
+    'A matching synchronized Markdown checkpoint needs no additional stage/commit. Do not allocate a replacement ID or force docType plan after Write. ' +
+    'If a Markdown artifact operation is needed, use {paths:[{path:"/workspace/plan.md",fileId:"<actual saved remote id>"}]} and omit docType to preserve the stored type. ' +
+    'Uncertain synchronization requires readback of the same ID, not repeated unchanged writes or commits.';
   if (!allowReactPageFiles) {
     return (
       `${description} Embedded runtime contract: first write complete Locode JSON or Markdown files ` +

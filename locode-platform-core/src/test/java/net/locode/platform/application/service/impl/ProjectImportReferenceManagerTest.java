@@ -5,6 +5,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONWriter;
 import net.locode.platform.application.dto.ProjectImportBindingIndex;
+import net.locode.platform.application.dao.ModuleInfoDao;
 import net.locode.platform.application.dto.ProjectImportBindingIndex.Binding;
 import net.locode.platform.application.dto.ProjectImportBindingIndex.TypedKey;
 import net.locode.platform.application.dto.ProjectImportDefinition;
@@ -15,6 +16,8 @@ import net.locode.platform.application.service.ProjectImportReferenceManager.Pre
 import net.locode.platform.ontology.utils.OntologyIdentity;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -376,9 +379,12 @@ class ProjectImportReferenceManagerTest {
 
     @Test
     void commonModuleIsBindingOnlyAndDeletedSourceCannotBeAnAppendInstruction() {
+        ModuleInfoDao modules = Mockito.mock(ModuleInfoDao.class);
+        Mockito.when(modules.requireCommonModuleId("B")).thenReturn("stored-native-common");
+        ReflectionTestUtils.setField(manager, "modules", modules);
         JSONObject common = JSONObject.of("moduleId", "A_common", "applicationId", "A", "moduleType", "C", "moduleName", "Source common name");
         ProjectImportDefinition definition = ProjectImportDefinition.of("module", JSONObject.of("moduleId", "A_common"), "CURRENT", null, "PROJECT", null, common);
-        Preflight result = convert(List.of(definition), List.of(existing("module", "moduleId", "A_common", "B_common")));
+        Preflight result = convert(List.of(definition), List.of(existing("module", "moduleId", "A_common", "stored-native-common")));
         Assertions.assertTrue(result.canExecute()); Assertions.assertEquals("BIND_ONLY", result.definitions().get(0).disposition());
         Assertions.assertFalse(convert(List.of(definition), List.of(newBinding("module", "moduleId", "A_common", "random-common"))).canExecute());
         JSONObject page = JSONObject.of("pageId", "deleted-page", "deleted", true);

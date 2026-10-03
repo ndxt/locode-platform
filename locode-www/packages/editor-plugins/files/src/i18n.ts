@@ -2,6 +2,7 @@ import { registerTranslationNamespace } from '@shenbi/i18n';
 
 export const filesLocaleResources = {
   'zh-CN': {
+    manualModuleIdTooLong: '手填模块 ID 不能超过 16 个字符。',
     syncConflicts: {
       observations: '合并展示 {{count}} 条相关记录；原始版本证据仍保留。',
       title: '同步冲突',
@@ -276,6 +277,7 @@ export const filesLocaleResources = {
     },
   },
   'en-US': {
+    manualModuleIdTooLong: 'A manually entered module ID cannot exceed 16 characters.',
     syncConflicts: {
       observations: '{{count}} related records grouped; original version evidence is retained.',
       title: 'Sync conflicts',

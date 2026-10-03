@@ -587,7 +587,12 @@ export function AdminApplicationView({
   ]);
 
   const submitCreate = useCallback(async () => {
-    const values = await createForm.validateFields();
+    let values: AdminApplicationFormValues;
+    try {
+      values = await createForm.validateFields();
+    } catch {
+      return;
+    }
     const { createLocalDatabase, ...record } = values;
     setCreateSaving(true);
     try {
@@ -1443,8 +1448,8 @@ export function AdminApplicationView({
               popupMatchSelectWidth={false}
             />
           </Form.Item>
-          <Form.Item label="指定应用 ID:" name="applicationId">
-            <Input />
+          <Form.Item label="指定应用 ID:" name="applicationId" rules={[{ max: 16 }]}>
+            <Input maxLength={16} />
           </Form.Item>
           <Form.Item
             name="createLocalDatabase"

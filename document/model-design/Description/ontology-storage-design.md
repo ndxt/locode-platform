@@ -19,7 +19,7 @@
 ## 2. 草稿与候选
 
 - DOC_ID 为 UUID32，改名和移动不改变文件身份；新建文件同时登记所选 workspace 目录。
-- MODULE_ID 保留模型的业务语义与权限作用域。每模块一个顶层逻辑定义，应用通用模块为 applicationId_common；目录不能授予权限。
+- MODULE_ID 保留模型的业务语义与权限作用域，最大 32 字符。每模块一个顶层逻辑定义；应用通用作用域使用当前应用唯一 MODULE_TYPE='C' 记录的已存真实 moduleId，缺失或多条时阻断，不拼接应用 ID、不按新初始化公式替换已存 C 身份。目录不能授予权限。
 - 顶层模型正文 x-ontology-group 为空，分组模型保存 groupId。DOC_NAME 只是显示文件名，不承担分组身份。
 - OntologyDraftStore 合并当前应用、模块下未删除的 ontology 文档；跨组引用在合并后校验。分组不是候选隔离机制。
 - 合并以默认文件为基底，按分组 key 排序追加 objects/links/actions/policies/lifecycles/functions/projections。策略可在当前分组文件创建，重复 ID 报错，不覆盖；groups/valueTypes 仍由默认文件维护。策略没有 group 字段，归属从 workspace 文档索引和 x-ontology-group 读取。

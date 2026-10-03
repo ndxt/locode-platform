@@ -5,6 +5,7 @@ target contract, never from the length of an example ID.
 
 | Identity | Source and use |
 | --- | --- |
+| Application / permission module | applicationId and moduleId are at most 32 characters. Resolve an existing module from the current application's native module records. For a common/default API or ontology scope, use the single record with moduleType `C`; missing or multiple records block the binding. Preserve its actual moduleId, regardless of the new-application ID generation rule. Never derive it from an application ID, display name or folder, or create a replacement/alias. |
 | Page/API/flow document | Use its authoritative backend ID (`pageCode`, `optId` or `flowCode` as exposed by the host). Preserve the document `id` and the verified remote identity when editing. |
 | Ordinary document, including requirements/plan/DB design/ontology | Preserve the actual UUID32 storage fileId separately from body fields. In external artifact tools pass the allocated fileId in the transport envelope. Embedded Write has no separate fileId argument: for a new schema without root id, let the host allocate, then resolve/read back the actual ID before references. Never add an unsupported root id to carry storage identity. A saved design does not establish a live table or published ontology identity. |
 | File-tree node / local workspace path | Locate an artifact, then resolve its remote identity. Do not substitute a tree node's ID, a filename, or an option label for the referenced runtime artifact. |
@@ -15,8 +16,12 @@ target contract, never from the length of an example ID.
 For new scope whose transport accepts an explicit ID, allocate once with the active ID tool and
 record the key-to-ID map before writes. For host-allocated ordinary documents, record the actual
 first-save identity before dependent writes; do not allocate a second identity or replay creation.
+Embedded Markdown Write/Edit queues automatic workspace synchronization. A new `.md` document
+defaults to `docType:"requirement"` and uses the host's actual storage ID, even when its content is
+a task plan. Preserve the saved type; an earlier allocated ID or intended `plan` type does not
+override it. Read the complete backend source before claiming synchronization or binding a source.
 The current `id_generate` requires a stable string `value`; `length` defaults to 22 and optional
-`count` defaults to 1. Request `length: 32` for ordinary document storage. The result contains
+`count` defaults to 1. For explicit-ID transport, request `length: 32` for ordinary document storage. The result contains
 `id` (the first ID) and `ids` (the complete batch). Record seed, length, count and the resulting map:
 single and batch generation use different seeds, so changing count does not preserve the first ID.
 Allocate additional scope separately; never reconstruct saved IDs by growing an earlier batch.

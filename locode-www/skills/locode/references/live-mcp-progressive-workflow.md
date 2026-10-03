@@ -7,6 +7,10 @@ cross-file references stable.
 For long or multi-stage work, also follow `durable-task-workflow.md`: checkpoint a root plan
 before exhaustive discovery and synchronize the stage's documents, artifacts and updated plan
 with authoritative backend readback. The file-level receipts below feed that durable plan.
+Embedded Markdown plans/notes follow that reference's automatic synchronization checkpoint:
+reuse the actual saved ID/type and compare complete remote source. The artifact commit sequence
+below applies to business API/page/flow artifacts; it does not require committing an already
+synchronized Markdown document again.
 
 When the user bounds the current run to a small batch, keep the complete TodoWrite target and
 requirement ledger. After the agreed batch (or its exact diagnostic limit), call
@@ -195,11 +199,13 @@ explicitly requested database operation through `locode-db` and its own preview/
   Read the latest tree and remote draft, compare with the retained staged content, and resolve
   the difference before validating, diffing and staging again with the original `fileId`.
   Repeating the old stage cannot repair a confirmed version conflict.
-- Same-application historical `_files` / `_flow` module aliases are repaired to the existing
-  valid remote business module, or the application's verified `_common` module. Inspect the
-  repair warning and committed module receipt. Do not generalize this to arbitrary, foreign,
-  missing or invalid module IDs; select a valid module when the tool requires action. New flows
-  still require an explicit business module. A business folder path is not module ownership.
+- Resolve permission-module errors from the current application's native module records and the
+  existing artifact's verified owner. Common/default API and ontology scopes use the single
+  moduleType `C` record's stored moduleId; missing or multiple records block the binding. Do not
+  synthesize aliases or derive an ID from applicationId, and do not reject or replace a stored C
+  identity because it differs from the new-application generation rule. applicationId and moduleId
+  are at most 32 characters. New flows still require an explicit business module. A business folder
+  path is not module ownership. Inspect the committed receipt and independently read back ownership.
 - Stop the failed dependency branch immediately; do not stage or commit artifacts that reference a
   failed or missing dependency.
 - Treat a missing/mismatched revision, tree node, `published` flag, or `file_read` content as a

@@ -195,6 +195,10 @@ public class ApplicationManagerImpl implements ApplicationManager {
         ModuleInfo moduleInfo = new ModuleInfo();
         moduleInfo.setApplicationId(applicationId);
         moduleInfo.setModuleId(ModuleInfo.commonModuleId(applicationId));
+        if (moduleInfoDao.getObjectById(moduleInfo.getModuleId()) != null) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.common_module_identity_collision", applicationId));
+        }
         moduleInfo.setModuleName("通用模块");
         moduleInfo.setModuleType("C");
         moduleInfo.setIsInToolbar(BooleanBaseOpt.ONE_CHAR_FALSE);

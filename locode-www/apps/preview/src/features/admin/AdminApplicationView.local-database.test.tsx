@@ -1,5 +1,5 @@
 import { App as AntdApp } from 'antd';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getAdminPageModule } from '@shenbi/editor-plugin-admin';
@@ -171,6 +171,32 @@ describe('AdminApplicationView local database actions', () => {
 
     await waitFor(() => expect(getActionCalls(execute)).toContain('create'));
     expect(getActionCalls(execute)).not.toContain('createLocalDatabase');
+  });
+
+  it('rejects a manually supplied application ID over16 characters before creating', async () => {
+    const user = userEvent.setup();
+    const { execute } = setupView();
+    await screen.findAllByText('Demo App');
+    await openCreateModal(user);
+    await fillCreateForm(user);
+    const input = await screen.findByLabelText(/^指定应用 ID/);
+    expect(input).toHaveAttribute('maxLength', '16');
+    fireEvent.change(input, { target: { value: 'A'.repeat(17) } });
+    await user.click(screen.getByRole('button', { name: 'OK' }));
+    await waitFor(() => expect(input).toHaveAttribute('aria-invalid', 'true'));
+    expect(getActionCalls(execute)).not.toContain('create');
+    fireEvent.change(input, { target: { value: 'A'.repeat(16) } });
+    await user.click(screen.getByRole('button', { name: 'OK' }));
+    await waitFor(() => expect(getActionCalls(execute)).toContain('create'));
+    expect(execute).toHaveBeenCalledWith(
+      'admin.invoke',
+      expect.objectContaining({
+        action: 'create',
+        params: expect.objectContaining({
+          record: expect.objectContaining({ applicationId: 'A'.repeat(16) }),
+        }),
+      }),
+    );
   });
 
   it('creates a local database after creating an application when the checkbox is checked', async () => {

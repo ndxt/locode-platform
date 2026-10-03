@@ -69,7 +69,6 @@ public class ArtifactModuleResolver {
     private String commonModule(String applicationId, String requestedModuleId) {
         ModuleInfo common = moduleInfoDao.getCommonModule(applicationId);
         if (common == null || !applicationId.equals(common.getApplicationId())
-                || !ModuleInfo.commonModuleId(applicationId).equals(common.getModuleId())
                 || !"C".equals(common.getModuleType())) {
             throw invalid("ARTIFACT_COMMON_MODULE_MISSING", "common_module_missing", applicationId, requestedModuleId);
         }

@@ -107,22 +107,31 @@ Inspect available tool schemas rather than inventing a generic document commit o
 
 ### Markdown plan/document checkpoint
 
-1. Use `file_search` / remote `file_read` to resolve the existing document's `fileId` and `docType`.
-   Reuse that identity; allocate a stable document ID only for a genuinely new document, following
-   the workspace identity contract. Do not duplicate an existing plan when resuming or retrying.
-2. Write/Edit the complete Markdown checkpoint in the workspace. In the embedded editor, pass
-   `{"paths":[{"path":"/workspace/任务计划.md","fileId":"<verified remote document ID>"}]}`
-   to `artifact_validate`, `artifact_diff`, then `artifact_stage`. New plans also set `docType:"plan"`
-   in that path entry; new notes use `requirement`. Omit `docType` on existing documents to preserve
-   the stored type. Do not put text or `artifacts` in embedded tool arguments.
-3. External MCP clients instead use the advertised `artifacts` transport with `fileType:"md"`,
-   `source` containing the complete Markdown, stable `fileId`, `path`, and the same `docType` rules.
-   Markdown is text, not a JSON `content` object; external `localFiles` does not support Markdown.
-4. Commit the returned `stageId` within existing user authorization, then independently call remote
-   `file_read` using the returned document ID. Compare its `source` with the intended checkpoint,
-   record the receipt/revision, and check file-tree membership. Save success alone is insufficient.
-   If a response is uncertain, read the same ID first. Keep successful artifacts and unresolved
-   synchronization separate; never re-create them merely because the plan failed to save.
+1. Use `file_search` / remote `file_read` to resolve the existing document's actual `fileId`, path
+   and `docType`. Read its complete current source and preserve that identity/type when resuming.
+   Do not duplicate an existing plan or use an earlier allocated ID instead of the saved identity.
+2. In the embedded editor, Write/Edit queues automatic workspace synchronization. A new Markdown
+   file receives a host-allocated UUID32 and defaults to `docType:"requirement"`; being a task plan
+   does not change that stored type. Resolve the actual first-save identity before dependent writes.
+   Do not allocate another ID, force `docType:"plan"` after Write, or add a root ID to Markdown text.
+3. After synchronization, independently read the complete backend `file_read.source`, compare it
+   with the intended checkpoint, and confirm the actual ID/type and current file-tree revision.
+   Local Write/Read success alone is insufficient. When the backend source matches, no additional
+   `artifact_stage` / `artifact_commit` is required for this Markdown checkpoint. The runtime
+   Markdown verifier compares workspace and backend source directly. Bind `requirementSource`
+   to the saved plan path (also registered as a target), request source `verify`, then inspect the
+   requirements ledger and checkpoint. Source readiness does not prove business checks passed.
+4. If synchronization or a readback is uncertain, retain the same document and inspect that ID
+   before retrying. Respect verification backoff; do not repeat unchanged Write/Edit or commit
+   solely to force another revision. Retain unresolved synchronization in the checkpoint.
+5. External MCP clients use their advertised `artifacts` transport: `fileType:"md"`, complete
+   `source`, stable storage `fileId`, and `path`. Allocate once only for a genuinely new external
+   document; new plans may set `docType:"plan"`, and new notes use `requirement`. Existing documents
+   retain their stored type. Follow `artifact_validate` → `artifact_diff` → `artifact_stage` →
+   `artifact_commit`, then independently compare remote source and record the returned identity,
+   receipt/revision and tree membership. Markdown is text, not JSON `content`; external `localFiles`
+   does not support Markdown. If an embedded artifact operation is otherwise needed, use only the
+   advertised `paths` transport with the actual saved ID and omit `docType` to preserve its type.
 
 ### Persistence boundaries
 

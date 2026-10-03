@@ -11,7 +11,7 @@
 | `document/platform/sql/createTables.sql:20–36` | ApplicationInfo 的 APPLICATION_ID、TOP_UNIT 为 varchar(32)，git_config 为 varchar(2000)，APP_SET_UP 为 longtext；APPLICATION_ID 是全表主键 | 新增状态列，不改变现有应用主键或租户归属 |
 | `ApplicationInfo.java:24`；`ApplicationManagerImpl.java:117–142` | 默认 RANDOM_ID `7:P`，但调用者可提交自定义 applicationId，服务检查全表 ID 是否存在 | 自定义应用 ID 不当作七位 ID 或 UUID22；新表引用列按 32 字符保存 |
 | `createTables.sql:72–86`；`ApplicationVersion.java:21–69` | 版本主键列 varchar(32)、生成器 UUID22；现存 D/P、sourceType、mergeStatus、backupFilePath；commit 列仅 varchar(48)，无标签唯一约束 | 主键和既有数据保留；发布状态、tag、摘要和 operation 单独定义 |
-| `ModuleInfo.java:20–21`；`createTables.sql:843–845` | 通用模块 ID 为 applicationId + `_common`；模块 APPLICATION_ID 仅 varchar(8)，MODULE_ID/PRE_MODULE_ID 仅 varchar(32) | 迁移必须核对短列，不能截断自定义应用或派生模块 ID |
+| `ModuleInfo.java`；`ModuleInfoDao.java`；`createTables.sql` 的 `F_MODULE_INFO` | 新应用通用模块使用确定性 32 字符 ID；读取按实际应用的唯一 `MODULE_TYPE='C'` 记录取得已存 ID；模块 APPLICATION_ID 的历史容量为 varchar(8) | 归属列迁移到 varchar(32)，MODULE_ID/PRE_MODULE_ID 及模块引用保留 32 字符合同；不重命名已存通用模块 |
 | `ApplicationDocument.java:97–111` | 普通文档 UUID32；workspace/testStats 单例使用 MD5(applicationId/docType) | 不把所有领域数据库键统一改成 UUID22 |
 | `WorkspaceSyncManagerImpl.java:713–730,765–773` | workspace 单例行锁；revision 位于文档 JSON，默认字符串 `0`，独立维护 changes/recentOperations | 保留现有 workspace 协议；新增项目修订不复用此计数 |
 | `WorkspaceVersionArtifacts.java:133–175` | 当前 mappings/archiveSources 以来源 appId、sourceId 等查找；文档生成 UUID32，其他工件/目录生成 UUID22 | 旧查找算法直接替换，不迁入旧来源映射；原生数据库键按领域生成 |
@@ -45,7 +45,7 @@ projectIdentity 由服务端在创建项目时生成，迁移时为已有项目�
 
 | 真实键 | 已知容量 / 证据 | 容量结论 |
 | --- | --- | --- |
-| FlowRoleDefine(moduleId,roleCode) | PO `workflow/po/FlowRoleDefine.java:18–26`；SQL :517–518 为 32+100，模块宽化后可为 64+100 | 原字段已可超过 128，不能再拼分隔符放入 portableKey |
+| FlowRoleDefine(moduleId,roleCode) | PO `workflow/po/FlowRoleDefine.java:18–26`；SQL :517–518 为 32+100；moduleId 最大 32 字符 | 原字段已可超过 128，不能再拼分隔符放入 portableKey |
 | FlowVariableDefine(moduleId,varName) | PO `workflow/po/FlowVariableDefine.java:19–27`；SQL :612–613 为 32+100 | 同上 |
 | I18nMessage(applicationId,msgKey) | PO `resource/po/I18nMessage.java:18–26`；SQL :659–660 为 32+100 | 原元组已可超过 128；没有 language 键 |
 | MetaColumn(tableId,columnName) | PO `resource/po/MetaColumn.java:23–31`；SQL :754–755 为 64+64 | 加分隔符或 JSON 即超过 128；当前列随 table 定义保存，不据此新增独立 kind |
@@ -73,9 +73,11 @@ projectIdentity 由服务端在创建项目时生成，迁移时为已有项目�
 
 ### 2.4 已发现的长度差异
 
-32 字符 applicationId 的通用模块键长 39 字符。后续迁移至少把 `F_MODULE_INFO.APPLICATION_ID` 扩为 varchar(32)，把项目模块存储键和相关引用容器统一核对为 varchar(64)：MODULE_ID、PRE_MODULE_ID、文档/API/页面/流程上下文/OptDataScope/本体的模块列，以及 RolePower 中 POWER_TYPE=M 的 OPT_API_ID 容器。只扩主表、不扩引用列仍会失败。
+applicationId 最大 32 字符，moduleId 最大 32 字符。`F_MODULE_INFO.APPLICATION_ID` 的历史 varchar(8) 归属列须迁移为 varchar(32)；MODULE_ID、PRE_MODULE_ID 及文档/API/页面/流程上下文/OptDataScope/本体和 RolePower 模块目标引用遵循原 32 字符身份合同，不扩成 64 字符身份。实库及测试结构须逐项读取核对；例如 OptDataScope 的 MODULE_ID 不能保留只能容纳 16 字符的测试定义。
 
-`createTables.sql` 当前可定位的短列包括 :353、400、427、504、517、534、551、565、612、843–845、868、920、959、1029、1144、1168、1189、1490；实际表、索引和其他引用由迁移清单逐项确认。宽化只改变容量，不改现有 ID、正文、成员或实例记录。未完成宽化时，对超出现有真实容量的目标规划明确拒绝，不截断、不改成另一个 ID、不隐式降低应用 ID 合同。
+只有新应用初始化调用 `ModuleInfo.commonModuleId(applicationId)`：对 UTF-8 `"locode:common-module:v1" + NUL + 完整 applicationId` 求 SHA-256，取前 16 字节的小写十六进制，固定 32 字符。该规则摘要完整应用 ID，不截断应用 ID 或显示名。写入前检查生成键是否已占用；冲突明确拒绝，并以模块主键约束最终保证唯一，不能合并、替代或再生成另一身份。
+
+所有读取、默认 API/本体归属和跨项目 COMMON 绑定均查询目标应用的唯一 `MODULE_TYPE='C'` 原生记录，使用已存真实 moduleId；缺失或多条记录明确阻断，不按名称或生成算法猜测。已存通用模块无需符合新创建公式，其 ID、正文、权限、成员和实例引用保持原值；不重命名、不复制、不添加别名。结构迁移只修正实际容量，未满足真实目标容量时保留原意图并拒绝写入，不能截断或静默重分配 ID。
 
 ## 3. ApplicationInfo 的最小新增列
 

@@ -74,7 +74,10 @@ normal backend validation even when the selected object ID is still visible.
 
 - `meta.moduleId` selects the actual business permission module. Preserve it when editing; when
   a target module is specified, resolve and use its real id. A workspace folder does not select
-  a permission module. Omitting it uses the application's common module.
+  a permission module. Omitting it on a new API uses the current application's single native
+  moduleType `C` record and its stored moduleId (at most 32 characters). Missing or multiple common
+  records block the default. Never derive this ID from applicationId or reject an existing C ID
+  merely because it differs from the new-application generation rule.
 - `meta.taskType` selects the request context roots described below.
 - For state-changing APIs such as create, update, delete, SQL write, and inventory deduction, set
   `meta.exitWhenError: true`. Use `false` only for explicit best-effort or batch-tolerant flows.

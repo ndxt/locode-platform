@@ -45,7 +45,7 @@ P2 首先打通“平台主 Agent 读取确认模型 → 现有页面 delegate �
 
 遵循 [文件与权限组织契约](../../platform/Description/file-and-permission-organization.md)。所有本体研发从“文件”栏目进入，模型类型为 ontology、扩展名 .ontology.json。普通文档 UUID 不随名称和目录改变；创建时正文与所选目录在 workspace 同一事务保存。没有未归类目录，也不扫描业务表补树。
 
-模型 MODULE_ID 保留现有语义与权限作用域，每个模块一个顶层逻辑定义；分组标识在正文 x-ontology-group 中，文件名不是分组身份。通用模块为 applicationId_common。目录移动不改变业务作用域和权限。
+模型 MODULE_ID 保留现有语义与权限作用域，最大 32 字符，每个模块一个顶层逻辑定义；分组标识在正文 x-ontology-group 中，文件名不是分组身份。通用模块使用当前应用唯一 MODULE_TYPE='C' 记录的已存真实 moduleId，缺失或多条时阻断，不按应用 ID 拼接或新创建公式推算。目录移动不改变业务作用域和权限，已存 C 身份和引用保持原值。
 
 需求开发与数据表结构设计今后也从文件进入，但不属于本次整合范围。模型可引用已有需求和表结构，不等于重做它们的编辑器。
 

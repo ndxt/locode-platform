@@ -5,6 +5,7 @@ import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.application.dao.ApplicationInfoDao;
+import net.locode.platform.application.dao.ModuleInfoDao;
 import net.locode.platform.application.dto.ProjectArchivePackage;
 import net.locode.platform.application.dto.ProjectImportBindingIndex;
 import net.locode.platform.application.dto.ProjectImportBindingIndex.Binding;
@@ -37,6 +38,7 @@ import java.util.*;
 @Service("projectImportPlanManager")
 public class ProjectImportPlanManagerImpl implements ProjectImportPlanManager {
     @Autowired private ApplicationInfoDao applications;
+    @Autowired private ModuleInfoDao modules;
     @Autowired private ProjectExchangeManager exchange;
     @Autowired private ProjectSnapshotManager snapshots;
     @Autowired private ProjectImportMappingManager mappings;
@@ -111,7 +113,7 @@ public class ProjectImportPlanManagerImpl implements ProjectImportPlanManager {
             }
             else if ("relation".equals(key.kind())) { targetKeys.put(key, key); bound.add(key); }
             else if (common) {
-                targetKeys.put(key, TypedKey.of("module", JSONObject.of("moduleId", ModuleInfo.commonModuleId(appId)))); bound.add(key);
+                targetKeys.put(key, TypedKey.of("module", JSONObject.of("moduleId", modules.requireCommonModuleId(appId)))); bound.add(key);
             } else if (lineage != null && lineage.target() != null) {
                 targetKeys.put(key, lineage.target()); bound.add(key);
             } else if (key.key().size() == 1) {

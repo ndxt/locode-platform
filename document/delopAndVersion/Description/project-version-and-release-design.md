@@ -14,7 +14,7 @@
 
 背景依据为 [Locode 现有总体架构](../../platform/Description/architecture.md)，并对照其最新补充 [文件文档与权限的组织方式](../../platform/Description/file-and-permission-organization.md)、[跨工件清单与发布依赖](../../platform/Description/01-跨工件清单与发布依赖.md) 和 [数据范围配置规范](../../dde/process/data-scope-power/08-data-scope-config-spec.md)。其中历史盘点里旧模块目录、12 位文档 ID、菜单占位 API 等描述不能替代当前代码和最新文件组织合同。
 
-本方案遵循共享平台库、topUnit 逻辑租户隔离、应用资源 R/W 授权的模型，不假设一租户一库。workspace 决定文件目录，模块决定业务与权限上下文；移动文件不修改 moduleId 或权限。文件节点 id 与领域 remoteId 分开映射，不能把路径或名称作为身份。通用模块固定为 `applicationId + "_common"`，跨项目映射为目标通用模块，禁止随机分配或删除它。
+本方案遵循共享平台库、topUnit 逻辑租户隔离、应用资源 R/W 授权的模型，不假设一租户一库。workspace 决定文件目录，模块决定业务与权限上下文；移动文件不修改 moduleId 或权限。文件节点 id 与领域 remoteId 分开映射，不能把路径或名称作为身份。通用模块通过应用内唯一 `MODULE_TYPE='C'` 记录取得真实 moduleId，跨项目映射为目标已存通用模块，缺失或多条时阻断；禁止按名称或生成公式替换、随机分配或删除它。新应用初始化的确定性 32 字符 ID 与应用 ID 容量合同见 [持久化合同](s01-persistence-and-operation-contract.md#24-已发现的长度差异)。
 
 本次用户明确要求保存 workspace 中没有的对象，因此新增的是**归档包内**的固定补充目录。在线 workspace 仍遵循统一事务登记，不增加读取时扫库补树或固定“未分类”目录。恢复遇到缺节点的活动草稿时，须预览修复，明确选择目标现有目录或根目录并在同事务登记；仅正式定义存在但无活动文件的接口可作为合法基线归档，不因文件树缺项而漏掉其权限。
 

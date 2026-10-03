@@ -45,7 +45,7 @@ public class OntologyDefine implements Serializable {
     private String applicationId;
 
     @Column(name = "MODULE_ID")
-    @Schema(title = "业务模块ID", description = "应用级共享本体使用 applicationId_common")
+    @Schema(title = "业务模块ID", description = "应用级共享本体使用当前应用实际通用模块ID")
     private String moduleId;
 
     @Column(name = "PUBLISH_STATE")

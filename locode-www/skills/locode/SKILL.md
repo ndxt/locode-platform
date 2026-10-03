@@ -73,7 +73,10 @@ Before live artifact writes, read `references/live-mcp-progressive-workflow.md` 
 authorization, receipts and recovery. For multi-file creation, commit the capability folder, APIs,
 form/detail pages, list page and menu in dependency order, one file per successful checkpoint.
 
-Each file follows `artifact_validate` → `artifact_diff` → `artifact_stage` → `artifact_commit`.
+API, page and flow files follow `artifact_validate` → `artifact_diff` → `artifact_stage` →
+`artifact_commit`. Embedded Markdown plans/notes use the automatic synchronization checkpoint
+in `durable-task-workflow.md`: preserve the actual saved identity/type and compare the complete
+backend `source` before verification. A matching saved document needs no additional artifact commit.
 For a new standalone workflow, first use `locode-flow` and `flow_layout` with explicit full
 `rearrange` on its completed
 topology; submit the returned complete document. Hand-written placeholder coordinates are not a

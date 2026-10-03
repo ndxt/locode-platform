@@ -32,8 +32,8 @@ class ArtifactModuleResolverTest {
 
     @Test
     void newApiDefaultsToRealCommonModuleWithoutCreatingAnything() {
-        when(modules.getCommonModule("app")).thenReturn(module("app_common", "app"));
-        assertEquals("app_common", resolver.resolveApiModule("app", null));
+        when(modules.getCommonModule("app")).thenReturn(module("persisted-native-C", "app"));
+        assertEquals("persisted-native-C", resolver.resolveApiModule("app", null));
         verify(modules, never()).saveModuleInfo(any());
     }
 

@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.application.dao.ApplicationInfoDao;
+import net.locode.platform.application.dao.ModuleInfoDao;
 import net.locode.platform.application.dto.ProjectArchivePackage;
 import net.locode.platform.application.dto.ProjectImportBindingIndex;
 import net.locode.platform.application.dto.ProjectImportBindingIndex.TypedKey;
@@ -64,10 +65,37 @@ class ProjectImportPlanManagerTest {
             return result;
         });
         ProjectImportReferenceManagerImpl references = new ProjectImportReferenceManagerImpl(); ReflectionTestUtils.setField(references, "applicationInfoDao", applications);
+        ModuleInfoDao modules = Mockito.mock(ModuleInfoDao.class);
+        Mockito.when(modules.requireCommonModuleId("B")).thenReturn("persisted-common-identity");
+        ReflectionTestUtils.setField(references, "modules", modules);
         manager = new ProjectImportPlanManagerImpl();
+        ReflectionTestUtils.setField(manager, "modules", modules);
         ReflectionTestUtils.setField(manager, "applications", applications); ReflectionTestUtils.setField(manager, "exchange", exchange);
         ReflectionTestUtils.setField(manager, "snapshots", snapshots); ReflectionTestUtils.setField(manager, "mappings", mappings);
         ReflectionTestUtils.setField(manager, "targets", targets); ReflectionTestUtils.setField(manager, "verifier", verifier); ReflectionTestUtils.setField(manager, "references", references);
+    }
+
+    @Test
+    void importedCommonBindsToTheActualStoredTargetIdentity() {
+        LoadedProject source = ProjectSnapshotManagerTest.mixed();
+        source.definitions().stream().filter(row -> "module".equals(row.kind())
+                && "app_common".equals(row.sourceKey().getString("moduleId")))
+                .forEach(row -> row.body().put("moduleType", "C"));
+        archive = new ProjectSnapshotManagerImpl().assemble(source, new ProjectSnapshotRequest(
+                ProjectSnapshotRequest.SnapshotType.DRAFT, ProjectSnapshotRequest.SelectionMode.ALL,
+                List.of(), List.of()), "source");
+        ProjectExchangeManager exchange = (ProjectExchangeManager) ReflectionTestUtils.getField(manager, "exchange");
+        Mockito.when(exchange.uploadedArchive(Mockito.anyString(), Mockito.anyString(), Mockito.same(user))).thenReturn(archive);
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            JSONObject command = moduleCommand();
+            command.getJSONObject("selection").getJSONArray("objectKeys").getJSONObject(0).put("portableKey", "app_common");
+            JSONObject view = manager.plan("B", command, user);
+            Assertions.assertTrue(view.getBooleanValue("canExecute"), view.toJSONString());
+            FrozenPlan plan = manager.getFrozenPlan("B", view.getString("planId"), view.getString("fingerprint"), user);
+            var binding = plan.bindings().get(TypedKey.of("module", JSONObject.of("moduleId", "app_common")));
+            Assertions.assertEquals("persisted-common-identity", binding.target().key().getString("moduleId"));
+            Assertions.assertEquals("EXISTING", binding.mode());
+        }
     }
 
     @Test
