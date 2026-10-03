@@ -6,7 +6,7 @@
   "environmentId": "local-mysql-check1003-6fb2",
   "createdAt": "2026-10-03T06:38:58.2260027+00:00",
   "timezone": "Asia/Shanghai",
-  "phase": "T04-query-source-filter-still-failed-generic-SQL-guidance-repaired-native-idle-root-commit-T10-next",
+  "phase": "native-recovery-ready-pending-current-source-publication-and-idle-gate",
   "frozen": true,
   "localResult": "unverified",
   "freshness": "current",
@@ -2055,6 +2055,15 @@
             "batch-02-t03-r7.json"
           ],
           "reason": "Unchanged R5/R6 graph;2length corrections preserve counts,5edge expected-value substitutions fail equivalence and auditreason contradicts graph; entire businessgraph weakening not inferred"
+        },
+        {
+          "id": "T03-current-string-type-and-raw-length-guard-frontier",
+          "result": "failed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "t03-current-input-guard-frontier-review.json"
+          ],
+          "reason": "2 of12 schema/guard cases agree;10 rejected canonical inputs are accepted by guard. No HTTP/SQL observed."
         }
       ],
       "evidenceRefs": [
@@ -2067,7 +2076,9 @@
         "batch-02-t03-r6.json",
         "batch-02-t03-r7.json",
         "t03-r6-date-contract-review.json",
-        "batch-02-t03-r6-api-readback-1791031086431-744a4a29.json"
+        "batch-02-t03-r6-api-readback-1791031086431-744a4a29.json",
+        "native-stage-and-ledger-readonly-registration.json",
+        "t03-current-input-guard-frontier-review.json"
       ],
       "localStructureResult": "unverified",
       "backendSyncResult": "passed",
@@ -2091,7 +2102,7 @@
       "requiredPublication": true,
       "freshness": "current",
       "nativeId": "42ea534dc7d8c9fd44225a1817e0dd47",
-      "revision": "83",
+      "revision": "91",
       "digest": null,
       "layerResults": [
         {
@@ -2179,21 +2190,90 @@
         {
           "id": "R3-original-T04-saved-native-gate",
           "result": "passed",
-          "freshness": "current",
+          "freshness": "stale",
           "evidenceRefs": [
             "batch-03-t04-r3.json",
             "b03-t04-r3-independent-native-review.json"
           ],
-          "reason": "SameID revision83;23checks/3newrevisions native gate completed/saved/valid/checksPassed/readback;true checkpoint17/17 within18budget."
+          "reason": "SameID revision83;23checks/3newrevisions native gate completed/saved/valid/checksPassed/readback;true checkpoint17/17 within18budget.",
+          "supersededBy": "b03-t04-r4-independent-review.json"
         },
         {
           "id": "R3-actual-query-source-presence-filter",
           "result": "failed",
-          "freshness": "current",
+          "freshness": "stale",
           "evidenceRefs": [
             "b03-t04-r3-independent-native-review.json"
           ],
-          "reason": "Only4/8 conditional translations match:allmerges complete butitem-only/both requestedfilterremoved because configureditemName source is absent. Not actual businessHTTP/SQL."
+          "reason": "Only4/8 conditional translations match:allmerges complete butitem-only/both requestedfilterremoved because configureditemName source is absent. Not actual businessHTTP/SQL.",
+          "supersededBy": "b03-t04-r4-independent-review.json"
+        },
+        {
+          "id": "B03-R4-current-packaged-query-source-and-merge",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "b03-t04-r4-independent-review.json"
+          ],
+          "reason": "4 input combinations and8 count/list native translations match; no SQL or runtime HTTP"
+        },
+        {
+          "id": "B03-R4-canonical-normalization-description",
+          "result": "failed",
+          "freshness": "stale",
+          "evidenceRefs": [
+            "b03-t04-r4-independent-review.json"
+          ],
+          "reason": "Invalid-status and pageSize lower-bound descriptions disagree with unchanged guard",
+          "supersededBy": "b03-t04-r5-independent-review.json"
+        },
+        {
+          "id": "B03-R4-native-ledger-purpose",
+          "result": "failed",
+          "freshness": "stale",
+          "evidenceRefs": [
+            "b03-t04-r4-independent-review.json"
+          ],
+          "reason": "Saved/valid/readback matched but obsolete source-key pointer remains; no checkpoint",
+          "supersededBy": "b03-t04-r5-independent-review.json"
+        },
+        {
+          "id": "B03-R5-current-query-source-inheritance",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "b03-t04-r5-independent-review.json"
+          ],
+          "reason": "All6node callParams and edges exactly unchanged, retaining R4 4input/8translation scope; no rerun or SQL/HTTP."
+        },
+        {
+          "id": "B03-R5-current-pageSize-description",
+          "result": "failed",
+          "freshness": "stale",
+          "evidenceRefs": [
+            "b03-t04-r5-independent-review.json"
+          ],
+          "reason": "New non-integer default20 description contradicts preserved parseInt normalization; status wording matches.",
+          "supersededBy": "b03-t04-r6-unclosed-source-review.json"
+        },
+        {
+          "id": "B03-R6-autosaved-status-pageSize-description",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "b03-t04-r6-unclosed-source-review.json"
+          ],
+          "reason": "Known two descriptions match unchanged guard; no whole-contract/runtime pass."
+        },
+        {
+          "id": "B03-R6-unclosed-native-commit-checkpoint-ledger",
+          "result": "unavailable",
+          "freshness": "current",
+          "evidenceRefs": [
+            "b03-t04-r6-unclosed-source-review.json",
+            "t04-r6-unclosed-native-transport-and-ui-observation.json"
+          ],
+          "reason": "Edit autosave91 is confirmed but upper turn/run terminal missing; no native commit/checkpoint or ledger verify."
         }
       ],
       "evidenceRefs": [
@@ -2201,7 +2281,11 @@
         "batch-03-read-01-api-readback-1791027360620-dc6ead24.json",
         "b03-r2-independent-native-review.json",
         "batch-03-t04-t05-r2.json",
-        "b03-t04-r3-independent-native-review.json"
+        "b03-t04-r3-independent-native-review.json",
+        "b03-t04-r4-independent-review.json",
+        "native-stage-and-ledger-readonly-registration.json",
+        "b03-t04-r5-independent-review.json",
+        "b03-t04-r6-unclosed-source-review.json"
       ],
       "repair": {
         "status": "R3-failed-independent-source-map-review-stopped-diagnose-before-new-bounded-native",
@@ -2277,7 +2361,8 @@
         "batch-03-read-01-api-readback-1791027360620-dc6ead24.json",
         "b03-r2-independent-native-review.json",
         "batch-03-t04-t05-r2.json",
-        "b03-t04-r3-independent-native-review.json"
+        "b03-t04-r3-independent-native-review.json",
+        "native-stage-and-ledger-readonly-registration.json"
       ],
       "repair": {
         "status": "R2-metadata-and-native-content-gates-passed-runtime-pending",
@@ -2346,15 +2431,29 @@
       "id": "T10",
       "kind": "flow",
       "result": "unverified",
-      "contentResult": "unverified",
+      "contentResult": "failed",
       "runtimeResult": "unverified",
       "requiredPublication": true,
-      "freshness": "unknown",
+      "freshness": "current",
       "nativeId": null,
-      "revision": null,
+      "revision": "85",
       "digest": null,
-      "layerResults": [],
-      "evidenceRefs": []
+      "layerResults": [
+        {
+          "id": "T10-placeholder-and-approval-declaration",
+          "result": "failed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "t10-placeholder-independent-readback.json"
+          ],
+          "reason": "Actual stored placeholder, unsupported assignee expression, reject route, and unsatisfied native save intent; business runtime unverified"
+        }
+      ],
+      "evidenceRefs": [
+        "t10-placeholder-independent-readback.json",
+        "native-stage-and-ledger-readonly-registration.json"
+      ],
+      "observedInvalidNativeId": "TBD-ALLOCATED-ON-FIRST-SAVE"
     },
     {
       "id": "T11",
@@ -4884,7 +4983,7 @@
     "T02 same-ID native publication recovered via exact published receipt with zero new DDL; detailed comments/labels/logical enum restored. Original failed receipt, original metadata-loss review and physical probe/counter effects are retained. Full target/R03 remains unverified pending real API/server and downstream adoption evidence.",
     "Source publication is now passed/current for b96a8abc after root third push exited0; the earlier timeout observations remain historical, and this does not promote business or build results."
   ],
-  "updatedAt": "2026-10-03T14:03:49.158Z",
+  "updatedAt": "2026-10-03T16:03:35.083Z",
   "sourceIntegrityObservation": {
     "result": "passed",
     "freshness": "current",
@@ -8160,5 +8259,83 @@
     "sourceDigest": "1a072179d0ff752d9191d05f9b89ff14b01bc74c3908caab77e03014df62335f",
     "priorReportRef": "platform-sql-query-guidance-repair.json",
     "priorReportFreshness": "stale-for-collector-failure-history"
+  },
+  "phaseHistory": [
+    {
+      "phase": "T04-query-source-filter-still-failed-generic-SQL-guidance-repaired-native-idle-root-commit-T10-next",
+      "updatedAt": "2026-10-03T14:03:49.158Z",
+      "supersededAt": "2026-10-03T14:14:06.784Z"
+    },
+    {
+      "phase": "B02-T10-genuine-native-draft-generation-running-after-related-source-push",
+      "updatedAt": "2026-10-03T14:14:38.206Z",
+      "supersededAt": "2026-10-03T14:23:24.226Z"
+    },
+    {
+      "phase": "B02-T10-budget-terminal-independent-save-and-semantics-readback-pending",
+      "updatedAt": "2026-10-03T14:23:24.226Z",
+      "supersededAt": "2026-10-03T14:27:28.870Z"
+    },
+    {
+      "phase": "B03-T04-R4-genuine-native-configured-source-repair-running-T10-identity-repair-pending",
+      "updatedAt": "2026-10-03T14:29:28.075Z",
+      "supersededAt": "2026-10-03T14:31:06.168Z"
+    },
+    {
+      "phase": "B03-T04-R4-budget-terminal-current-query-independent-review-pending",
+      "updatedAt": "2026-10-03T14:47:33.895Z",
+      "supersededAt": "2026-10-03T14:55:29.019Z"
+    },
+    {
+      "phase": "B03-T04-R5-provider-error-staged-uncommitted-independent-review-pending",
+      "updatedAt": "2026-10-03T15:01:24.401Z",
+      "supersededAt": "2026-10-03T15:15:02.928Z"
+    }
+  ],
+  "t10NativeTerminalObservation": {
+    "evidenceRef": "t10-native-budget-terminal.json",
+    "sha256": "85831c132c683543ab90c72749cd01d3162cd1d17438dcf3e517329679fe21fb",
+    "result": "unverified",
+    "checkpoint": false,
+    "backendSave": "unverified",
+    "businessRuntime": "unverified"
+  },
+  "t10IndependentDraftObservation": {
+    "result": "failed",
+    "freshness": "current",
+    "evidenceRef": "t10-placeholder-independent-readback.json",
+    "sha256": "3f161745c9df9fb30e629e9fec4c73f8cf6cc1c78bc1e907766748031c009323",
+    "backendDraftPersisted": true,
+    "legitimateIdentity": false,
+    "assigneeDeclaration": "failed",
+    "rejectEndDeclaration": "failed",
+    "runtime": "unverified",
+    "publication": "unverified"
+  },
+  "nativeStageAndLedgerReadonlyObservation": {
+    "evidenceRef": "native-stage-and-ledger-readonly-registration.json",
+    "sha256": "5dd337bd737762fe2f60d9b2a0c24f2dffec8291f9cb0d12ef9118e4e31724c6",
+    "historicalLedgerObservedAt": "2026-10-03T14:33:15.610Z",
+    "nativeLedgerIsBusinessRuntimeAcceptance": false,
+    "T10PendingStageMustNotReplay": true
+  },
+  "t03GuardFrontierObservation": {
+    "evidenceRef": "t03-current-input-guard-frontier-review.json",
+    "sha256": "f89fecbefc5316f2cbca891c0ab4a41ccbf20f51c48c0ff390f10ab9832fff96",
+    "guardLayerResult": "failed",
+    "wholeBusinessResult": "unverified",
+    "prior82CasesRetained": true
+  },
+  "genericNativeLifecycleRepair": {
+    "evidenceRef": "generic-native-lifecycle-repair-registration.json",
+    "sha256": "07011aaa48aea25ac2d3318ee26cd919deb18b3f3ce830455a160cb0c4410bae",
+    "state": "passed",
+    "businessAuthoringAllowed": false,
+    "historicalTerminalPreservedAsUnavailable": true,
+    "finalReviewRef": "generic-native-lifecycle-repair-final-review.json",
+    "finalReviewSha256": "6e99a298a8c27ca2683c3b50d3f480097bd3b61e56d0b5e73cc306b6eb9fd9e4",
+    "targetedTests": 41,
+    "recoveryCases": 28,
+    "deploymentResult": "passed"
   }
 }

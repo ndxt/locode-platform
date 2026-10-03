@@ -1,0 +1,23 @@
+{
+  "kind": "generic_native_session_disposal_and_trace_lifecycle_repair_registration",
+  "runId": "local-20261003-143730-6fb2",
+  "registeredAt": "2026-10-03T15:17:02.044Z",
+  "interventionId": "I64",
+  "actualAnomalyRef": "t04-r6-unclosed-native-transport-and-ui-observation.json",
+  "actualAnomalySHA256": "5d029e97b9c006019e3326d0e36b8502741c2446382c7397751924bfd6473469",
+  "costSnapshotSHA256": "c5d793bc3ec8098911240784f68539cf87964c25db6e5004cfac40db7073ef8a",
+  "nativeSourceObservation": "UI original history restored and idle, actual transport scheduler released; no active host/permission/writer, historical model terminal remains missing",
+  "repairScope": "Generic core active-send disposal/iterator cleanup/trace close ordering only; reproduce in isolated model/storage/trace, targeted meaningful tests, required recovery matrix and rebuild/install/readiness before new native dispatch",
+  "historicalR6TerminalWillBeSynthesized": false,
+  "businessAuthoringAllowed": false,
+  "currentState": "isolated-reproduction-and-minimal-source-repair-in-progress",
+  "rootCauseStatus": "source-lifecycle-ordering hypothesis pending isolated reproduction; actual abort initiator unknown",
+  "requiredReadiness": [
+    "No live business/flow/publication POST in flight",
+    "Targeted runtime lifecycle regression with real event assertions",
+    "Recovery matrix after recovery/disposal contract change",
+    "Verify/stop correct backend, force core install/backend package, frontend frozen-lockfile restore",
+    "Affected frontend module/auth/API proxy/current model readiness and same persisted SID restore"
+  ],
+  "businessExecutionResult": "unverified"
+}

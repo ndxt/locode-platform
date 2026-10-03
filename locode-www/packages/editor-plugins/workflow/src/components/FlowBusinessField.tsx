@@ -72,18 +72,18 @@ export function buildBusinessOptions(
   const normalizedOptions = Array.isArray(options) ? options.filter((option) => option.value) : [];
   const current = typeof currentValue === 'string' ? currentValue.trim() : '';
   const defaultOption = { value: '', label: EMPTY_OPTION_LABEL_BY_SOURCE[source] };
-  const noOperationOption = { value: 'NO', label: '无操作' };
-  const optionsWithNoOperation =
+  const unspecifiedOption = { value: 'NO', label: '不指定' };
+  const optionsWithUnspecified =
     source !== 'page' ||
-    normalizedOptions.some((option) => option.value === noOperationOption.value)
+    normalizedOptions.some((option) => option.value === unspecifiedOption.value)
       ? normalizedOptions
-      : [noOperationOption, ...normalizedOptions];
+      : [unspecifiedOption, ...normalizedOptions];
 
-  if (!current || optionsWithNoOperation.some((option) => option.value === current)) {
-    return [defaultOption, ...optionsWithNoOperation];
+  if (!current || optionsWithUnspecified.some((option) => option.value === current)) {
+    return [defaultOption, ...optionsWithUnspecified];
   }
 
-  return [defaultOption, { value: current, label: current }, ...optionsWithNoOperation];
+  return [defaultOption, { value: current, label: current }, ...optionsWithUnspecified];
 }
 
 export function FlowBusinessOptionsProvider({
@@ -128,14 +128,21 @@ export function FlowBusinessField({
     !options.some((option) => option.value === currentValue);
 
   return (
-    <SelectField
-      label={label}
-      value={value}
-      disabled={disabled}
-      options={businessOptions}
-      required={required}
-      error={isDangling ? '当前引用不在本应用文件列表中，可能已被删除（外部引用请忽略）' : error}
-      onChange={onChange}
-    />
+    <>
+      <SelectField
+        label={label}
+        value={value}
+        disabled={disabled}
+        options={businessOptions}
+        required={required}
+        error={isDangling ? '当前引用不在本应用文件列表中，可能已被删除（外部引用请忽略）' : error}
+        onChange={onChange}
+      />
+      {source === 'page' ? (
+        <div style={{ color: 'var(--flow-field-hint, #98a2b3)', fontSize: 12 }}>
+          页面配置作为参数传给待办，最终打开页面由待办逻辑决定。选择“不指定”时，待办可按类别或自身逻辑确定页面。
+        </div>
+      ) : null}
+    </>
   );
 }

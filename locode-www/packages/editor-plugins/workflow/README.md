@@ -8,6 +8,11 @@ Workflow files use the shared Files panel for creation, opening, copying, moving
 deletion. The workflow plugin contributes the flow canvas, file context and inspector panels, and
 instance workbench views. Open the instance list from the flow editor's `流程实例` button.
 
+Interactive-node page selectors use “不指定” for the existing unspecified option. The optional
+read-only page uses the same label. Node page configuration is passed to the task list as parameters;
+the task list decides which page to open and can use its category or its own logic when no page is
+specified. These labels do not change task routing or the stored option value.
+
 Single-file version restore/import uses the ordinary working document, dirty flag and undo/redo
 history. Its download contains the flow definition; declared variables/stages/roles/organizes are
 excluded. Import and restore ignore incoming context and retain the current flow/module context.

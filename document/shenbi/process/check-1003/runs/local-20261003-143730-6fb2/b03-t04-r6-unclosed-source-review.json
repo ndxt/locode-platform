@@ -1,0 +1,186 @@
+{
+  "kind": "b03_t04_r6_unclosed_source_observation_review",
+  "runId": "local-20261003-143730-6fb2",
+  "traceId": "trace_a7427629-5cef-4414-8cbb-80374633e04a",
+  "reviewedAt": "2026-10-03T15:16:33.581Z",
+  "sourceRefs": [
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/b03-r6-unclosed-native-readback-20261003-01/proof.json",
+      "byteSHA256": "3c39afe92eb51313353b1e03cb26359c8f91990b3c26c7f5f2108fe000b8cfa6"
+    },
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/b03-r4-native-readback-20261003-01/proof.json",
+      "byteSHA256": "67f1e53417eb5aca474a6f4558749841325678302db6225c7e5cae8232886d30"
+    },
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/b03-t04-r4-independent-review-20261003.json",
+      "byteSHA256": "52625a712101e80f9ae8487b200d8576fade01f2c08d199eb73d3ca95501bc53"
+    },
+    {
+      "path": "D:/projects/centit/locode-platform/document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/t04-r6-unclosed-native-transport-and-ui-observation.json",
+      "byteSHA256": "5d029e97b9c006019e3326d0e36b8502741c2446382c7397751924bfd6473469"
+    }
+  ],
+  "actualIdentity": {
+    "nativeId": "42ea534dc7d8c9fd44225a1817e0dd47",
+    "applicationId": "SC6FB2",
+    "moduleId": "TUU-VzJYL-_uUWQzXXau7A",
+    "topUnit": "Tydmpovh",
+    "fileId": "42ea534dc7d8c9fd44225a1817e0dd47",
+    "remoteId": "42ea534dc7d8c9fd44225a1817e0dd47",
+    "contentRevision": "91",
+    "nodeRevision": "91",
+    "workspaceRevision": "91",
+    "projectRevision": "103",
+    "generation": "0"
+  },
+  "lifecycle": "native-terminal-unavailable-transport-aborted-UI-idle",
+  "nativeRunTerminalCaptured": false,
+  "checkpointObserved": false,
+  "nativeArtifactCommitObserved": false,
+  "sourceReadback": {
+    "result": "passed",
+    "GETs": 8,
+    "fullDTOAndWorkspaceDoubleReadStable": true,
+    "observedStartedAt": "2026-10-03T15:09:31.834Z",
+    "observedEndedAt": "2026-10-03T15:09:31.930Z",
+    "layerHashes": [
+      {
+        "layer": "snapshot",
+        "firstCanonicalSHA256": "5ba0fe641affeed77e7ef750c1b377fa4059c4b52f21419a8b3a10904a547502",
+        "secondCanonicalSHA256": "5ba0fe641affeed77e7ef750c1b377fa4059c4b52f21419a8b3a10904a547502",
+        "stable": true
+      },
+      {
+        "layer": "node",
+        "firstCanonicalSHA256": "441d6efd2751d9b8dd6f2d64fff8b4fa6129fa4336ceaabdeee5c428dafb21fa",
+        "secondCanonicalSHA256": "441d6efd2751d9b8dd6f2d64fff8b4fa6129fa4336ceaabdeee5c428dafb21fa",
+        "stable": true
+      },
+      {
+        "layer": "fullDraftDTO",
+        "firstCanonicalSHA256": "2f68661d208df7a30f6317ec1bb42db24bde3e49e5ffb756b4f7faa5f09788b3",
+        "secondCanonicalSHA256": "2f68661d208df7a30f6317ec1bb42db24bde3e49e5ffb756b4f7faa5f09788b3",
+        "stable": true
+      },
+      {
+        "layer": "fullApplicationPublication",
+        "firstCanonicalSHA256": "c694a0d29072ee764b2c73de62a9991d54521e5af1d076cce008d32c0a3ac957",
+        "secondCanonicalSHA256": "c694a0d29072ee764b2c73de62a9991d54521e5af1d076cce008d32c0a3ac957",
+        "stable": true
+      },
+      {
+        "layer": "targetPublication",
+        "firstCanonicalSHA256": "444df522363055ed28b248264ae41f262dafe806ce8c76bdaec484496cf13e36",
+        "secondCanonicalSHA256": "444df522363055ed28b248264ae41f262dafe806ce8c76bdaec484496cf13e36",
+        "stable": true
+      }
+    ],
+    "traceByteStableDuringCapture": true
+  },
+  "canonicalMetadata": {
+    "result": "passed-with-source-description-boundary",
+    "status": {
+      "pointer": "/extProps/params/1/description",
+      "description": "状态精确筛选；白名单 draft/pending/approved/rejected，白名单外（含空白/非法值）guard 置空并省略该条件，不注入 SQL。",
+      "result": "passed"
+    },
+    "pageSize": {
+      "pointer": "/extProps/params/3/description",
+      "description": "每页数量，默认 20；按 parseInt 十进制整数解析（'1.5' 取 1、'2x' 取 2），解析值在 1～100 才使用，否则按 20。",
+      "result": "passed",
+      "source": "Actual unchanged script uses parseInt(String(value),10), checks parsed NaN/out-of-range1..100 then defaults20."
+    },
+    "boundary": "Only known status/pageSize description contradictions reviewed; not full runtime pagination, all metadata semantics or all seven API contracts."
+  },
+  "currentCanonicalGraphSHA256": "511971a1ea27f4dff3ba9b349bd53a0f2c7e163392393db7f6b459d30fac355a",
+  "currentCanonicalFullDTOSHA256": "2f68661d208df7a30f6317ec1bb42db24bde3e49e5ffb756b4f7faa5f09788b3",
+  "inheritedPureQueryEvidence": {
+    "caseCount": 4,
+    "translationCount": 8,
+    "freshJavaRun": false,
+    "allExactRelevantFingerprints": [
+      {
+        "nodeId": "node_guard",
+        "paramKey": "scriptText",
+        "nativePointer": "/dataOptDescJson/nodes/1/callParams/scriptText",
+        "sha256": "a3584da62b40f6e8e19e9be00d55841c48c8cd254b29972a909f7237ae48603d",
+        "hashDefinition": "UTF-8 exact script/SQL bytes; canonical sorted JSON for maps",
+        "currentSHA256": "a3584da62b40f6e8e19e9be00d55841c48c8cd254b29972a909f7237ae48603d",
+        "unchanged": true
+      },
+      {
+        "nodeId": "node_count",
+        "paramKey": "querySql",
+        "nativePointer": "/dataOptDescJson/nodes/2/callParams/querySql",
+        "sha256": "d5151b053198af2d6c9c2cd894171e4094d3fafe7135cc39c5c1e5057a48bc4a",
+        "hashDefinition": "UTF-8 exact script/SQL bytes; canonical sorted JSON for maps",
+        "currentSHA256": "d5151b053198af2d6c9c2cd894171e4094d3fafe7135cc39c5c1e5057a48bc4a",
+        "unchanged": true
+      },
+      {
+        "nodeId": "node_count",
+        "paramKey": "queryParams",
+        "nativePointer": "/dataOptDescJson/nodes/2/callParams/queryParams",
+        "sha256": "5d1e564c1862447adb5cea9d41c830bb27882d62f47a86b618c1800ea4815b53",
+        "hashDefinition": "UTF-8 exact script/SQL bytes; canonical sorted JSON for maps",
+        "currentSHA256": "5d1e564c1862447adb5cea9d41c830bb27882d62f47a86b618c1800ea4815b53",
+        "unchanged": true
+      },
+      {
+        "nodeId": "node_list",
+        "paramKey": "querySql",
+        "nativePointer": "/dataOptDescJson/nodes/3/callParams/querySql",
+        "sha256": "434661ad1fda041f5cf726525e930d9c2fbb17d586c940ef53c4c09f8c5e7a19",
+        "hashDefinition": "UTF-8 exact script/SQL bytes; canonical sorted JSON for maps",
+        "currentSHA256": "434661ad1fda041f5cf726525e930d9c2fbb17d586c940ef53c4c09f8c5e7a19",
+        "unchanged": true
+      },
+      {
+        "nodeId": "node_list",
+        "paramKey": "queryParams",
+        "nativePointer": "/dataOptDescJson/nodes/3/callParams/queryParams",
+        "sha256": "3b8260748add524c83f23d548a0437a6f156ef7a5664742d3eb55a5b5bd8de55",
+        "hashDefinition": "UTF-8 exact script/SQL bytes; canonical sorted JSON for maps",
+        "currentSHA256": "3b8260748add524c83f23d548a0437a6f156ef7a5664742d3eb55a5b5bd8de55",
+        "unchanged": true
+      },
+      {
+        "nodeId": "node_shape",
+        "paramKey": "scriptText",
+        "nativePointer": "/dataOptDescJson/nodes/4/callParams/scriptText",
+        "sha256": "b8d78d5b1da620835f2311561f8ea5255a3c4682e7e8f457700d4a661aa36cbf",
+        "hashDefinition": "UTF-8 exact script/SQL bytes; canonical sorted JSON for maps",
+        "currentSHA256": "b8d78d5b1da620835f2311561f8ea5255a3c4682e7e8f457700d4a661aa36cbf",
+        "unchanged": true
+      }
+    ],
+    "allNodeCallParamsUnchanged": true,
+    "edgesUnchanged": true,
+    "scope": "Actual native saved guard + configured source binding -> current packaged parameter resolver + conditional SQL translator + params merge. No full QuerySqlOperation, database rows, authentication/data-scope, pagination or business HTTP."
+  },
+  "ledgerChecksAndCheckpoint": "unverified; no full native ledger was read by this collector",
+  "T10Freshness": "unverified pending genuine no-writer/current-scope gate",
+  "mainTarget": "unverified",
+  "denominators": {
+    "APIs": 7,
+    "targets": 15,
+    "nativeCases": 20
+  },
+  "execution": {
+    "metadataGETs": 8,
+    "HTTPBusiness": 0,
+    "SQL": 0,
+    "providerRequests": 0,
+    "artifactWrites": 0,
+    "ledgerWrites": 0,
+    "sourceWrites": 0,
+    "manifestWrites": 0
+  },
+  "boundaries": [
+    "Backend current revision91 shows successful Edit autosave, not artifact commit or accepted checkpoint",
+    "No historical R6 run/model terminal synthesized",
+    "Prior R4/R5 failed descriptions and pending stage proofs retained",
+    "No unknown write automatically replayed; genuine Agent must inspect current source/ledger before future continuation"
+  ]
+}

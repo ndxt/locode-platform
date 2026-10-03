@@ -19,6 +19,11 @@ export class ClaudeCodeSession implements ClaudeCodeAgentSession {
   private readonly includePartialMessages: boolean;
   private disposed = false;
   private sending = false;
+  private activeSend?: {
+    iterator: AsyncGenerator<AgentStreamEvent, void>;
+    completion: Promise<void>;
+  };
+  private disposePromise?: Promise<void>;
 
   constructor(input: {
     container: RuntimeContainer;
@@ -95,12 +100,48 @@ export class ClaudeCodeSession implements ClaudeCodeAgentSession {
     return resolvedPath;
   }
 
-  async *send(input: string | UserInput): AsyncIterable<AgentStreamEvent> {
+  send(input: string | UserInput): AsyncIterable<AgentStreamEvent> {
+    const iterator = this.sendStream(input, () => iterator);
+    const close = () => {
+      if (this.activeSend?.iterator === iterator) this.interrupt('Session stream closed.');
+    };
+    return {
+      [Symbol.asyncIterator](): AsyncIterableIterator<AgentStreamEvent> {
+        return {
+          next: () => iterator.next(),
+          return: () => {
+            close();
+            return iterator.return();
+          },
+          throw: (error) => {
+            close();
+            return iterator.throw(error);
+          },
+          [Symbol.asyncIterator]() {
+            return this;
+          },
+        };
+      },
+    };
+  }
+
+  private async *sendStream(
+    input: string | UserInput,
+    iterator: () => AsyncGenerator<AgentStreamEvent, void>,
+  ): AsyncGenerator<AgentStreamEvent, void> {
     this.assertActive();
     if (this.sending) {
       throw new Error('Session already has an active send() stream.');
     }
     this.sending = true;
+    let resolveCompletion!: () => void;
+    const activeSend = {
+      iterator: iterator(),
+      completion: new Promise<void>((resolve) => {
+        resolveCompletion = resolve;
+      }),
+    };
+    this.activeSend = activeSend;
     this.container.abortController = new AbortController();
     try {
       yield {
@@ -141,8 +182,13 @@ export class ClaudeCodeSession implements ClaudeCodeAgentSession {
         }
       }
     } finally {
-      this.sending = false;
-      await flushAgentTrace(this.container.adapters.trace);
+      try {
+        await flushAgentTrace(this.container.adapters.trace);
+      } finally {
+        this.sending = false;
+        if (this.activeSend === activeSend) this.activeSend = undefined;
+        resolveCompletion();
+      }
     }
   }
 
@@ -200,11 +246,22 @@ export class ClaudeCodeSession implements ClaudeCodeAgentSession {
     return (await this.container.adapters.storage?.readSidechainTranscript(agentId)) ?? [];
   }
 
-  async dispose(): Promise<void> {
-    if (this.disposed) return;
+  dispose(): Promise<void> {
+    if (this.disposePromise) return this.disposePromise;
     this.disposed = true;
-    this.container.subagentCoordinator.cancelAll(undefined, 'Session disposed.');
-    this.interrupt('Session disposed.');
+    this.disposePromise = Promise.resolve().then(async () => {
+      this.container.subagentCoordinator.cancelAll(undefined, 'Session disposed.');
+      this.interrupt('Session disposed.');
+      const activeSend = this.activeSend;
+      if (activeSend) {
+        try {
+          await activeSend.iterator.return();
+        } finally {
+          await activeSend.completion;
+        }
+      }
+    });
+    return this.disposePromise;
   }
 
   private assertActive(): void {

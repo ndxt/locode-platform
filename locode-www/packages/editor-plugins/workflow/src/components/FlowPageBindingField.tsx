@@ -87,13 +87,13 @@ function parseBinding(optParam: unknown): { binding?: PageBindingValue; legacy?:
       const viewPageId = typeof parsed.viewPageId === 'string' ? parsed.viewPageId : '';
       const params = Array.isArray(parsed.params)
         ? parsed.params
-          .map((item) => {
-            const row = (item ?? {}) as Record<string, unknown>;
-            const name = typeof row.name === 'string' ? row.name.trim() : '';
-            const expr = typeof row.expr === 'string' ? row.expr : '';
-            return name ? { name, from: normalizeSource(row.from), expr } : null;
-          })
-          .filter((row): row is PageBindingParamRow => Boolean(row))
+            .map((item) => {
+              const row = (item ?? {}) as Record<string, unknown>;
+              const name = typeof row.name === 'string' ? row.name.trim() : '';
+              const expr = typeof row.expr === 'string' ? row.expr : '';
+              return name ? { name, from: normalizeSource(row.from), expr } : null;
+            })
+            .filter((row): row is PageBindingParamRow => Boolean(row))
         : [];
       // A3-2：approve 键透传（审批规则与页面绑定同居，不在此解析结构）
       const approve =
@@ -289,11 +289,11 @@ export function FlowPageBindingField({
     const params = current.params.map((row, i) =>
       i === index
         ? {
-          ...row,
-          ...patch,
-          // 切换来源时清掉不匹配的 expr，避免残留误导
-          ...(patch.from && patch.from !== row.from ? { expr: '' } : {}),
-        }
+            ...row,
+            ...patch,
+            // 切换来源时清掉不匹配的 expr，避免残留误导
+            ...(patch.from && patch.from !== row.from ? { expr: '' } : {}),
+          }
         : row,
     );
     update({ params });
@@ -329,7 +329,7 @@ export function FlowPageBindingField({
         />
       </div>
       <FlowBusinessField
-        label="查看页（已办/只读时打开，可选）"
+        label="查看页（已办/只读时传给待办，可选）"
         source="page"
         value={current.viewPageId}
         disabled={disabled}

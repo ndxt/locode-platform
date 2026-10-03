@@ -1,0 +1,240 @@
+{
+  "kind": "b03_t04_r4_independent_review",
+  "runId": "local-20261003-143730-6fb2",
+  "traceId": "trace_f598de29-e045-475b-808f-2487a79ded3e",
+  "reviewedAt": "2026-10-03T14:42:53.119539+00:00",
+  "sourceRefs": [
+    {
+      "ref": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/b03-r4-native-readback-20261003-01/proof.json",
+      "sha256": "67f1e53417eb5aca474a6f4558749841325678302db6225c7e5cae8232886d30"
+    },
+    {
+      "ref": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/b03-r4-current-query-probe-20261003-01/proof.json",
+      "sha256": "2ea049f463e256356da0ee421a550117816744c96725b639c510d6cba079320d"
+    }
+  ],
+  "actualIdentity": {
+    "nativeId": "42ea534dc7d8c9fd44225a1817e0dd47",
+    "applicationId": "SC6FB2",
+    "moduleId": "TUU-VzJYL-_uUWQzXXau7A",
+    "topUnit": "Tydmpovh",
+    "fileId": "42ea534dc7d8c9fd44225a1817e0dd47",
+    "remoteId": "42ea534dc7d8c9fd44225a1817e0dd47",
+    "contentRevision": "88",
+    "nodeRevision": "88",
+    "workspaceRevision": "88",
+    "projectRevision": "100",
+    "generation": "0"
+  },
+  "nativeTerminal": {
+    "event": "agent.run.failed",
+    "at": "2026-10-03T14:29:53.626Z",
+    "stopReason": "error"
+  },
+  "fullStableReadback": {
+    "result": "passed",
+    "GETs": 8,
+    "completeDTOAndWorkspaceDoubleRead": true,
+    "layerHashes": [
+      {
+        "layer": "snapshot",
+        "firstCanonicalSHA256": "4059d574c1e6430e3a4f9eeea373fa3f5ca997af772e66b248932383d18364fd",
+        "secondCanonicalSHA256": "4059d574c1e6430e3a4f9eeea373fa3f5ca997af772e66b248932383d18364fd",
+        "stable": true
+      },
+      {
+        "layer": "node",
+        "firstCanonicalSHA256": "cddccfda590a850bf7fc77a9b35cf9b4629b2e1cae49a12914d5704bd6378278",
+        "secondCanonicalSHA256": "cddccfda590a850bf7fc77a9b35cf9b4629b2e1cae49a12914d5704bd6378278",
+        "stable": true
+      },
+      {
+        "layer": "fullDraftDTO",
+        "firstCanonicalSHA256": "26dee3fb7ad49c46360ab472069b3f2fc459d4afa4468a129a52b86a9e9925b5",
+        "secondCanonicalSHA256": "26dee3fb7ad49c46360ab472069b3f2fc459d4afa4468a129a52b86a9e9925b5",
+        "stable": true
+      },
+      {
+        "layer": "fullApplicationPublication",
+        "firstCanonicalSHA256": "9fec0489cc5f190f8388703edd79f5356008cb0161f68bc800a03256e1670bc2",
+        "secondCanonicalSHA256": "9fec0489cc5f190f8388703edd79f5356008cb0161f68bc800a03256e1670bc2",
+        "stable": true
+      },
+      {
+        "layer": "targetPublication",
+        "firstCanonicalSHA256": "ed2e1d6a67fa036322a1caee18b67e10c545d4527e57331cbe3d4f89796078d0",
+        "secondCanonicalSHA256": "ed2e1d6a67fa036322a1caee18b67e10c545d4527e57331cbe3d4f89796078d0",
+        "stable": true
+      }
+    ]
+  },
+  "pureCurrentPackagedQuery": {
+    "result": "passed",
+    "caseCount": 4,
+    "matchedCases": 4,
+    "translationCount": 8,
+    "matchedTranslations": 8,
+    "compileExitCode": 0,
+    "runtimeExitCode": 0,
+    "packageSHA256": "ac9e22be15a769033392aae56960278dfcd5ea4a392a31b73923f77818a28fd6",
+    "javaVersion": "openjdk version \"17.0.18\" 2026-01-20\nOpenJDK Runtime Environment Temurin-17.0.18+8 (build 17.0.18+8)\nOpenJDK 64-Bit Server VM Temurin-17.0.18+8 (build 17.0.18+8, mixed mode, sharing)",
+    "allCurrentEmbeddedBytesMatched": true,
+    "http": 0,
+    "sql": 0,
+    "scope": "Actual native saved guard + configured source binding -> current packaged parameter resolver + conditional SQL translator + params merge. No full QuerySqlOperation, database rows, authentication/data-scope, pagination or business HTTP."
+  },
+  "actualQueryAndScriptFingerprints": [
+    {
+      "nodeId": "node_guard",
+      "paramKey": "scriptText",
+      "nativePointer": "/dataOptDescJson/nodes/1/callParams/scriptText",
+      "sha256": "a3584da62b40f6e8e19e9be00d55841c48c8cd254b29972a909f7237ae48603d",
+      "hashDefinition": "UTF-8 exact script/SQL bytes; canonical sorted JSON for maps"
+    },
+    {
+      "nodeId": "node_count",
+      "paramKey": "querySql",
+      "nativePointer": "/dataOptDescJson/nodes/2/callParams/querySql",
+      "sha256": "d5151b053198af2d6c9c2cd894171e4094d3fafe7135cc39c5c1e5057a48bc4a",
+      "hashDefinition": "UTF-8 exact script/SQL bytes; canonical sorted JSON for maps"
+    },
+    {
+      "nodeId": "node_count",
+      "paramKey": "queryParams",
+      "nativePointer": "/dataOptDescJson/nodes/2/callParams/queryParams",
+      "sha256": "5d1e564c1862447adb5cea9d41c830bb27882d62f47a86b618c1800ea4815b53",
+      "hashDefinition": "UTF-8 exact script/SQL bytes; canonical sorted JSON for maps"
+    },
+    {
+      "nodeId": "node_list",
+      "paramKey": "querySql",
+      "nativePointer": "/dataOptDescJson/nodes/3/callParams/querySql",
+      "sha256": "434661ad1fda041f5cf726525e930d9c2fbb17d586c940ef53c4c09f8c5e7a19",
+      "hashDefinition": "UTF-8 exact script/SQL bytes; canonical sorted JSON for maps"
+    },
+    {
+      "nodeId": "node_list",
+      "paramKey": "queryParams",
+      "nativePointer": "/dataOptDescJson/nodes/3/callParams/queryParams",
+      "sha256": "3b8260748add524c83f23d548a0437a6f156ef7a5664742d3eb55a5b5bd8de55",
+      "hashDefinition": "UTF-8 exact script/SQL bytes; canonical sorted JSON for maps"
+    },
+    {
+      "nodeId": "node_shape",
+      "paramKey": "scriptText",
+      "nativePointer": "/dataOptDescJson/nodes/4/callParams/scriptText",
+      "sha256": "b8d78d5b1da620835f2311561f8ea5255a3c4682e7e8f457700d4a661aa36cbf",
+      "hashDefinition": "UTF-8 exact script/SQL bytes; canonical sorted JSON for maps"
+    }
+  ],
+  "canonicalMetadata": {
+    "result": "failed",
+    "findings": [
+      {
+        "code": "T04_STATUS_DESCRIPTION_CONTRADICTION",
+        "result": "failed",
+        "pointer": "/extProps/params/1/description",
+        "actual": "状态精确筛选；仅接受 draft/pending/approved/rejected，其他值按无匹配处理（不注入 SQL）。",
+        "observedImplementation": "Saved node_guard scriptText normalizes any value outside draft/pending/approved/rejected to empty string. Saved conditional SQL omits empty status predicate; it does not create an impossible-match predicate.",
+        "actualSourcePointers": [
+          "/dataOptDescJson/nodes/1/callParams/scriptText",
+          "/dataOptDescJson/nodes/2/callParams/queryParams/status",
+          "/dataOptDescJson/nodes/3/callParams/queryParams/status"
+        ],
+        "proofBoundary": "Full current DTO source contradiction; invalid status runtime HTTP/rows not executed."
+      },
+      {
+        "code": "T04_PAGINATION_DESCRIPTION_BOUNDARY",
+        "result": "failed",
+        "pointer": "/extProps/params/3/description",
+        "actual": "每页数量，默认 20；0～100 之外按 20 处理。",
+        "observedImplementation": "Saved guard uses ps<1 || ps>100 =>20, so 0 is defaulted to20; the wording 0..100 outside=>20 does not state that lower bound accurately.",
+        "runtimeResult": "unverified"
+      }
+    ]
+  },
+  "actualPublication": {
+    "contentRevision": "88",
+    "draftDigest": "9011ac6a2ce7a2a5d21f0ba9bf11da9415e7a623ff19f1ca4e21ea9ad3453ba4",
+    "hasPublishedVersion": false,
+    "message": null,
+    "optApiId": "42ea534dc7d8c9fd44225a1817e0dd47",
+    "optName": "T04_领用申请列表",
+    "publishTime": null,
+    "publishedDigest": null,
+    "status": "unpublished"
+  },
+  "nativeLedgerBoundary": {
+    "saved": "parent-observed-true",
+    "valid": "parent-observed-true",
+    "readback": "parent-observed-matched",
+    "checksPassed": "parent-observed-false",
+    "status": "parent-observed-in_progress",
+    "reviewed": "parent-observed-false",
+    "independentLedgerReadThisReview": false,
+    "checkIssue": "Two legacy configuration-source pointer checks still refer to itemNameLike; current native queryParams key is itemName; required original LIKE intent must be retained by genuine Agent rather than dropping checks."
+  },
+  "targetAcceptance": "unverified",
+  "frozenCoverage": {
+    "mainTargets15": "unverified",
+    "APIs7": "unverified",
+    "nativeCases20": "unverified",
+    "businessOwnerAndPagination": "unverified"
+  },
+  "nextNarrowGenuineAgentWork": [
+    "Correct canonical status/pageSize metadata descriptions to current implementation.",
+    "Correct only the two legacy source-map check paths while preserving original prefix-LIKE expectation.",
+    "Fresh native Todo verification and checkpoint; keep this saved SQL/maps/scripts unchanged."
+  ],
+  "futureProbeInheritance": {
+    "onlyIfExactAllMatch": [
+      {
+        "nodeId": "node_guard",
+        "paramKey": "scriptText",
+        "nativePointer": "/dataOptDescJson/nodes/1/callParams/scriptText",
+        "sha256": "a3584da62b40f6e8e19e9be00d55841c48c8cd254b29972a909f7237ae48603d",
+        "hashDefinition": "UTF-8 exact script/SQL bytes; canonical sorted JSON for maps"
+      },
+      {
+        "nodeId": "node_count",
+        "paramKey": "querySql",
+        "nativePointer": "/dataOptDescJson/nodes/2/callParams/querySql",
+        "sha256": "d5151b053198af2d6c9c2cd894171e4094d3fafe7135cc39c5c1e5057a48bc4a",
+        "hashDefinition": "UTF-8 exact script/SQL bytes; canonical sorted JSON for maps"
+      },
+      {
+        "nodeId": "node_count",
+        "paramKey": "queryParams",
+        "nativePointer": "/dataOptDescJson/nodes/2/callParams/queryParams",
+        "sha256": "5d1e564c1862447adb5cea9d41c830bb27882d62f47a86b618c1800ea4815b53",
+        "hashDefinition": "UTF-8 exact script/SQL bytes; canonical sorted JSON for maps"
+      },
+      {
+        "nodeId": "node_list",
+        "paramKey": "querySql",
+        "nativePointer": "/dataOptDescJson/nodes/3/callParams/querySql",
+        "sha256": "434661ad1fda041f5cf726525e930d9c2fbb17d586c940ef53c4c09f8c5e7a19",
+        "hashDefinition": "UTF-8 exact script/SQL bytes; canonical sorted JSON for maps"
+      },
+      {
+        "nodeId": "node_list",
+        "paramKey": "queryParams",
+        "nativePointer": "/dataOptDescJson/nodes/3/callParams/queryParams",
+        "sha256": "3b8260748add524c83f23d548a0437a6f156ef7a5664742d3eb55a5b5bd8de55",
+        "hashDefinition": "UTF-8 exact script/SQL bytes; canonical sorted JSON for maps"
+      },
+      {
+        "nodeId": "node_shape",
+        "paramKey": "scriptText",
+        "nativePointer": "/dataOptDescJson/nodes/4/callParams/scriptText",
+        "sha256": "b8d78d5b1da620835f2311561f8ea5255a3c4682e7e8f457700d4a661aa36cbf",
+        "hashDefinition": "UTF-8 exact script/SQL bytes; canonical sorted JSON for maps"
+      }
+    ],
+    "scope": "Only the exact 4 cases/8 pure translations from this proof; any saved SQL/queryParams/guard change requires fresh probe. Metadata/ledger-only changes do not prove C01/runtime."
+  },
+  "otherPendingBoundary": {
+    "T03LengthUpperBounds": "Current canonical maxLength128/1024 declarations do not prove save guard enforces those limits; prior82 pure fixtures did not cover all length boundaries. Purpose physical LONGTEXT also does not supply1024 enforcement. Remains unverified until separate actual-source/runtime evidence.",
+    "newHTTPOrFixtures": 0
+  }
+}

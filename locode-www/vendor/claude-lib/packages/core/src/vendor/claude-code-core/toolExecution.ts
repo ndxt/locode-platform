@@ -84,6 +84,16 @@ export async function* executeToolCall(input: {
   const tool = tools.find((candidate) => candidate.name === toolCall.name);
   if (!tool) {
     const result = toolError(`Tool is not available: ${toolCall.name}`);
+    if (trace) {
+      emitAgentTrace(container.adapters.trace, {
+        source: 'core.runtime',
+        level: 'error',
+        category: 'tool',
+        name: 'tool.execution.failed',
+        context: trace,
+        data: { toolName: toolCall.name, reason: 'unavailable', executed: false },
+      });
+    }
     yield {
       type: 'tool_result',
       toolUseId: toolCall.id,
@@ -92,16 +102,6 @@ export async function* executeToolCall(input: {
       isError: true,
       agentId,
     };
-    if (trace) {
-      emitAgentTrace(container.adapters.trace, {
-        source: 'core.runtime',
-        level: 'error',
-        category: 'tool',
-        name: 'tool.execution.failed',
-        context: trace,
-        data: { toolName: toolCall.name, reason: 'unavailable' },
-      });
-    }
     return result;
   }
 
@@ -202,16 +202,6 @@ export async function* executeToolCall(input: {
   const eventResult =
     result.isError || modelContent.truncated ? result.content : (result.data ?? result.content);
 
-  yield {
-    type: 'tool_result',
-    toolUseId: toolCall.id,
-    toolName: toolCall.name,
-    result: eventResult,
-    isError: result.isError,
-    agentId,
-    rootRunId: trace?.rootRunId,
-    errorCode: result.errorCode,
-  };
   if (trace) {
     emitAgentTrace(container.adapters.trace, {
       source: 'core.runtime',
@@ -235,6 +225,16 @@ export async function* executeToolCall(input: {
         : {}),
     });
   }
+  yield {
+    type: 'tool_result',
+    toolUseId: toolCall.id,
+    toolName: toolCall.name,
+    result: eventResult,
+    isError: result.isError,
+    agentId,
+    rootRunId: trace?.rootRunId,
+    errorCode: result.errorCode,
+  };
   return {
     ...result,
     content: modelContent.content,
@@ -306,10 +306,14 @@ function applyToolResultBudget(
 async function* drainTool(
   generator: AsyncGenerator<AgentStreamEvent, ToolExecutionResult>,
 ): AsyncGenerator<AgentStreamEvent, ToolExecutionResult> {
-  while (true) {
-    const step = await generator.next();
-    if (step.done === true) return step.value;
-    yield step.value;
+  try {
+    while (true) {
+      const step = await generator.next();
+      if (step.done === true) return step.value;
+      yield step.value;
+    }
+  } finally {
+    await generator.return(undefined as never);
   }
 }
 

@@ -1,0 +1,50 @@
+{
+  "kind": "native_idle_browser_UI_recovery",
+  "runId": "local-20261003-143730-6fb2",
+  "recordedAt": "2026-10-03T14:47:33.895Z",
+  "original": {
+    "browserId": "2",
+    "tabId": "5",
+    "url": "http://localhost:5173/?id=SC6FB2"
+  },
+  "observations": [
+    {
+      "at": "2026-10-03T14:41:56Z",
+      "state": "login-check-then-blank-react-view"
+    },
+    {
+      "at": "2026-10-03T14:42:14.405Z",
+      "error": "ReactDOMClient.createRoot called twice for same container"
+    },
+    {
+      "at": "2026-10-03T14:42:16.116Z",
+      "error": "removeChild NotFoundError"
+    }
+  ],
+  "actions": [
+    "One safe original-tag reload during native idle",
+    "Original tag briefly restored but became blank again",
+    "One fresh hidden same-localhost tab6; original persisted session title/history and frozen settings restored"
+  ],
+  "replacement": {
+    "browserId": "2",
+    "tabId": "6",
+    "url": "http://localhost:5173/?id=SC6FB2",
+    "sessionTitle": "本机五域验收B01计划与草稿表单生成",
+    "engine": "ShenBi Max",
+    "providerModel": "zhipu/glm-5.3",
+    "thinking": "medium",
+    "nativeThinking": true,
+    "ShenbiSubagents": false,
+    "originalHistoryLatestPrompt": "B03-T04-R4",
+    "actualSessionId": "unverified-until-next-native-start-event"
+  },
+  "registeredR5Dispatched": false,
+  "sourceEdits": 0,
+  "serviceRestart": 0,
+  "credentialRefresh": 0,
+  "IDBClearOrWrite": 0,
+  "businessWrites": 0,
+  "initiator": "Codex",
+  "newHumanInterventions": 0
+}

@@ -1,0 +1,76 @@
+{
+  "runId": "local-20261003-143730-6fb2",
+  "batchId": "B03-T04-R5",
+  "actualAgentSessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+  "mainTargetIds": [
+    "T04"
+  ],
+  "allowedWriteTargets": [
+    "/workspace/T04_领用申请列表.api.json",
+    "same-original-T04-ledger-and-checkpoint-only"
+  ],
+  "status": "provider-error-native-staged-not-committed-independent-review-pending",
+  "maxCompletedModelRequests": 20,
+  "maxWallMinutes": 12,
+  "observerEarlyStopAtCompleted": 18,
+  "observerEarlyStopWallMinutes": 10,
+  "budgetIsRuntimeHardLimit": false,
+  "businessAndWorkflowRuntimeWritesAllowed": false,
+  "publicationAllowed": false,
+  "promptRef": "batch-03-t04-r5.prompt.md",
+  "promptSha256": "be2e83dd528b52335bb2c262942a79a88bf1fb1f44366509b895455bc07f78d4",
+  "promptChars": 1441,
+  "traceIds": [
+    "trace_4a31c167-8f51-44e1-bf30-3eae2b330de7"
+  ],
+  "sourceCommit": "db38841efd589fa4c3013f4bf414e2027d0cc7f5",
+  "sourceDigestAtRegistration": "1a072179d0ff752d9191d05f9b89ff14b01bc74c3908caab77e03014df62335f",
+  "registeredAt": "2026-10-03T14:41:28.266Z",
+  "interventionId": "I61",
+  "priorNativeIdleTrace": "trace_f598de29-e045-475b-808f-2487a79ded3e",
+  "businessAcceptance": "unverified",
+  "requiredProofs": [
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/b03-r4-native-readback-20261003-01/proof.json",
+      "sha256": "67f1e53417eb5aca474a6f4558749841325678302db6225c7e5cae8232886d30"
+    },
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/b03-r4-current-query-probe-20261003-01/proof.json",
+      "sha256": "2ea049f463e256356da0ee421a550117816744c96725b639c510d6cba079320d"
+    }
+  ],
+  "action": "Keep current eight successful pure query translations and unchanged SQL/scripts; align two descriptions with frozen normalization and revise obsolete configured-source pointers by original purpose, then true native verify/checkpoint. No business execution or publication.",
+  "actualAgentRunId": "run_47b3b85d-caa8-4ef2-9e37-742f4d1da946",
+  "startedAt": "2026-10-03T14:52:21.112Z",
+  "sourceDigestAtDispatch": "1a072179d0ff752d9191d05f9b89ff14b01bc74c3908caab77e03014df62335f",
+  "sourceVersionRef": "source-version.json",
+  "sourceChangesFrozenBeforeDispatch": {
+    "offlineC01": "platform-c01-equivalent-date-repair.json",
+    "genericSQL": "platform-sql-query-guidance-repair-v2.json",
+    "genericSQLCommitted": true
+  },
+  "sourceOrSkillsChangesDuringNativeRunAllowed": false,
+  "endedAt": "2026-10-03T14:53:55.037Z",
+  "nativeTerminal": {
+    "name": "agent.run.failed",
+    "at": "2026-10-03T14:53:55.037Z",
+    "source": "core.runtime",
+    "sourceSequence": 149,
+    "stopReason": "error"
+  },
+  "stopInitiator": "provider-error",
+  "observerStopRequested": false,
+  "batchCheckpointObserved": false,
+  "terminalEvidenceRef": "t04-r5-native-provider-error-terminal.json",
+  "terminalEvidenceSha256": "4c4917ad5c96fe1fb638146f569163c37deb96b647501de46cc04ea8cb1d9cd7",
+  "pendingStageId": "locode-stage-musiilfa-07f35fa85cf71",
+  "pendingStageEvidenceRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t04-r5-pending-native-stage-readonly-20261003.json",
+  "pendingStageEvidenceSha256": "78479814ec4c8c8dccb583a24367a3c607e23f472da4e4687865f8b740a54af6",
+  "nextStep": "One bounded provider recovery; minimum description fix then fresh restage/firstcommit, purpose-preserving ledger verify and checkpoint.",
+  "independentReadbackResult": "passed-edit-autosave-same-id-revision90",
+  "independentReadbackEvidenceRef": "b03-t04-r5-independent-review.json",
+  "independentReadbackEvidenceSha256": "1499106214672ab1c36d8c70684058b4140443ce5b3527e64791cc10dc74f198",
+  "independentMetadataContractResult": "failed-pageSize-description",
+  "inheritedPureQueryResult": "passed-exact-source-8-of-8",
+  "artifactCommitResult": "not-dispatched-pending"
+}

@@ -152,6 +152,7 @@ export class BrowserAgentTraceRecorder implements AgentTraceSink {
   private writeChain: Promise<void> = Promise.resolve();
   private closed = false;
   private closing = false;
+  private closePromise?: Promise<void>;
   private storageDisabled = false;
   private mirrorFailureCount = 0;
   private mirrorRetryAt = 0;
@@ -315,14 +316,17 @@ export class BrowserAgentTraceRecorder implements AgentTraceSink {
     await this.writeChain.catch((error) => this.reportError(error));
   }
 
-  async close(): Promise<void> {
-    if (this.closed || this.closing) return;
+  close(): Promise<void> {
+    if (this.closePromise) return this.closePromise;
     this.closing = true;
-    await this.drainRecordChain();
-    await this.flushPending();
-    this.closed = true;
-    this.closing = false;
-    this.detailBuffers.clear();
+    this.closePromise = (async () => {
+      await this.drainRecordChain();
+      await this.flushPending();
+      this.closed = true;
+      this.closing = false;
+      this.detailBuffers.clear();
+    })();
+    return this.closePromise;
   }
 
   listRuns(query: AgentTraceRunQuery = {}): Promise<WebAgentTraceRunRecord[]> {

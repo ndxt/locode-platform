@@ -288,6 +288,54 @@ describe('browser agent trace recorder', () => {
     await expect(db.agentTraceEvents.count()).resolves.toBe(21);
   });
 
+  it('shares the pending close completion so concurrent teardown cannot close storage early', async () => {
+    const db = createDb();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let mirrorEntered = false,
+      mirrorSettled = false;
+    const fetchMock = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      if (String(input).endsWith('/config')) {
+        return new Response(JSON.stringify({ enabled: true, apiEnabled: true }));
+      }
+      const body = JSON.parse(String(init?.body));
+      mirrorEntered = true;
+      await gate;
+      mirrorSettled = true;
+      return mirrorAck(body);
+    });
+    const recorder = createBrowserAgentTraceRecorder({
+      db,
+      level: 'metadata',
+      fetchImpl: fetchMock as typeof fetch,
+      flushIntervalMs: 60_000,
+    });
+    await recorder.emit(traceEvent('run.progress'));
+    const first = recorder.close();
+    const second = recorder.close();
+    expect(second).toBe(first);
+    const teardownObservations: boolean[] = [];
+    const teardown = Promise.all([
+      first.then(() => {
+        teardownObservations.push(mirrorSettled);
+      }),
+      second.then(() => {
+        teardownObservations.push(mirrorSettled);
+      }),
+    ]);
+    await vi.waitFor(() => expect(mirrorEntered).toBe(true));
+    expect(teardownObservations).toEqual([]);
+    expect(db.isOpen()).toBe(true);
+    release();
+    await teardown;
+    expect(teardownObservations).toEqual([true, true]);
+    expect(recorder.close()).toBe(first);
+    await expect(db.agentTraceEvents.count()).resolves.toBe(1);
+    expect(recorder.getMirrorStatus().pendingEvents).toBe(0);
+  });
+
   it('degrades without rejecting or hanging when IndexedDB quota writes fail', async () => {
     const db = createDb();
     const quotaError = new DOMException('Injected trace quota exhaustion', 'QuotaExceededError');

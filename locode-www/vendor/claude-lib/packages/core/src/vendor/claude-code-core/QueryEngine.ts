@@ -222,6 +222,7 @@ export class QueryEngine {
       context: runTrace,
       data: { model: this.container.model, agentId: this.agentId, engineId: 'claude' },
     });
+    let runTerminalObserved = false;
     const makeFinalResult = (
       text: string,
       isError: boolean,
@@ -231,15 +232,18 @@ export class QueryEngine {
     ): AgentStreamEvent => {
       const trace = this.activeTrace ?? runTrace;
       const durationMs = Math.max(0, Date.now() - startedAt);
-      emitAgentTrace(this.container.adapters.trace, {
-        source: 'core.runtime',
-        level: isError ? 'error' : 'info',
-        category: 'run',
-        name: isError ? 'agent.run.failed' : 'agent.run.completed',
-        context: trace,
-        durationMs,
-        data: { stopReason: resultStopReason, usage: resultUsage, errors },
-      });
+      if (!runTerminalObserved) {
+        runTerminalObserved = true;
+        emitAgentTrace(this.container.adapters.trace, {
+          source: 'core.runtime',
+          level: isError ? 'error' : 'info',
+          category: 'run',
+          name: isError ? 'agent.run.failed' : 'agent.run.completed',
+          context: trace,
+          durationMs,
+          data: { stopReason: resultStopReason, usage: resultUsage, errors },
+        });
+      }
       const batch = !this.agentId && this.container.appState.get().batchProgress;
       const resultText =
         batch &&
@@ -262,6 +266,40 @@ export class QueryEngine {
       );
     };
 
+    try {
+      return yield* this.submitMessageBody(input, runTrace, makeFinalResult);
+    } finally {
+      if (!runTerminalObserved) {
+        runTerminalObserved = true;
+        emitAgentTrace(this.container.adapters.trace, {
+          source: 'core.runtime',
+          level: 'warn',
+          category: 'run',
+          name: 'agent.run.failed',
+          context: this.activeTrace ?? runTrace,
+          durationMs: Math.max(0, Date.now() - startedAt),
+          data: {
+            stopReason: this.container.abortController.signal.aborted
+              ? 'interrupted'
+              : 'stream_closed',
+          },
+        });
+        await this.persistTranscript();
+      }
+    }
+  }
+
+  private async *submitMessageBody(
+    input: string | UserInput,
+    runTrace: AgentTraceContext,
+    makeFinalResult: (
+      text: string,
+      isError: boolean,
+      resultStopReason?: string | null,
+      resultUsage?: unknown,
+      errors?: string[],
+    ) => AgentStreamEvent,
+  ): AsyncGenerator<AgentStreamEvent, string> {
     const planCommand = await handlePlanSlashCommand(input, this.container);
     if (planCommand.type === 'result') {
       yield makeFinalResult(planCommand.text, false, 'command');
@@ -1002,8 +1040,10 @@ export class QueryEngine {
       context: trace,
       data: { model: this.container.model, toolChoice: options.toolChoice },
     });
+    let modelTerminalObserved = false;
+    let turn: AsyncGenerator<AgentStreamEvent, TurnResult> | undefined;
     try {
-      const turn = runModelTurn({
+      turn = runModelTurn({
         container: this.container,
         tools: this.visibleTools(),
         messages: this.messages,
@@ -1028,6 +1068,7 @@ export class QueryEngine {
           yield step.value;
         }
       }
+      modelTerminalObserved = true;
       emitAgentTrace(this.container.adapters.trace, {
         source: 'core.runtime',
         level: 'info',
@@ -1038,6 +1079,7 @@ export class QueryEngine {
       });
       return result;
     } catch (error) {
+      modelTerminalObserved = true;
       emitAgentTrace(this.container.adapters.trace, {
         source: 'core.runtime',
         level: 'error',
@@ -1047,6 +1089,27 @@ export class QueryEngine {
         error: toAgentTraceError(error),
       });
       throw error;
+    } finally {
+      try {
+        // Manual next() forwarding does not automatically close the inner stream.
+        await turn?.return(undefined as never);
+      } finally {
+        if (!modelTerminalObserved) {
+          modelTerminalObserved = true;
+          emitAgentTrace(this.container.adapters.trace, {
+            source: 'core.runtime',
+            level: 'warn',
+            category: 'model',
+            name: 'model.turn.failed',
+            context: trace,
+            data: {
+              stopReason: this.container.abortController.signal.aborted
+                ? 'interrupted'
+                : 'stream_closed',
+            },
+          });
+        }
+      }
     }
   }
 
@@ -1821,17 +1884,26 @@ export class QueryEngine {
     });
     const results: Array<ToolExecutionResult | undefined> = new Array(toolCalls.length);
 
-    while (runners.length > 0) {
-      const { runner, step } = await Promise.race(
-        runners.map((runner) => runner.next.then((step) => ({ runner, step }))),
-      );
-      if (step.done) {
-        results[runner.index] = step.value;
-        runners.splice(runners.indexOf(runner), 1);
-        continue;
+    try {
+      while (runners.length > 0) {
+        const { runner, step } = await Promise.race(
+          runners.map((runner) => runner.next.then((step) => ({ runner, step }))),
+        );
+        if (step.done) {
+          results[runner.index] = step.value;
+          runners.splice(runners.indexOf(runner), 1);
+          continue;
+        }
+        runner.next = runner.iterator.next();
+        yield step.value;
       }
-      runner.next = runner.iterator.next();
-      yield step.value;
+    } finally {
+      // return() queues behind a pending next(); do not report unknown host I/O as canceled.
+      const closed = await Promise.allSettled(
+        runners.map((runner) => runner.iterator.return(undefined as never)),
+      );
+      const failed = closed.find((result) => result.status === 'rejected');
+      if (failed?.status === 'rejected') throw failed.reason;
     }
 
     return toolCalls.map((toolCall, index) => ({
