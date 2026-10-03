@@ -340,6 +340,9 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
     [commands],
   );
   const appId = pluginContext.backend?.applicationId ?? '';
+  const scope = React.useMemo(() => ({ appId, invoke }), [appId, invoke]);
+  const activeScope = React.useRef(scope);
+  activeScope.current = scope;
   const [tab, setTab] = React.useState('git');
   const [status, setStatus] = React.useState<VersionRecord>();
   const [history, setHistory] = React.useState<VersionRecord[]>([]);
@@ -374,31 +377,43 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
     setSelectedUpdates([]);
     setRestoreConfirmed(false);
   }, [plan?.data.planId]);
-  const working = async (task: () => Promise<void>) => {
+  const working = async (task: (isCurrent: () => boolean) => Promise<void>) => {
     const sequence = ++requestSequence.current;
+    const isCurrent = () => activeScope.current === scope && sequence === requestSequence.current;
     setBusy(true);
     setError('');
     try {
-      await task();
+      await task(isCurrent);
     } catch (failure) {
-      if (sequence === requestSequence.current)
-        setError(failure instanceof Error ? failure.message : '操作失败');
+      if (isCurrent()) setError(failure instanceof Error ? failure.message : '操作失败');
     } finally {
-      if (sequence === requestSequence.current) setBusy(false);
+      if (isCurrent()) setBusy(false);
     }
   };
+  const loadReleases = async (isCurrent: () => boolean) => {
+    const rows = versionRows(await invoke(COMMANDS.releases));
+    if (isCurrent()) setReleases(rows);
+  };
+  const showOperation = async (result: VersionRecord, isCurrent: () => boolean) => {
+    if (!isCurrent()) return;
+    setOperation(result);
+    if (tab === 'releases' && result.operationType === 'RELEASE' && result.state === 'SUCCEEDED')
+      await loadReleases(isCurrent);
+  };
   const refresh = () =>
-    working(async () => {
+    working(async (isCurrent) => {
       const pending = await invoke(COMMANDS.pending);
+      if (!isCurrent()) return;
       if (pending) setOperation(versionRecord(pending));
       if (tab === 'git') {
         const [state, commits] = await Promise.all([
           invoke(COMMANDS.status),
           invoke(COMMANDS.history),
         ]);
+        if (!isCurrent()) return;
         setStatus(versionRecord(state));
         setHistory(versionRows(commits));
-      } else if (tab === 'releases') setReleases(versionRows(await invoke(COMMANDS.releases)));
+      } else if (tab === 'releases') await loadReleases(isCurrent);
     });
   React.useEffect(() => {
     setStatus(undefined);
@@ -421,14 +436,14 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [appId, invoke, tab]);
   const openPlan = (kind: 'snapshot' | 'release') =>
-    working(async () => {
+    working(async (isCurrent) => {
       const data = versionRecord(
         await invoke(
           kind === 'snapshot' ? COMMANDS.snapshotPlan : COMMANDS.releasePlan,
           kind === 'release' ? { versionLabel: label, note } : undefined,
         ),
       );
-      setPlan({ kind, data });
+      if (isCurrent()) setPlan({ kind, data });
     });
   const openRestorePlan = (sourceCommitId: unknown) =>
     working(async () => {
@@ -464,12 +479,12 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
         setDiffFile({ oldPath, newPath, oldText, newText });
     });
   const executePlan = () =>
-    working(async () => {
+    working(async (isCurrent) => {
       if (!plan || plan.data.canExecute === false) return;
       if (plan.kind === 'restore' && (!restoreConfirmed || plan.data.canExecute !== true)) return;
       if (plan.kind === 'export') {
         await invoke(COMMANDS.download, { kind: 'export', id: plan.data.planId });
-        setPlan(undefined);
+        if (isCurrent()) setPlan(undefined);
         return;
       }
       const command =
@@ -483,8 +498,9 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
       const result = versionRecord(
         await invoke(command, { plan: plan.data, ...(plan.kind === 'snapshot' ? { note } : {}) }),
       );
-      setOperation(result);
+      if (!isCurrent()) return;
       setPlan(undefined);
+      await showOperation(result, isCurrent);
     });
   const body = (
     <>
@@ -540,8 +556,8 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
               <Button
                 disabled={busy}
                 onClick={() =>
-                  void working(async () =>
-                    setOperation(versionRecord(await invoke(COMMANDS.recover))),
+                  void working(async (isCurrent) =>
+                    showOperation(versionRecord(await invoke(COMMANDS.recover)), isCurrent),
                   )
                 }
               >
@@ -551,11 +567,12 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                 <Button
                   disabled={busy}
                   onClick={() =>
-                    void working(async () =>
-                      setOperation(
+                    void working(async (isCurrent) =>
+                      showOperation(
                         versionRecord(
                           await invoke(COMMANDS.retry, { operationId: operation.operationId }),
                         ),
+                        isCurrent,
                       ),
                     )
                   }
@@ -565,10 +582,13 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
               )}
               {operation.state === 'SUCCEEDED' && (
                 <Button
+                  disabled={busy}
                   onClick={() =>
-                    void working(async () => {
+                    void working(async (isCurrent) => {
                       await invoke(COMMANDS.dismiss);
+                      if (!isCurrent()) return;
                       setOperation(undefined);
+                      if (tab === 'releases') await loadReleases(isCurrent);
                     })
                   }
                 >

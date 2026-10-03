@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { VersionWorkbenchView } from '../../../packages/editor-plugins/app-settings/src/VersionWorkbenchView';
@@ -48,6 +48,172 @@ describe('project version workbench', () => {
     sourceKey: { kind: 'page', sourceKey: { pageId: 'source' } },
     message: '需确认更新',
   };
+  const releasePlan = {
+    planId: 'independent-release-plan',
+    fingerprint: 'f'.repeat(64),
+    expectedRevision: '5',
+    expectedGeneration: '0',
+    expectedHead: null,
+    configRevision: '1',
+    canExecute: true,
+    tagName: 'release/ui-independent',
+    counts: { objects: 3, files: 4 },
+    diagnostics: [],
+  };
+  const releaseRow = {
+    versionId: 'independent-version',
+    versionLabel: 'UI独立发布',
+    state: 'RELEASED',
+    note: '已发布正式内容',
+  };
+  const releaseReceipt = {
+    operationId: 'independent-release-receipt',
+    operationType: 'RELEASE',
+    state: 'SUCCEEDED',
+  };
+  function releaseHost(
+    options: {
+      pending?: unknown;
+      list?: (released: boolean) => Promise<unknown>;
+      release?: () => Promise<unknown>;
+    } = {},
+    applicationId = 'independent-release-project',
+  ) {
+    let released = false;
+    const execute = vi.fn(async (command: string) => {
+      if (command === IDS.pending) return options.pending ?? null;
+      if (command === IDS.status) return { enabled: true };
+      if (command === IDS.history) return [];
+      if (command === IDS.releases)
+        return options.list ? options.list(released) : released ? [releaseRow] : [];
+      if (command === IDS.releasePlan) return releasePlan;
+      if (command === IDS.release || command === IDS.recover) {
+        released = true;
+        return command === IDS.release && options.release ? options.release() : releaseReceipt;
+      }
+      if (command === IDS.dismiss) return { dismissed: true };
+      throw new Error(command);
+    });
+    return {
+      execute,
+      context: { backend: { applicationId }, commands: { execute } } as unknown as PluginContext,
+    };
+  }
+  async function confirmRelease(execute: ReturnType<typeof releaseHost>['execute']) {
+    fireEvent.click(screen.getByRole('tab', { name: '版本发布' }));
+    await waitFor(() => expect(execute).toHaveBeenCalledWith(IDS.releases, undefined));
+    fireEvent.change(screen.getByPlaceholderText('版本名称'), {
+      target: { value: releaseRow.versionLabel },
+    });
+    const preview = screen.getByRole('button', { name: '预览发布' });
+    await waitFor(() => expect(preview).toBeEnabled());
+    fireEvent.click(preview);
+    fireEvent.click(await screen.findByRole('button', { name: '确认发布' }));
+    await waitFor(() =>
+      expect(execute.mock.calls.filter(([command]) => command === IDS.release)).toHaveLength(1),
+    );
+  }
+
+  it('refreshes release rows after one successful release and again after explicitly completing its receipt', async () => {
+    const { context, execute } = releaseHost();
+    render(<VersionWorkbenchView pluginContext={context} />);
+    await confirmRelease(execute);
+    await screen.findByText(releaseRow.versionLabel);
+    expect(screen.getByText(releaseReceipt.operationId)).toBeInTheDocument();
+    expect(execute).toHaveBeenCalledWith(IDS.releasePlan, {
+      versionLabel: releaseRow.versionLabel,
+      note: '',
+    });
+    expect(execute).toHaveBeenCalledWith(IDS.release, { plan: releasePlan });
+    const done = screen.getByRole('button', { name: /^完\s*成$/ });
+    await waitFor(() => expect(done).toBeEnabled());
+    fireEvent.click(done);
+    await waitFor(() =>
+      expect(execute.mock.calls.filter(([command]) => command === IDS.releases)).toHaveLength(3),
+    );
+    expect(screen.queryByText(releaseReceipt.operationId)).not.toBeInTheDocument();
+    expect(screen.getByText(releaseRow.versionLabel)).toBeInTheDocument();
+    expect(execute.mock.calls.filter(([command]) => command === IDS.dismiss)).toHaveLength(1);
+    expect(execute.mock.calls.filter(([command]) => command === IDS.release)).toHaveLength(1);
+  });
+
+  it('refreshes rows when the original unknown release is recovered as successful without sending another release', async () => {
+    const { context, execute } = releaseHost({
+      pending: { ...releaseReceipt, state: 'UNKNOWN' },
+    });
+    render(<VersionWorkbenchView pluginContext={context} />);
+    fireEvent.click(screen.getByRole('tab', { name: '版本发布' }));
+    await waitFor(() => expect(execute).toHaveBeenCalledWith(IDS.releases, undefined));
+    expect(screen.queryByText(releaseRow.versionLabel)).not.toBeInTheDocument();
+    const recover = screen.getByRole('button', { name: '核对原操作' });
+    await waitFor(() => expect(recover).toBeEnabled());
+    fireEvent.click(recover);
+    await screen.findByText(releaseRow.versionLabel);
+    await screen.findByText('已完成');
+    const done = screen.getByRole('button', { name: /^完\s*成$/ });
+    await waitFor(() => expect(done).toBeEnabled());
+    fireEvent.click(done);
+    await waitFor(() =>
+      expect(execute.mock.calls.filter(([command]) => command === IDS.releases)).toHaveLength(3),
+    );
+    expect(execute.mock.calls.some(([command]) => command === IDS.releasePlan)).toBe(false);
+    expect(execute.mock.calls.some(([command]) => command === IDS.release)).toBe(false);
+    expect(execute.mock.calls.filter(([command]) => command === IDS.recover)).toHaveLength(1);
+  });
+
+  it('keeps the successful receipt when its automatic release-list read fails and never repeats the release', async () => {
+    const { context, execute } = releaseHost({
+      list: async (released) => {
+        if (released) throw new Error('发布列表读取失败');
+        return [];
+      },
+    });
+    render(<VersionWorkbenchView pluginContext={context} />);
+    await confirmRelease(execute);
+    await screen.findByText('发布列表读取失败');
+    expect(screen.getByText(releaseReceipt.operationId)).toBeInTheDocument();
+    expect(screen.getByText('已完成')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '预览发布' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^完\s*成$/ })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: '确认发布' })).not.toBeInTheDocument();
+    expect(execute.mock.calls.filter(([command]) => command === IDS.release)).toHaveLength(1);
+    expect(execute.mock.calls.filter(([command]) => command === IDS.dismiss)).toHaveLength(0);
+  });
+
+  it.each(['release', 'list'] as const)(
+    'ignores a delayed %s result after the active project changes',
+    async (stage) => {
+      let complete!: (value: unknown) => void;
+      const delayed = new Promise((resolve) => {
+        complete = resolve;
+      });
+      const original = releaseHost({
+        ...(stage === 'release' ? { release: () => delayed } : {}),
+        list: async (released) => (released ? delayed : []),
+      });
+      const view = render(<VersionWorkbenchView pluginContext={original.context} />);
+      await confirmRelease(original.execute);
+      if (stage === 'list')
+        await waitFor(() =>
+          expect(
+            original.execute.mock.calls.filter(([command]) => command === IDS.releases),
+          ).toHaveLength(2),
+        );
+      const nextRow = { ...releaseRow, versionId: 'next-version', versionLabel: '新项目已有版本' };
+      const next = releaseHost({ list: async () => [nextRow] }, 'next-project');
+      view.rerender(<VersionWorkbenchView pluginContext={next.context} />);
+      await screen.findByText(nextRow.versionLabel);
+      await act(async () => complete(stage === 'release' ? releaseReceipt : [releaseRow]));
+      expect(screen.getByText(nextRow.versionLabel)).toBeInTheDocument();
+      expect(screen.queryByText(releaseRow.versionLabel)).not.toBeInTheDocument();
+      expect(screen.queryByText(releaseReceipt.operationId)).not.toBeInTheDocument();
+      expect(next.execute.mock.calls.some(([command]) => command === IDS.release)).toBe(false);
+      expect(
+        original.execute.mock.calls.filter(([command]) => command === IDS.release),
+      ).toHaveLength(1);
+    },
+  );
+
   it('resolves confirmation keys by native kind and key without confirming unrelated objects', () => {
     expect(versionImportUpdateKeys(source, { diagnostics: [diagnostic] })).toEqual([key]);
     expect(
