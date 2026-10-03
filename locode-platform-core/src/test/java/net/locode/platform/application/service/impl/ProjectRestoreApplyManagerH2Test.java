@@ -221,6 +221,123 @@ class ProjectRestoreApplyManagerH2Test {
     }
 
     @Test
+    void actualSnapshotExplicitNullDraftColumnsSurvivePrepareApplyAndDurableCapture() throws Exception {
+        Environment env = new Environment(); env.addApiDraft(); env.addPageDraft();
+        OptApiDraft originalApi = env.apiDrafts.getObjectById("original-api"); originalApi.setPublishTime(null);
+        originalApi.setDataOptDescJson(JSONObject.of("nodes", new JSONArray(), "links", new JSONArray(), "nativeText", "source正文".repeat(500)));
+        env.apiDrafts.updateObject(List.of("publishTime", "dataOptDescJson"), originalApi);
+        JSONObject nativeExtProps = JSONObject.of("nestedNull", null, "nestedMap", JSONObject.of("leaf", null),
+                "array", JSONArray.of(JSONObject.of("leaf", null), null));
+        env.jdbc.update("update F_OPT_API_DRAFT set EXT_PROPS=? where OPT_API_ID='original-api'",
+                JSON.toJSONString(nativeExtProps, com.alibaba.fastjson2.JSONWriter.Feature.WriteMapNullValue));
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            ProjectSnapshotRequest request = new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT,
+                    ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of());
+            ProjectArchivePackage source = env.snapshotCollector().capture("B", request, env.user);
+            byte[] sourceBytes = ProjectArchiveIO.writeZip(source);
+            for (String kind : List.of("page", "api")) {
+                var definition = ProjectArchiveIO.decodeDefinitions(source).stream()
+                        .filter(row -> kind.equals(row.objectKey().getString("kind")) && "DRAFT".equals(row.state())).findFirst().orElseThrow();
+                Assertions.assertTrue(definition.body().containsKey("publishTime")); Assertions.assertNull(definition.body().get("publishTime"));
+            }
+            OptApiDraft api = env.apiDrafts.getObjectById("original-api");
+            api.setPublishTime(new Date(1_700_000_030_000L)); api.setOptDesc("Later API design");
+            api.setDataOptDescJson(JSONObject.of("nodes", new JSONArray(), "links", new JSONArray(), "current", true));
+            api.setExtProps(JSONObject.of("current", true)); api.setSchemaProps(JSONObject.of("current", true)); api.setFakeData("Later fake data");
+            env.apiDrafts.updateObject(api);
+            PageDraft page = env.pageDrafts.getObjectById("original-page");
+            page.setPublishTime(new Date(1_700_000_030_000L)); page.setPageDefinition("{\"current\":true}");
+            page.setAppPageDefinition("{\"currentMobile\":true}"); page.setDataStructure("{\"currentStructure\":true}");
+            env.pageDrafts.updateObject(page);
+            ProjectArchivePackage protection = env.snapshotCollector().capture("B", request, env.user);
+            FrozenPlan plan = env.register(env.restore.prepare("B", source, protection, env.user));
+            Assertions.assertEquals(Decision.UPDATE, decision(plan, key("page", "pageId", "original-page")));
+            Assertions.assertEquals(Decision.UPDATE, decision(plan, key("api", "optApiId", "original-api")));
+            env.apply(plan); env.assertCounters(8, 3);
+            PageDraft restoredPage = env.pageDrafts.getObjectById("original-page");
+            Assertions.assertNull(restoredPage.getPublishTime()); Assertions.assertNull(restoredPage.getAppPageDefinition());
+            Assertions.assertNull(restoredPage.getDataStructure()); Assertions.assertEquals(env.originalPageDefinition(), restoredPage.getPageDefinition());
+            OptApiDraft restoredApi = env.apiDrafts.getObjectById("original-api");
+            Assertions.assertNull(restoredApi.getPublishTime()); Assertions.assertEquals(nativeExtProps, restoredApi.getExtProps());
+            Assertions.assertNull(restoredApi.getSchemaProps()); Assertions.assertNull(restoredApi.getFakeData());
+            Assertions.assertEquals("Original design", restoredApi.getOptDesc());
+            Assertions.assertEquals(originalApi.getDataOptDescJson(), restoredApi.getDataOptDescJson());
+            Assertions.assertEquals(new Date(1_700_000_001_000L), restoredApi.getLastRunTime());
+            Assertions.assertEquals(new Date(1_700_000_002_000L), restoredApi.getNextRunTime());
+            Assertions.assertEquals("original-page", restoredPage.getPageId()); Assertions.assertEquals("original-api", restoredApi.getOptApiId());
+            Assertions.assertEquals("B", restoredPage.getApplicationId()); Assertions.assertEquals("B", restoredApi.getApplicationId());
+            Assertions.assertEquals("original-update", restoredPage.getModuleId()); Assertions.assertEquals("original-update", restoredApi.getModuleId());
+            ProjectArchivePackage applied = ProjectRestoreAppliedArchiveSupport.read(env.operation());
+            for (String kind : List.of("page", "api")) {
+                var definition = ProjectArchiveIO.decodeDefinitions(applied).stream()
+                        .filter(row -> kind.equals(row.objectKey().getString("kind")) && "DRAFT".equals(row.state())).findFirst().orElseThrow();
+                Assertions.assertTrue(definition.body().containsKey("publishTime")); Assertions.assertNull(definition.body().get("publishTime"));
+            }
+            Assertions.assertArrayEquals(sourceBytes, ProjectArchiveIO.writeZip(source), "The frozen native source bytes must remain intact");
+            Assertions.assertEquals("DB_APPLIED", env.phase()); env.assertSentinels();
+        }
+    }
+
+    @Test
+    void omittedSourceDraftColumnsPreserveCurrentNativeValuesThroughPrepareAndApply() throws Exception {
+        Environment env = new Environment(); env.addApiDraft();
+        OptApiDraft current = env.apiDrafts.getObjectById("original-api"); current.setOptStatus("F"); current.setLogLevel(7);
+        current.setDataOptDescJson(JSONObject.of("nodes", new JSONArray(), "links", new JSONArray(), "preserved", true));
+        current.setExtProps(JSONObject.of("preservedOptional", true));
+        env.apiDrafts.updateObject(current);
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            ProjectArchivePackage protection = env.snapshotCollector().capture("B", new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT,
+                    ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), env.user);
+            List<SnapshotDefinition> desired = new ArrayList<>();
+            for (var row : ProjectArchiveIO.decodeDefinitions(protection)) {
+                JSONObject body = row.body(); String kind = row.objectKey().getString("kind");
+                if (Set.of("directory", "file-node").contains(kind)) continue; // assemble derives these from the native workspace.
+                if ("api".equals(kind) && "DRAFT".equals(row.state())) {
+                    for (String field : List.of("publishTime", "extProps", "optStatus", "logLevel")) body.remove(field);
+                    body.put("optName", "Restored name");
+                }
+                desired.add(new SnapshotDefinition(kind, row.sourceKey(), row.state(), row.version(),
+                        "api".equals(kind) ? "api" : row.fileType(), row.scope(), body));
+            }
+            ProjectArchivePackage source = env.capture(1, desired);
+            Assertions.assertFalse(source.manifest().getJSONObject("coverage").getJSONArray("diagnostics").stream()
+                    .anyMatch(value -> "ERROR".equals(((JSONObject) value).getString("severity"))), source.manifest().getJSONObject("coverage").toJSONString());
+            byte[] frozen = ProjectArchiveIO.writeZip(source);
+            env.apply(env.register(env.restore.prepare("B", source, protection, env.user)));
+            OptApiDraft actual = env.apiDrafts.getObjectById("original-api");
+            Assertions.assertEquals("Restored name", actual.getOptName()); Assertions.assertEquals(current.getPublishTime(), actual.getPublishTime());
+            Assertions.assertEquals(current.getDataOptDescJson(), actual.getDataOptDescJson());
+            Assertions.assertEquals(current.getExtProps(), actual.getExtProps());
+            Assertions.assertEquals("F", actual.getOptStatus()); Assertions.assertEquals(7, actual.getLogLevel());
+            Assertions.assertArrayEquals(frozen, ProjectArchiveIO.writeZip(source)); env.assertCounters(8, 3); env.assertSentinels();
+        }
+    }
+
+    @Test
+    void lockedApplyRejectsNestedNullOnlyDriftThatTheExistingPortableFingerprintOmits() {
+        Environment env = new Environment(); env.addApiDraft(); TypedKey apiKey = key("api", "optApiId", "original-api");
+        String nativeJson = "{\"nestedNull\":null,\"map\":{\"leaf\":null},\"array\":[{\"leaf\":null},null]}";
+        env.jdbc.update("update F_OPT_API_DRAFT set EXT_PROPS=? where OPT_API_ID='original-api'", nativeJson);
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            ProjectSnapshotRequest request = new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT,
+                    ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of());
+            ProjectArchivePackage source = env.snapshotCollector().capture("B", request, env.user);
+            env.jdbc.update("update F_OPT_API_DRAFT set OPT_DESC='Later API design' where OPT_API_ID='original-api'");
+            ProjectArchivePackage protection = env.snapshotCollector().capture("B", request, env.user);
+            FrozenPlan plan = env.register(env.restore.prepare("B", source, protection, env.user));
+            Assertions.assertEquals(Decision.UPDATE, decision(plan, apiKey));
+            String originalFingerprint = env.targets.loadNativeTargets(env.application(), List.of(apiKey)).get(apiKey).contentDigest();
+            env.jdbc.update("update F_OPT_API_DRAFT set EXT_PROPS=? where OPT_API_ID='original-api'", "{\"map\":{},\"array\":[{},null]}");
+            Assertions.assertEquals(originalFingerprint, env.targets.loadNativeTargets(env.application(), List.of(apiKey)).get(apiKey).contentDigest(),
+                    "The general import fingerprint contract is unchanged by the Restore repair");
+            ObjectException drift = Assertions.assertThrows(ObjectException.class, () -> env.apply(plan));
+            Assertions.assertEquals("TARGET_CONTENT_CHANGED", blockedCode(drift));
+            Assertions.assertEquals("Later API design", env.apiDrafts.getObjectById("original-api").getOptDesc());
+            Assertions.assertEquals("ARTIFACT_READY", env.phase()); env.assertCounters(7, 2); env.assertSentinels();
+        }
+    }
+
+    @Test
     void apiBusinessProjectionStillRejectsNativeDesignAndSourceIdentityDriftAtApply() {
         for (String mutation : List.of("OPT_DESC='Concurrent design edit'", "SOURCE_ID='original-api'")) {
             Environment env = new Environment(); env.addApiDraft();
@@ -503,7 +620,7 @@ class ProjectRestoreApplyManagerH2Test {
             List<SnapshotDefinition> current = currentDefinitions(); List<SnapshotDefinition> desired = new ArrayList<>();
             for (SnapshotDefinition row : current) {
                 if (row.kind().equals("module") && row.sourceKey().getString("moduleId").equals("original-remove")) continue;
-                JSONObject body = JSON.parseObject(row.body().toJSONString());
+                JSONObject body = JSON.parseObject(JSON.toJSONString(row.body(), com.alibaba.fastjson2.JSONWriter.Feature.WriteMapNullValue));
                 if (row.kind().equals("module")) body.put("moduleName", "Historical module");
                 if (row.kind().equals("document") && "workspace".equals(body.getString("docType"))) body.put("docContent", workspaceContent("restore-directory", 999, true));
                 desired.add(new SnapshotDefinition(row.kind(), row.sourceKey(), row.state(), row.version(), row.fileType(), row.scope(), body));
@@ -519,7 +636,18 @@ class ProjectRestoreApplyManagerH2Test {
             TypedKey workspace = key("document", "docId", ApplicationDocument.buildSingletonDocId("B", "workspace"));
             for (TypedKey object : List.of(UPDATED, REMOVED, key("module", "moduleId", ModuleInfo.commonModuleId("B")), workspace, key("page", "pageId", "formal-sentinel"))) {
                 var proof = targets.loadNativeTargets(application(), List.of(object)).get(object);
-                for (ProjectImportDefinition row : proof.definitions()) result.add(new SnapshotDefinition(row.sourceKey().kind(), row.sourceKey().key(), row.state(), row.version(), row.fileType(), row.scope(), row.body()));
+                for (ProjectImportDefinition row : proof.definitions()) {
+                    // A FULL snapshot carries every native column, including null; portable
+                    // target-proof JSON currently omits those null columns.
+                    Object nativeRow = switch (row.sourceKey().kind()) {
+                        case "module" -> modules.getObjectById(row.sourceKey().key().getString("moduleId"));
+                        case "document" -> documents.getObjectById(row.sourceKey().key().getString("docId"));
+                        case "page" -> pages.getObjectById(row.sourceKey().key().getString("pageId"));
+                        default -> throw new AssertionError("Unsupported baseline native domain");
+                    };
+                    result.add(new SnapshotDefinition(row.sourceKey().kind(), row.sourceKey().key(), row.state(), row.version(),
+                            row.fileType(), row.scope(), ProjectImportNativeKeys.entity(nativeRow)));
+                }
             }
             return result;
         }
@@ -570,6 +698,17 @@ class ProjectRestoreApplyManagerH2Test {
             api.setPublishTime(new Date(1_700_000_000_000L)); api.setLastRunTime(new Date(1_700_000_001_000L)); api.setNextRunTime(new Date(1_700_000_002_000L)); apiDrafts.saveNewObject(api);
             ApplicationDocument document = documents.getObjectById(ApplicationDocument.buildSingletonDocId("B", "workspace")); JSONObject content = JSON.parseObject(document.getDocContent());
             content.getJSONObject("fileTree").getJSONArray("nodes").add(JSONObject.of("id", "api-file", "parentId", "current-directory", "type", "file", "fileType", "api", "name", "Original API", "remoteId", "original-api"));
+            document.setDocContent(content.toJSONString()); documents.mergeObject(document);
+        }
+        String originalPageDefinition() { return JSONObject.of("sourceText", "source正文".repeat(500)).toJSONString(); }
+        void addPageDraft() {
+            PageDraft page = new PageDraft(); page.setPageId("original-page"); page.setPageName("Original page");
+            page.setApplicationId("B"); page.setTopUnit("tenant"); page.setModuleId("original-update");
+            page.setPageDefinition(originalPageDefinition()); pageDrafts.saveNewObject(page);
+            ApplicationDocument document = documents.getObjectById(ApplicationDocument.buildSingletonDocId("B", "workspace"));
+            JSONObject content = JSON.parseObject(document.getDocContent());
+            content.getJSONObject("fileTree").getJSONArray("nodes").add(JSONObject.of("id", "page-file", "parentId", "current-directory",
+                    "type", "file", "fileType", "page", "name", "Original page", "remoteId", "original-page"));
             document.setDocContent(content.toJSONString()); documents.mergeObject(document);
         }
         void addTable(boolean shared) {

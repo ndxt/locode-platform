@@ -30,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 /** 真实内部原键恢复。外部编排负责固定Git SHA、两个持久包和DB_APPLIED后的前进提交。 */
@@ -60,6 +61,8 @@ public class ProjectRestoreApplyManagerImpl implements ProjectRestoreApplyManage
         Set<TypedKey> keys = new LinkedHashSet<>(before.keySet()); keys.addAll(desired.keySet());
         List<TypedKey> nativeKeys = keys.stream().filter(ProjectRestoreApplyManagerImpl::nativeKind).toList();
         Map<TypedKey, ProjectImportNativeTargetLoader.NativeTarget> actual = targets.loadNativeTargets(application, nativeKeys);
+        Map<TypedKey, JSONObject> nativeBodies = writer.loadBusinessBodies(before.keySet().stream()
+                .filter(ProjectRestoreApplyManagerImpl::nativeKind).filter(key -> !VIRTUAL.contains(key.kind())).toList(), false);
         List<Change> changes = new ArrayList<>();
         for (TypedKey key : keys.stream().sorted(Comparator.comparing(ProjectRestoreApplyManagerImpl::token)).toList()) {
             ProjectImportDefinition wanted = desired.get(key), previous = before.get(key);
@@ -72,7 +75,7 @@ public class ProjectRestoreApplyManagerImpl implements ProjectRestoreApplyManage
             changes.add(new Change(key, decision, digest));
             if (previous != null && nativeKind(key) && !VIRTUAL.contains(key.kind())) {
                 var proof = actual.get(key); List<ProjectImportDefinition> current = proof == null ? List.of() : ProjectImportNativeTargetLoader.currentDefinitions(proof.definitions());
-                if (current.stream().noneMatch(value -> value.state().equals(previous.state()) && businessDigest(value).equals(businessDigest(previous)))) throw blocked("PROTECTION_CONTENT_CHANGED", key);
+                if (current.stream().noneMatch(value -> value.state().equals(previous.state()) && businessDigest(nativeBusinessDefinition(value, nativeBodies.get(key))).equals(businessDigest(previous)))) throw blocked("PROTECTION_CONTENT_CHANGED", key);
             }
         }
         List<ProjectImportDefinition> evidence = evidence(sourceRows, protectedRows);
@@ -112,6 +115,11 @@ public class ProjectRestoreApplyManagerImpl implements ProjectRestoreApplyManage
         requireOperation(operations.getInternal(applicationId, plan.operationId(), user), plan, application);
         Map<TypedKey, ProjectImportNativeTargetLoader.NativeTarget> actual = targets.loadNativeTargets(application, plan.changes().stream().map(Change::objectKey).filter(ProjectRestoreApplyManagerImpl::nativeKind).toList(), true);
         for (Change change : plan.changes()) if (!Objects.equals(change.expectedTargetDigest(), targetDigest(application, change.objectKey(), actual, true))) throw blocked("TARGET_CONTENT_CHANGED", change.objectKey());
+        Map<TypedKey, JSONObject> nativeBodies = writer.loadBusinessBodies(before.keySet().stream()
+                .filter(ProjectRestoreApplyManagerImpl::nativeKind).filter(key -> !VIRTUAL.contains(key.kind())).toList(), true);
+        for (var entry : before.entrySet()) if (nativeKind(entry.getKey()) && !VIRTUAL.contains(entry.getKey().kind())
+                && !businessDigest(nativeBusinessDefinition(entry.getValue(), nativeBodies.get(entry.getKey()))).equals(businessDigest(entry.getValue())))
+            throw blocked("TARGET_CONTENT_CHANGED", entry.getKey());
         writer.assertSafeChanges(application, plan.changes(), desired, user, true);
         // 只恢复项目关联，原ResourceAdmin权限在写前核实；后续证明失败时所有关联写同事务回滚。
         for (Change change : plan.changes()) if ("resource-binding".equals(change.objectKey().kind()) && Set.of(Decision.CREATE, Decision.UPDATE).contains(change.decision()))
@@ -215,7 +223,16 @@ public class ProjectRestoreApplyManagerImpl implements ProjectRestoreApplyManage
     }
 
     private static List<ProjectImportDefinition> definitions(ProjectArchivePackage archive) {
-        return ProjectArchiveIO.decodeDefinitions(archive).stream().map(value -> ProjectImportDefinition.of(value.objectKey().getString("kind"), value.sourceKey(), value.state(), value.version(), value.scope(), null, value.body())).toList();
+        return ProjectArchiveIO.decodeDefinitions(archive).stream().map(value -> new ProjectImportDefinition(
+                TypedKey.of(value.objectKey().getString("kind"), value.sourceKey()), value.state(), value.version(), value.scope(), null,
+                new String(ProjectArchiveSupport.canonicalBytes(value.body()), StandardCharsets.UTF_8))).toList();
+    }
+    private static ProjectImportDefinition nativeBusinessDefinition(ProjectImportDefinition value, JSONObject body) {
+        if (body == null) throw blocked("PROTECTION_CONTENT_CHANGED", value.sourceKey());
+        // Read the full actual native row instead of the portable proof's lossy JSON rendering.
+        // This retains null columns and nested null members while the original fingerprints stay intact.
+        return new ProjectImportDefinition(value.sourceKey(), value.state(), value.version(), value.scope(), value.fileType(),
+                new String(ProjectArchiveSupport.canonicalBytes(body), StandardCharsets.UTF_8));
     }
     private static Map<TypedKey, List<ProjectImportDefinition>> group(List<ProjectImportDefinition> definitions) {
         Map<TypedKey, List<ProjectImportDefinition>> result = new LinkedHashMap<>(); definitions.forEach(value -> result.computeIfAbsent(value.sourceKey(), ignored -> new ArrayList<>()).add(value)); return result;

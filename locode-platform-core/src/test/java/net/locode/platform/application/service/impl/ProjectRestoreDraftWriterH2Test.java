@@ -4,18 +4,25 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 
+import jakarta.persistence.Basic;
 import jakarta.persistence.Column;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 import net.locode.platform.application.dao.ModuleInfoDao;
+import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.application.dto.ProjectImportDefinition;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.application.service.ProjectWriteGateManager;
+import net.locode.platform.application.utils.ProjectArchiveSupport;
 import net.locode.platform.dde.dao.OptApiDraftDao;
 import net.locode.platform.dde.po.OptApiDraft;
 import net.locode.platform.dde.po.OptApiInfo;
+import net.locode.platform.page.dao.PageDraftDao;
+import net.locode.platform.page.po.PageDefine;
+import net.locode.platform.page.po.PageDraft;
 import net.locode.platform.system.po.UserInfo;
 
 import org.junit.jupiter.api.Assertions;
@@ -26,6 +33,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -34,6 +42,118 @@ import java.util.UUID;
 
 /** Real native draft DAOs preserve current runtime receipts without accepting archived runtime. */
 class ProjectRestoreDraftWriterH2Test {
+    @Test
+    void applicationRestorePreservesProtectedSetupNullsAndRestoresDeclaredRuntimeNulls() {
+        Environment env = new Environment(); env.application.setAppName("Current app"); env.application.setProjectRevision(7L);
+        env.application.setGeneration(2L); env.application.setGitConfigRevision(1L);
+        env.applications.saveNewObject(env.application);
+        JSONObject protectedSetup = JSONObject.of("groupId", "preserved-group", "nestedNull", null,
+                "array", JSONArray.of(JSONObject.of("leaf", null), null));
+        env.jdbc.update("update F_APPLICATION_INFO set APP_SET_UP=? where APPLICATION_ID='B'",
+                com.alibaba.fastjson2.JSON.toJSONString(JSONObject.of("loginPage", "current-login", "im", protectedSetup),
+                        com.alibaba.fastjson2.JSONWriter.Feature.WriteMapNullValue));
+        JSONObject body = JSONObject.of("applicationId", "B", "topUnit", "tenant", "appName", "Historical app", "appType", "D",
+                "applicationDesc", null, "logoFileId", null, "appSetUp", JSONObject.of("loginPage", null, "heartbeat", null));
+        env.writer.write(env.application, new ProjectImportDefinition(net.locode.platform.application.dto.ProjectImportBindingIndex.TypedKey.of("application",
+                JSONObject.of("applicationId", "B")), "CURRENT", null, "PROJECT", null,
+                new String(ProjectArchiveSupport.canonicalBytes(body), StandardCharsets.UTF_8)), env.user);
+        ApplicationInfo actual = env.applications.getObjectById("B");
+        Assertions.assertEquals("Historical app", actual.getAppName()); Assertions.assertEquals(protectedSetup, actual.getAppSetUp().getJSONObject("im"));
+        for (String field : List.of("loginPage", "heartbeat")) {
+            Assertions.assertTrue(actual.getAppSetUp().containsKey(field)); Assertions.assertNull(actual.getAppSetUp().get(field));
+        }
+        Assertions.assertEquals(7L, actual.getProjectRevision()); Assertions.assertEquals(2L, actual.getGeneration());
+        Assertions.assertEquals(1L, actual.getGitConfigRevision()); env.assertFormalPreserved();
+    }
+
+    @Test
+    void apiUpdateRestoresExplicitNullPublicationAndLazyDesignFields() {
+        Environment env = new Environment(); Date last = new Date(1700000001000L), next = new Date(1700000061000L);
+        env.insertApi("original-api", last, next);
+        OptApiDraft current = env.apis.getObjectById("original-api");
+        current.setPublishTime(new Date(1700000080000L)); current.setExtProps(JSONObject.of("current", true));
+        current.setSchemaProps(JSONObject.of("current", true)); current.setFakeData("Current fake data");
+        env.apis.updateObject(current);
+        JSONObject body = env.apiBody("original-api");
+        body.put("publishTime", null); body.put("optDesc", null); body.put("extProps", null); body.put("fakeData", null);
+        body.put("schemaProps", JSONObject.of("historical", true));
+        body.put("dataOptDescJson", JSONObject.of("nativeScript", "return '" + "historical正文".repeat(500) + "';"));
+        env.writeApi(body);
+        OptApiDraft actual = env.apis.getObjectById("original-api");
+        Assertions.assertNull(actual.getPublishTime()); Assertions.assertNull(actual.getOptDesc());
+        Assertions.assertNull(actual.getExtProps()); Assertions.assertNull(actual.getFakeData());
+        Assertions.assertEquals(body.getJSONObject("schemaProps"), actual.getSchemaProps());
+        Assertions.assertEquals(body.getJSONObject("dataOptDescJson"), actual.getDataOptDescJson());
+        Assertions.assertNull(env.jdbc.queryForObject("select PUBLISH_TIME from F_OPT_API_DRAFT where OPT_API_ID=?", Date.class, "original-api"));
+        env.assertRuntime("original-api", last, next); env.assertFormalPreserved();
+    }
+
+    @Test
+    void pageUpdateRestoresExplicitNullPublicationAndLazyDesignFields() {
+        Environment env = new Environment(); env.insertPage("original-page");
+        JSONObject body = env.pageBody("original-page");
+        body.put("publishTime", null); body.put("modelComment", null);
+        body.put("appPageDefinition", null); body.put("dataStructure", null);
+        body.put("pageDefinition", JSONObject.of("nativeText", "historical正文".repeat(500)).toJSONString());
+        env.writePage(body);
+        PageDraft actual = env.pages.getObjectById("original-page");
+        Assertions.assertNull(actual.getPublishTime()); Assertions.assertNull(actual.getModelComment());
+        Assertions.assertNull(actual.getAppPageDefinition()); Assertions.assertNull(actual.getDataStructure());
+        Assertions.assertEquals(body.getString("pageDefinition"), actual.getPageDefinition());
+        Assertions.assertEquals("original-page", actual.getPageId()); Assertions.assertEquals("B", actual.getApplicationId());
+        Assertions.assertEquals("original-module", actual.getModuleId()); Assertions.assertEquals("tenant", actual.getTopUnit());
+        Assertions.assertEquals("developer", actual.getLastUpdator());
+        Assertions.assertNull(env.jdbc.queryForObject("select PUBLISH_TIME from F_PAGE_DRAFT where PAGE_ID=?", Date.class, "original-page"));
+        env.assertFormalPreserved();
+    }
+
+    @Test
+    void omittedNativeFieldsDoNotBecomeNullOrConstructorDefaultsDuringRestore() {
+        Environment env = new Environment(); Date published = new Date(1700000080000L);
+        env.insertApi("original-api", null, null); env.insertPage("original-page");
+        OptApiDraft current = env.apis.getObjectById("original-api");
+        current.setPublishTime(published); current.setOptStatus("F"); current.setLogLevel(7); current.setBufferFreshPeriod(15);
+        current.setDataOptDescJson(JSONObject.of("preserved", true)); env.apis.updateObject(current);
+        JSONObject api = JSONObject.of("optApiId", "original-api", "optName", "Restored name", "unmappedArchiveField", null);
+        env.writeApi(api);
+        OptApiDraft actualApi = env.apis.getObjectById("original-api");
+        Assertions.assertEquals("Restored name", actualApi.getOptName()); Assertions.assertEquals(published, actualApi.getPublishTime());
+        Assertions.assertEquals("F", actualApi.getOptStatus()); Assertions.assertEquals(7, actualApi.getLogLevel());
+        Assertions.assertEquals(15, actualApi.getBufferFreshPeriod());
+        Assertions.assertEquals(JSONObject.of("preserved", true), actualApi.getDataOptDescJson());
+        Assertions.assertEquals("B", actualApi.getApplicationId()); Assertions.assertEquals("original-module", actualApi.getModuleId());
+        JSONObject page = JSONObject.of("pageId", "original-page", "pageName", "Restored name");
+        env.writePage(page);
+        PageDraft actualPage = env.pages.getObjectById("original-page");
+        Assertions.assertEquals("Restored name", actualPage.getPageName()); Assertions.assertEquals(published, actualPage.getPublishTime());
+        Assertions.assertEquals("Current page body", actualPage.getPageDefinition());
+        Assertions.assertEquals("Current mobile body", actualPage.getAppPageDefinition());
+        Assertions.assertEquals("Current structure", actualPage.getDataStructure());
+        Assertions.assertEquals("B", actualPage.getApplicationId()); Assertions.assertEquals("original-module", actualPage.getModuleId());
+        env.assertFormalPreserved();
+    }
+
+    @Test
+    void apiCreatePreservesConstructorDefaultsOnlyForOmittedFieldsAndKeepsNestedJsonNulls() {
+        Environment env = new Environment();
+        env.jdbc.execute("alter table F_OPT_API_DRAFT alter column OPT_STATUS set default 'fallback'");
+        env.jdbc.execute("alter table F_OPT_API_DRAFT alter column IS_DELETED set default true");
+        JSONObject defaults = env.apiBody("defaults-api"); defaults.remove("deleted"); env.writeApi(defaults);
+        OptApiDraft defaultRow = env.apis.getObjectById("defaults-api");
+        Assertions.assertEquals("N", defaultRow.getOptStatus()); Assertions.assertEquals(1, defaultRow.getLogLevel());
+        Assertions.assertEquals(-1, defaultRow.getBufferFreshPeriodType()); Assertions.assertFalse(defaultRow.isDeleted());
+        JSONObject explicit = env.apiBody("explicit-api");
+        explicit.put("optStatus", null); explicit.put("deleted", null); explicit.put("publishTime", null);
+        explicit.put("extProps", JSONObject.of("nestedNull", null, "nestedMap", JSONObject.of("leaf", null),
+                "array", JSONArray.of(JSONObject.of("leaf", null), null)));
+        env.writer.write(env.application, env.definition("api", "optApiId", explicit), env.user);
+        OptApiDraft actual = env.apis.getObjectById("explicit-api");
+        Assertions.assertNull(actual.getOptStatus()); Assertions.assertNull(actual.getPublishTime());
+        Assertions.assertNull(env.jdbc.queryForObject("select IS_DELETED from F_OPT_API_DRAFT where OPT_API_ID=?", Boolean.class, "explicit-api"));
+        Assertions.assertEquals(explicit.getJSONObject("extProps"), actual.getExtProps());
+        env.assertRuntime("explicit-api", null, null); env.assertFormalPreserved();
+    }
+
     @Test
     void apiUpdateRestoresDesignWhilePreservingBothExistingRuntimeReceipts() {
         Environment env = new Environment(); Date last = new Date(1700000001000L), next = new Date(1700000061000L);
@@ -106,20 +226,29 @@ class ProjectRestoreDraftWriterH2Test {
     private static class Environment {
         final DriverManagerDataSource data = new DriverManagerDataSource("jdbc:h2:mem:restore_writer_" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1", "sa", "");
         final JdbcTemplate jdbc = new JdbcTemplate(data);
+        final ApplicationInfoDao applications = dao(new ApplicationInfoDao(), ApplicationInfo.class);
         final OptApiDraftDao apis = dao(new OptApiDraftDao(), OptApiDraft.class);
+        final PageDraftDao pages = dao(new PageDraftDao(), PageDraft.class);
         final ModuleInfoDao modules = dao(new ModuleInfoDao(), ModuleInfo.class);
         final ProjectRestoreDraftWriter writer = new ProjectRestoreDraftWriter();
         final ProjectWriteGateManager gate = Mockito.mock(ProjectWriteGateManager.class);
         final ApplicationInfo application = new ApplicationInfo(); final UserInfo user = new UserInfo();
         final List<Map<String, Object>> formalBefore;
+        final List<Map<String, Object>> formalPagesBefore;
 
         Environment() {
             schema(jdbc, OptApiInfo.class);
             jdbc.update("insert into F_OPT_API_INFO(OPT_API_ID,OPT_NAME,LAST_RUN_TIME,NEXT_RUN_TIME) values(?,?,?,?)",
                     "formal-api", "Preserved formal API", new Date(1600000000000L), new Date(1600000060000L));
             formalBefore = jdbc.queryForList("select * from F_OPT_API_INFO order by OPT_API_ID");
+            schema(jdbc, PageDefine.class);
+            jdbc.update("insert into F_PAGE_DEFINE(PAGE_ID,PAGE_NAME,PUBLISH_TIME) values(?,?,?)",
+                    "formal-page", "Preserved formal page", new Date(1600000000000L));
+            formalPagesBefore = jdbc.queryForList("select * from F_PAGE_DEFINE order by PAGE_ID");
             application.setApplicationId("B"); application.setTopUnit("tenant"); user.setUserCode("developer");
-            ReflectionTestUtils.setField(writer, "apis", apis); ReflectionTestUtils.setField(writer, "modules", modules);
+            ReflectionTestUtils.setField(writer, "apis", apis); ReflectionTestUtils.setField(writer, "pages", pages);
+            ReflectionTestUtils.setField(writer, "applications", applications);
+            ReflectionTestUtils.setField(writer, "modules", modules);
             ReflectionTestUtils.setField(writer, "gate", gate);
         }
 
@@ -135,10 +264,28 @@ class ProjectRestoreDraftWriterH2Test {
                     "sourceId", id, "deleted", false, "asyncRun", false);
         }
 
+        void insertPage(String id) { pages.saveNewObject(pageBody(id).toJavaObject(PageDraft.class)); }
+
+        JSONObject pageBody(String id) {
+            return JSONObject.of("pageId", id, "pageName", "Restore page draft", "applicationId", "B", "topUnit", "tenant",
+                    "moduleId", "original-module", "publishTime", new Date(1700000080000L), "modelComment", "Current comment",
+                    "pageDefinition", "Current page body", "appPageDefinition", "Current mobile body", "dataStructure", "Current structure",
+                    "sourceId", id, "deleted", false);
+        }
+
+        void writePage(JSONObject body) {
+            writer.write(application, definition("page", "pageId", body), user);
+        }
+
         void writeApi(JSONObject body) {
-            writer.write(application, ProjectImportDefinition.of("api", JSONObject.of("optApiId", body.getString("optApiId")),
-                    "DRAFT", "0", "PROJECT", "api", body), user);
+            writer.write(application, definition("api", "optApiId", body), user);
             Mockito.verify(gate).requireScope("B", ProjectWriteGateManager.WriteMode.VERSION);
+        }
+
+        ProjectImportDefinition definition(String kind, String field, JSONObject body) {
+            return new ProjectImportDefinition(net.locode.platform.application.dto.ProjectImportBindingIndex.TypedKey.of(kind,
+                    JSONObject.of(field, body.getString(field))), "DRAFT", "0", "PROJECT", kind,
+                    new String(ProjectArchiveSupport.canonicalBytes(body), StandardCharsets.UTF_8));
         }
 
         void assertRuntime(String id, Date last, Date next) {
@@ -148,7 +295,10 @@ class ProjectRestoreDraftWriterH2Test {
             Assertions.assertEquals(last, actualRow.get("LAST_RUN_TIME")); Assertions.assertEquals(next, actualRow.get("NEXT_RUN_TIME"));
         }
 
-        void assertFormalPreserved() { Assertions.assertEquals(formalBefore, jdbc.queryForList("select * from F_OPT_API_INFO order by OPT_API_ID")); }
+        void assertFormalPreserved() {
+            Assertions.assertEquals(formalBefore, jdbc.queryForList("select * from F_OPT_API_INFO order by OPT_API_ID"));
+            Assertions.assertEquals(formalPagesBefore, jdbc.queryForList("select * from F_PAGE_DEFINE order by PAGE_ID"));
+        }
 
         <T extends BaseDaoImpl<?, ?>> T dao(T dao, Class<?> type) { schema(jdbc, type); dao.setDataSource(data); return dao; }
     }
@@ -158,7 +308,9 @@ class ProjectRestoreDraftWriterH2Test {
         for (Field field : type.getDeclaredFields()) {
             Column column = field.getAnnotation(Column.class); if (column == null) continue;
             Class<?> javaType = field.getType();
-            String sqlType = javaType == JSONObject.class || javaType == JSONArray.class ? "clob"
+            Basic basic = field.getAnnotation(Basic.class);
+            String sqlType = javaType == JSONObject.class || javaType == JSONArray.class
+                    || javaType == String.class && basic != null && basic.fetch() == FetchType.LAZY ? "clob"
                     : Date.class.isAssignableFrom(javaType) ? "timestamp" : javaType == Long.class || javaType == long.class ? "bigint"
                     : javaType == Integer.class || javaType == int.class ? "integer"
                     : javaType == Boolean.class || javaType == boolean.class ? "boolean" : "varchar(2000)";

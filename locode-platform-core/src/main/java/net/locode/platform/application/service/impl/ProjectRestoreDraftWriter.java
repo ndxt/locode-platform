@@ -3,8 +3,14 @@ package net.locode.platform.application.service.impl;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONWriter;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.support.common.ObjectException;
+import com.centit.support.database.jsonmaptable.GeneralJsonObjectDao;
+import com.centit.support.database.jsonmaptable.JsonObjectDao;
+import com.centit.support.database.orm.JpaMetadata;
+import com.centit.support.database.orm.OrmUtils;
+import com.centit.support.database.orm.TableMapInfo;
 import net.locode.platform.application.dao.*;
 import net.locode.platform.application.dto.ProjectImportBindingIndex.TypedKey;
 import net.locode.platform.application.dto.ProjectImportDefinition;
@@ -31,8 +37,10 @@ import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.dao.*;
 import net.locode.platform.workflow.po.*;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.stereotype.Component;
 
+import java.io.IOException;
 import java.util.*;
 
 /** 原键平台研发写入；不调用跨项目转换、级联运行删除、结构发布或业务库服务。 */
@@ -64,6 +72,29 @@ public class ProjectRestoreDraftWriter {
 
     static final Set<String> SETUP_FIELDS;
     static { Set<String> names = new HashSet<>(ApplicationConfigurationFields.RUNTIME_FIELDS); names.add("pageCode"); SETUP_FIELDS = Set.copyOf(names); }
+
+    /** Full native columns for Restore protection comparison, including nested JSON nulls. */
+    Map<TypedKey, JSONObject> loadBusinessBodies(Collection<TypedKey> keys, boolean currentRead) {
+        Map<Class<?>, List<TypedKey>> grouped = new LinkedHashMap<>();
+        for (TypedKey key : keys) grouped.computeIfAbsent(domain(key).type(), ignored -> new ArrayList<>()).add(key);
+        Map<TypedKey, JSONObject> result = new LinkedHashMap<>();
+        for (List<TypedKey> group : grouped.values()) {
+            Domain domain = domain(group.get(0));
+            ProjectImportNativeKeys.load(domain.dao(), group, domain.fields(), currentRead).rows().forEach((key, rows) -> {
+                List<JSONObject> current = "flow".equals(key.kind()) ? rows.stream().filter(row -> "0".equals(row.getString("flowVersion"))).toList() : rows;
+                if (current.size() != 1) throw blocked("PROTECTION_CONTENT_CHANGED", key);
+                JSONObject body = current.get(0);
+                if ("flow".equals(key.kind())) {
+                    FlowInfo full = flows.getFlowDefineWithReferencesById(key.key().getString("flowCode"), 0);
+                    if (full == null) throw blocked("PROTECTION_CONTENT_CHANGED", key);
+                    body.put("nodeList", full.getNodeList().stream().map(ProjectImportNativeKeys::entity).toList());
+                    body.put("transList", full.getTransList().stream().map(ProjectImportNativeKeys::entity).toList());
+                }
+                result.put(key, body);
+            });
+        }
+        return Map.copyOf(result);
+    }
 
     /** 项目行锁之后锁原键和待移除保护引用；共享资源锁由统一verifier更早执行。 */
     public void lockRows(ApplicationInfo application, Collection<TypedKey> keys) {
@@ -168,11 +199,14 @@ public class ProjectRestoreDraftWriter {
         if (setup != null && !SETUP_FIELDS.containsAll(setup.keySet())) throw blocked("APPLICATION_SETTING_UNCLASSIFIED", TypedKey.of("application", JSONObject.of("applicationId", application.getApplicationId())));
         ApplicationConfigurationFields.validateRuntimePatch(setup);
         if (setup != null && setup.get("pageCode") != null && !(setup.get("pageCode") instanceof String)) throw blocked("APPLICATION_SETTING_INVALID", TypedKey.of("application", JSONObject.of("applicationId", application.getApplicationId())));
-        JSONObject merged = target.getAppSetUp() == null ? new JSONObject() : JSON.parseObject(target.getAppSetUp().toJSONString());
+        JSONObject merged = target.getAppSetUp() == null ? new JSONObject()
+                : JSON.parseObject(JSON.toJSONString(target.getAppSetUp(), JSONWriter.Feature.WriteMapNullValue));
         SETUP_FIELDS.forEach(merged::remove); if (setup != null) merged.putAll(setup);
         target.setAppName(body.getString("appName")); target.setAppType(body.getString("appType")); target.setApplicationDesc(body.getString("applicationDesc")); target.setLogoFileId(body.getString("logoFileId"));
         target.setAppSetUp(merged); target.setLastUpdator(user.getUserCode()); target.setLastUpdateTime(new Date());
-        applications.updateObject(new String[]{"appName", "appType", "applicationDesc", "logoFileId", "appSetUp", "lastUpdator", "lastUpdateTime"}, target);
+        persistNative(applications, JpaMetadata.fetchTableMapInfo(ApplicationInfo.class),
+                List.of("appName", "appType", "applicationDesc", "logoFileId", "appSetUp", "lastUpdator", "lastUpdateTime"),
+                ProjectImportNativeKeys.entity(target), target, false);
     }
 
     Domain domain(TypedKey key) {
@@ -193,13 +227,33 @@ public class ProjectRestoreDraftWriter {
     }
     @SuppressWarnings({"rawtypes", "unchecked"}) private static void upsert(Domain domain, JSONObject body, Object key) {
         BaseDaoImpl dao = domain.dao(); Object value = body.toJavaObject(domain.type()); Object existing = dao.getObjectById(key);
-        if (existing == null) dao.saveNewObject(value);
-        else {
-            if (value instanceof OptApiDraft draft && existing instanceof OptApiDraft current) {
-                draft.setLastRunTime(current.getLastRunTime()); draft.setNextRunTime(current.getNextRunTime());
-            }
-            dao.updateObject(value);
+        if (value instanceof OptApiDraft draft && existing instanceof OptApiDraft current) {
+            draft.setLastRunTime(current.getLastRunTime()); draft.setNextRunTime(current.getNextRunTime());
         }
+        TableMapInfo metadata = JpaMetadata.fetchTableMapInfo(domain.type());
+        // Restore applies declared native values, including null and lazy JSON/LOB columns.
+        // Omitted fields are not a request to apply a DTO constructor default or clear a column.
+        List<String> fields = metadata.getAllFieldsName().stream().filter(body::containsKey).toList();
+        persistNative(dao, metadata, fields, body, value, existing == null);
+    }
+    private static void persistNative(BaseDaoImpl<?, ?> dao, TableMapInfo metadata, List<String> fields,
+                                      JSONObject body, Object value, boolean create) {
+        dao.getJdbcTemplate().execute((ConnectionCallback<Integer>) connection -> {
+            JsonObjectDao nativeDao = GeneralJsonObjectDao.createJsonObjectDao(connection, metadata);
+            try {
+                Object prepared = create ? OrmUtils.prepareObjectForInsert(value, metadata, nativeDao)
+                        : OrmUtils.prepareObjectForUpdate(value, metadata, nativeDao);
+                Map<String, Object> parameters = OrmUtils.fetchObjectDatabaseField(prepared, metadata);
+                // Fastjson/DTO constructors may retain defaults for an explicit null. The
+                // declared native null takes precedence over those defaults during Restore.
+                for (String field : fields) if (body.get(field) == null) parameters.put(field, null);
+                // The generic JDBC binder serializes JSON without null members. Preserve the
+                // native JSON value here, before passing ordinary scalar parameters to that binder.
+                parameters.replaceAll((field, parameter) -> parameter instanceof Map<?, ?> || parameter instanceof Collection<?>
+                        ? JSON.toJSONString(parameter, JSONWriter.Feature.WriteMapNullValue) : parameter);
+                return create ? nativeDao.saveNewObject(parameters) : nativeDao.updateObject(fields, parameters);
+            } catch (IOException error) { throw new ObjectException(error); }
+        });
     }
     static Object nativeId(TypedKey key) { if ("flow".equals(key.kind())) return JSONObject.of("flowCode", key.key().getString("flowCode"), "flowVersion", 0); return key.key().size() == 1 ? key.key().values().iterator().next() : key.key(); }
     @SuppressWarnings("rawtypes") record Domain(BaseDaoImpl dao, Class<?> type, List<String> fields) { }
