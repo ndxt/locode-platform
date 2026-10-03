@@ -1,8 +1,8 @@
 {
   "runId": "local-20261003-143730-6fb2",
-  "observedAt": "2026-10-03T17:36:35.319Z",
-  "gitHead": "ed248fa5b772236b43c11ee97e2895814d934a3c",
-  "gitStatus": "Related session ownership source and exact scanned current run evidence committed and pushed; later bookkeeping and unrelated histories may remain uncommitted",
+  "observedAt": "2026-10-03T23:56:00.940Z",
+  "gitHead": "0f02b875296d9da774870c2ebdfc7b87bf503f29",
+  "gitStatus": "",
   "sourceFiles": [
     {
       "path": "locode-platform-core/src/main/java/net/locode/platform/dde/controller/ApiFakeController.java",
@@ -26,7 +26,7 @@
     },
     {
       "path": "locode-www/vendor/claude-lib/packages/locode-bridge/src/locodeWorkspaceAdapter.ts",
-      "sha256": "7f15b2b5f727d440758d5be300b698fa934e44a9425e1f9dac5a933a11f8497d"
+      "sha256": "fc79b1d76052c206fa27259039be54f9bf01f45b5d21e9b2ca46d5f630e4c9d6"
     },
     {
       "path": "document/shenbi/process/check-1003/check-api-contract.mjs",
@@ -130,7 +130,7 @@
     },
     {
       "path": "locode-www/packages/editor-plugins/workflow/README.md",
-      "sha256": "8fb50c4fd78ad254b826e0f9a255d59e00b89a7d6fdf55b84eb21a0fe3cfd48a"
+      "sha256": "25a44c02c6465a56bf8e76b6bfdfb8b8f9d2b2fdf7d4254e080a0df0bc2af2cd"
     },
     {
       "path": "locode-www/vendor/claude-lib/packages/core/src/runtime/ClaudeCodeRuntime.ts",
@@ -155,26 +155,146 @@
     {
       "path": "locode-www/vendor/claude-lib/packages/locode-bridge/README.md",
       "sha256": "39948cf8b5e87a2fa21651ca1413db587fb958b08d80ff1c284fbdf9c8a56947"
+    },
+    {
+      "path": "locode-www/apps/locode-shell/src/locode/file-version-bindings.test.ts",
+      "sha256": "3dfdda8c087f621f7cc84c07f08ab800172a5a06f01cb2af7d57ecf81ebf3f1a"
+    },
+    {
+      "path": "locode-www/apps/locode-shell/src/locode/file-version-bindings.ts",
+      "sha256": "434176cc5e9057a79092160f08b2387e7e3b2c8a6b3de5c62fc308f44cf115f2"
+    },
+    {
+      "path": "locode-www/apps/locode-shell/src/locode/synced-vfs.ts",
+      "sha256": "d1cb64bc20f79e27ec05f09ecc8fb33a70df48088b835aa74a1e3afb330c1e64"
+    },
+    {
+      "path": "locode-www/packages/editor-plugins/workflow/src/flow-backend-format.ts",
+      "sha256": "64cfbf3ad399ae230c98107e605bcd0a850137486cb71161538e52a793123388"
+    },
+    {
+      "path": "locode-www/packages/editor-plugins/workflow/src/flow-document.ts",
+      "sha256": "4731817bb99fb74699f6e833fa7b1f9d96f63061f4f9e0c8889e868a66a88596"
+    },
+    {
+      "path": "locode-www/packages/editor-plugins/workflow/src/flow-layout-contract.test.ts",
+      "sha256": "29e4e5babfbfd23c8aa4b14d1fdd648106dd7b056a400b88752d6104507131c8"
+    },
+    {
+      "path": "locode-www/packages/editor-plugins/workflow/src/types.ts",
+      "sha256": "06fe875169902dbbdcf7508c4429c724611d6a0722c40a72ddc5445ed09a4c6b"
+    },
+    {
+      "path": "locode-www/packages/schema/README.md",
+      "sha256": "8d853bd3b6885e49df1822882e6541ededd0adea72e46d78b0cf3886b1a79074"
+    },
+    {
+      "path": "locode-www/packages/schema/types/index.ts",
+      "sha256": "d413ae3cd4039b779d48a2914ad4cf8c41dc6ce8735300dcb0bdc0d0f3b8829a"
+    },
+    {
+      "path": "locode-www/packages/schema/types/workflow-flow-intent.test.ts",
+      "sha256": "c0afe90670548ce68abdcc86f78219bda0721c23c49cc38b257301f08fee9b8b"
+    },
+    {
+      "path": "locode-www/packages/schema/types/workflow-flow-intent.ts",
+      "sha256": "5df2a3e1bd04d68601fcc4e729b7e80d2446f4f6694b2d63277100cbd0665e21"
+    },
+    {
+      "path": "locode-www/scripts/generate-workflow-topology-contract.mjs",
+      "sha256": "d4f51db795b9867366c0312b07acfe58d648f8e4aa1e2be195fc9f52c6e7450c"
+    },
+    {
+      "path": "locode-www/skills/locode-flow/references/examples/approval-flow.flow.json",
+      "sha256": "b5472a7da940b5c3db27bd5c3a56e2b0344b0ee13972763a9dd31f07efc08bf4"
+    },
+    {
+      "path": "locode-www/skills/locode-flow/references/flow-document-schema.md",
+      "sha256": "eb97e68c5bb0ce04bd7e38c3ab8ec8282019c1ffc33955b5c95f161c4a06e86a"
+    },
+    {
+      "path": "locode-www/skills/locode-flow/references/workflow-nodes/route.md",
+      "sha256": "d8c833f4cbadf9415ef345ece6bb792379dcc410723df36f5bb06f3c1c8fe053"
+    },
+    {
+      "path": "locode-www/skills/locode-flow/scripts/validate-flow-json.mjs",
+      "sha256": "7c9553432d499bc491f1f8de1b5f3a055e31f640f935a13bb90ae41fa5b1724e"
+    },
+    {
+      "path": "locode-www/skills/locode-flow/scripts/workflow-flow-intent.mjs",
+      "sha256": "5bec31d78be07629efd9a9189d4b9c3e6ab55eb7758a6be86aec5404b1c07718"
+    },
+    {
+      "path": "locode-www/skills/locode-flow/SKILL.md",
+      "sha256": "d7782a600732cd40e02840fc2ffb397f7c0ab80e2cbab6d1c780d497ea69e3c8"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/locode-mcp/README.md",
+      "sha256": "59f158920eda2086d0fa75a2044486eee50e8a571707806c7185992972de14e0"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/locode-mcp/src/artifactService.ts",
+      "sha256": "f91c96bf64e7e066626bc26bc08292972a708acd9faa4e36d49ef00918fc3d6c"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/locode-mcp/src/flowDraft.ts",
+      "sha256": "78fb488acbc65b43f25eaa46e2afb078bc5bf5c318f65e91bce530df4ee1e392"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/locode-mcp/src/runtimeTools.ts",
+      "sha256": "6e018baaec856635b2d626a5875c06d19d4e8ae49adc39ab9ff3b70377793dd6"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/locode-mcp/test/flowIntent.test.ts",
+      "sha256": "605468750e027ce86d9c5a7881a31ead41764e2b639cd51ee9b51589c667f2fb"
+    },
+    {
+      "path": "locode-www/packages/editor-plugins/workflow/src/flow-groups.ts",
+      "sha256": "2f483ead69d6bfeab29a85c9091fe7df9a38c5d90c3595c0895e72c50c07a168"
+    },
+    {
+      "path": "locode-www/packages/editor-plugins/workflow/src/flow-groups.test.ts",
+      "sha256": "3fdab51cee923b91d04dcf14b4137c4df467457abd0284e001bd09f5483bf777"
+    },
+    {
+      "path": "locode-www/packages/editor-plugins/workflow/src/flow-archive-contract.test.ts",
+      "sha256": "b4aefdb3338f24632166377e40a7a62e3e972e19104d16fff2b0125639f73e8d"
+    },
+    {
+      "path": "locode-www/packages/workflow-layout/src/index.ts",
+      "sha256": "dda8302e3f81ff9c4dca42307cc9f5341bd93dfdeea12c8de2030fe3c57eb76a"
+    },
+    {
+      "path": "locode-www/packages/workflow-layout/src/layout.test.ts",
+      "sha256": "9babf6c7f12f8e7aeb9ec4a9dca6acf8fba093c69328bdc4501e126b4b386d32"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/locode-mcp/test/flowLayout.test.ts",
+      "sha256": "67dbe5a24520383e5f874db916d8895d31e90262c4ae3e6f319e0573722110be"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/locode-mcp/test/flowTopology.test.ts",
+      "sha256": "43b29f9b38ae2201bf22694705bab0b1ad200805804d9992fcd9590b538e0fbe"
     }
   ],
-  "backendJarSha256": "86fdc8659c10f9e959be91a3ff863849173d53bb6b10aeeb887dcc44a57c499d",
-  "coreJarSha256": "cb55503044ce50bf880cf8b6b31c73e34c83113f5bb1a1587102a6d17ac13bc7",
+  "backendJarSha256": "f95d4858e24e4c4747449177ee979cfb605a19144dd197d5ed62e837bc5dec9b",
+  "coreJarSha256": "4b6627425e5767f24697d392cb8141247a83c5505305821813255164c6bb140e",
   "buildLogs": [
-    "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/session-ownership-deployment-20261004-01/session-ownership-core-install.log",
-    "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/session-ownership-deployment-20261004-01/session-ownership-backend-package.log",
-    "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/session-ownership-deployment-20261004-01/session-ownership-pnpm-install.log"
+    "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\generic-flow-projection-deployment-20261004-01\\generic-flow-projection-core-install.log",
+    "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\generic-flow-projection-deployment-20261004-01\\generic-flow-projection-backend-package.log",
+    "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\generic-flow-projection-deployment-20261004-01\\generic-flow-projection-pnpm-install.log"
   ],
   "testsSkipped": true,
   "secretEnvironmentFilesExcluded": true,
   "embeddedCoreJar": {
     "entry": "BOOT-INF/lib/locode-platform-core-1.0-SNAPSHOT.jar",
-    "sha256": "cb55503044ce50bf880cf8b6b31c73e34c83113f5bb1a1587102a6d17ac13bc7",
-    "matchesReactorBuild": true
+    "sha256": "4b6627425e5767f24697d392cb8141247a83c5505305821813255164c6bb140e",
+    "matchesCoreJar": true
   },
-  "sourceDigest": "7e5d8398f23fd2db00e8475770b49bacc539967f57183dddf34df89bd552aec6",
-  "buildProofRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/session-ownership-deployment-20261004-01/session-ownership-build-identity.json",
-  "buildProofSha256": "cf3867c1fd1493cdff10558ea92d073b5a9ceeb5c4c601d8c030ef3e637e0aca",
-  "currentRuntimeReadinessRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/session-ownership-deployment-20261004-01/runtime-readiness-1791048151084.json",
+  "sourceDigest": "8233dec9990ef9e0587ce4edee7d4d638c70915c27adc72b87ea6212788b86ec",
+  "buildProofRef": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\generic-flow-projection-deployment-20261004-01\\generic-flow-projection-build-identity.json",
+  "buildProofSha256": "29e35b9a1d58bf120256c716af3247262f128921b0f73779bbbce764b3187abf",
+  "currentRuntimeReadinessRef": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\generic-flow-projection-deployment-20261004-01\\runtime-readiness-1791066256291.json",
   "skipTestsBuildIsTestEvidence": false,
   "history": [
     {
@@ -1115,26 +1235,555 @@
         "unrelatedTaskHistoriesExcluded": true,
         "sourceDigestUnchanged": true
       }
+    },
+    {
+      "runId": "local-20261003-143730-6fb2",
+      "observedAt": "2026-10-03T17:36:35.319Z",
+      "gitHead": "ed248fa5b772236b43c11ee97e2895814d934a3c",
+      "gitStatus": "Related session ownership source and exact scanned current run evidence committed and pushed; later bookkeeping and unrelated histories may remain uncommitted",
+      "sourceFiles": [
+        {
+          "path": "locode-platform-core/src/main/java/net/locode/platform/dde/controller/ApiFakeController.java",
+          "sha256": "b628ca373658c2d189057087b3a734fa175a6ccf65182a737370940676e367dc"
+        },
+        {
+          "path": "locode-platform-core/src/main/java/net/locode/platform/dde/utils/ApiFakeDataRenderer.java",
+          "sha256": "cf28e4a72e37c18734bb40dc32358115bcba5562a2aa106a03ebd9298abb68a7"
+        },
+        {
+          "path": "locode-platform-core/src/test/java/net/locode/platform/dde/controller/ApiFakeControllerTest.java",
+          "sha256": "6109c3e10341b468c7cb164284a145e5d8ac57c8f5d05fa4a5ac4d52301b90bc"
+        },
+        {
+          "path": "locode-platform-core/src/test/java/net/locode/platform/dde/utils/ApiFakeDataRendererTest.java",
+          "sha256": "ac7fc2222f79c0c55704051924801ccdacfd06414ffaa53072a8626dfb508a60"
+        },
+        {
+          "path": "locode-www/skills/locode-api/references/api-contract-metadata.md",
+          "sha256": "c992160d05676fc90791b3ddb3607ef7df70419d9817e094badab29131189963"
+        },
+        {
+          "path": "locode-www/vendor/claude-lib/packages/locode-bridge/src/locodeWorkspaceAdapter.ts",
+          "sha256": "7f15b2b5f727d440758d5be300b698fa934e44a9425e1f9dac5a933a11f8497d"
+        },
+        {
+          "path": "document/shenbi/process/check-1003/check-api-contract.mjs",
+          "sha256": "0a1adb563db4a2ba55c51626121538cdbe04e7d51d061f3bc80a87d0d07f5c46"
+        },
+        {
+          "path": "document/shenbi/process/check-1003/check-api-contract.test.mjs",
+          "sha256": "76ad3c48b568f5a863d9577e184d634087668168af1bb41a228c3e4bbd54cc65"
+        },
+        {
+          "path": "locode-www/vendor/claude-lib/packages/locode-bridge/test/workspaceMoveVersion.test.ts",
+          "sha256": "02515de72eab52766cb5ab7e8afea3f62896b81a473d556315f8c13d9f81c13a"
+        },
+        {
+          "path": "document/help-doc/chapter4-optflow/4.3-dynamic-sql.md",
+          "sha256": "21d80fbc658d6657677be6b400a467655e640555c8829c1dd68e30f2b05d7954"
+        },
+        {
+          "path": "document/shenbi/Description/prompt/ParamDriverSql.md",
+          "sha256": "53cd3f4b1ca4ddb75daa101e5024cb858d788b773cc4c8ed5b4c5180b891de19"
+        },
+        {
+          "path": "document/shenbi/Description/templates/optNodeList.json",
+          "sha256": "22cccca924a475e8c1685c1ebed6188c07c86c32541435e67ab2979fad48aaf2"
+        },
+        {
+          "path": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/sqlQuery.json",
+          "sha256": "3dff8b2dff0653d0fb13afe9d60bb2af0681a7241f62e99d584c865ffe623ede"
+        },
+        {
+          "path": "locode-www/packages/schema/contracts/gateway/nodes/sql-query.ts",
+          "sha256": "77eaa2a222d45c0c53a455bd1c7e0fe670f644ad67b4c6669448b50a9ecd3614"
+        },
+        {
+          "path": "locode-www/skills/locode-api/references/api-patterns.md",
+          "sha256": "8a3e0f1057d4a2d29f8ade686f5df46abb5217a41f1f1683ed7bc61ff5dd5a45"
+        },
+        {
+          "path": "locode-www/skills/locode-api/references/examples/excel-download.api.json",
+          "sha256": "79e262d0820aabeabb6e5e199d6bf22b5695f61a07265dfebc222c7759c6be0f"
+        },
+        {
+          "path": "locode-www/skills/locode-api/references/examples/sql-query-list.api.json",
+          "sha256": "93d8c7582767446d3ee003c9d78b2944022bc97c58ecac58ac559fb6aba91104"
+        },
+        {
+          "path": "locode-www/skills/locode-api/references/nodes/gateway-database/sql-query.md",
+          "sha256": "e06fd4e8908df36b827828e69ff3e45531e69da93b67b4867a9f989a54f0cbfb"
+        },
+        {
+          "path": "locode-www/skills/locode-api/references/recipes/sql-query-base.md",
+          "sha256": "7a6c30fc816149a622f5da0f54012e31869ba8eeed57ab86be0ad8fe5d6f78fa"
+        },
+        {
+          "path": "locode-www/skills/locode-api/references/recipes/sql-query-compact-fragment.md",
+          "sha256": "f37d5bd242652f62738635d64b90bfa4d4a2b8bf0cefa204afc93f7d8e6bb870"
+        },
+        {
+          "path": "locode-www/skills/locode-api/references/recipes/sql-query-conditional-fragment.md",
+          "sha256": "e70caa48b5b8068d36084b9ba68c718e4e0f102fec7ff69b7739c5f8e87b2829"
+        },
+        {
+          "path": "locode-www/skills/locode-api/references/recipes/sql-query-list.md",
+          "sha256": "eb6a1bb50988cd4a09a678adb64da26b8030df2f0b80277c9bc5caa45f2aa8a2"
+        },
+        {
+          "path": "locode-www/vendor/claude-lib/packages/core/src/runtime/ClaudeCodeSession.ts",
+          "sha256": "a1ed10214a30d59410770457b75bc96c86dd89e4bef660fbf8041fa98523fa9f"
+        },
+        {
+          "path": "locode-www/vendor/claude-lib/packages/core/src/vendor/claude-code-core/QueryEngine.ts",
+          "sha256": "06ad0020a5f8bc50365525b4956d750ee40080efd458be57d64f7a45e3335ff0"
+        },
+        {
+          "path": "locode-www/vendor/claude-lib/packages/core/src/vendor/claude-code-core/toolExecution.ts",
+          "sha256": "3c18a71e0c4e329a985c53264012c78cc29643d6c235728053dbfef1da6c77f4"
+        },
+        {
+          "path": "locode-www/vendor/claude-lib/packages/web/src/agentTrace.ts",
+          "sha256": "669786e3dcdec203a091e88999cd95524c4bcb8bf22d407ddad1d9daefcabed2"
+        },
+        {
+          "path": "locode-www/vendor/claude-lib/test/runtime-lifecycle.test.ts",
+          "sha256": "c4e546395314d71637e1fc453fecbc5ce5056a0c5788e77ca1762d75b79cb726"
+        },
+        {
+          "path": "locode-www/vendor/claude-lib/test/agent-trace-web.test.ts",
+          "sha256": "720791f028a9b154c088e01d95f4afcbbec8ce91b6956e826072c5c71962847e"
+        },
+        {
+          "path": "locode-www/vendor/claude-lib/README.md",
+          "sha256": "d99f58192f96d629f9d2f6897e0d632e581598990f714558cd02628111a544a4"
+        },
+        {
+          "path": "locode-www/packages/editor-plugins/workflow/src/components/FlowBusinessField.tsx",
+          "sha256": "8b613cf1f083bcd47c98c1aeb6a7cfe976bb5a005378f711073477dfd21dc465"
+        },
+        {
+          "path": "locode-www/packages/editor-plugins/workflow/src/components/FlowPageBindingField.tsx",
+          "sha256": "f65b6433cd286126c39068990d07dddbac0625cb43beb158d9f3e5d10d4d6e40"
+        },
+        {
+          "path": "locode-www/packages/editor-plugins/workflow/README.md",
+          "sha256": "8fb50c4fd78ad254b826e0f9a255d59e00b89a7d6fdf55b84eb21a0fe3cfd48a"
+        },
+        {
+          "path": "locode-www/vendor/claude-lib/packages/core/src/runtime/ClaudeCodeRuntime.ts",
+          "sha256": "e953cf5717f301671f611f564cb9dd6ea07abe06f3757f70122ee802ea42e518"
+        },
+        {
+          "path": "locode-www/vendor/claude-lib/test/runtime-session-ownership.test.ts",
+          "sha256": "5f098ce21d0934ccf0c321802d34ae457852374006b14fe1ee0fc4e2aeb0294a"
+        },
+        {
+          "path": "locode-www/vendor/claude-lib/packages/locode-bridge/src/LocodeAgentPanel.tsx",
+          "sha256": "309d4e26df4b32850b08436f4378589e4ad5850caeb6a0011e78e2c16f2afc4d"
+        },
+        {
+          "path": "locode-www/vendor/claude-lib/packages/locode-bridge/src/locodeRuntimeLifecycle.ts",
+          "sha256": "a166e2885eb6714ef0392a9a21b0b0ac3e2792eb5bfea0d6c65e0b6de22358b5"
+        },
+        {
+          "path": "locode-www/vendor/claude-lib/test/locode-runtime-lifecycle.test.ts",
+          "sha256": "e78cad31121bbe6a46d9f8de18e6c47f810b2483810050c37c207512b11f8d4e"
+        },
+        {
+          "path": "locode-www/vendor/claude-lib/packages/locode-bridge/README.md",
+          "sha256": "39948cf8b5e87a2fa21651ca1413db587fb958b08d80ff1c284fbdf9c8a56947"
+        }
+      ],
+      "backendJarSha256": "86fdc8659c10f9e959be91a3ff863849173d53bb6b10aeeb887dcc44a57c499d",
+      "coreJarSha256": "cb55503044ce50bf880cf8b6b31c73e34c83113f5bb1a1587102a6d17ac13bc7",
+      "buildLogs": [
+        "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/session-ownership-deployment-20261004-01/session-ownership-core-install.log",
+        "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/session-ownership-deployment-20261004-01/session-ownership-backend-package.log",
+        "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/session-ownership-deployment-20261004-01/session-ownership-pnpm-install.log"
+      ],
+      "testsSkipped": true,
+      "secretEnvironmentFilesExcluded": true,
+      "embeddedCoreJar": {
+        "entry": "BOOT-INF/lib/locode-platform-core-1.0-SNAPSHOT.jar",
+        "sha256": "cb55503044ce50bf880cf8b6b31c73e34c83113f5bb1a1587102a6d17ac13bc7",
+        "matchesReactorBuild": true
+      },
+      "sourceDigest": "7e5d8398f23fd2db00e8475770b49bacc539967f57183dddf34df89bd552aec6",
+      "buildProofRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/session-ownership-deployment-20261004-01/session-ownership-build-identity.json",
+      "buildProofSha256": "cf3867c1fd1493cdff10558ea92d073b5a9ceeb5c4c601d8c030ef3e637e0aca",
+      "currentRuntimeReadinessRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/session-ownership-deployment-20261004-01/runtime-readiness-1791048151084.json",
+      "skipTestsBuildIsTestEvidence": false,
+      "sourceHashRecheck": "All 38 registered source byte hashes reverified at exact source publication; deployed core/backend JAR and embedded core identity, frozen frontend links and three actual loaded-source matches are recorded separately. Original SID/history/settings preserved.",
+      "gitPublication": {
+        "commit": "ed248fa5b772236b43c11ee97e2895814d934a3c",
+        "branch": "master",
+        "remote": "origin",
+        "result": "passed",
+        "verifiedAt": "2026-10-03T17:37:49.330Z",
+        "remoteTrackingHead": "ed248fa5b772236b43c11ee97e2895814d934a3c",
+        "pushProof": {
+          "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/session-ownership-git-push-proof-1791049069330.json",
+          "sha256": "356dba388bc57dacd7e839fcadd76c52dd540e58a90a9e957a6c482e22db23b6"
+        },
+        "commitProof": {
+          "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/session-ownership-git-commit-proof-1791049057910.json",
+          "sha256": "a6470851ec750b7e2051fae613ebb84d0ecfa2fe3029a16ad9717f85e8656815"
+        },
+        "unrelatedTaskHistoriesExcluded": true,
+        "sourceDigestUnchanged": true
+      },
+      "testEvidenceRefs": [
+        "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/database-identifier-folding-repair-proof.json",
+        "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/max-compaction-orphan-repair-proof.json",
+        "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/index-planner-jdk17-tests.log",
+        "recovery-compaction-20261003-results.json",
+        "platform-null-preservation-repair.json",
+        "c01-consumer-grader-proof.json",
+        "platform-fake-runtime-null-repair.json",
+        "platform-move-version-repair.json",
+        "platform-sql-query-guidance-repair.json",
+        "platform-sql-query-guidance-repair-v2.json"
+      ],
+      "gitPublicationHistory": [
+        {
+          "result": "unavailable",
+          "reason": "Latest local commit push attempted twice; GitLab SSH connection timeout",
+          "remoteHead": "e49eb559736e38f5058fc7e3379cf3f1c6507cdf"
+        },
+        {
+          "commit": "b96a8abc08512cd6c02b37aafa8ca22a17446791",
+          "branch": "master",
+          "remote": "origin",
+          "result": "passed",
+          "verifiedAt": "2026-10-03T10:21:38.388Z",
+          "remoteTrackingHead": "b96a8abc08512cd6c02b37aafa8ca22a17446791",
+          "pushObserved": "e49eb5597..b96a8abc0 master -> master",
+          "unrelatedTaskHistoriesExcluded": true
+        },
+        {
+          "commit": "90b09c17b10b8528a519d5fd22a2ded8ae476311",
+          "branch": "master",
+          "remote": "origin",
+          "result": "passed",
+          "verifiedAt": "2026-10-03T11:57:53.570Z",
+          "remoteTrackingHead": "90b09c17b10b8528a519d5fd22a2ded8ae476311",
+          "unrelatedTaskHistoriesExcluded": true
+        },
+        {
+          "commit": "9096d6b40934812eec6fbcb734c74b81c62adaff",
+          "branch": "master",
+          "remote": "origin",
+          "result": "unavailable",
+          "verifiedAt": "2026-10-03T12:31:23.396Z",
+          "remoteTrackingHead": "90b09c17b10b8528a519d5fd22a2ded8ae476311",
+          "pushObserved": null,
+          "attempts": [
+            {
+              "transport": "SSH22",
+              "result": "connection-timeout",
+              "exitCode": 1
+            },
+            {
+              "transport": "SSH22 with 10s connect timeout",
+              "result": "connection-timeout",
+              "exitCode": 1
+            },
+            {
+              "transport": "same repository HTTPS443, original remote preserved",
+              "result": "connect-failure-before-Git-session",
+              "exitCode": 128
+            }
+          ],
+          "unrelatedTaskHistoriesExcluded": true,
+          "firstUserRequestedPushAlreadyCompletedTo": "90b09c17b10b8528a519d5fd22a2ded8ae476311",
+          "localCommitRetained": true,
+          "connectionObservationHistory": [
+            {
+              "observedAt": "2026-10-03T13:19:48.4328460Z",
+              "host": "gitlab.centit.com",
+              "ports": [
+                {
+                  "port": 22,
+                  "reachable": false,
+                  "observedAt": "2026-10-03T13:19:45.2219690Z"
+                },
+                {
+                  "port": 443,
+                  "reachable": false,
+                  "observedAt": "2026-10-03T13:19:48.4328460Z"
+                }
+              ],
+              "method": ".NET TcpClient three-second per port connect only",
+              "pushAttempt": false,
+              "remoteChange": false
+            }
+          ]
+        },
+        {
+          "commit": "db38841efd589fa4c3013f4bf414e2027d0cc7f5",
+          "branch": "master",
+          "remote": "origin",
+          "result": "passed",
+          "verifiedAt": "2026-10-03T14:09:08.599Z",
+          "remoteTrackingHead": "db38841efd589fa4c3013f4bf414e2027d0cc7f5",
+          "pushProof": {
+            "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/sql-and-c01-git-push-proof-1791036548601.json",
+            "sha256": "e44da3da9afa6d1bebc6895e096b2577b064b10168b2e605f1872455c2b8c3da"
+          },
+          "commitProof": {
+            "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/sql-and-c01-git-commit-proof-1791036497566.json",
+            "sha256": "94674abb8386dedc8b43ff7a38340a1e54c89b5a5cb5e2432a7ff947d4287305"
+          },
+          "exactScannedCommittedFiles": 40,
+          "allCommittedBlobHashesMatchScannedIndex": true,
+          "unrelatedTaskHistoriesExcluded": true,
+          "priorUnpushed9096Included": true
+        },
+        {
+          "commit": "a6d7166e8afcf27d5e2fb31542a654e543b7c089",
+          "branch": "master",
+          "remote": "origin",
+          "result": "passed",
+          "verifiedAt": "2026-10-03T16:12:05.673Z",
+          "remoteTrackingHead": "a6d7166e8afcf27d5e2fb31542a654e543b7c089",
+          "pushProof": {
+            "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/lifecycle-workflow-git-push-proof-1791043925673.json",
+            "sha256": "c1a813e1ed303595e7be1807076d68325dddd27344bb4c6d8795a91fd8ae75f3"
+          },
+          "commitProof": {
+            "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/lifecycle-workflow-git-commit-proof-1791043909566.json",
+            "sha256": "462e5a6759885de0201cf4fc9c123fb82fc53fd0e714c0d7d595c80ad9e30fb6"
+          },
+          "unrelatedTaskHistoriesExcluded": true,
+          "sourceDigestUnchanged": true
+        }
+      ],
+      "sourceRepairRef": "platform-fake-runtime-null-repair.json",
+      "offlineC01DatePatternRepair": {
+        "status": "source-and-28-offline-regressions-verified",
+        "committed": true,
+        "runtimeRebuildRequired": false,
+        "scope": "Only offline grader; bounded recognizer shared by declaration/calendar annotation; no business metadata/frontend/Skills change",
+        "sourceFiles": [
+          {
+            "path": "document/shenbi/process/check-1003/check-api-contract.mjs",
+            "sha256": "0a1adb563db4a2ba55c51626121538cdbe04e7d51d061f3bc80a87d0d07f5c46"
+          },
+          {
+            "path": "document/shenbi/process/check-1003/check-api-contract.test.mjs",
+            "sha256": "76ad3c48b568f5a863d9577e184d634087668168af1bb41a228c3e4bbd54cc65"
+          }
+        ],
+        "tests": {
+          "total": 28,
+          "passed": 28,
+          "failed": 0,
+          "scope": "One meaningful red→green new regression;27 prior unchanged; actual code reviewer observed diff",
+          "log": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/check-api-contract-equivalent-date-v3.log",
+          "logSha256": "4394cb4f76b86bb7fd19122327c2f37851a162129127ced143086c8981e0ed10"
+        },
+        "proofStatus": "current-source-SHA-and-immutable-regression-logs-matched",
+        "proofRef": "platform-c01-equivalent-date-repair.json",
+        "proofSha256": "645113045d176940d95e1066256390819257a171b99dcc8f151a0d7f50809907",
+        "sourceCommit": "db38841efd589fa4c3013f4bf414e2027d0cc7f5"
+      },
+      "genericSqlGuidanceRepair": {
+        "status": "source-released-29-pure-observations-verified",
+        "committed": true,
+        "ref": "platform-sql-query-guidance-repair-v2.json",
+        "sha256": "526de98efbb2b445bd18f0ab6665c1fb04bd8e87550a25956fd80ab2318f5e4c",
+        "sourceFiles": [
+          {
+            "path": "document/help-doc/chapter4-optflow/4.3-dynamic-sql.md",
+            "sha256": "21d80fbc658d6657677be6b400a467655e640555c8829c1dd68e30f2b05d7954"
+          },
+          {
+            "path": "document/shenbi/Description/prompt/ParamDriverSql.md",
+            "sha256": "53cd3f4b1ca4ddb75daa101e5024cb858d788b773cc4c8ed5b4c5180b891de19"
+          },
+          {
+            "path": "document/shenbi/Description/templates/optNodeList.json",
+            "sha256": "22cccca924a475e8c1685c1ebed6188c07c86c32541435e67ab2979fad48aaf2"
+          },
+          {
+            "path": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/sqlQuery.json",
+            "sha256": "3dff8b2dff0653d0fb13afe9d60bb2af0681a7241f62e99d584c865ffe623ede"
+          },
+          {
+            "path": "locode-www/packages/schema/contracts/gateway/nodes/sql-query.ts",
+            "sha256": "77eaa2a222d45c0c53a455bd1c7e0fe670f644ad67b4c6669448b50a9ecd3614"
+          },
+          {
+            "path": "locode-www/skills/locode-api/references/api-patterns.md",
+            "sha256": "8a3e0f1057d4a2d29f8ade686f5df46abb5217a41f1f1683ed7bc61ff5dd5a45"
+          },
+          {
+            "path": "locode-www/skills/locode-api/references/examples/excel-download.api.json",
+            "sha256": "79e262d0820aabeabb6e5e199d6bf22b5695f61a07265dfebc222c7759c6be0f"
+          },
+          {
+            "path": "locode-www/skills/locode-api/references/examples/sql-query-list.api.json",
+            "sha256": "93d8c7582767446d3ee003c9d78b2944022bc97c58ecac58ac559fb6aba91104"
+          },
+          {
+            "path": "locode-www/skills/locode-api/references/nodes/gateway-database/sql-query.md",
+            "sha256": "e06fd4e8908df36b827828e69ff3e45531e69da93b67b4867a9f989a54f0cbfb"
+          },
+          {
+            "path": "locode-www/skills/locode-api/references/recipes/sql-query-base.md",
+            "sha256": "7a6c30fc816149a622f5da0f54012e31869ba8eeed57ab86be0ad8fe5d6f78fa"
+          },
+          {
+            "path": "locode-www/skills/locode-api/references/recipes/sql-query-compact-fragment.md",
+            "sha256": "f37d5bd242652f62738635d64b90bfa4d4a2b8bf0cefa204afc93f7d8e6bb870"
+          },
+          {
+            "path": "locode-www/skills/locode-api/references/recipes/sql-query-conditional-fragment.md",
+            "sha256": "e70caa48b5b8068d36084b9ba68c718e4e0f102fec7ff69b7739c5f8e87b2829"
+          },
+          {
+            "path": "locode-www/skills/locode-api/references/recipes/sql-query-list.md",
+            "sha256": "eb6a1bb50988cd4a09a678adb64da26b8030df2f0b80277c9bc5caa45f2aa8a2"
+          }
+        ],
+        "tests": {
+          "matched": 29,
+          "total": 29,
+          "scope": "Actual current packaged pure parameter translation/merge; includes expected negative conflict control; zero business HTTP/SQL"
+        },
+        "runtimeRebuildRequired": false,
+        "runtimeMergeUnchanged": true,
+        "sourceLoaderConclusion": {
+          "ParamDriverSqlPath": "D:/projects/centit/locode-platform/document/shenbi/Description/prompt/ParamDriverSql.md",
+          "activeRuntimeLoaderFound": false,
+          "onlyDiscoveredReference": "document/shenbi/Description/prompt/formula.md document link",
+          "currentBackendPackageAndEmbeddedLocodeLibrariesPromptEntries": [],
+          "promptEntryAuditToolReceipt": "exec_command chunk89eae5",
+          "operatorDescriptorConsumerFound": "locode-www/scripts/check-dde-operator-manifest.mjs",
+          "claim": "Source documents and descriptors are repaired. No evidence that these document files are backend embedded runtime prompts or that a runtime prompt has been reloaded. Current Vite SQL contract transform is separately observed."
+        },
+        "currentViteTransformRef": {
+          "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\generic-sql-vite-transform-1791035677463.json",
+          "sha256": "30aa09f64b9389160a5469444040109e31d3cbd2c82caaf147f7049efabd48ff"
+        },
+        "currentIdleUIReadiness": {
+          "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/generic-sql-idle-ui-readiness-1791036160871.json",
+          "sha256": "85663a2d2775aa6b4e2f3e717a5fbf9644992e7df0df50d370d651ce7edace9a"
+        },
+        "businessT04CurrentFailurePreserved": true,
+        "reportHistory": [
+          {
+            "ref": "platform-sql-query-guidance-repair.json",
+            "sha256": "f6868b018b7ad155d520440d8980ec5cf16305a92b6a6435a388333bf58d535c",
+            "freshness": "stale-for-collector-failure-history",
+            "supersededBy": "platform-sql-query-guidance-repair-v2.json",
+            "reason": "Final release records second report-aggregation CRLF assertion failure;source/probe observations unchanged"
+          }
+        ],
+        "sourceCommit": "db38841efd589fa4c3013f4bf414e2027d0cc7f5",
+        "remotePublished": true
+      },
+      "currentRuntimeReadinessSha256": "4c27d524b5ce052b8e42092ef71cd3bb020a03016bc5ee841672a2e81e54a7fc",
+      "genericNativeLifecycleRepairRef": "generic-native-lifecycle-repair-final-review.json",
+      "workflowInteractivePageLabelReviewRef": "workflow-interactive-page-label-ui-review.json",
+      "freshFrontendArtifacts": [
+        {
+          "path": "D:/projects/centit/locode-platform/locode-www/vendor/claude-lib/packages/core/dist/runtime/ClaudeCodeRuntime.js",
+          "sha256": "16c3428719b8acebc4a737f4a2eefd7835591adb5e2a2e5c94d7ebb2b8a1250d",
+          "bytes": 12752
+        },
+        {
+          "path": "D:/projects/centit/locode-platform/locode-www/vendor/claude-lib/packages/core/dist/runtime/ClaudeCodeRuntime.d.ts",
+          "sha256": "b17b4af10c79fd7518eecf19c0e5690a157764c9dae95f203019960573efe10d",
+          "bytes": 1737
+        },
+        {
+          "path": "D:/projects/centit/locode-platform/locode-www/vendor/claude-lib/packages/core/dist/browser.js",
+          "sha256": "223bfb0bbc9d72e794cb1e9cedf1b1c7cd8fa5dc111b7ade6eda4a0840babf0c",
+          "bytes": 3057
+        },
+        {
+          "path": "D:/projects/centit/locode-platform/locode-www/vendor/claude-lib/packages/locode-bridge/dist/LocodeAgentPanel.js",
+          "sha256": "96552583dd982a8600b34cb463866721d71eb43e232d59281f860eddc1ec3a6d",
+          "bytes": 149523
+        },
+        {
+          "path": "D:/projects/centit/locode-platform/locode-www/vendor/claude-lib/packages/locode-bridge/dist/LocodeAgentPanel.js.map",
+          "sha256": "ea4f3ba44b2675122cc02f48b91f03c9e23557e4dffded41fdc680178dfb8a3b",
+          "bytes": 119064
+        },
+        {
+          "path": "D:/projects/centit/locode-platform/locode-www/vendor/claude-lib/packages/locode-bridge/dist/LocodeAgentPanel.d.ts",
+          "sha256": "882f1861bf9a58f7b9664db6cfde0f05d78653d56e5d0db6fa2fdb9b04cd522f",
+          "bytes": 2235
+        },
+        {
+          "path": "D:/projects/centit/locode-platform/locode-www/vendor/claude-lib/packages/locode-bridge/dist/LocodeAgentPanel.d.ts.map",
+          "sha256": "ad210c071d1be4217c20c51441578b5d7b7f9021ea62bbcb9bd972d80c9a4f92",
+          "bytes": 1629
+        },
+        {
+          "path": "D:/projects/centit/locode-platform/locode-www/vendor/claude-lib/packages/locode-bridge/dist/locodeRuntimeLifecycle.js",
+          "sha256": "56af7e9f0a59310feac2bdc65fb70e39239dc5b839001b90522542c154f1f493",
+          "bytes": 3405
+        },
+        {
+          "path": "D:/projects/centit/locode-platform/locode-www/vendor/claude-lib/packages/locode-bridge/dist/locodeRuntimeLifecycle.js.map",
+          "sha256": "ab1e09af453a61043cf229d9ea0284b6d87c43b394c64b76663564716af295b4",
+          "bytes": 3216
+        },
+        {
+          "path": "D:/projects/centit/locode-platform/locode-www/vendor/claude-lib/packages/locode-bridge/dist/locodeRuntimeLifecycle.d.ts",
+          "sha256": "28cdb15e3a684abd1c624ad8997502e674717bc6c2effc96022ca6fa89125943",
+          "bytes": 1450
+        },
+        {
+          "path": "D:/projects/centit/locode-platform/locode-www/vendor/claude-lib/packages/locode-bridge/dist/locodeRuntimeLifecycle.d.ts.map",
+          "sha256": "ce79e7cce08aba498c3e1df693f5b302f09cdd6d1ff717f8d53fa29c60ad8ba3",
+          "bytes": 1263
+        }
+      ],
+      "actualLoadedSourceRef": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/session-ownership-deployment-20261004-01/actual-loaded-source-and-ui-1791048570809.json",
+        "sha256": "51ef320f58024beac3ce27e7b4248b1b92386aba63cc8026c82764e83e048dac",
+        "bytes": 111910
+      },
+      "frontendLinkCheckRef": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/session-ownership-deployment-20261004-01/frontend-link-check.json",
+        "sha256": "4740cd1011b7dbfd0306427218c2319252d1b5564c58f739f64e99e060485c82",
+        "bytes": 3244
+      },
+      "genericSessionOwnershipRepairRef": "generic-session-ownership-repair-final-review.json",
+      "currentSourceWorktree": {
+        "gitHead": "ed248fa5b772236b43c11ee97e2895814d934a3c",
+        "sourceDigest": "7e5d8398f23fd2db00e8475770b49bacc539967f57183dddf34df89bd552aec6",
+        "sourceChangesCommitted": true,
+        "sourcePublicationResult": "passed",
+        "finalReviewRef": "generic-session-ownership-repair-final-review.json"
+      },
+      "supersededAt": "2026-10-03T23:56:00.940Z"
     }
   ],
-  "sourceHashRecheck": "All 38 registered source byte hashes reverified at exact source publication; deployed core/backend JAR and embedded core identity, frozen frontend links and three actual loaded-source matches are recorded separately. Original SID/history/settings preserved.",
+  "sourceHashRecheck": {
+    "observedAt": "2026-10-03T23:56:00.940Z",
+    "gitHead": "0f02b875296d9da774870c2ebdfc7b87bf503f29",
+    "sourceDigest": "8233dec9990ef9e0587ce4edee7d4d638c70915c27adc72b87ea6212788b86ec",
+    "allCurrentSourceBytesMatched": true,
+    "currentSourceCount": 68,
+    "proofRef": {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\generic-flow-projection-root-final-check-release-20261004-01.json",
+      "sha256": "21c976a9677717269e57097f4efc9f791d207c0e704874075b69bc8aa0c5d4af"
+    }
+  },
   "gitPublication": {
-    "commit": "ed248fa5b772236b43c11ee97e2895814d934a3c",
-    "branch": "master",
-    "remote": "origin",
-    "result": "passed",
-    "verifiedAt": "2026-10-03T17:37:49.330Z",
-    "remoteTrackingHead": "ed248fa5b772236b43c11ee97e2895814d934a3c",
-    "pushProof": {
-      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/session-ownership-git-push-proof-1791049069330.json",
-      "sha256": "356dba388bc57dacd7e839fcadd76c52dd540e58a90a9e957a6c482e22db23b6"
-    },
-    "commitProof": {
-      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/session-ownership-git-commit-proof-1791049057910.json",
-      "sha256": "a6470851ec750b7e2051fae613ebb84d0ecfa2fe3029a16ad9717f85e8656815"
-    },
-    "unrelatedTaskHistoriesExcluded": true,
-    "sourceDigestUnchanged": true
+    "result": "failed",
+    "commit": "0f02b875296d9da774870c2ebdfc7b87bf503f29",
+    "exitCode": 128,
+    "proof": {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\generic-flow-projection-git-push-proof-1791066075175.json",
+      "sha256": "083514a6df56bee7ae4a9e32c08037784a7b1b2ec09a43e1e245fee99796000e"
+    }
   },
   "testEvidenceRefs": [
     "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/database-identifier-folding-repair-proof.json",
@@ -1260,6 +1909,27 @@
       },
       "unrelatedTaskHistoriesExcluded": true,
       "sourceDigestUnchanged": true
+    },
+    {
+      "recordedAt": "2026-10-03T23:56:00.940Z",
+      "previous": {
+        "commit": "ed248fa5b772236b43c11ee97e2895814d934a3c",
+        "branch": "master",
+        "remote": "origin",
+        "result": "passed",
+        "verifiedAt": "2026-10-03T17:37:49.330Z",
+        "remoteTrackingHead": "ed248fa5b772236b43c11ee97e2895814d934a3c",
+        "pushProof": {
+          "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/session-ownership-git-push-proof-1791049069330.json",
+          "sha256": "356dba388bc57dacd7e839fcadd76c52dd540e58a90a9e957a6c482e22db23b6"
+        },
+        "commitProof": {
+          "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/session-ownership-git-commit-proof-1791049057910.json",
+          "sha256": "a6470851ec750b7e2051fae613ebb84d0ecfa2fe3029a16ad9717f85e8656815"
+        },
+        "unrelatedTaskHistoriesExcluded": true,
+        "sourceDigestUnchanged": true
+      }
     }
   ],
   "sourceRepairRef": "platform-fake-runtime-null-repair.json",
@@ -1387,71 +2057,10 @@
     "sourceCommit": "db38841efd589fa4c3013f4bf414e2027d0cc7f5",
     "remotePublished": true
   },
-  "currentRuntimeReadinessSha256": "4c27d524b5ce052b8e42092ef71cd3bb020a03016bc5ee841672a2e81e54a7fc",
+  "currentRuntimeReadinessSha256": "35111d2aa08816af0a5f54adf403c29185540a19ec36f2a01a331e683e067e00",
   "genericNativeLifecycleRepairRef": "generic-native-lifecycle-repair-final-review.json",
   "workflowInteractivePageLabelReviewRef": "workflow-interactive-page-label-ui-review.json",
-  "freshFrontendArtifacts": [
-    {
-      "path": "D:/projects/centit/locode-platform/locode-www/vendor/claude-lib/packages/core/dist/runtime/ClaudeCodeRuntime.js",
-      "sha256": "16c3428719b8acebc4a737f4a2eefd7835591adb5e2a2e5c94d7ebb2b8a1250d",
-      "bytes": 12752
-    },
-    {
-      "path": "D:/projects/centit/locode-platform/locode-www/vendor/claude-lib/packages/core/dist/runtime/ClaudeCodeRuntime.d.ts",
-      "sha256": "b17b4af10c79fd7518eecf19c0e5690a157764c9dae95f203019960573efe10d",
-      "bytes": 1737
-    },
-    {
-      "path": "D:/projects/centit/locode-platform/locode-www/vendor/claude-lib/packages/core/dist/browser.js",
-      "sha256": "223bfb0bbc9d72e794cb1e9cedf1b1c7cd8fa5dc111b7ade6eda4a0840babf0c",
-      "bytes": 3057
-    },
-    {
-      "path": "D:/projects/centit/locode-platform/locode-www/vendor/claude-lib/packages/locode-bridge/dist/LocodeAgentPanel.js",
-      "sha256": "96552583dd982a8600b34cb463866721d71eb43e232d59281f860eddc1ec3a6d",
-      "bytes": 149523
-    },
-    {
-      "path": "D:/projects/centit/locode-platform/locode-www/vendor/claude-lib/packages/locode-bridge/dist/LocodeAgentPanel.js.map",
-      "sha256": "ea4f3ba44b2675122cc02f48b91f03c9e23557e4dffded41fdc680178dfb8a3b",
-      "bytes": 119064
-    },
-    {
-      "path": "D:/projects/centit/locode-platform/locode-www/vendor/claude-lib/packages/locode-bridge/dist/LocodeAgentPanel.d.ts",
-      "sha256": "882f1861bf9a58f7b9664db6cfde0f05d78653d56e5d0db6fa2fdb9b04cd522f",
-      "bytes": 2235
-    },
-    {
-      "path": "D:/projects/centit/locode-platform/locode-www/vendor/claude-lib/packages/locode-bridge/dist/LocodeAgentPanel.d.ts.map",
-      "sha256": "ad210c071d1be4217c20c51441578b5d7b7f9021ea62bbcb9bd972d80c9a4f92",
-      "bytes": 1629
-    },
-    {
-      "path": "D:/projects/centit/locode-platform/locode-www/vendor/claude-lib/packages/locode-bridge/dist/locodeRuntimeLifecycle.js",
-      "sha256": "56af7e9f0a59310feac2bdc65fb70e39239dc5b839001b90522542c154f1f493",
-      "bytes": 3405
-    },
-    {
-      "path": "D:/projects/centit/locode-platform/locode-www/vendor/claude-lib/packages/locode-bridge/dist/locodeRuntimeLifecycle.js.map",
-      "sha256": "ab1e09af453a61043cf229d9ea0284b6d87c43b394c64b76663564716af295b4",
-      "bytes": 3216
-    },
-    {
-      "path": "D:/projects/centit/locode-platform/locode-www/vendor/claude-lib/packages/locode-bridge/dist/locodeRuntimeLifecycle.d.ts",
-      "sha256": "28cdb15e3a684abd1c624ad8997502e674717bc6c2effc96022ca6fa89125943",
-      "bytes": 1450
-    },
-    {
-      "path": "D:/projects/centit/locode-platform/locode-www/vendor/claude-lib/packages/locode-bridge/dist/locodeRuntimeLifecycle.d.ts.map",
-      "sha256": "ce79e7cce08aba498c3e1df693f5b302f09cdd6d1ff717f8d53fa29c60ad8ba3",
-      "bytes": 1263
-    }
-  ],
-  "actualLoadedSourceRef": {
-    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/session-ownership-deployment-20261004-01/actual-loaded-source-and-ui-1791048570809.json",
-    "sha256": "51ef320f58024beac3ce27e7b4248b1b92386aba63cc8026c82764e83e048dac",
-    "bytes": 111910
-  },
+  "actualLoadedSourceRef": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\loaded-flow-source-collector-20261004-02\\execution-20261004-01\\proof.json",
   "frontendLinkCheckRef": {
     "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/session-ownership-deployment-20261004-01/frontend-link-check.json",
     "sha256": "4740cd1011b7dbfd0306427218c2319252d1b5564c58f739f64e99e060485c82",
@@ -1459,10 +2068,98 @@
   },
   "genericSessionOwnershipRepairRef": "generic-session-ownership-repair-final-review.json",
   "currentSourceWorktree": {
-    "gitHead": "ed248fa5b772236b43c11ee97e2895814d934a3c",
-    "sourceDigest": "7e5d8398f23fd2db00e8475770b49bacc539967f57183dddf34df89bd552aec6",
+    "gitHead": "0f02b875296d9da774870c2ebdfc7b87bf503f29",
+    "sourceDigest": "8233dec9990ef9e0587ce4edee7d4d638c70915c27adc72b87ea6212788b86ec",
     "sourceChangesCommitted": true,
-    "sourcePublicationResult": "passed",
-    "finalReviewRef": "generic-session-ownership-repair-final-review.json"
+    "sourcePublicationResult": "failed",
+    "sourcePublicationPassed": false,
+    "localAcceptanceContinuationAuthorized": true,
+    "userContinuationAuthorization": {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\user-segment-commit-and-push-policy-20261004-01.json",
+      "sha256": "cc6ad6436bdb97ae8fd217acd33b2b807956c359185967e3633419ab92bcae6c"
+    },
+    "finalReviewRef": "generic-flow-projection-repair-final-review.json"
+  },
+  "gitStatusScope": "Only dynamically unioned acceptance source paths; unrelated task histories not read.",
+  "genericFlowProjectionRepairRef": "generic-flow-projection-repair-final-review.json",
+  "actualLoadedSourceSha256": "9f2f96b44cc60354deac34299ad79284e9211b903c49a902a831dd93000f9170",
+  "freshFrontendArtifactEvidenceRef": {
+    "sha256": "c5e67fddadfd37caeb72cbdc27cea3139d67e0b25cac20ebfabb99592e4e3774",
+    "toolCompletion": {
+      "chunk": "021e29",
+      "exitCode": 0
+    },
+    "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\generic-flow-projection-deployment-20261004-01\\production-builds-1791066014161.json"
+  },
+  "freshFrontendArtifacts": [
+    {
+      "sha256": "659fc33586ccbb5065957ad9784fc08e32236ecf7ec29ace686e192c4746acbe",
+      "path": "D:\\projects\\centit\\locode-platform\\locode-www\\packages\\schema\\dist\\types\\index.js"
+    },
+    {
+      "sha256": "80cc02dbe019a1912c003a4d630bdc2935d1c3ef76ba5251e47a12b880b17dc7",
+      "path": "D:\\projects\\centit\\locode-platform\\locode-www\\packages\\schema\\dist\\types\\workflow-flow-intent.js"
+    },
+    {
+      "sha256": "ca275ce364200ae46875598f5a4ecad1c8493a874b1f9cf6c024c7b18f68adec",
+      "path": "D:\\projects\\centit\\locode-platform\\locode-www\\packages\\workflow-layout\\dist\\index.js"
+    },
+    {
+      "sha256": "9a7103c9d95cac7fb8ca67c17dd39eefa96ad38e42ef7cd89ab07c3ac6739683",
+      "path": "D:\\projects\\centit\\locode-platform\\locode-www\\vendor\\claude-lib\\packages\\locode-bridge\\dist\\locodeWorkspaceAdapter.js"
+    },
+    {
+      "sha256": "3e74592ff4ef0d0494c06c8007f4ae9ac6becd35ac681f89a319132a2844bd94",
+      "path": "D:\\projects\\centit\\locode-platform\\locode-www\\vendor\\claude-lib\\packages\\locode-mcp\\dist\\runtimeTools.js"
+    },
+    {
+      "sha256": "67fddd0f4bf1625362b10afdaef4e049166e6df7cbd07cf300e04b3b165103a4",
+      "path": "D:\\projects\\centit\\locode-platform\\locode-www\\vendor\\claude-lib\\packages\\locode-mcp\\dist\\flowDraft.js"
+    },
+    {
+      "sha256": "7ab5a5c3295ce900a2abed53f80d1e8aa779b80a320b85409ef37c704c86eddd",
+      "path": "D:\\projects\\centit\\locode-platform\\locode-www\\vendor\\claude-lib\\packages\\locode-mcp\\dist\\artifactService.js"
+    }
+  ],
+  "currentFreshFrontend": {
+    "result": "passed",
+    "productionBuildProof": {
+      "sha256": "c5e67fddadfd37caeb72cbdc27cea3139d67e0b25cac20ebfabb99592e4e3774",
+      "toolCompletion": {
+        "chunk": "021e29",
+        "exitCode": 0
+      },
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\generic-flow-projection-deployment-20261004-01\\production-builds-1791066014161.json"
+    },
+    "compiledRuntimeArtifacts": [
+      {
+        "sha256": "659fc33586ccbb5065957ad9784fc08e32236ecf7ec29ace686e192c4746acbe",
+        "path": "D:\\projects\\centit\\locode-platform\\locode-www\\packages\\schema\\dist\\types\\index.js"
+      },
+      {
+        "sha256": "80cc02dbe019a1912c003a4d630bdc2935d1c3ef76ba5251e47a12b880b17dc7",
+        "path": "D:\\projects\\centit\\locode-platform\\locode-www\\packages\\schema\\dist\\types\\workflow-flow-intent.js"
+      },
+      {
+        "sha256": "ca275ce364200ae46875598f5a4ecad1c8493a874b1f9cf6c024c7b18f68adec",
+        "path": "D:\\projects\\centit\\locode-platform\\locode-www\\packages\\workflow-layout\\dist\\index.js"
+      },
+      {
+        "sha256": "9a7103c9d95cac7fb8ca67c17dd39eefa96ad38e42ef7cd89ab07c3ac6739683",
+        "path": "D:\\projects\\centit\\locode-platform\\locode-www\\vendor\\claude-lib\\packages\\locode-bridge\\dist\\locodeWorkspaceAdapter.js"
+      },
+      {
+        "sha256": "3e74592ff4ef0d0494c06c8007f4ae9ac6becd35ac681f89a319132a2844bd94",
+        "path": "D:\\projects\\centit\\locode-platform\\locode-www\\vendor\\claude-lib\\packages\\locode-mcp\\dist\\runtimeTools.js"
+      },
+      {
+        "sha256": "67fddd0f4bf1625362b10afdaef4e049166e6df7cbd07cf300e04b3b165103a4",
+        "path": "D:\\projects\\centit\\locode-platform\\locode-www\\vendor\\claude-lib\\packages\\locode-mcp\\dist\\flowDraft.js"
+      },
+      {
+        "sha256": "7ab5a5c3295ce900a2abed53f80d1e8aa779b80a320b85409ef37c704c86eddd",
+        "path": "D:\\projects\\centit\\locode-platform\\locode-www\\vendor\\claude-lib\\packages\\locode-mcp\\dist\\artifactService.js"
+      }
+    ]
   }
 }

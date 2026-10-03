@@ -1,3 +1,19 @@
+# 最新执行约定：每段提交并尝试推送，失败继续验收
+
+用户已明确授权继续原验收；每完成一段提交并尝试推送，推送失败记录真实结果后继续。I78 与 [原文授权记录](user-segment-commit-and-push-policy-20261004-01.json) 已登记。先完成已部署通用修复的本机证据登记，再恢复原 ID T10-R4；后续仍须真实 ShenBi 作者、完整读回和原定验收检查。Git 网络故障不再作为继续执行的前置阻碍，现有失败历史、成本与分母保留。
+
+以下为完整保留的历史交接记录。
+
+# 当前本机部署就绪；Git 推送网络门待处理
+
+当前源码提交 `0f02b875296d9da774870c2ebdfc7b87bf503f29` 已完成，本次 root 确认提交65个相关文件；origin 推送因 SSH22 超时失败，尚未推送。22:41:08Z 最新只读复核仍为 DNS192.168.128.60、TCP22/443均不通，未再推送或改配置。用户“连接VPN恢复网络，或明确允许先本地执行”的问题仍未回答；在推送恢复或明确用户指令前，不注册/派发新原生批次。详见 [部署和推送检查点](generic-flow-projection-deployment-and-push-checkpoint.json)。
+
+本机32源码定向检查及独立source review通过；main core/API/frozen-install与6个生产构建均成功，embedded-core匹配，22GET readiness通过，8个选定模块真实CDP源码与当前served源码一致。原事件缓冲被截断，正向V8覆盖可证明这8模块实际载入/执行，不能代表完整eventcount或业务通过；原proof中 sourceEventTruncationDisclosed=false 与文字eventBufferBoundary披露的记账差异保留。独立最终部署/加载复核已通过，实际冻结报告 SHA d90ba72efb1f89ee1758861e837b8143138efcece6494c079e91f02f3a4451c0；仅限上述有界证据，推送和业务验收仍未通过。NO当前UI已显示“不指定”且help已实看，未证明T14运行绑定。
+
+原18账本冻结expected/checks/history保持，T10旧6差异与名称冲突仍保留；pure host normalizer不改账本。I77仍pending，manifest77干预与cost39冻结76=69Codex+7human各自保持，所有15目标/12需求/41子检查/20原生例/7API/4页面/11字段/2实例分母及现有通过数不改，closure仍unverified。现有source-version.json的38文件/ed248记录是历史证据，不是当前0f02部署清单；原文全文保留如下。新增本检查点及handoff不是0f02已提交内容，可留在工作树。
+
+下一步仅预备T10-R4：网络/明确用户例外门后，先取新部署实际source/loaded、同SID idle、原4449最新draft/21目的/全18账本fresh门；由真正ShenBi同ID作者修订，再validate/static/diff/newstage FIRSTcommit/fullread/verify/finalinspect/短checkpoint，30完成/20分，early25/15。当前未注册、未发送，不分配新ID、不发布、不起实例或执行业务SQL/HTTP。以下均为完整保留的历史handoff。
+
 # 最新 T07-R2真实checkpoint与保存意图读回
 
 同原ID50c657d3c412真实stage/FIRSTcommit/native完整读回/20checks通过，静态source顺序CAS/dedup/output-PK守卫修复。SQL/flow跨资源原子性、并发和全部业务20/API7/page4仍未验，15/12全目标通过0；原14目的、初次12check失败、15历史修订/noop不计与最终inspect遗漏全部保留。T06及其余17账本目标保持。18/30、264574ms/20min预算通过，root无Stop；cost39 frozen76=69Codex7human，旧38perTrace/source精确保留、历史2modelopen/1hostopen/3未知终态不关闭。
