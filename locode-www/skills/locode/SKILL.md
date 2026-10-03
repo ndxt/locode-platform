@@ -77,6 +77,8 @@ API, page and flow files follow `artifact_validate` → `artifact_diff` → `art
 `artifact_commit`. Embedded Markdown plans/notes use the automatic synchronization checkpoint
 in `durable-task-workflow.md`: preserve the actual saved identity/type and compare the complete
 backend `source` before verification. A matching saved document needs no additional artifact commit.
+Before editing an existing Markdown file, use workspace `Read` on its full current path in this
+run. Remote `file_read` supplies backend evidence but does not satisfy the host `Edit` read guard.
 For a new standalone workflow, first use `locode-flow` and `flow_layout` with explicit full
 `rearrange` on its completed
 topology; submit the returned complete document. Hand-written placeholder coordinates are not a

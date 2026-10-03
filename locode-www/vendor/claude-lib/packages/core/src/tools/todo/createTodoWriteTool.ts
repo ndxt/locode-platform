@@ -3,6 +3,11 @@ import { batchSummary, sameBatchCheck } from '../../runtime/batchProgress.js';
 import { listBatchCheckpoints, type BatchListQuery } from '../../runtime/batchContext.js';
 import { reconcileBatchDependencies } from '../../runtime/batchDependencies.js';
 import { validBatchReference } from '../../runtime/batchValues.js';
+import { canonical, fingerprint } from '../../runtime/batchValues.js';
+import {
+  allocateDatabasePlanningTargets,
+  type DatabasePlanningAllocationInput,
+} from '../../runtime/batchDatabaseAllocation.js';
 import {
   assertRequirements,
   reconcileRequirementVersions,
@@ -47,10 +52,33 @@ export function createTodoWriteTool(): RuntimeTool {
   return {
     name: 'TodoWrite',
     description:
-      'Updates todos and durable batch progress. Register every target path for the agreed task scope; adding a phase with another batch id preserves all earlier targets and evidence. dependencies appends registered upstream paths; changed or unavailable upstream evidence reopens affected targets for fresh review. Process 1-3 targets through read, edit, validate, save and verification. Use updates with status=in_progress before work and verify after saving. Completion is assigned only by runtime readback; todos marked completed are not evidence. checks appends JSON-pointer constraints. To correct a mistaken predicate, inspect the target and actual structure, then use reviseChecks with exact previous/replacement checks and an evidence-based reason. Revisions retain an audit trail and never reset frozen content or waive readback. concern records semantic ambiguity without stopping other work; resolveConcern requires the exact previous concern and a user decision or authoritative evidence citation, retains an audit and requires fresh review/verification. blocked requires a precise external blocker. Targets without a host verifier remain explicitly unverified; do not invent pseudo-paths or drop them to claim completion.',
+      'Updates todos and durable batch progress. Register every target path for the agreed task scope; adding a phase with another batch id preserves all earlier targets and evidence. dependencies appends registered upstream paths; changed or unavailable upstream evidence reopens affected targets for fresh review. Process 1-3 targets through read, edit, validate, save and verification. Use updates with status=in_progress before work and verify after saving. Completion is assigned only by runtime readback; todos marked completed are not evidence. checks appends JSON-pointer constraints. To correct a mistaken predicate, inspect the target and actual structure, then use reviseChecks with exact previous/replacement checks and an evidence-based reason. Revisions retain an audit trail and never reset frozen content or waive readback. concern records semantic ambiguity without stopping other work; resolveConcern requires the exact previous concern and a user decision or authoritative evidence citation, retains an audit and requires fresh review/verification. blocked requires a precise external blocker. Targets without a host verifier remain explicitly unverified; do not invent pseudo-paths or drop them to claim completion. allocateDatabase is a root-only correction of exactly one unsaved .db.json plan plus three same-resource pending layer URIs into three host-confirmed native DB identities; it preserves obligations and audit, rejects ambiguous checks or source references, and never marks work complete. It does not create or publish a database.',
+    effects: { workspace: 'none', external: 'read' },
     inputSchema: {
       type: 'object',
       properties: {
+        allocateDatabase: {
+          type: 'object',
+          description:
+            'After genuine native DB creation/publication, resolve one pure planning .db.json item and locode-db://{draft,metadata,physical}/<resource>/pending. Host reads confirm the real draft/metadata IDs and tableName. Compatible already registered native layers retain their frozen intent and history. Ledger fingerprint CAS prevents stale or concurrent replacement. Affected layers require fresh verification; no saved content becomes expected. This is not a general rename/drop operation.',
+          properties: {
+            workspaceTarget: { type: 'string', minLength: 1 },
+            resourceId: { type: 'string', minLength: 1 },
+            draftTableId: { type: 'string', minLength: 1 },
+            metadataTableId: { type: 'string', minLength: 1 },
+            tableName: { type: 'string', minLength: 1 },
+            reason: { type: 'string', minLength: 1, maxLength: 1000 },
+          },
+          required: [
+            'workspaceTarget',
+            'resourceId',
+            'draftTableId',
+            'metadataTableId',
+            'tableName',
+            'reason',
+          ],
+          additionalProperties: false,
+        },
         checkpoint: {
           type: 'object',
           description:
@@ -155,6 +183,7 @@ export function createTodoWriteTool(): RuntimeTool {
         },
       },
       oneOf: [
+        { required: ['allocateDatabase'], maxProperties: 1 },
         { required: ['inspect'], maxProperties: 1 },
         { required: ['list'], maxProperties: 1 },
         {
@@ -164,7 +193,13 @@ export function createTodoWriteTool(): RuntimeTool {
             { required: ['updates'] },
             { required: ['checkpoint'] },
           ],
-          not: { anyOf: [{ required: ['inspect'] }, { required: ['list'] }] },
+          not: {
+            anyOf: [
+              { required: ['inspect'] },
+              { required: ['list'] },
+              { required: ['allocateDatabase'] },
+            ],
+          },
         },
       ],
       additionalProperties: false,
@@ -173,6 +208,7 @@ export function createTodoWriteTool(): RuntimeTool {
     // eslint-disable-next-line require-yield
     async *execute(input, context) {
       const parsed = input as {
+        allocateDatabase?: DatabasePlanningAllocationInput;
         checkpoint?: { reason: string };
         list?: BatchListQuery;
         inspect?: string;
@@ -190,6 +226,61 @@ export function createTodoWriteTool(): RuntimeTool {
         }>;
       };
       const previous = context.services.appState.get();
+      if (parsed.allocateDatabase) {
+        if (context.agentId || !previous.batchProgress)
+          return toolError(
+            'Only the root agent with an existing full scope can allocate database planning identities.',
+          );
+        if (!context.services.readBatchResource)
+          return toolError(
+            'No host resource identity reader is available; planning targets remain unchanged.',
+          );
+        const current = structuredClone(previous.batchProgress);
+        const before = canonical(current);
+        try {
+          const allocated = await allocateDatabasePlanningTargets(
+            current,
+            parsed.allocateDatabase,
+            (path) => context.services.readBatchResource!(path),
+            context.services.abortSignal,
+          );
+          if (
+            (await fingerprint(context.services.appState.get().batchProgress)) !==
+            allocated.beforeFingerprint
+          )
+            throw new Error('Database ledger changed during host readback; inspect it again.');
+          context.services.abortSignal.throwIfAborted();
+          context.services.appState.set((latest) => {
+            if (canonical(latest.batchProgress) !== before)
+              throw new Error(
+                'Database ledger changed before allocation commit; inspect it again.',
+              );
+            return { ...latest, batchProgress: allocated.batch };
+          });
+          const audit = allocated.batch.databaseAllocations!.at(-1)!;
+          const summary = JSON.parse(batchSummary(allocated.batch));
+          const result = {
+            batchProgress: summary,
+            databaseAllocation: {
+              identity: audit.identity,
+              coverage: audit.coverage,
+              ledgerTargetsBefore: audit.ledgerTargetsBefore,
+              ledgerTargetsAfter: audit.ledgerTargetsAfter,
+              beforeFingerprint: audit.beforeFingerprint,
+              afterFingerprint: audit.afterFingerprint,
+              afterFingerprintScope: audit.afterFingerprintScope,
+              completionAssigned: false,
+            },
+          };
+          return toolResult(JSON.stringify(result), result);
+        } catch (error) {
+          return toolError(
+            error instanceof Error ? error.message : String(error),
+            undefined,
+            'DATABASE_PLANNING_ALLOCATION_REJECTED',
+          );
+        }
+      }
       if (parsed.list) {
         if (!previous.batchProgress) return toolError('No batch scope is registered.');
         try {

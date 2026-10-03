@@ -68,7 +68,10 @@ public class OntologySourceScope {
                         }
                         case "docId" -> {
                             var doc = documents.getDocumentById(id);
-                            yield doc == null || (app.equals(doc.getApplicationId()) && module.equals(doc.getModuleId()));
+                            yield doc == null || (app.equals(doc.getApplicationId())
+                                    && (module.equals(doc.getModuleId())
+                                    || (doc.getModuleId() == null
+                                    && ApplicationDocument.DOC_TYPE_REQUIREMENT.equals(doc.getDocType()))));
                         }
                         default -> true;
                     });

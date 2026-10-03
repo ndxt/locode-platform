@@ -10,6 +10,7 @@ export { sameBatchCheck } from './batchValues.js';
 import type { StorageAdapter } from '../adapters/types.js';
 import type { RuntimeTool, ToolServices } from '../tools/types.js';
 import { assertBatchScope } from './batchScope.js';
+import type { DatabasePlanningAllocationAudit } from './batchDatabaseAllocation.js';
 import {
   captureRequirements,
   requirementBindings,
@@ -53,6 +54,14 @@ export interface BatchItem {
   reviewed?: boolean;
   /** Frozen before a remote save; never injected into model context. */
   expected?: unknown;
+  /** Host-only shape corrections of the old frozen intent, never fresh saved content. */
+  intentNormalizations?: Array<{
+    at: number;
+    normalizerId: string;
+    previous: unknown;
+    normalized: unknown;
+    priorFingerprint?: string;
+  }>;
   concern?: string;
   /** A decision/evidence citation, not proof that the resulting implementation passed verification. */
   concernResolutions?: Array<{
@@ -94,6 +103,8 @@ export interface BatchProgress {
   checkpoint?: { reason: string; requestedAt: number };
   /** A rate-limited read defers the entire sweep, including explicit verify requests. */
   verificationRetryAt?: number;
+  /** Host-confirmed DB planning identity corrections; no business obligation is removed. */
+  databaseAllocations?: DatabasePlanningAllocationAudit[];
 }
 
 /** Shared completion disposition; waiting dependencies never shrink the denominator. */
@@ -139,6 +150,47 @@ function taskVerifier(tools: RuntimeTool[], target: string) {
         tool.taskVerification?.targetKind === 'resource' && tool.taskVerification.supports(target),
     ) ?? tools.find((tool) => tool.taskVerification?.supports(target))
   )?.taskVerification;
+}
+
+/** Freeze the imminent write through the same host contract used by readback. */
+export function batchFileIntent(tools: RuntimeTool[], path: string, content: string): unknown {
+  let intended: unknown = content;
+  if (!/\.md$/i.test(path)) {
+    try {
+      intended = JSON.parse(content);
+    } catch {
+      // Non-JSON documents retain their complete text intent.
+    }
+  }
+  return normalizedIntent(taskVerifier(tools, path), intended, path);
+}
+
+function normalizedIntent(
+  verifier: RuntimeTool['taskVerification'],
+  intended: unknown,
+  path: string,
+): unknown {
+  const normalizer = verifier?.intentNormalizer;
+  if (!normalizer) return intended;
+  if (!normalizer.id.trim()) throw new Error('Intent normalizer requires a stable identifier.');
+  const normalized = normalizer.normalize(structuredClone(intended), path);
+  if (normalized === undefined) throw new Error('Intent normalizer must retain intended content.');
+  return structuredClone(normalized);
+}
+
+function normalizeFrozenIntent(item: BatchItem, verifier: RuntimeTool['taskVerification']): void {
+  if (item.expected === undefined || !verifier?.intentNormalizer) return;
+  const normalized = normalizedIntent(verifier, item.expected, item.path);
+  if (canonical(normalized) === canonical(item.expected)) return;
+  item.intentNormalizations ??= [];
+  item.intentNormalizations.push({
+    at: Date.now(),
+    normalizerId: verifier.intentNormalizer.id,
+    previous: structuredClone(item.expected),
+    normalized: structuredClone(normalized),
+    ...(item.verification?.fingerprint ? { priorFingerprint: item.verification.fingerprint } : {}),
+  });
+  item.expected = normalized;
 }
 
 // Separate from conversation history: compaction cannot summarize away the ledger.
@@ -323,6 +375,7 @@ export async function verifyBatchItems(
       // supported pending work until the agent has actually started it.
       if (item.status === 'pending') continue;
       if (item.verification?.unavailable) item.blocker = undefined;
+      normalizeFrozenIntent(item, verifier);
       if (captureExpected && verifier.prepare) {
         const prepared = structuredClone(await verifier.prepare(item.path, services));
         if (readDeferred && canonical(item.expected) !== canonical(prepared)) {

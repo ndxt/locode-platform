@@ -3,6 +3,7 @@ import test from 'node:test';
 import { LocodeArtifactService } from '../src/artifactService.js';
 import { createLocodeArtifactRuntimeTools } from '../src/runtimeTools.js';
 import { LOCODE_ARTIFACT_VALIDATE_TOOL_NAME } from '../src/toolDefinitions.js';
+import { ontologyIntentNormalizer } from '../src/ontologyVerification.js';
 
 function backendFixture(overrides: Record<string, unknown> = {}) {
   const definition = {
@@ -190,6 +191,46 @@ test('ontology write intent excludes only backend-managed review/revision fields
   assert.deepEqual(prepared.definition.version, { contentHash: 'keep' });
   assert.equal('x-design-review' in prepared.definition, false);
   assert.deepEqual(prepared.definition.objects, []);
+  assert.equal(f.requests.length, 0);
+});
+
+test('ontology intent normalization is idempotent and preserves old frozen business content', () => {
+  const frozen = {
+    ontologyId: 'old-intended-model',
+    version: { number: 3, baseVersion: 2, state: 'draft', contentHash: 'keep-hash' },
+    objects: [{ id: 'obj.old', source: { version: 'keep-source-version' } }],
+    actions: [{ id: 'act.old', security: { policy: 'keep-policy' } }],
+    'x-design-review': { status: 'pending' },
+    'x-publish-review': { status: 'pending' },
+  };
+  const snapshot = structuredClone(frozen);
+  const normalized = ontologyIntentNormalizer.normalize(frozen);
+  assert.deepEqual(normalized, {
+    definition: {
+      ontologyId: 'old-intended-model',
+      version: { contentHash: 'keep-hash' },
+      objects: frozen.objects,
+      actions: frozen.actions,
+    },
+  });
+  assert.deepEqual(ontologyIntentNormalizer.normalize(normalized), normalized);
+  assert.deepEqual(frozen, snapshot);
+});
+
+test('ontology intent normalization rejects malformed and context-bearing wrappers', () => {
+  for (const value of [null, 'text', [], { definition: [] }, { definition: {}, revisions: {} }])
+    assert.throws(() => ontologyIntentNormalizer.normalize(value), /intent|intended/i);
+});
+
+test('the multi-artifact verifier normalizes ontology intent without changing other file intent', () => {
+  const f = fixture();
+  const normalizer = f.verifier.intentNormalizer!;
+  assert.deepEqual(normalizer.normalize(f.definition, '/workspace/model.ontology.json'), {
+    definition: { ...f.definition, version: {} },
+  });
+  const api = { name: 'plain-api', version: { number: 2 }, 'x-design-review': { keep: true } };
+  assert.deepEqual(normalizer.normalize(api, '/workspace/model.api.json'), api);
+  assert.equal(normalizer.normalize('{}', '/workspace/notes.md'), '{}');
   assert.equal(f.requests.length, 0);
 });
 

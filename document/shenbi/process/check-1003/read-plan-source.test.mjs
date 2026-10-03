@@ -30,6 +30,35 @@ test('complete appendix cannot rescue title-only machine criterion', () => {
   assert(result.requirements.every((row) => !row.machineCriterionExactClause && row.result === 'unverified'));
 });
 
+test('complete appendix cannot rescue parent machine criteria without subcheck IDs or clauses', () => {
+  const requirements = frozen.requirements.map((row) => ({
+    id: row.id, criterion: row.criterion, checks: [],
+  }));
+  const result = analyzePlan(source(requirements), frozen, path);
+  assert.equal(result.result, 'unverified');
+  assert(result.requirements.every((row) => row.result === 'passed'));
+  assert(result.subchecks.every((row) => row.result === 'unverified'
+    && !row.machineParentCriterionContainsId && !row.machineParentCriterionRetainsClause));
+  assert.equal(result.ledger.result, 'unverified');
+  assert.equal(result.businessAcceptance, 'unverified');
+});
+
+test('complete appendix cannot rescue a subcheck ID with an incomplete parent machine clause', () => {
+  const requirements = rows();
+  const subcheck = frozen.subchecks.find((row) => row.id === 'R03-02');
+  const parent = requirements.find((row) => row.id === 'R03');
+  parent.criterion = parent.criterion.replace(subcheck.criterion, '只核对字段名称');
+  const result = analyzePlan(source(requirements), frozen, path);
+  const comparison = result.subchecks.find((row) => row.id === subcheck.id);
+  assert.equal(result.result, 'unverified');
+  assert.equal(comparison.machineParentCriterionContainsId, true);
+  assert.equal(comparison.machineParentCriterionRetainsClause, false);
+  assert.equal(comparison.result, 'unverified');
+  assert.equal(result.subchecks.filter((row) => row.result === 'passed').length, 40);
+  assert.equal(result.ledger.result, 'unverified');
+  assert.equal(result.businessAcceptance, 'unverified');
+});
+
 test('ID-only inventory never passes semantic source completeness', () => {
   const result = analyzePlan(frozen.subchecks.map((row) => row.id).join('\n')
     + '\n' + frozen.targets.map((row) => row.id).join('\n')

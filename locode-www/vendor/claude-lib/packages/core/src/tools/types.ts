@@ -106,6 +106,11 @@ export interface ToolServices {
   activateSkillsForPaths?(paths: string[]): Promise<void>;
   /** Durably record intended content before a potentially remote workspace mutation. */
   checkpointFileIntent?(path: string, content: string): Promise<void>;
+  /** Host verifier read for native resource identity allocation; never a model-provided reader. */
+  readBatchResource?(path: string): Promise<{
+    actual: unknown;
+    identity?: Record<string, string>;
+  }>;
   mcp?: McpAdapter;
   lsp?: LspAdapter;
   subagents?: SubagentRuntimeOptions;
@@ -136,6 +141,12 @@ export interface RuntimeTool extends RuntimeToolSchema {
     /** Resource identities are compared verbatim and never resolved as workspace paths. */
     targetKind?: 'resource';
     supports(path: string): boolean;
+    /** Pure, idempotent projection of intended content; never reads saved content. */
+    intentNormalizer?: {
+      /** Stable identifier retained in frozen-intent correction audits. */
+      id: string;
+      normalize(intent: unknown, path: string): unknown;
+    };
     prepare?(
       path: string,
       services: Pick<ToolServices, 'workspace' | 'currentDirectory' | 'abortSignal'>,

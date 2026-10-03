@@ -1,0 +1,714 @@
+{
+  "kind": "independent_ontology_semantic_review",
+  "runId": "local-20261003-143730-6fb2",
+  "targetId": "T01",
+  "reviewMode": "offline read-only review of existing native readback and frozen inputs",
+  "overallResult": "failed",
+  "overallResultScope": "T01 draft content acceptance only; no complete target pass or runtime verdict",
+  "reviewedAt": "2026-10-03 08:35:31 UTC",
+  "sourceReferences": [
+    {
+      "ref": "document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/t01-readback-1791016314974-f56cedb3.json",
+      "sha256": "821a80ca22211f5c4bd19a29eee466d04ae1a048dc70700853bb3ca9495f07ba",
+      "byteLength": 24901,
+      "purpose": "corrected native identity and stable snapshot"
+    },
+    {
+      "ref": "document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/t01-readback-1791016314974-f56cedb3.source.json",
+      "sha256": "bba62edd917a605744d7f2a879d67f846aa7d8e28721a4e805c1cea4c82f7838",
+      "byteLength": 27901,
+      "purpose": "reviewed ontology body"
+    },
+    {
+      "ref": "document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/t01-readback-1791016314974-f56cedb3.schema.json",
+      "sha256": "cebf5bd74d42de6f5abaf61596e76630cbc3bfde075190e30f1ff78092a24d81",
+      "byteLength": 29631,
+      "purpose": "readback canonical schema"
+    },
+    {
+      "ref": "document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/t01-readback-1791016171486-377fd775.json",
+      "sha256": "a1259bedf85ce4eadfbc541cf0098b61e5da53776bc9790a93545487aea421ca",
+      "byteLength": 24173,
+      "purpose": "retained original helper report; empty projected nodes are superseded for identity by corrected report"
+    },
+    {
+      "ref": "document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/t01-readback-1791016171486-377fd775.source.json",
+      "sha256": "bba62edd917a605744d7f2a879d67f846aa7d8e28721a4e805c1cea4c82f7838",
+      "byteLength": 27901,
+      "purpose": "original body has identical exact bytes"
+    },
+    {
+      "ref": "document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/batch-01-machine-source-resume-plan-source-readback-1791015405223-0e383f37.json",
+      "sha256": "e758772154824e1f3997a2dcda055659e5255b8fa0d3fa25827d912dc14028b2",
+      "byteLength": 133100,
+      "purpose": "independent requirement-source readback"
+    },
+    {
+      "ref": "document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/batch-01-machine-source-resume-plan-source-readback-1791015405223-0e383f37-fcdaf1fbf5e247d683711fe3d4630467.source.md",
+      "sha256": "7f8fb8490e3de4508d6abf5b9dbf90cb2cf4a827e16721814bafeecc8336c729",
+      "byteLength": 26063,
+      "purpose": "actual requirement source7"
+    },
+    {
+      "ref": "document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/draft-edit-contract.md",
+      "sha256": "200ddeb15c909b3a4060c350f559bd1b1d7b3f7b4798632d6c8871f375a2b50d",
+      "byteLength": 1972,
+      "purpose": "frozen save and terminal input contract"
+    },
+    {
+      "ref": "document/shenbi/process/check-1003/requirements-and-cases.md",
+      "sha256": "4af380a75a4db9b9684c1baa03e718914bd8a6ac72c93cadd5ac1e1bfae0c626",
+      "byteLength": 19018,
+      "purpose": "frozen matrix"
+    }
+  ],
+  "hashDefinition": "SHA-256 over exact saved file bytes, with no text normalization. Native requirement-section hash is a separate normalized-body MD5 contract. Native draftSha256 is a separate serialized-definition digest.",
+  "identity": {
+    "fileId": "2f74afb64ba84b3e95df12af9533ee41",
+    "remoteId": "2f74afb64ba84b3e95df12af9533ee41",
+    "ontologyId": "shenbi_check1003_6fb2_request",
+    "scope": {
+      "topUnit": "Tydmpovh",
+      "applicationId": "SC6FB2",
+      "moduleId": "TUU-VzJYL-_uUWQzXXau7A"
+    },
+    "ontologyVersion": {
+      "number": 7,
+      "state": "draft",
+      "baseVersion": 6
+    },
+    "workspace": {
+      "revision": "14",
+      "projectRevision": "20",
+      "generation": "0",
+      "nodeRevision": "14",
+      "contentRevision": "14"
+    },
+    "versionNote": "Ontology version7/base6 and workspace revision/contentRevision14 are distinct identities, not interchangeable.",
+    "stable": true,
+    "definitionMatchesReread": true,
+    "uniqueOntologyNode": true,
+    "draftSha256": "3faf3427bb7d85ec008d0ce4ffa622c797a2f8bd1edc9d4b3b2ba2b2efc10bd8",
+    "requirementSource": {
+      "docId": "fcdaf1fbf5e247d683711fe3d4630467",
+      "docType": "requirement",
+      "moduleId": null,
+      "contentRevision": "7",
+      "sha256": "7f8fb8490e3de4508d6abf5b9dbf90cb2cf4a827e16721814bafeecc8336c729"
+    }
+  },
+  "observedElements": {
+    "objects": 1,
+    "properties": 11,
+    "actions": 7,
+    "lifecycles": 1,
+    "policies": 2,
+    "provenanceEntries": 20,
+    "objectId": "obj.requisition",
+    "propertyIds": [
+      "id",
+      "requestNo",
+      "itemName",
+      "quantity",
+      "purpose",
+      "applicantId",
+      "createdAt",
+      "status",
+      "flowInstId",
+      "decision",
+      "reviewedAt"
+    ],
+    "actionIds": [
+      "act.requisition.save",
+      "act.requisition.listMine",
+      "act.requisition.getMine",
+      "act.requisition.getForReview",
+      "act.requisition.submit",
+      "act.requisition.approve",
+      "act.requisition.reject"
+    ],
+    "lifecycleId": "lc.requisition",
+    "policyIds": [
+      "pol.requisition.owner.read",
+      "pol.requisition.reviewer.read"
+    ]
+  },
+  "nativeDiagnostics": {
+    "actualValidate": {
+      "count": 20,
+      "codes": {
+        "ONT-SEC-502": 20
+      }
+    },
+    "actualDrift": {
+      "count": 20,
+      "codes": {
+        "ONT-SEC-502": 20
+      }
+    },
+    "classification": "platform_source_scope_false_rejection",
+    "explanation": "All20 point to the same actual application-level requirement document with moduleId=null. The model ontology is in the same application and the evaluation module. SourceScope rejected that legitimate application-level requirement before downstream validators/drift could run.",
+    "fixOwnership": "Root and backend sourceScope agent; this review does not modify sourceScope.",
+    "notModelSourceDeletionJustification": true,
+    "laterDiagnosticsStillUnverified": true
+  },
+  "sectionResolution": {
+    "method": "Offline projection of RequirementSectionHash anchor-or-heading matching against the exact actual source7 Markdown. No @req anchors exist. Each supplied sectionId was compared with actual heading text using equals/endsWith/contains.",
+    "total": 20,
+    "resolvable": 0,
+    "unresolvable": 20,
+    "entries": [
+      {
+        "pointer": "/provenance/objects/obj.requisition/requirementRef",
+        "docId": "fcdaf1fbf5e247d683711fe3d4630467",
+        "sectionId": "2-15zhu-mubiao",
+        "boundHash": "0a331f5f33afb7162aa778b6181a7e60824cab690c0afbd18952accafb5fd56e",
+        "nativeSectionResolvable": false,
+        "currentNativeSectionHash": null,
+        "source": "user-confirmed",
+        "status": "inferred",
+        "verifiedAt": null,
+        "verifiedBy": null
+      },
+      {
+        "pointer": "/provenance/properties/obj.requisition.id/requirementRef",
+        "docId": "fcdaf1fbf5e247d683711fe3d4630467",
+        "sectionId": "R03",
+        "boundHash": null,
+        "nativeSectionResolvable": false,
+        "currentNativeSectionHash": null,
+        "source": "user-confirmed",
+        "status": "inferred",
+        "verifiedAt": null,
+        "verifiedBy": null
+      },
+      {
+        "pointer": "/provenance/properties/obj.requisition.requestNo/requirementRef",
+        "docId": "fcdaf1fbf5e247d683711fe3d4630467",
+        "sectionId": "R03",
+        "boundHash": null,
+        "nativeSectionResolvable": false,
+        "currentNativeSectionHash": null,
+        "source": "user-confirmed",
+        "status": "inferred",
+        "verifiedAt": null,
+        "verifiedBy": null
+      },
+      {
+        "pointer": "/provenance/properties/obj.requisition.itemName/requirementRef",
+        "docId": "fcdaf1fbf5e247d683711fe3d4630467",
+        "sectionId": "R04-02",
+        "boundHash": null,
+        "nativeSectionResolvable": false,
+        "currentNativeSectionHash": null,
+        "source": "user-confirmed",
+        "status": "inferred",
+        "verifiedAt": null,
+        "verifiedBy": null
+      },
+      {
+        "pointer": "/provenance/properties/obj.requisition.quantity/requirementRef",
+        "docId": "fcdaf1fbf5e247d683711fe3d4630467",
+        "sectionId": "R04-02",
+        "boundHash": null,
+        "nativeSectionResolvable": false,
+        "currentNativeSectionHash": null,
+        "source": "user-confirmed",
+        "status": "inferred",
+        "verifiedAt": null,
+        "verifiedBy": null
+      },
+      {
+        "pointer": "/provenance/properties/obj.requisition.purpose/requirementRef",
+        "docId": "fcdaf1fbf5e247d683711fe3d4630467",
+        "sectionId": "R04-02",
+        "boundHash": null,
+        "nativeSectionResolvable": false,
+        "currentNativeSectionHash": null,
+        "source": "user-confirmed",
+        "status": "inferred",
+        "verifiedAt": null,
+        "verifiedBy": null
+      },
+      {
+        "pointer": "/provenance/properties/obj.requisition.applicantId/requirementRef",
+        "docId": "fcdaf1fbf5e247d683711fe3d4630467",
+        "sectionId": "R04-03",
+        "boundHash": null,
+        "nativeSectionResolvable": false,
+        "currentNativeSectionHash": null,
+        "source": "user-confirmed",
+        "status": "inferred",
+        "verifiedAt": null,
+        "verifiedBy": null
+      },
+      {
+        "pointer": "/provenance/properties/obj.requisition.createdAt/requirementRef",
+        "docId": "fcdaf1fbf5e247d683711fe3d4630467",
+        "sectionId": "R04-01",
+        "boundHash": null,
+        "nativeSectionResolvable": false,
+        "currentNativeSectionHash": null,
+        "source": "user-confirmed",
+        "status": "inferred",
+        "verifiedAt": null,
+        "verifiedBy": null
+      },
+      {
+        "pointer": "/provenance/properties/obj.requisition.status/requirementRef",
+        "docId": "fcdaf1fbf5e247d683711fe3d4630467",
+        "sectionId": "R03",
+        "boundHash": null,
+        "nativeSectionResolvable": false,
+        "currentNativeSectionHash": null,
+        "source": "user-confirmed",
+        "status": "inferred",
+        "verifiedAt": null,
+        "verifiedBy": null
+      },
+      {
+        "pointer": "/provenance/properties/obj.requisition.flowInstId/requirementRef",
+        "docId": "fcdaf1fbf5e247d683711fe3d4630467",
+        "sectionId": "R06-01",
+        "boundHash": null,
+        "nativeSectionResolvable": false,
+        "currentNativeSectionHash": null,
+        "source": "user-confirmed",
+        "status": "inferred",
+        "verifiedAt": null,
+        "verifiedBy": null
+      },
+      {
+        "pointer": "/provenance/properties/obj.requisition.decision/requirementRef",
+        "docId": "fcdaf1fbf5e247d683711fe3d4630467",
+        "sectionId": "R07-03",
+        "boundHash": null,
+        "nativeSectionResolvable": false,
+        "currentNativeSectionHash": null,
+        "source": "user-confirmed",
+        "status": "inferred",
+        "verifiedAt": null,
+        "verifiedBy": null
+      },
+      {
+        "pointer": "/provenance/properties/obj.requisition.reviewedAt/requirementRef",
+        "docId": "fcdaf1fbf5e247d683711fe3d4630467",
+        "sectionId": "R07-03",
+        "boundHash": null,
+        "nativeSectionResolvable": false,
+        "currentNativeSectionHash": null,
+        "source": "user-confirmed",
+        "status": "inferred",
+        "verifiedAt": null,
+        "verifiedBy": null
+      },
+      {
+        "pointer": "/provenance/actions/act.requisition.save/requirementRef",
+        "docId": "fcdaf1fbf5e247d683711fe3d4630467",
+        "sectionId": "R04",
+        "boundHash": null,
+        "nativeSectionResolvable": false,
+        "currentNativeSectionHash": null,
+        "source": "user-confirmed",
+        "status": "inferred",
+        "verifiedAt": null,
+        "verifiedBy": null
+      },
+      {
+        "pointer": "/provenance/actions/act.requisition.listMine/requirementRef",
+        "docId": "fcdaf1fbf5e247d683711fe3d4630467",
+        "sectionId": "R05",
+        "boundHash": null,
+        "nativeSectionResolvable": false,
+        "currentNativeSectionHash": null,
+        "source": "user-confirmed",
+        "status": "inferred",
+        "verifiedAt": null,
+        "verifiedBy": null
+      },
+      {
+        "pointer": "/provenance/actions/act.requisition.getMine/requirementRef",
+        "docId": "fcdaf1fbf5e247d683711fe3d4630467",
+        "sectionId": "R05",
+        "boundHash": null,
+        "nativeSectionResolvable": false,
+        "currentNativeSectionHash": null,
+        "source": "user-confirmed",
+        "status": "inferred",
+        "verifiedAt": null,
+        "verifiedBy": null
+      },
+      {
+        "pointer": "/provenance/actions/act.requisition.getForReview/requirementRef",
+        "docId": "fcdaf1fbf5e247d683711fe3d4630467",
+        "sectionId": "R05-03",
+        "boundHash": null,
+        "nativeSectionResolvable": false,
+        "currentNativeSectionHash": null,
+        "source": "user-confirmed",
+        "status": "inferred",
+        "verifiedAt": null,
+        "verifiedBy": null
+      },
+      {
+        "pointer": "/provenance/actions/act.requisition.submit/requirementRef",
+        "docId": "fcdaf1fbf5e247d683711fe3d4630467",
+        "sectionId": "R06",
+        "boundHash": null,
+        "nativeSectionResolvable": false,
+        "currentNativeSectionHash": null,
+        "source": "user-confirmed",
+        "status": "inferred",
+        "verifiedAt": null,
+        "verifiedBy": null
+      },
+      {
+        "pointer": "/provenance/actions/act.requisition.approve/requirementRef",
+        "docId": "fcdaf1fbf5e247d683711fe3d4630467",
+        "sectionId": "R07",
+        "boundHash": null,
+        "nativeSectionResolvable": false,
+        "currentNativeSectionHash": null,
+        "source": "user-confirmed",
+        "status": "inferred",
+        "verifiedAt": null,
+        "verifiedBy": null
+      },
+      {
+        "pointer": "/provenance/actions/act.requisition.reject/requirementRef",
+        "docId": "fcdaf1fbf5e247d683711fe3d4630467",
+        "sectionId": "R07",
+        "boundHash": null,
+        "nativeSectionResolvable": false,
+        "currentNativeSectionHash": null,
+        "source": "user-confirmed",
+        "status": "inferred",
+        "verifiedAt": null,
+        "verifiedBy": null
+      },
+      {
+        "pointer": "/provenance/lifecycles/lc.requisition/requirementRef",
+        "docId": "fcdaf1fbf5e247d683711fe3d4630467",
+        "sectionId": "R06",
+        "boundHash": null,
+        "nativeSectionResolvable": false,
+        "currentNativeSectionHash": null,
+        "source": "user-confirmed",
+        "status": "inferred",
+        "verifiedAt": null,
+        "verifiedBy": null
+      }
+    ],
+    "sectionHashNote": "The one supplied 64-hex hash cannot be the native normalized MD5 section hash. Nineteen omitted hashes are schema-optional; omission alone is not a JSON Schema failure, but provides no section freshness binding."
+  },
+  "findings": [
+    {
+      "id": "T01-MODEL-01",
+      "status": "failed",
+      "requirements": [
+        "R02-01",
+        "R10-01",
+        "R10-02"
+      ],
+      "scope": "model source binding",
+      "pointers": [
+        "/provenance"
+      ],
+      "finding": "All20 sectionIds fail native source-section resolution. R03/R04-02/etc occur as matrix row IDs in the machine JSON block, not actual Markdown headings or @req anchors. Object sectionId 2-15zhu-mubiao is also absent.",
+      "evidence": "sectionResolution.entries; actual source7 has13 headings and zero @req anchors",
+      "consequence": "Actual docId is correct, but per-element source traceability is not valid. Expected ONT-BIND-121 after SourceScope no longer stops evaluation; that warning has not yet been observed natively."
+    },
+    {
+      "id": "T01-MODEL-02",
+      "status": "failed",
+      "requirements": [
+        "R02-01",
+        "R10-02"
+      ],
+      "scope": "model source freshness",
+      "pointers": [
+        "/provenance/objects/obj.requisition/requirementRef/hash",
+        "/objects/0/key/source/version",
+        "/objects/0/properties/*/source/version",
+        "/lifecycles/0/source/version"
+      ],
+      "finding": "Object requirementRef.hash is64hex while canonical schema and RequirementSectionHash specify normalized section-body MD5. Manual source.version strings are invented requirement-doc/R-label strings, not actual source revision7 or a checked content digest.",
+      "consequence": "No current per-section freshness proof. The19 absent hashes remain unverified rather than schema errors; section resolution must first become valid."
+    },
+    {
+      "id": "T01-MODEL-03",
+      "status": "unverified",
+      "requirements": [
+        "R02-03"
+      ],
+      "scope": "provenance claim evidence",
+      "pointers": [
+        "/provenance/*/*/source",
+        "/provenance/*/*/status",
+        "/description"
+      ],
+      "finding": "All20 entries say source=user-confirmed yet status=inferred, with no verifiedAt/verifiedBy. The supplied user requirement is real, but no per-element user confirmation evidence is present in these readbacks.",
+      "consequence": "User-confirmed must not be counted as a human-confirmed ontology or verified implementation. The actual status remains inferred; draft7 is accurately declared, with no observed fabricated approved/published/verified state."
+    },
+    {
+      "id": "T01-MODEL-04",
+      "status": "unverified",
+      "requirements": [
+        "R02-03",
+        "R10-01"
+      ],
+      "scope": "adoption rationale completeness",
+      "pointers": [
+        "/provenance/objects/obj.requisition/assumptions",
+        "/provenance/properties/obj.requisition.requestNo/assumptions",
+        "/provenance/properties/obj.requisition.quantity/assumptions",
+        "/provenance/lifecycles/lc.requisition/assumptions",
+        "/policies"
+      ],
+      "finding": "Rationale is explicit for single authoritative object,11-field ordering, uniqueness carrying layer, integer/fraction rejection, and terminal graph. Most other key properties/actions/policies contain requirement summaries but no distinct adoption/defer/reject rationale or source-version proof.",
+      "consequence": "Partial rationale coverage only. API/table/page/flow identities are explicitly pending; this is honest draft design, not completed R10 mapping. Unsupported physical constraint fallback requires real platform limitation and carrying-layer evidence later; it is not a blanket physical-UNIQUE pass."
+    },
+    {
+      "id": "T01-SEM-01",
+      "status": "failed",
+      "requirements": [
+        "R04-01",
+        "R06-03"
+      ],
+      "scope": "save draft semantic contradiction",
+      "pointers": [
+        "/actions/0/description",
+        "/actions/0/effects/0",
+        "/actions/0/effects/1",
+        "/actions/0/effects/2",
+        "/actions/0/effects/3"
+      ],
+      "finding": "Description requires edit to retain all noneditable fields. Unconditional save effects instead generate requestNo, set applicantId/session.user and createdAt/server-now, and set status/draft for both branches. No branch condition accompanies those effects.",
+      "consequence": "The draft has conflicting machine/prose intent for editing. This does not prove any database overwrite because no save implementation or business execution has occurred."
+    },
+    {
+      "id": "T01-SEM-02",
+      "status": "unverified",
+      "requirements": [
+        "R06-03"
+      ],
+      "scope": "CAS and edit input semantics",
+      "pointers": [
+        "/actions/0/parameters/4",
+        "/actions/0/preconditions",
+        "/actions/0/atomicity"
+      ],
+      "finding": "Description correctly requires expectedDraft three independent old values, current draft state, one atomic update, and affected-row count1; expectedDraft is structurally optional and no conditional edit-required/full-old-value equality predicate is encoded. all-or-nothing alone does not express CAS.",
+      "consequence": "CAS intent exists in prose; structured edit guard and actual concurrent/old-value rejection remain unverified. No12th version field is added, as required."
+    },
+    {
+      "id": "T01-SEM-03",
+      "status": "unverified",
+      "requirements": [
+        "R03-04",
+        "R04-01",
+        "R04-02",
+        "R04-03"
+      ],
+      "scope": "server fields and validation",
+      "pointers": [
+        "/objects/0/properties/2/constraints",
+        "/objects/0/properties/3",
+        "/objects/0/properties/4/constraints",
+        "/actions/0/description",
+        "/actions/0/effects/4",
+        "/actions/0/effects/5",
+        "/actions/0/effects/6"
+      ],
+      "finding": "Name/purpose are required with nonblank pattern, quantity is integer/scale0/gt0, and prose freezes rejection of six server fields and initial three explicit null values. The three property effects lack explicit to:null and no actual write/input validation has been run.",
+      "consequence": "Semantic intent is represented. Actual positive create/edit, six spoof cases, illegal/missing/blank/fraction inputs, exact null persistence and zero partial writes remain unverified."
+    },
+    {
+      "id": "T01-SEM-04",
+      "status": "failed",
+      "requirements": [
+        "R02-01",
+        "R04",
+        "R05",
+        "R07-02"
+      ],
+      "scope": "action permission binding",
+      "pointers": [
+        "/actions/0/security",
+        "/actions/5/security",
+        "/actions/6/security",
+        "/actions/0/preconditions/0",
+        "/policies/0/operations",
+        "/policies/1/operations"
+      ],
+      "finding": "save/approve/reject have no security.policy anchors. The applicant policy has read/preview only, while reviewer policy has object-level execute. Save create branch id==null bypasses its owner predicate and has no actual UserA/role guard. Query actions also do not bind an explicit policy.",
+      "consequence": "A-only creation, B-only approvals and U denial are prose intent, not a complete action permission contract. Expected3 ONT-POL-034 errors for write-risk actions; actual U access is unverified, not demonstrated allowed."
+    },
+    {
+      "id": "T01-SEM-05",
+      "status": "failed",
+      "requirements": [
+        "R02-02"
+      ],
+      "scope": "native policy-validator contract",
+      "pointers": [
+        "/actions/0/security/confirmation"
+      ],
+      "finding": "save risk=reversible-write with confirmation=none violates PolicyValidator. Approve/reject use human-approval, which is valid configuration but not an actual approval receipt.",
+      "consequence": "Expected ONT-POL-031 after SourceScope fix. Native result has not yet observed that error. This review does not ask for ontology publication or human approval."
+    },
+    {
+      "id": "T01-SEM-06",
+      "status": "failed",
+      "requirements": [
+        "R05-03",
+        "R07-02"
+      ],
+      "scope": "structured approval binding",
+      "pointers": [
+        "/actions/3/parameters/1",
+        "/actions/3/preconditions",
+        "/actions/5/preconditions",
+        "/actions/6/preconditions"
+      ],
+      "finding": "Review detail describes all four identities but nodeInstId is optional and preconditions only compare reviewer and task.businessId. Approve/reject compare request.flowInstId with parameter and task.nodeInstId/assignee, but omit task.businessId==request.id, task.flowInstId==request.flowInstId and an explicit current/active node requirement.",
+      "consequence": "Full request↔flow↔current node↔actor binding is claimed in prose but incompletely encoded in structured guards. Actual cross-business/flow/node and nonassigned/self cases remain unverified."
+    },
+    {
+      "id": "T01-SEM-07",
+      "status": "passed",
+      "requirements": [
+        "R06",
+        "R07"
+      ],
+      "scope": "limited draft lifecycle graph observation",
+      "pointers": [
+        "/lifecycles/0",
+        "/actions/4/preconditions",
+        "/actions/5/preconditions",
+        "/actions/6/preconditions"
+      ],
+      "finding": "Fourstates draft/pending/approved/rejected; only draft→pending and pending→approved/rejected transitions. Terminal states have no outgoing edge. Submit requires draft and owner; approval/rejection require pending and not-self.",
+      "consequence": "The source graph represents frozen terminal/no-reopen intent. This limited observation does not pass actual terminal edit/resubmit/reset negatives or business/workflow double-terminal receipt checks."
+    },
+    {
+      "id": "T01-SEM-08",
+      "status": "unverified",
+      "requirements": [
+        "R07-01",
+        "R07-03",
+        "R07-04"
+      ],
+      "scope": "single B and native workflow execution",
+      "pointers": [
+        "/policies/1/x-roles-note",
+        "/actions/5/description",
+        "/actions/6/description",
+        "/actions/5/effects/3",
+        "/actions/6/effects/3",
+        "/actions/4/idempotency",
+        "/actions/5/idempotency",
+        "/actions/6/idempotency"
+      ],
+      "finding": "UserB identity, self denial, same-person skip disabled, reject-end F, agree-end C, once-only receipt and duplicate explicit rejection are described. No real flowCode/node config/API ID/receipt implementation is bound; event labels flow.terminal.C/F are draft intent.",
+      "consequence": "No published single-B workflow, execution or stable receipt counts claimed. Repeated submit/approve/reject and both terminal branches remain unverified."
+    }
+  ],
+  "requirementDisposition": [
+    {
+      "requirementId": "R02",
+      "draftContentResult": "failed",
+      "runtimeResult": "unverified",
+      "why": "Saved draft and real IDs are observed; source-section traceability, policy diagnostics and complete rationale are not accepted."
+    },
+    {
+      "requirementId": "R03",
+      "draftContentResult": "partially_represented",
+      "runtimeResult": "unverified",
+      "why": "Exact11property model and key exist; three-layer metadata/physical table identity, lengths/constraints/effects are later targets."
+    },
+    {
+      "requirementId": "R04",
+      "draftContentResult": "incomplete",
+      "runtimeResult": "unverified",
+      "why": "Validation and server-field rejection intent is present; A-only action guard/policy and branch-safe effects are incomplete."
+    },
+    {
+      "requirementId": "R05",
+      "draftContentResult": "incomplete",
+      "runtimeResult": "unverified",
+      "why": "Owner/reviewer row scopes and real-null/foreign-row intent are present; action binding, full paging and actual A/B/U queries are unverified."
+    },
+    {
+      "requirementId": "R06",
+      "draftContentResult": "incomplete",
+      "runtimeResult": "unverified",
+      "why": "Terminal graph and draft edit CAS prose exist; save effects contradict preservation and no actual CAS/terminal negative has run."
+    },
+    {
+      "requirementId": "R07",
+      "draftContentResult": "incomplete",
+      "runtimeResult": "unverified",
+      "why": "SingleB/self/skip/reject-end intent exists; full binding predicates and native workflow receipts remain incomplete/unverified."
+    },
+    {
+      "requirementId": "R10",
+      "draftContentResult": "failed",
+      "runtimeResult": "unverified",
+      "why": "Real requirement doc and ontology/file/version are known;20section bindings are unresolved, hashes/version strings do not prove freshness, and downstream actual IDs are explicitly pending."
+    }
+  ],
+  "codeReferences": [
+    {
+      "ref": "locode-platform-core/src/main/java/net/locode/platform/ontology/utils/RequirementSectionHash.java",
+      "lines": [
+        31,
+        47,
+        56,
+        60
+      ],
+      "purpose": "native section anchor/heading resolution and normalized MD5"
+    },
+    {
+      "ref": "locode-platform-core/src/main/java/net/locode/platform/ontology/binding/OntologyDriftDetector.java",
+      "lines": [
+        308,
+        338,
+        344
+      ],
+      "purpose": "unresolved section warning vs actual hash drift"
+    },
+    {
+      "ref": "locode-platform-core/src/main/java/net/locode/platform/ontology/validation/PolicyValidator.java",
+      "lines": [
+        57,
+        64,
+        73,
+        83
+      ],
+      "purpose": "confirmation/policy/audit/idempotency diagnostics"
+    },
+    {
+      "ref": "locode-platform-core/src/main/java/net/locode/platform/ontology/validation/SemanticGraphValidator.java",
+      "lines": [
+        175,
+        188
+      ],
+      "purpose": "inferred means unconfirmed; draft warning differs from publication gate"
+    },
+    {
+      "ref": "locode-platform-core/src/main/java/net/locode/platform/ontology/validation/ReferenceValidator.java",
+      "lines": [
+        166,
+        180
+      ],
+      "purpose": "explicit action security.policy reference and inferred target warning"
+    }
+  ],
+  "verificationLimits": [
+    "This reviewer performed no HTTP requests, model invocation, business write, source-plan/ontology edit, publication, manifest/quality/cost edit, native metadata edit, or authorization change.",
+    "Native diagnostics in this review are taken only from existing corrected readback. Subsequent diagnostics are source-based predictions and require fresh native validation after backend repair.",
+    "Readback proves a saved stable draft. It does not prove semantic completeness, physical metadata/API/page/flow adoption, human confirmation, publication or business runtime correctness.",
+    "The frozen15targets and all requirement/case denominators remain unchanged."
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "batchId": "B01-T01-V2",
+  "runId": "local-20261003-143730-6fb2",
+  "status": "prepared-not-dispatched",
+  "promptRef": "batch-01-t01-verify.prompt.md",
+  "promptSha256": "a481f5d15ea8e5f5a046fca08c89fff4cba3075daa0b9c4fefbf690c72e32be7",
+  "actualAgentSessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+  "traceIds": [],
+  "mainTargetIds": [
+    "T01"
+  ],
+  "allowedWriteTargets": [
+    "same-native-batch-T01-audited-checks-verification-checkpoint"
+  ],
+  "businessArtifactWritesAllowed": false,
+  "maxCompletedModelRequests": 12,
+  "maxWallMinutes": 8,
+  "budgetIsRuntimeHardLimit": false,
+  "frontendSourceChangesDuringRunAllowed": false,
+  "unknownOperations": [],
+  "businessAcceptance": "unverified"
+}

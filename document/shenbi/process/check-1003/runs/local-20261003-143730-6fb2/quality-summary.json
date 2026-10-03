@@ -6,18 +6,18 @@
   "environmentId": "local-mysql-check1003-6fb2",
   "createdAt": "2026-10-03T06:38:58.2260027+00:00",
   "timezone": "Asia/Shanghai",
-  "phase": "independent-diagnosis-checkpoint",
+  "phase": "t01-r1-checkpoint-generic-verifier-repair-before-T02",
   "frozen": true,
-  "localResult": "failed",
-  "freshness": "unknown",
+  "localResult": "unverified",
+  "freshness": "current",
   "globalCompleteObserved": null,
   "definitionSha256": "4af380a75a4db9b9684c1baa03e718914bd8a6ac72c93cadd5ac1e1bfae0c626",
   "denominators": {
     "requirements": {
       "total": 12,
       "passed": 0,
-      "failed": 1,
-      "unverified": 11,
+      "failed": 0,
+      "unverified": 12,
       "unavailable": 0,
       "current": 1,
       "stale": 0,
@@ -25,13 +25,13 @@
     },
     "requirementSubchecks": {
       "total": 41,
-      "passed": 0,
-      "failed": 1,
-      "unverified": 40,
+      "passed": 3,
+      "failed": 0,
+      "unverified": 38,
       "unavailable": 0,
-      "current": 1,
+      "current": 4,
       "stale": 0,
-      "unknownFreshness": 40
+      "unknownFreshness": 37
     },
     "mainTargets": {
       "total": 15,
@@ -39,9 +39,9 @@
       "failed": 0,
       "unverified": 15,
       "unavailable": 0,
-      "current": 0,
+      "current": 1,
       "stale": 0,
-      "unknownFreshness": 15
+      "unknownFreshness": 14
     },
     "nativeCases": {
       "total": 20,
@@ -104,8 +104,49 @@
         "R02-03"
       ],
       "result": "unverified",
-      "freshness": "unknown",
-      "evidenceRefs": []
+      "freshness": "current",
+      "evidenceRefs": [
+        "t01-semantic-review-r1.json",
+        "t01-readback-1791017515190-aa343536.json",
+        "t01-r1-native-checkpoint-readback.json",
+        "t01-semantic-review-r1-source-layer-supplement.json"
+      ],
+      "reason": "Source and native diagnostic layers passed; full per-element/downstream adoption and T15 still unverified",
+      "observedIdentity": {
+        "fileId": "2f74afb64ba84b3e95df12af9533ee41",
+        "ontologyId": "shenbi_check1003_6fb2_request",
+        "scope": {
+          "topUnit": "Tydmpovh",
+          "applicationId": "SC6FB2",
+          "moduleId": "TUU-VzJYL-_uUWQzXXau7A"
+        },
+        "ontologyVersion": {
+          "number": 17,
+          "state": "draft",
+          "baseVersion": 16
+        },
+        "workspaceContentRevision": "24",
+        "workspaceRevisionBefore": "24",
+        "workspaceRevisionAfter": "24",
+        "projectRevisionBefore": "30",
+        "projectRevisionAfter": "30",
+        "revisions": {
+          "": 17
+        },
+        "stable": true,
+        "definitionMatchesReread": true,
+        "sourceSha256": "d38e9a469cafb60fca83fd710f695213055b051cfdf5f00741473f29bad3230b",
+        "schemaSha256": "cebf5bd74d42de6f5abaf61596e76630cbc3bfde075190e30f1ff78092a24d81"
+      },
+      "freshnessChange": {
+        "freshness": "stale",
+        "basis": "Root independently observed real ShenBi Edit saving changed preconditions/effects at 2026-10-03T08:43:37Z or later. Old ontology v7/workspace14 assertions describe the retained old body, not the active repair body.",
+        "observedAtLowerBound": "2026-10-03T08:43:37Z",
+        "observationLayer": "root-ui-native-Edit-save-observation",
+        "exactNewRevision": null,
+        "newBodyIndependentlyRead": false,
+        "repairBatchRef": "batch-01-t01-repair.json"
+      }
     },
     {
       "id": "R03",
@@ -207,12 +248,13 @@
         "R11-03",
         "R11-04"
       ],
-      "result": "failed",
-      "freshness": "current",
+      "result": "unverified",
+      "freshness": "unknown",
       "evidenceRefs": [
-        "batch-01-recovery-plan-source-readback-1791013378412-a7116c6d.json"
+        "batch-01-machine-source-resume-plan-source-readback-1791015405223-0e383f37.json",
+        "source-gate-native-readback.json"
       ],
-      "reason": "Current native source has no unique task-requirements machine block and no requirementSource binding; other business predicates remain unverified."
+      "reason": "Only R11-01 saved source completeness and native ledger binding is now passed/current; remaining R11 subchecks and the full requirement remain unverified"
     },
     {
       "id": "R12",
@@ -254,26 +296,284 @@
     {
       "id": "R02-01",
       "requirementId": "R02",
-      "result": "unverified",
-      "freshness": "unknown",
-      "assertionResults": [],
-      "evidenceRefs": []
+      "result": "passed",
+      "freshness": "current",
+      "assertionResults": [
+        {
+          "id": "retained-native-draft-identity",
+          "result": "passed",
+          "freshness": "current",
+          "reason": "Actual saved file2f74,ontology17,workspace24 independently stable",
+          "evidenceRefs": [
+            "t01-semantic-review-r1.json",
+            "t01-readback-1791017515190-aa343536.json",
+            "t01-r1-native-checkpoint-readback.json"
+          ]
+        },
+        {
+          "id": "source-section-traceability",
+          "result": "passed",
+          "freshness": "current",
+          "reason": "20/20 actual source chapter MD5 bindings, source7 unchanged, drift0",
+          "evidenceRefs": [
+            "t01-semantic-review-r1.json",
+            "t01-readback-1791017515190-aa343536.json",
+            "t01-r1-native-checkpoint-readback.json"
+          ]
+        },
+        {
+          "id": "create-edit-effects-consistency",
+          "result": "passed",
+          "freshness": "current",
+          "reason": "Create server-generated fields; edit preserves original fields and has three old-value plus owner/draft guards",
+          "evidenceRefs": [
+            "t01-semantic-review-r1.json",
+            "t01-readback-1791017515190-aa343536.json",
+            "t01-r1-native-checkpoint-readback.json"
+          ]
+        },
+        {
+          "id": "approval-four-way-binding-design",
+          "result": "passed",
+          "freshness": "current",
+          "reason": "Action descriptions/policy notes declare four-way binding and self-review prohibition; frozen T01 contract requires no particular expression representation",
+          "evidenceRefs": [
+            "t01-semantic-review-r1.json",
+            "t01-readback-1791017515190-aa343536.json",
+            "t01-r1-native-checkpoint-readback.json",
+            "t01-semantic-review-r1-source-layer-supplement.json"
+          ]
+        },
+        {
+          "id": "cas-runtime-enforcement",
+          "result": "unverified",
+          "freshness": "current",
+          "reason": "Later T03 independent business tests required; design text is not execution evidence",
+          "evidenceRefs": [
+            "t01-semantic-review-r1.json",
+            "t01-readback-1791017515190-aa343536.json",
+            "t01-r1-native-checkpoint-readback.json"
+          ]
+        },
+        {
+          "id": "four-way-binding-runtime-and-specific-implementation",
+          "result": "unverified",
+          "freshness": "current",
+          "reason": "Later API/flow authoring and independent R07-02 behavior must prove enforcement",
+          "evidenceRefs": [
+            "t01-semantic-review-r1-source-layer-supplement.json"
+          ]
+        }
+      ],
+      "evidenceRefs": [
+        "t01-semantic-review-r1.json",
+        "t01-readback-1791017515190-aa343536.json",
+        "t01-r1-native-checkpoint-readback.json",
+        "t01-semantic-review-r1-source-layer-supplement.json"
+      ],
+      "reason": "Saved model source and design semantics complete at the required layer. Specific four-way runtime guards must be reviewed on real T06/T08/T09; T01 descriptions are not execution evidence.",
+      "observedIdentity": {
+        "fileId": "2f74afb64ba84b3e95df12af9533ee41",
+        "ontologyId": "shenbi_check1003_6fb2_request",
+        "scope": {
+          "topUnit": "Tydmpovh",
+          "applicationId": "SC6FB2",
+          "moduleId": "TUU-VzJYL-_uUWQzXXau7A"
+        },
+        "ontologyVersion": {
+          "number": 17,
+          "state": "draft",
+          "baseVersion": 16
+        },
+        "workspaceContentRevision": "24",
+        "workspaceRevisionBefore": "24",
+        "workspaceRevisionAfter": "24",
+        "projectRevisionBefore": "30",
+        "projectRevisionAfter": "30",
+        "revisions": {
+          "": 17
+        },
+        "stable": true,
+        "definitionMatchesReread": true,
+        "sourceSha256": "d38e9a469cafb60fca83fd710f695213055b051cfdf5f00741473f29bad3230b",
+        "schemaSha256": "cebf5bd74d42de6f5abaf61596e76630cbc3bfde075190e30f1ff78092a24d81"
+      },
+      "freshnessChange": {
+        "freshness": "stale",
+        "basis": "Root independently observed real ShenBi Edit saving changed preconditions/effects at 2026-10-03T08:43:37Z or later. Old ontology v7/workspace14 assertions describe the retained old body, not the active repair body.",
+        "observedAtLowerBound": "2026-10-03T08:43:37Z",
+        "observationLayer": "root-ui-native-Edit-save-observation",
+        "exactNewRevision": null,
+        "newBodyIndependentlyRead": false,
+        "repairBatchRef": "batch-01-t01-repair.json"
+      }
     },
     {
       "id": "R02-02",
       "requirementId": "R02",
-      "result": "unverified",
-      "freshness": "unknown",
-      "assertionResults": [],
-      "evidenceRefs": []
+      "result": "passed",
+      "freshness": "current",
+      "assertionResults": [
+        {
+          "id": "native-validation-observable",
+          "result": "passed",
+          "freshness": "current",
+          "reason": "Fresh validate returned0error34warning2info",
+          "evidenceRefs": [
+            "t01-semantic-review-r1.json",
+            "t01-readback-1791017515190-aa343536.json",
+            "t01-r1-native-checkpoint-readback.json"
+          ]
+        },
+        {
+          "id": "native-drift-observable",
+          "result": "passed",
+          "freshness": "current",
+          "reason": "Fresh drift returned0",
+          "evidenceRefs": [
+            "t01-semantic-review-r1.json",
+            "t01-readback-1791017515190-aa343536.json",
+            "t01-r1-native-checkpoint-readback.json"
+          ]
+        },
+        {
+          "id": "unresolved-diagnostics-recorded",
+          "result": "passed",
+          "freshness": "current",
+          "reason": "Inferred/unbound implementation warnings and semantic binding/adoption gaps remain listed",
+          "evidenceRefs": [
+            "t01-semantic-review-r1.json",
+            "t01-readback-1791017515190-aa343536.json",
+            "t01-r1-native-checkpoint-readback.json"
+          ]
+        }
+      ],
+      "evidenceRefs": [
+        "t01-semantic-review-r1.json",
+        "t01-readback-1791017515190-aa343536.json",
+        "t01-r1-native-checkpoint-readback.json"
+      ],
+      "reason": "Native diagnostics observable with zero errors/34 warnings/2 infos and drift0; inferred/unbound warnings and unresolved semantic issues honestly retained.",
+      "observedIdentity": {
+        "fileId": "2f74afb64ba84b3e95df12af9533ee41",
+        "ontologyId": "shenbi_check1003_6fb2_request",
+        "scope": {
+          "topUnit": "Tydmpovh",
+          "applicationId": "SC6FB2",
+          "moduleId": "TUU-VzJYL-_uUWQzXXau7A"
+        },
+        "ontologyVersion": {
+          "number": 17,
+          "state": "draft",
+          "baseVersion": 16
+        },
+        "workspaceContentRevision": "24",
+        "workspaceRevisionBefore": "24",
+        "workspaceRevisionAfter": "24",
+        "projectRevisionBefore": "30",
+        "projectRevisionAfter": "30",
+        "revisions": {
+          "": 17
+        },
+        "stable": true,
+        "definitionMatchesReread": true,
+        "sourceSha256": "d38e9a469cafb60fca83fd710f695213055b051cfdf5f00741473f29bad3230b",
+        "schemaSha256": "cebf5bd74d42de6f5abaf61596e76630cbc3bfde075190e30f1ff78092a24d81"
+      },
+      "freshnessChange": {
+        "freshness": "stale",
+        "basis": "Root independently observed real ShenBi Edit saving changed preconditions/effects at 2026-10-03T08:43:37Z or later. Old ontology v7/workspace14 assertions describe the retained old body, not the active repair body.",
+        "observedAtLowerBound": "2026-10-03T08:43:37Z",
+        "observationLayer": "root-ui-native-Edit-save-observation",
+        "exactNewRevision": null,
+        "newBodyIndependentlyRead": false,
+        "repairBatchRef": "batch-01-t01-repair.json"
+      }
     },
     {
       "id": "R02-03",
       "requirementId": "R02",
       "result": "unverified",
-      "freshness": "unknown",
-      "assertionResults": [],
-      "evidenceRefs": []
+      "freshness": "current",
+      "assertionResults": [
+        {
+          "id": "complete-adoption-rationale",
+          "result": "unverified",
+          "freshness": "current",
+          "reason": "Only partial object/property/lifecycle rationale",
+          "evidenceRefs": [
+            "t01-semantic-review-r1.json",
+            "t01-readback-1791017515190-aa343536.json",
+            "t01-r1-native-checkpoint-readback.json"
+          ]
+        },
+        {
+          "id": "downstream-adoption-and-mapping",
+          "result": "unverified",
+          "freshness": "current",
+          "reason": "No actual DB/API/page/flow/T15 complete adoption yet",
+          "evidenceRefs": [
+            "t01-semantic-review-r1.json",
+            "t01-readback-1791017515190-aa343536.json",
+            "t01-r1-native-checkpoint-readback.json"
+          ]
+        },
+        {
+          "id": "per-element-human-confirmation",
+          "result": "unverified",
+          "freshness": "current",
+          "reason": "Human approval is not required by R02; inferred status does not falsely claim approval",
+          "evidenceRefs": [
+            "t01-semantic-review-r1.json",
+            "t01-readback-1791017515190-aa343536.json",
+            "t01-r1-native-checkpoint-readback.json"
+          ],
+          "required": false,
+          "applicable": false,
+          "notRequiredBasis": "acceptance-plan.md sections2/8 and requirements-and-cases.md R02"
+        }
+      ],
+      "evidenceRefs": [
+        "t01-semantic-review-r1.json",
+        "t01-readback-1791017515190-aa343536.json",
+        "t01-r1-native-checkpoint-readback.json"
+      ],
+      "reason": "Honest draft state retained; complete per-element adopt/defer/reject rationale and actual downstream/T15 mappings are missing.",
+      "observedIdentity": {
+        "fileId": "2f74afb64ba84b3e95df12af9533ee41",
+        "ontologyId": "shenbi_check1003_6fb2_request",
+        "scope": {
+          "topUnit": "Tydmpovh",
+          "applicationId": "SC6FB2",
+          "moduleId": "TUU-VzJYL-_uUWQzXXau7A"
+        },
+        "ontologyVersion": {
+          "number": 17,
+          "state": "draft",
+          "baseVersion": 16
+        },
+        "workspaceContentRevision": "24",
+        "workspaceRevisionBefore": "24",
+        "workspaceRevisionAfter": "24",
+        "projectRevisionBefore": "30",
+        "projectRevisionAfter": "30",
+        "revisions": {
+          "": 17
+        },
+        "stable": true,
+        "definitionMatchesReread": true,
+        "sourceSha256": "d38e9a469cafb60fca83fd710f695213055b051cfdf5f00741473f29bad3230b",
+        "schemaSha256": "cebf5bd74d42de6f5abaf61596e76630cbc3bfde075190e30f1ff78092a24d81"
+      },
+      "freshnessChange": {
+        "freshness": "stale",
+        "basis": "Root independently observed real ShenBi Edit saving changed preconditions/effects at 2026-10-03T08:43:37Z or later. Old ontology v7/workspace14 assertions describe the retained old body, not the active repair body.",
+        "observedAtLowerBound": "2026-10-03T08:43:37Z",
+        "observationLayer": "root-ui-native-Edit-save-observation",
+        "exactNewRevision": null,
+        "newBodyIndependentlyRead": false,
+        "repairBatchRef": "batch-01-t01-repair.json"
+      }
     },
     {
       "id": "R03-01",
@@ -502,13 +802,40 @@
     {
       "id": "R11-01",
       "requirementId": "R11",
-      "result": "failed",
+      "result": "passed",
       "freshness": "current",
-      "assertionResults": [],
-      "evidenceRefs": [
-        "batch-01-recovery-plan-source-readback-1791013378412-a7116c6d.json"
+      "assertionResults": [
+        {
+          "id": "unique-saved-native-source",
+          "result": "passed",
+          "evidenceRef": "batch-01-machine-source-resume-plan-source-readback-1791015405223-0e383f37.json"
+        },
+        {
+          "id": "source-machine-and-frozen-semantics",
+          "result": "passed",
+          "requirementRows": 12,
+          "subcheckSemantics": 41,
+          "evidenceRef": "batch-01-machine-source-resume-plan-source-readback-1791015405223-0e383f37.json"
+        },
+        {
+          "id": "native-source-ledger-binding",
+          "result": "passed",
+          "evidenceRef": "source-gate-native-readback.json"
+        },
+        {
+          "id": "current-source-readiness",
+          "result": "passed",
+          "observedDirectSummaryValue": null,
+          "derived": true,
+          "evidenceRef": "source-gate-native-readback.json"
+        }
       ],
-      "reason": "Current native source has no unique task-requirements machine block and no requirementSource binding; other business predicates remain unverified."
+      "evidenceRefs": [
+        "batch-01-machine-source-resume-plan-source-readback-1791015405223-0e383f37.json",
+        "source-gate-native-readback.json"
+      ],
+      "reason": "Current v7 native requirement source has exactly one complete machine block with 12 rows and all 41 frozen subcheck semantics. Independent persisted native verification and requirements fingerprint/IDs confirm binding; sourceReady is derived, not a directly read full verification response",
+      "supersedesEvidenceRef": "batch-01-recovery-plan-source-readback-1791013378412-a7116c6d.json"
     },
     {
       "id": "R11-02",
@@ -564,15 +891,111 @@
       "id": "T01",
       "kind": "ontology",
       "result": "unverified",
-      "contentResult": "unverified",
+      "contentResult": "passed",
       "runtimeResult": "unverified",
       "requiredPublication": false,
-      "freshness": "unknown",
-      "nativeId": null,
-      "revision": null,
-      "digest": null,
-      "layerResults": [],
-      "evidenceRefs": []
+      "freshness": "current",
+      "nativeId": "2f74afb64ba84b3e95df12af9533ee41",
+      "revision": 7,
+      "digest": "bba62edd917a605744d7f2a879d67f846aa7d8e28721a4e805c1cea4c82f7838",
+      "layerResults": [
+        {
+          "id": "draft-save-and-native-identity",
+          "result": "passed",
+          "freshness": "stale",
+          "reason": "Old saved draft identity is independently established; save alone does not pass T01.",
+          "evidenceRefs": [
+            "t01-semantic-review.json",
+            "t01-semantic-review-post-source-scope-repair.json",
+            "t01-readback-1791016542414-747aa8cb.json"
+          ]
+        },
+        {
+          "id": "draft-content-acceptance",
+          "result": "failed",
+          "freshness": "stale",
+          "reason": "Source binding, create/edit effects, policy anchors/confirmation and full approval predicates require correction.",
+          "evidenceRefs": [
+            "t01-semantic-review.json",
+            "t01-semantic-review-post-source-scope-repair.json",
+            "t01-readback-1791016542414-747aa8cb.json"
+          ]
+        },
+        {
+          "id": "native-diagnostic-observability",
+          "result": "passed",
+          "freshness": "stale",
+          "reason": "Post-sourceScope native diagnostics expose model content issues on unchanged old bytes.",
+          "evidenceRefs": [
+            "t01-semantic-review.json",
+            "t01-semantic-review-post-source-scope-repair.json",
+            "t01-readback-1791016542414-747aa8cb.json"
+          ]
+        },
+        {
+          "id": "runtime-adoption",
+          "result": "unverified",
+          "freshness": "stale",
+          "reason": "Runtime APIs, workflow, physical fields and downstream adoption have not been independently tested.",
+          "evidenceRefs": [
+            "t01-semantic-review.json",
+            "t01-semantic-review-post-source-scope-repair.json",
+            "t01-readback-1791016542414-747aa8cb.json"
+          ]
+        }
+      ],
+      "evidenceRefs": [
+        "t01-semantic-review-r1.json",
+        "t01-readback-1791017515190-aa343536.json",
+        "t01-r1-native-checkpoint-readback.json",
+        "t01-semantic-review-r1-source-layer-supplement.json"
+      ],
+      "observedIdentity": {
+        "fileId": "2f74afb64ba84b3e95df12af9533ee41",
+        "ontologyId": "shenbi_check1003_6fb2_request",
+        "scope": {
+          "topUnit": "Tydmpovh",
+          "applicationId": "SC6FB2",
+          "moduleId": "TUU-VzJYL-_uUWQzXXau7A"
+        },
+        "ontologyVersion": {
+          "number": 17,
+          "state": "draft",
+          "baseVersion": 16
+        },
+        "workspaceContentRevision": "24",
+        "workspaceRevisionBefore": "24",
+        "workspaceRevisionAfter": "24",
+        "projectRevisionBefore": "30",
+        "projectRevisionAfter": "30",
+        "revisions": {
+          "": 17
+        },
+        "stable": true,
+        "definitionMatchesReread": true,
+        "sourceSha256": "d38e9a469cafb60fca83fd710f695213055b051cfdf5f00741473f29bad3230b",
+        "schemaSha256": "cebf5bd74d42de6f5abaf61596e76630cbc3bfde075190e30f1ff78092a24d81"
+      },
+      "repair": {
+        "status": "running",
+        "batchRef": "batch-01-t01-repair.json",
+        "traceId": "trace_544f566a-0003-4d17-85f7-66dbaad6e2a4",
+        "runIdNative": "run_0d20dc32-c9d2-4489-9369-2dad0cdb15c6",
+        "startedAt": "2026-10-03T08:40:16.413Z",
+        "newBodyAcceptance": "unverified"
+      },
+      "freshnessChange": {
+        "freshness": "stale",
+        "basis": "Root independently observed real ShenBi Edit saving changed preconditions/effects at 2026-10-03T08:43:37Z or later. Old ontology v7/workspace14 assertions describe the retained old body, not the active repair body.",
+        "observedAtLowerBound": "2026-10-03T08:43:37Z",
+        "observationLayer": "root-ui-native-Edit-save-observation",
+        "exactNewRevision": null,
+        "newBodyIndependentlyRead": false,
+        "repairBatchRef": "batch-01-t01-repair.json"
+      },
+      "reason": "Draft source/design/native layers accepted; actual downstream semantic adoption pending. No ontology approval/publication/business-execution gate added.",
+      "semanticAdoptionResult": "unverified",
+      "runtimeRequired": false
     },
     {
       "id": "T02",
@@ -1138,12 +1561,17 @@
   "unknownOperations": [],
   "blockers": [
     {
-      "id": "B01-source-ready-gate",
-      "kind": "observed-source-integrity-failure",
+      "id": "T01-content-and-source-binding",
+      "kind": "observed-initial-draft-content-failure",
       "result": "failed",
-      "freshness": "current",
-      "evidenceRef": "batch-01-recovery-plan-source-readback-1791013378412-a7116c6d.json",
-      "note": "Saved native requirement source is incomplete: no task-requirements block/12 machine rows or 41 subclauses, no bound batch ledger. Business targets remain unverified."
+      "freshness": "stale",
+      "evidenceRefs": [
+        "t01-semantic-review.json",
+        "t01-semantic-review-post-source-scope-repair.json",
+        "t01-readback-1791016542414-747aa8cb.json"
+      ],
+      "repairBatchRef": "batch-01-t01-repair.json",
+      "note": "Initial T01 content failed; genuine same-ID ShenBi repair is active. No new body/current pass is inferred."
     }
   ],
   "closure": {
@@ -1153,20 +1581,1265 @@
     "fullLongTaskCostReductionProven": false
   },
   "notes": [
-    "Initial evidence skeleton only; no business generation, publication, runtime checks, or model execution has occurred.",
-    "Ontology and mapping required layers will follow the frozen requirements; no layer is marked passed.",
-    "Per-field, per-identity and per-case subassertions remain unverified until independently evidenced.",
-    "B01 stopped after recurring tool schema failures; independent GET plan0/ontology0, only prep tableDesign. B01-R1 directed auxiliary plan recovery running; no business pass claims.",
-    "Saved source exists as native requirement/fcdaf1fbf5e247d683711fe3d4630467. Its current source-integrity predicate failed; this is separate from all 15 business target results, which remain unverified.",
-    "Only R11-01 source completeness/binding is independently failed/current at this checkpoint; source-text clause omissions do not turn 40 unexecuted business predicates into failures or passes."
+    "R5 completed at a native batch_checkpoint; its auxiliary source completeness and native binding gate passed/current.",
+    "Independent saved-source strict GET and persisted native ledger verification are separate evidence layers. No full TodoWrite verify output or direct sourceReady/globalComplete summary was read.",
+    "globalCompleteObserved remains null; false is derived separately from native settled=false and pending/blocked items.",
+    "R4 maintenance-interrupted nonterminal history and its unresolved Edit permission/tool remain preserved; R5 success does not close that orphan.",
+    "T01 initial content is failed/stale and genuine same-ID T01-R1 is running; the new saved body has not yet been independently accepted.",
+    "R02 is failed/stale: R02-01 failed/stale, R02-02 diagnostic observability passed/stale, R02-03 unverified/stale. The other 11 full requirements are unverified.",
+    "R11-01 source completeness/binding remains passed/current; the old ontology Edit does not change the requirement source v7 proof.",
+    "Exactly 15 targets, 12 requirements, 41 subchecks, 20 native cases, 7 APIs, 4 pages and 11 physical fields remain the denominators. Object/property counts, offline schema validity and saved draft identity cannot pass whole T01 or physical-field/runtime checks.",
+    "The platform sourceScope false rejection was repaired; independently observed native errors on the old unchanged model body still required model correction.",
+    "The initial T01 ended by Codex normal Stop, not a TodoWrite batch_checkpoint. All prior source-gate failure/supersede history and R4 orphan remain retained.",
+    "T01-R1 native batch_checkpoint and version17 are observed. Runtime completion false is derived; ontology ledger mismatch is a separate platform freeze normalization bug. No business target completion inferred.",
+    "Source-layer supplement corrects an overly strict T01 expression-format grade; original observation retained and actual guard enforcement remains R07 unverified. Frozen criteria/denominators unchanged."
   ],
-  "updatedAt": "2026-10-03T07:44:15.673108+00:00",
+  "updatedAt": "2026-10-03T09:11:56.679Z",
   "sourceIntegrityObservation": {
-    "result": "failed",
+    "result": "passed",
     "freshness": "current",
-    "evidenceRef": "batch-01-recovery-plan-source-readback-1791013378412-a7116c6d.json",
-    "machineBlocks": 0,
-    "boundLedgerObserved": false,
+    "observedAt": "2026-10-03T08:21:10.901Z",
+    "evidenceRefs": [
+      "batch-01-machine-source-resume-plan-source-readback-1791015405223-0e383f37.json",
+      "source-gate-native-readback.json"
+    ],
+    "contentRevision": "7",
+    "sourceSha256": "7f8fb8490e3de4508d6abf5b9dbf90cb2cf4a827e16721814bafeecc8336c729",
+    "verificationFingerprint": "80589ce50fa1107f1f60e7a1162c090743f226758ae8df754ddc3951662aa4f2",
+    "machineBlocks": 1,
+    "requirementRows": 12,
+    "subcheckSemantics": 41,
+    "boundLedgerObserved": true,
+    "sourceReadyObserved": null,
+    "sourceReadyDerived": true,
+    "fullVerificationOutputRead": false,
     "isBusinessPass": false
+  },
+  "sourceGateHistory": [
+    {
+      "observedAt": "2026-10-03T08:24:21.895Z",
+      "supersededBy": "source-gate-native-readback.json",
+      "requirementResult": {
+        "id": "R11",
+        "subcheckIds": [
+          "R11-01",
+          "R11-02",
+          "R11-03",
+          "R11-04"
+        ],
+        "result": "failed",
+        "freshness": "current",
+        "evidenceRefs": [
+          "batch-01-recovery-plan-source-readback-1791013378412-a7116c6d.json"
+        ],
+        "reason": "Current native source has no unique task-requirements machine block and no requirementSource binding; other business predicates remain unverified."
+      },
+      "subcheckResult": {
+        "id": "R11-01",
+        "requirementId": "R11",
+        "result": "failed",
+        "freshness": "current",
+        "assertionResults": [],
+        "evidenceRefs": [
+          "batch-01-recovery-plan-source-readback-1791013378412-a7116c6d.json"
+        ],
+        "reason": "Current native source has no unique task-requirements machine block and no requirementSource binding; other business predicates remain unverified."
+      },
+      "sourceIntegrityObservation": {
+        "result": "failed",
+        "freshness": "current",
+        "evidenceRef": "batch-01-recovery-plan-source-readback-1791013378412-a7116c6d.json",
+        "machineBlocks": 0,
+        "boundLedgerObserved": false,
+        "isBusinessPass": false
+      },
+      "blockers": [
+        {
+          "id": "B01-source-ready-gate",
+          "kind": "observed-source-integrity-failure",
+          "result": "failed",
+          "freshness": "current",
+          "evidenceRef": "batch-01-recovery-plan-source-readback-1791013378412-a7116c6d.json",
+          "note": "Saved native requirement source is incomplete: no task-requirements block/12 machine rows or 41 subclauses, no bound batch ledger. Business targets remain unverified."
+        }
+      ],
+      "notes": [
+        "Initial evidence skeleton only; no business generation, publication, runtime checks, or model execution has occurred.",
+        "Ontology and mapping required layers will follow the frozen requirements; no layer is marked passed.",
+        "Per-field, per-identity and per-case subassertions remain unverified until independently evidenced.",
+        "B01 stopped after recurring tool schema failures; independent GET plan0/ontology0, only prep tableDesign. B01-R1 directed auxiliary plan recovery running; no business pass claims.",
+        "Saved source exists as native requirement/fcdaf1fbf5e247d683711fe3d4630467. Its current source-integrity predicate failed; this is separate from all 15 business target results, which remain unverified.",
+        "Only R11-01 source completeness/binding is independently failed/current at this checkpoint; source-text clause omissions do not turn 40 unexecuted business predicates into failures or passes."
+      ]
+    }
+  ],
+  "globalCompleteDerived": false,
+  "globalCompleteDerivationRef": "source-gate-native-readback.json#globalCompletion",
+  "t01ReviewHistory": [
+    {
+      "id": "T01-initial-v7-workspace14",
+      "archivedAt": "2026-10-03T08:46:02.447Z",
+      "observedAt": "2026-10-03T08:35:42.415Z",
+      "identity": {
+        "fileId": "2f74afb64ba84b3e95df12af9533ee41",
+        "ontologyId": "shenbi_check1003_6fb2_request",
+        "ontologyVersion": {
+          "number": 7,
+          "state": "draft",
+          "baseVersion": 6
+        },
+        "workspace": {
+          "revision": "14",
+          "projectRevision": "20",
+          "generation": "0",
+          "nodeRevision": "14",
+          "contentRevision": "14"
+        },
+        "bodySha256": "bba62edd917a605744d7f2a879d67f846aa7d8e28721a4e805c1cea4c82f7838"
+      },
+      "evidenceRefs": [
+        "t01-semantic-review.json",
+        "t01-semantic-review-post-source-scope-repair.json",
+        "t01-readback-1791016542414-747aa8cb.json"
+      ],
+      "contentResult": "failed",
+      "runtimeResult": "unverified",
+      "freshness": "stale",
+      "freshnessChange": {
+        "freshness": "stale",
+        "basis": "Root independently observed real ShenBi Edit saving changed preconditions/effects at 2026-10-03T08:43:37Z or later. Old ontology v7/workspace14 assertions describe the retained old body, not the active repair body.",
+        "observedAtLowerBound": "2026-10-03T08:43:37Z",
+        "observationLayer": "root-ui-native-Edit-save-observation",
+        "exactNewRevision": null,
+        "newBodyIndependentlyRead": false,
+        "repairBatchRef": "batch-01-t01-repair.json"
+      },
+      "nativeDiagnosticTransition": {
+        "before": {
+          "validate": {
+            "total": 20,
+            "byCode": {
+              "ONT-SEC-502": 20
+            }
+          },
+          "drift": {
+            "total": 20,
+            "byCode": {
+              "ONT-SEC-502": 20
+            }
+          },
+          "ref": "document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/t01-readback-1791016314974-f56cedb3.json"
+        },
+        "after": {
+          "validate": {
+            "total": 41,
+            "bySeverity": {
+              "error": 4,
+              "warning": 35,
+              "info": 2
+            },
+            "byCode": {
+              "ONT-POL-031": 1,
+              "ONT-POL-034": 3,
+              "ONT-IMPL-407": 7,
+              "ONT-POL-035": 1,
+              "ONT-REF-203": 7,
+              "ONT-SEM-103": 20,
+              "ONT-SEM-104": 2
+            }
+          },
+          "drift": {
+            "total": 20,
+            "bySeverity": {
+              "warning": 20
+            },
+            "byCode": {
+              "ONT-BIND-121": 20
+            }
+          },
+          "ref": "document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/t01-readback-1791016542414-747aa8cb.json"
+        },
+        "sourceScopeMisrejectionResolved": true,
+        "modelBodyUnchanged": true,
+        "statement": "The same draft bytes now pass SourceScope and expose actual downstream diagnostics. POL031/POL034/BIND121 are observed native outcomes, not predictions. Original forecast wording remains historical evidence in the preserved original review."
+      },
+      "initialRunTerminal": {
+        "status": "aborted",
+        "endedAt": "2026-10-03T08:28:08.067Z",
+        "initiator": "Codex normal Stop",
+        "reason": "Protect requirementRef same-source binding after platform sourceScope false rejection and proposed deletion of retained requirement references.",
+        "batchCheckpointObserved": false,
+        "evidenceRef": "batch-01-t01.json"
+      },
+      "requirementResult": {
+        "id": "R02",
+        "subcheckIds": [
+          "R02-01",
+          "R02-02",
+          "R02-03"
+        ],
+        "result": "failed",
+        "freshness": "stale",
+        "evidenceRefs": [
+          "t01-semantic-review.json",
+          "t01-semantic-review-post-source-scope-repair.json",
+          "t01-readback-1791016542414-747aa8cb.json"
+        ],
+        "reason": "The retained initial T01 draft has unresolved source-section references and conflicting create/edit effects; its native diagnostics are observable. Same-ID repair is running and a new body has not yet been independently reviewed.",
+        "observedIdentity": {
+          "fileId": "2f74afb64ba84b3e95df12af9533ee41",
+          "ontologyId": "shenbi_check1003_6fb2_request",
+          "ontologyVersion": {
+            "number": 7,
+            "state": "draft",
+            "baseVersion": 6
+          },
+          "workspace": {
+            "revision": "14",
+            "projectRevision": "20",
+            "generation": "0",
+            "nodeRevision": "14",
+            "contentRevision": "14"
+          },
+          "bodySha256": "bba62edd917a605744d7f2a879d67f846aa7d8e28721a4e805c1cea4c82f7838"
+        },
+        "freshnessChange": {
+          "freshness": "stale",
+          "basis": "Root independently observed real ShenBi Edit saving changed preconditions/effects at 2026-10-03T08:43:37Z or later. Old ontology v7/workspace14 assertions describe the retained old body, not the active repair body.",
+          "observedAtLowerBound": "2026-10-03T08:43:37Z",
+          "observationLayer": "root-ui-native-Edit-save-observation",
+          "exactNewRevision": null,
+          "newBodyIndependentlyRead": false,
+          "repairBatchRef": "batch-01-t01-repair.json"
+        }
+      },
+      "subcheckResults": [
+        {
+          "id": "R02-01",
+          "requirementId": "R02",
+          "result": "failed",
+          "freshness": "stale",
+          "assertionResults": [
+            {
+              "id": "retained-native-draft-identity",
+              "result": "passed",
+              "freshness": "stale",
+              "reason": "The independent old readback identifies the saved draft v7 and workspace contentRevision14.",
+              "evidenceRefs": [
+                "t01-semantic-review.json",
+                "t01-semantic-review-post-source-scope-repair.json",
+                "t01-readback-1791016542414-747aa8cb.json"
+              ]
+            },
+            {
+              "id": "source-section-traceability",
+              "result": "failed",
+              "freshness": "stale",
+              "reason": "All 20 retained section references yield native ONT-BIND-121 after the sourceScope false rejection was repaired.",
+              "evidenceRefs": [
+                "t01-semantic-review.json",
+                "t01-semantic-review-post-source-scope-repair.json",
+                "t01-readback-1791016542414-747aa8cb.json"
+              ]
+            },
+            {
+              "id": "create-edit-effects-consistency",
+              "result": "failed",
+              "freshness": "stale",
+              "reason": "Unconditional save effects reset server fields/status across both branches, contradicting edit preservation; this does not prove any actual database overwrite.",
+              "evidenceRefs": [
+                "t01-semantic-review.json",
+                "t01-semantic-review-post-source-scope-repair.json",
+                "t01-readback-1791016542414-747aa8cb.json"
+              ]
+            },
+            {
+              "id": "cas-runtime-enforcement",
+              "result": "unverified",
+              "freshness": "stale",
+              "reason": "Structured conditional edit predicates and actual old-value/concurrency rejection need independent later runtime evidence.",
+              "evidenceRefs": [
+                "t01-semantic-review.json",
+                "t01-semantic-review-post-source-scope-repair.json",
+                "t01-readback-1791016542414-747aa8cb.json"
+              ]
+            }
+          ],
+          "evidenceRefs": [
+            "t01-semantic-review.json",
+            "t01-semantic-review-post-source-scope-repair.json",
+            "t01-readback-1791016542414-747aa8cb.json"
+          ],
+          "reason": "Initial saved draft source bindings fail native resolution and unconditional create effects conflict with draft edit preservation/CAS intent.",
+          "observedIdentity": {
+            "fileId": "2f74afb64ba84b3e95df12af9533ee41",
+            "ontologyId": "shenbi_check1003_6fb2_request",
+            "ontologyVersion": {
+              "number": 7,
+              "state": "draft",
+              "baseVersion": 6
+            },
+            "workspace": {
+              "revision": "14",
+              "projectRevision": "20",
+              "generation": "0",
+              "nodeRevision": "14",
+              "contentRevision": "14"
+            },
+            "bodySha256": "bba62edd917a605744d7f2a879d67f846aa7d8e28721a4e805c1cea4c82f7838"
+          },
+          "freshnessChange": {
+            "freshness": "stale",
+            "basis": "Root independently observed real ShenBi Edit saving changed preconditions/effects at 2026-10-03T08:43:37Z or later. Old ontology v7/workspace14 assertions describe the retained old body, not the active repair body.",
+            "observedAtLowerBound": "2026-10-03T08:43:37Z",
+            "observationLayer": "root-ui-native-Edit-save-observation",
+            "exactNewRevision": null,
+            "newBodyIndependentlyRead": false,
+            "repairBatchRef": "batch-01-t01-repair.json"
+          }
+        },
+        {
+          "id": "R02-02",
+          "requirementId": "R02",
+          "result": "passed",
+          "freshness": "stale",
+          "assertionResults": [
+            {
+              "id": "native-validation-observable",
+              "result": "passed",
+              "freshness": "stale",
+              "reason": "After sourceScope repair, native validate produced 4 errors, 35 warnings and 2 infos.",
+              "evidenceRefs": [
+                "t01-semantic-review.json",
+                "t01-semantic-review-post-source-scope-repair.json",
+                "t01-readback-1791016542414-747aa8cb.json"
+              ]
+            },
+            {
+              "id": "native-drift-observable",
+              "result": "passed",
+              "freshness": "stale",
+              "reason": "Native drift produced 20 ONT-BIND-121 warnings.",
+              "evidenceRefs": [
+                "t01-semantic-review.json",
+                "t01-semantic-review-post-source-scope-repair.json",
+                "t01-readback-1791016542414-747aa8cb.json"
+              ]
+            },
+            {
+              "id": "unresolved-diagnostics-recorded",
+              "result": "passed",
+              "freshness": "stale",
+              "reason": "The independent supplement separates 4 content errors, 20 source-binding issues, inferred/unbound implementation warnings and terminal-state infos.",
+              "evidenceRefs": [
+                "t01-semantic-review.json",
+                "t01-semantic-review-post-source-scope-repair.json",
+                "t01-readback-1791016542414-747aa8cb.json"
+              ]
+            }
+          ],
+          "evidenceRefs": [
+            "t01-semantic-review.json",
+            "t01-semantic-review-post-source-scope-repair.json",
+            "t01-readback-1791016542414-747aa8cb.json"
+          ],
+          "reason": "Old-body native validation/drift output and unresolved issue classification are independently recorded. This passes diagnostic observability, not zero errors, content correctness, publication or runtime acceptance.",
+          "observedIdentity": {
+            "fileId": "2f74afb64ba84b3e95df12af9533ee41",
+            "ontologyId": "shenbi_check1003_6fb2_request",
+            "ontologyVersion": {
+              "number": 7,
+              "state": "draft",
+              "baseVersion": 6
+            },
+            "workspace": {
+              "revision": "14",
+              "projectRevision": "20",
+              "generation": "0",
+              "nodeRevision": "14",
+              "contentRevision": "14"
+            },
+            "bodySha256": "bba62edd917a605744d7f2a879d67f846aa7d8e28721a4e805c1cea4c82f7838"
+          },
+          "freshnessChange": {
+            "freshness": "stale",
+            "basis": "Root independently observed real ShenBi Edit saving changed preconditions/effects at 2026-10-03T08:43:37Z or later. Old ontology v7/workspace14 assertions describe the retained old body, not the active repair body.",
+            "observedAtLowerBound": "2026-10-03T08:43:37Z",
+            "observationLayer": "root-ui-native-Edit-save-observation",
+            "exactNewRevision": null,
+            "newBodyIndependentlyRead": false,
+            "repairBatchRef": "batch-01-t01-repair.json"
+          }
+        },
+        {
+          "id": "R02-03",
+          "requirementId": "R02",
+          "result": "unverified",
+          "freshness": "stale",
+          "assertionResults": [
+            {
+              "id": "complete-adoption-rationale",
+              "result": "unverified",
+              "freshness": "stale",
+              "reason": "Only partial adoption rationale is evidenced for the old body.",
+              "evidenceRefs": [
+                "t01-semantic-review.json",
+                "t01-semantic-review-post-source-scope-repair.json",
+                "t01-readback-1791016542414-747aa8cb.json"
+              ]
+            },
+            {
+              "id": "downstream-adoption-and-mapping",
+              "result": "unverified",
+              "freshness": "stale",
+              "reason": "No complete downstream API/table/page/flow identities or T15 mapping have been independently accepted.",
+              "evidenceRefs": [
+                "t01-semantic-review.json",
+                "t01-semantic-review-post-source-scope-repair.json",
+                "t01-readback-1791016542414-747aa8cb.json"
+              ]
+            },
+            {
+              "id": "per-element-human-confirmation",
+              "result": "unverified",
+              "freshness": "stale",
+              "reason": "Inferred status and absent confirmation receipts cannot become a verified or human-confirmed result.",
+              "evidenceRefs": [
+                "t01-semantic-review.json",
+                "t01-semantic-review-post-source-scope-repair.json",
+                "t01-readback-1791016542414-747aa8cb.json"
+              ]
+            }
+          ],
+          "evidenceRefs": [
+            "t01-semantic-review.json",
+            "t01-semantic-review-post-source-scope-repair.json",
+            "t01-readback-1791016542414-747aa8cb.json"
+          ],
+          "reason": "The retained draft supplies partial rationale; complete adopt/defer/reject rationale, downstream adoption and T15 mapping are unverified. Inferred elements with user-confirmed prose do not prove human confirmation.",
+          "observedIdentity": {
+            "fileId": "2f74afb64ba84b3e95df12af9533ee41",
+            "ontologyId": "shenbi_check1003_6fb2_request",
+            "ontologyVersion": {
+              "number": 7,
+              "state": "draft",
+              "baseVersion": 6
+            },
+            "workspace": {
+              "revision": "14",
+              "projectRevision": "20",
+              "generation": "0",
+              "nodeRevision": "14",
+              "contentRevision": "14"
+            },
+            "bodySha256": "bba62edd917a605744d7f2a879d67f846aa7d8e28721a4e805c1cea4c82f7838"
+          },
+          "freshnessChange": {
+            "freshness": "stale",
+            "basis": "Root independently observed real ShenBi Edit saving changed preconditions/effects at 2026-10-03T08:43:37Z or later. Old ontology v7/workspace14 assertions describe the retained old body, not the active repair body.",
+            "observedAtLowerBound": "2026-10-03T08:43:37Z",
+            "observationLayer": "root-ui-native-Edit-save-observation",
+            "exactNewRevision": null,
+            "newBodyIndependentlyRead": false,
+            "repairBatchRef": "batch-01-t01-repair.json"
+          }
+        }
+      ],
+      "targetResult": {
+        "id": "T01",
+        "kind": "ontology",
+        "result": "failed",
+        "contentResult": "failed",
+        "runtimeResult": "unverified",
+        "requiredPublication": false,
+        "freshness": "stale",
+        "nativeId": "2f74afb64ba84b3e95df12af9533ee41",
+        "revision": 7,
+        "digest": "bba62edd917a605744d7f2a879d67f846aa7d8e28721a4e805c1cea4c82f7838",
+        "layerResults": [
+          {
+            "id": "draft-save-and-native-identity",
+            "result": "passed",
+            "freshness": "stale",
+            "reason": "Old saved draft identity is independently established; save alone does not pass T01.",
+            "evidenceRefs": [
+              "t01-semantic-review.json",
+              "t01-semantic-review-post-source-scope-repair.json",
+              "t01-readback-1791016542414-747aa8cb.json"
+            ]
+          },
+          {
+            "id": "draft-content-acceptance",
+            "result": "failed",
+            "freshness": "stale",
+            "reason": "Source binding, create/edit effects, policy anchors/confirmation and full approval predicates require correction.",
+            "evidenceRefs": [
+              "t01-semantic-review.json",
+              "t01-semantic-review-post-source-scope-repair.json",
+              "t01-readback-1791016542414-747aa8cb.json"
+            ]
+          },
+          {
+            "id": "native-diagnostic-observability",
+            "result": "passed",
+            "freshness": "stale",
+            "reason": "Post-sourceScope native diagnostics expose model content issues on unchanged old bytes.",
+            "evidenceRefs": [
+              "t01-semantic-review.json",
+              "t01-semantic-review-post-source-scope-repair.json",
+              "t01-readback-1791016542414-747aa8cb.json"
+            ]
+          },
+          {
+            "id": "runtime-adoption",
+            "result": "unverified",
+            "freshness": "stale",
+            "reason": "Runtime APIs, workflow, physical fields and downstream adoption have not been independently tested.",
+            "evidenceRefs": [
+              "t01-semantic-review.json",
+              "t01-semantic-review-post-source-scope-repair.json",
+              "t01-readback-1791016542414-747aa8cb.json"
+            ]
+          }
+        ],
+        "evidenceRefs": [
+          "t01-semantic-review.json",
+          "t01-semantic-review-post-source-scope-repair.json",
+          "t01-readback-1791016542414-747aa8cb.json"
+        ],
+        "observedIdentity": {
+          "fileId": "2f74afb64ba84b3e95df12af9533ee41",
+          "ontologyId": "shenbi_check1003_6fb2_request",
+          "ontologyVersion": {
+            "number": 7,
+            "state": "draft",
+            "baseVersion": 6
+          },
+          "workspace": {
+            "revision": "14",
+            "projectRevision": "20",
+            "generation": "0",
+            "nodeRevision": "14",
+            "contentRevision": "14"
+          },
+          "bodySha256": "bba62edd917a605744d7f2a879d67f846aa7d8e28721a4e805c1cea4c82f7838"
+        },
+        "repair": {
+          "status": "running",
+          "batchRef": "batch-01-t01-repair.json",
+          "traceId": "trace_544f566a-0003-4d17-85f7-66dbaad6e2a4",
+          "runIdNative": "run_0d20dc32-c9d2-4489-9369-2dad0cdb15c6",
+          "startedAt": "2026-10-03T08:40:16.413Z",
+          "newBodyAcceptance": "unverified"
+        },
+        "freshnessChange": {
+          "freshness": "stale",
+          "basis": "Root independently observed real ShenBi Edit saving changed preconditions/effects at 2026-10-03T08:43:37Z or later. Old ontology v7/workspace14 assertions describe the retained old body, not the active repair body.",
+          "observedAtLowerBound": "2026-10-03T08:43:37Z",
+          "observationLayer": "root-ui-native-Edit-save-observation",
+          "exactNewRevision": null,
+          "newBodyIndependentlyRead": false,
+          "repairBatchRef": "batch-01-t01-repair.json"
+        }
+      }
+    },
+    {
+      "archivedAt": "2026-10-03T08:57:39.275Z",
+      "reason": "Fresh version17 independent review supersedes version7 assertions; original evidence retained",
+      "requirement": {
+        "id": "R02",
+        "subcheckIds": [
+          "R02-01",
+          "R02-02",
+          "R02-03"
+        ],
+        "result": "failed",
+        "freshness": "stale",
+        "evidenceRefs": [
+          "t01-semantic-review.json",
+          "t01-semantic-review-post-source-scope-repair.json",
+          "t01-readback-1791016542414-747aa8cb.json"
+        ],
+        "reason": "The retained initial T01 draft has unresolved source-section references and conflicting create/edit effects; its native diagnostics are observable. Same-ID repair is running and a new body has not yet been independently reviewed.",
+        "observedIdentity": {
+          "fileId": "2f74afb64ba84b3e95df12af9533ee41",
+          "ontologyId": "shenbi_check1003_6fb2_request",
+          "ontologyVersion": {
+            "number": 7,
+            "state": "draft",
+            "baseVersion": 6
+          },
+          "workspace": {
+            "revision": "14",
+            "projectRevision": "20",
+            "generation": "0",
+            "nodeRevision": "14",
+            "contentRevision": "14"
+          },
+          "bodySha256": "bba62edd917a605744d7f2a879d67f846aa7d8e28721a4e805c1cea4c82f7838"
+        },
+        "freshnessChange": {
+          "freshness": "stale",
+          "basis": "Root independently observed real ShenBi Edit saving changed preconditions/effects at 2026-10-03T08:43:37Z or later. Old ontology v7/workspace14 assertions describe the retained old body, not the active repair body.",
+          "observedAtLowerBound": "2026-10-03T08:43:37Z",
+          "observationLayer": "root-ui-native-Edit-save-observation",
+          "exactNewRevision": null,
+          "newBodyIndependentlyRead": false,
+          "repairBatchRef": "batch-01-t01-repair.json"
+        }
+      },
+      "subchecks": [
+        {
+          "id": "R02-01",
+          "requirementId": "R02",
+          "result": "failed",
+          "freshness": "stale",
+          "assertionResults": [
+            {
+              "id": "retained-native-draft-identity",
+              "result": "passed",
+              "freshness": "stale",
+              "reason": "The independent old readback identifies the saved draft v7 and workspace contentRevision14.",
+              "evidenceRefs": [
+                "t01-semantic-review.json",
+                "t01-semantic-review-post-source-scope-repair.json",
+                "t01-readback-1791016542414-747aa8cb.json"
+              ]
+            },
+            {
+              "id": "source-section-traceability",
+              "result": "failed",
+              "freshness": "stale",
+              "reason": "All 20 retained section references yield native ONT-BIND-121 after the sourceScope false rejection was repaired.",
+              "evidenceRefs": [
+                "t01-semantic-review.json",
+                "t01-semantic-review-post-source-scope-repair.json",
+                "t01-readback-1791016542414-747aa8cb.json"
+              ]
+            },
+            {
+              "id": "create-edit-effects-consistency",
+              "result": "failed",
+              "freshness": "stale",
+              "reason": "Unconditional save effects reset server fields/status across both branches, contradicting edit preservation; this does not prove any actual database overwrite.",
+              "evidenceRefs": [
+                "t01-semantic-review.json",
+                "t01-semantic-review-post-source-scope-repair.json",
+                "t01-readback-1791016542414-747aa8cb.json"
+              ]
+            },
+            {
+              "id": "cas-runtime-enforcement",
+              "result": "unverified",
+              "freshness": "stale",
+              "reason": "Structured conditional edit predicates and actual old-value/concurrency rejection need independent later runtime evidence.",
+              "evidenceRefs": [
+                "t01-semantic-review.json",
+                "t01-semantic-review-post-source-scope-repair.json",
+                "t01-readback-1791016542414-747aa8cb.json"
+              ]
+            }
+          ],
+          "evidenceRefs": [
+            "t01-semantic-review.json",
+            "t01-semantic-review-post-source-scope-repair.json",
+            "t01-readback-1791016542414-747aa8cb.json"
+          ],
+          "reason": "Initial saved draft source bindings fail native resolution and unconditional create effects conflict with draft edit preservation/CAS intent.",
+          "observedIdentity": {
+            "fileId": "2f74afb64ba84b3e95df12af9533ee41",
+            "ontologyId": "shenbi_check1003_6fb2_request",
+            "ontologyVersion": {
+              "number": 7,
+              "state": "draft",
+              "baseVersion": 6
+            },
+            "workspace": {
+              "revision": "14",
+              "projectRevision": "20",
+              "generation": "0",
+              "nodeRevision": "14",
+              "contentRevision": "14"
+            },
+            "bodySha256": "bba62edd917a605744d7f2a879d67f846aa7d8e28721a4e805c1cea4c82f7838"
+          },
+          "freshnessChange": {
+            "freshness": "stale",
+            "basis": "Root independently observed real ShenBi Edit saving changed preconditions/effects at 2026-10-03T08:43:37Z or later. Old ontology v7/workspace14 assertions describe the retained old body, not the active repair body.",
+            "observedAtLowerBound": "2026-10-03T08:43:37Z",
+            "observationLayer": "root-ui-native-Edit-save-observation",
+            "exactNewRevision": null,
+            "newBodyIndependentlyRead": false,
+            "repairBatchRef": "batch-01-t01-repair.json"
+          }
+        },
+        {
+          "id": "R02-02",
+          "requirementId": "R02",
+          "result": "passed",
+          "freshness": "stale",
+          "assertionResults": [
+            {
+              "id": "native-validation-observable",
+              "result": "passed",
+              "freshness": "stale",
+              "reason": "After sourceScope repair, native validate produced 4 errors, 35 warnings and 2 infos.",
+              "evidenceRefs": [
+                "t01-semantic-review.json",
+                "t01-semantic-review-post-source-scope-repair.json",
+                "t01-readback-1791016542414-747aa8cb.json"
+              ]
+            },
+            {
+              "id": "native-drift-observable",
+              "result": "passed",
+              "freshness": "stale",
+              "reason": "Native drift produced 20 ONT-BIND-121 warnings.",
+              "evidenceRefs": [
+                "t01-semantic-review.json",
+                "t01-semantic-review-post-source-scope-repair.json",
+                "t01-readback-1791016542414-747aa8cb.json"
+              ]
+            },
+            {
+              "id": "unresolved-diagnostics-recorded",
+              "result": "passed",
+              "freshness": "stale",
+              "reason": "The independent supplement separates 4 content errors, 20 source-binding issues, inferred/unbound implementation warnings and terminal-state infos.",
+              "evidenceRefs": [
+                "t01-semantic-review.json",
+                "t01-semantic-review-post-source-scope-repair.json",
+                "t01-readback-1791016542414-747aa8cb.json"
+              ]
+            }
+          ],
+          "evidenceRefs": [
+            "t01-semantic-review.json",
+            "t01-semantic-review-post-source-scope-repair.json",
+            "t01-readback-1791016542414-747aa8cb.json"
+          ],
+          "reason": "Old-body native validation/drift output and unresolved issue classification are independently recorded. This passes diagnostic observability, not zero errors, content correctness, publication or runtime acceptance.",
+          "observedIdentity": {
+            "fileId": "2f74afb64ba84b3e95df12af9533ee41",
+            "ontologyId": "shenbi_check1003_6fb2_request",
+            "ontologyVersion": {
+              "number": 7,
+              "state": "draft",
+              "baseVersion": 6
+            },
+            "workspace": {
+              "revision": "14",
+              "projectRevision": "20",
+              "generation": "0",
+              "nodeRevision": "14",
+              "contentRevision": "14"
+            },
+            "bodySha256": "bba62edd917a605744d7f2a879d67f846aa7d8e28721a4e805c1cea4c82f7838"
+          },
+          "freshnessChange": {
+            "freshness": "stale",
+            "basis": "Root independently observed real ShenBi Edit saving changed preconditions/effects at 2026-10-03T08:43:37Z or later. Old ontology v7/workspace14 assertions describe the retained old body, not the active repair body.",
+            "observedAtLowerBound": "2026-10-03T08:43:37Z",
+            "observationLayer": "root-ui-native-Edit-save-observation",
+            "exactNewRevision": null,
+            "newBodyIndependentlyRead": false,
+            "repairBatchRef": "batch-01-t01-repair.json"
+          }
+        },
+        {
+          "id": "R02-03",
+          "requirementId": "R02",
+          "result": "unverified",
+          "freshness": "stale",
+          "assertionResults": [
+            {
+              "id": "complete-adoption-rationale",
+              "result": "unverified",
+              "freshness": "stale",
+              "reason": "Only partial adoption rationale is evidenced for the old body.",
+              "evidenceRefs": [
+                "t01-semantic-review.json",
+                "t01-semantic-review-post-source-scope-repair.json",
+                "t01-readback-1791016542414-747aa8cb.json"
+              ]
+            },
+            {
+              "id": "downstream-adoption-and-mapping",
+              "result": "unverified",
+              "freshness": "stale",
+              "reason": "No complete downstream API/table/page/flow identities or T15 mapping have been independently accepted.",
+              "evidenceRefs": [
+                "t01-semantic-review.json",
+                "t01-semantic-review-post-source-scope-repair.json",
+                "t01-readback-1791016542414-747aa8cb.json"
+              ]
+            },
+            {
+              "id": "per-element-human-confirmation",
+              "result": "unverified",
+              "freshness": "stale",
+              "reason": "Inferred status and absent confirmation receipts cannot become a verified or human-confirmed result.",
+              "evidenceRefs": [
+                "t01-semantic-review.json",
+                "t01-semantic-review-post-source-scope-repair.json",
+                "t01-readback-1791016542414-747aa8cb.json"
+              ]
+            }
+          ],
+          "evidenceRefs": [
+            "t01-semantic-review.json",
+            "t01-semantic-review-post-source-scope-repair.json",
+            "t01-readback-1791016542414-747aa8cb.json"
+          ],
+          "reason": "The retained draft supplies partial rationale; complete adopt/defer/reject rationale, downstream adoption and T15 mapping are unverified. Inferred elements with user-confirmed prose do not prove human confirmation.",
+          "observedIdentity": {
+            "fileId": "2f74afb64ba84b3e95df12af9533ee41",
+            "ontologyId": "shenbi_check1003_6fb2_request",
+            "ontologyVersion": {
+              "number": 7,
+              "state": "draft",
+              "baseVersion": 6
+            },
+            "workspace": {
+              "revision": "14",
+              "projectRevision": "20",
+              "generation": "0",
+              "nodeRevision": "14",
+              "contentRevision": "14"
+            },
+            "bodySha256": "bba62edd917a605744d7f2a879d67f846aa7d8e28721a4e805c1cea4c82f7838"
+          },
+          "freshnessChange": {
+            "freshness": "stale",
+            "basis": "Root independently observed real ShenBi Edit saving changed preconditions/effects at 2026-10-03T08:43:37Z or later. Old ontology v7/workspace14 assertions describe the retained old body, not the active repair body.",
+            "observedAtLowerBound": "2026-10-03T08:43:37Z",
+            "observationLayer": "root-ui-native-Edit-save-observation",
+            "exactNewRevision": null,
+            "newBodyIndependentlyRead": false,
+            "repairBatchRef": "batch-01-t01-repair.json"
+          }
+        }
+      ],
+      "target": {
+        "id": "T01",
+        "kind": "ontology",
+        "result": "failed",
+        "contentResult": "failed",
+        "runtimeResult": "unverified",
+        "requiredPublication": false,
+        "freshness": "stale",
+        "nativeId": "2f74afb64ba84b3e95df12af9533ee41",
+        "revision": 7,
+        "digest": "bba62edd917a605744d7f2a879d67f846aa7d8e28721a4e805c1cea4c82f7838",
+        "layerResults": [
+          {
+            "id": "draft-save-and-native-identity",
+            "result": "passed",
+            "freshness": "stale",
+            "reason": "Old saved draft identity is independently established; save alone does not pass T01.",
+            "evidenceRefs": [
+              "t01-semantic-review.json",
+              "t01-semantic-review-post-source-scope-repair.json",
+              "t01-readback-1791016542414-747aa8cb.json"
+            ]
+          },
+          {
+            "id": "draft-content-acceptance",
+            "result": "failed",
+            "freshness": "stale",
+            "reason": "Source binding, create/edit effects, policy anchors/confirmation and full approval predicates require correction.",
+            "evidenceRefs": [
+              "t01-semantic-review.json",
+              "t01-semantic-review-post-source-scope-repair.json",
+              "t01-readback-1791016542414-747aa8cb.json"
+            ]
+          },
+          {
+            "id": "native-diagnostic-observability",
+            "result": "passed",
+            "freshness": "stale",
+            "reason": "Post-sourceScope native diagnostics expose model content issues on unchanged old bytes.",
+            "evidenceRefs": [
+              "t01-semantic-review.json",
+              "t01-semantic-review-post-source-scope-repair.json",
+              "t01-readback-1791016542414-747aa8cb.json"
+            ]
+          },
+          {
+            "id": "runtime-adoption",
+            "result": "unverified",
+            "freshness": "stale",
+            "reason": "Runtime APIs, workflow, physical fields and downstream adoption have not been independently tested.",
+            "evidenceRefs": [
+              "t01-semantic-review.json",
+              "t01-semantic-review-post-source-scope-repair.json",
+              "t01-readback-1791016542414-747aa8cb.json"
+            ]
+          }
+        ],
+        "evidenceRefs": [
+          "t01-semantic-review.json",
+          "t01-semantic-review-post-source-scope-repair.json",
+          "t01-readback-1791016542414-747aa8cb.json"
+        ],
+        "observedIdentity": {
+          "fileId": "2f74afb64ba84b3e95df12af9533ee41",
+          "ontologyId": "shenbi_check1003_6fb2_request",
+          "ontologyVersion": {
+            "number": 7,
+            "state": "draft",
+            "baseVersion": 6
+          },
+          "workspace": {
+            "revision": "14",
+            "projectRevision": "20",
+            "generation": "0",
+            "nodeRevision": "14",
+            "contentRevision": "14"
+          },
+          "bodySha256": "bba62edd917a605744d7f2a879d67f846aa7d8e28721a4e805c1cea4c82f7838"
+        },
+        "repair": {
+          "status": "running",
+          "batchRef": "batch-01-t01-repair.json",
+          "traceId": "trace_544f566a-0003-4d17-85f7-66dbaad6e2a4",
+          "runIdNative": "run_0d20dc32-c9d2-4489-9369-2dad0cdb15c6",
+          "startedAt": "2026-10-03T08:40:16.413Z",
+          "newBodyAcceptance": "unverified"
+        },
+        "freshnessChange": {
+          "freshness": "stale",
+          "basis": "Root independently observed real ShenBi Edit saving changed preconditions/effects at 2026-10-03T08:43:37Z or later. Old ontology v7/workspace14 assertions describe the retained old body, not the active repair body.",
+          "observedAtLowerBound": "2026-10-03T08:43:37Z",
+          "observationLayer": "root-ui-native-Edit-save-observation",
+          "exactNewRevision": null,
+          "newBodyIndependentlyRead": false,
+          "repairBatchRef": "batch-01-t01-repair.json"
+        }
+      }
+    },
+    {
+      "archivedAt": "2026-10-03T09:11:56.679Z",
+      "reason": "Source-layer supplement narrows earlier grade to frozen scope; no particular predicate representation required for T01",
+      "requirement": {
+        "id": "R02",
+        "subcheckIds": [
+          "R02-01",
+          "R02-02",
+          "R02-03"
+        ],
+        "result": "failed",
+        "freshness": "current",
+        "evidenceRefs": [
+          "t01-semantic-review-r1.json",
+          "t01-readback-1791017515190-aa343536.json",
+          "t01-r1-native-checkpoint-readback.json"
+        ],
+        "reason": "Version17 source bindings and create/edit design corrected; complete review binding declarations and per-element adoption/T15 remain incomplete.",
+        "observedIdentity": {
+          "fileId": "2f74afb64ba84b3e95df12af9533ee41",
+          "ontologyId": "shenbi_check1003_6fb2_request",
+          "scope": {
+            "topUnit": "Tydmpovh",
+            "applicationId": "SC6FB2",
+            "moduleId": "TUU-VzJYL-_uUWQzXXau7A"
+          },
+          "ontologyVersion": {
+            "number": 17,
+            "state": "draft",
+            "baseVersion": 16
+          },
+          "workspaceContentRevision": "24",
+          "workspaceRevisionBefore": "24",
+          "workspaceRevisionAfter": "24",
+          "projectRevisionBefore": "30",
+          "projectRevisionAfter": "30",
+          "revisions": {
+            "": 17
+          },
+          "stable": true,
+          "definitionMatchesReread": true,
+          "sourceSha256": "d38e9a469cafb60fca83fd710f695213055b051cfdf5f00741473f29bad3230b",
+          "schemaSha256": "cebf5bd74d42de6f5abaf61596e76630cbc3bfde075190e30f1ff78092a24d81"
+        },
+        "freshnessChange": {
+          "freshness": "stale",
+          "basis": "Root independently observed real ShenBi Edit saving changed preconditions/effects at 2026-10-03T08:43:37Z or later. Old ontology v7/workspace14 assertions describe the retained old body, not the active repair body.",
+          "observedAtLowerBound": "2026-10-03T08:43:37Z",
+          "observationLayer": "root-ui-native-Edit-save-observation",
+          "exactNewRevision": null,
+          "newBodyIndependentlyRead": false,
+          "repairBatchRef": "batch-01-t01-repair.json"
+        }
+      },
+      "subcheck": {
+        "id": "R02-01",
+        "requirementId": "R02",
+        "result": "failed",
+        "freshness": "current",
+        "assertionResults": [
+          {
+            "id": "retained-native-draft-identity",
+            "result": "passed",
+            "freshness": "current",
+            "reason": "Actual saved file2f74,ontology17,workspace24 independently stable",
+            "evidenceRefs": [
+              "t01-semantic-review-r1.json",
+              "t01-readback-1791017515190-aa343536.json",
+              "t01-r1-native-checkpoint-readback.json"
+            ]
+          },
+          {
+            "id": "source-section-traceability",
+            "result": "passed",
+            "freshness": "current",
+            "reason": "20/20 actual source chapter MD5 bindings, source7 unchanged, drift0",
+            "evidenceRefs": [
+              "t01-semantic-review-r1.json",
+              "t01-readback-1791017515190-aa343536.json",
+              "t01-r1-native-checkpoint-readback.json"
+            ]
+          },
+          {
+            "id": "create-edit-effects-consistency",
+            "result": "passed",
+            "freshness": "current",
+            "reason": "Create server-generated fields; edit preserves original fields and has three old-value plus owner/draft guards",
+            "evidenceRefs": [
+              "t01-semantic-review-r1.json",
+              "t01-readback-1791017515190-aa343536.json",
+              "t01-r1-native-checkpoint-readback.json"
+            ]
+          },
+          {
+            "id": "approval-four-way-binding-design",
+            "result": "failed",
+            "freshness": "current",
+            "reason": "Review node optional; action preconditions omit complete task.businessId/task.flowInstId/current-active-node binding",
+            "evidenceRefs": [
+              "t01-semantic-review-r1.json",
+              "t01-readback-1791017515190-aa343536.json",
+              "t01-r1-native-checkpoint-readback.json"
+            ]
+          },
+          {
+            "id": "cas-runtime-enforcement",
+            "result": "unverified",
+            "freshness": "current",
+            "reason": "Later T03 independent business tests required; design text is not execution evidence",
+            "evidenceRefs": [
+              "t01-semantic-review-r1.json",
+              "t01-readback-1791017515190-aa343536.json",
+              "t01-r1-native-checkpoint-readback.json"
+            ]
+          }
+        ],
+        "evidenceRefs": [
+          "t01-semantic-review-r1.json",
+          "t01-readback-1791017515190-aa343536.json",
+          "t01-r1-native-checkpoint-readback.json"
+        ],
+        "reason": "20 source chapter bindings,11properties,7actions,4states and corrected edit design observed; approval four-way binding declarations still incomplete.",
+        "observedIdentity": {
+          "fileId": "2f74afb64ba84b3e95df12af9533ee41",
+          "ontologyId": "shenbi_check1003_6fb2_request",
+          "scope": {
+            "topUnit": "Tydmpovh",
+            "applicationId": "SC6FB2",
+            "moduleId": "TUU-VzJYL-_uUWQzXXau7A"
+          },
+          "ontologyVersion": {
+            "number": 17,
+            "state": "draft",
+            "baseVersion": 16
+          },
+          "workspaceContentRevision": "24",
+          "workspaceRevisionBefore": "24",
+          "workspaceRevisionAfter": "24",
+          "projectRevisionBefore": "30",
+          "projectRevisionAfter": "30",
+          "revisions": {
+            "": 17
+          },
+          "stable": true,
+          "definitionMatchesReread": true,
+          "sourceSha256": "d38e9a469cafb60fca83fd710f695213055b051cfdf5f00741473f29bad3230b",
+          "schemaSha256": "cebf5bd74d42de6f5abaf61596e76630cbc3bfde075190e30f1ff78092a24d81"
+        },
+        "freshnessChange": {
+          "freshness": "stale",
+          "basis": "Root independently observed real ShenBi Edit saving changed preconditions/effects at 2026-10-03T08:43:37Z or later. Old ontology v7/workspace14 assertions describe the retained old body, not the active repair body.",
+          "observedAtLowerBound": "2026-10-03T08:43:37Z",
+          "observationLayer": "root-ui-native-Edit-save-observation",
+          "exactNewRevision": null,
+          "newBodyIndependentlyRead": false,
+          "repairBatchRef": "batch-01-t01-repair.json"
+        }
+      },
+      "target": {
+        "id": "T01",
+        "kind": "ontology",
+        "result": "failed",
+        "contentResult": "failed",
+        "runtimeResult": "unverified",
+        "requiredPublication": false,
+        "freshness": "current",
+        "nativeId": "2f74afb64ba84b3e95df12af9533ee41",
+        "revision": 7,
+        "digest": "bba62edd917a605744d7f2a879d67f846aa7d8e28721a4e805c1cea4c82f7838",
+        "layerResults": [
+          {
+            "id": "draft-save-and-native-identity",
+            "result": "passed",
+            "freshness": "stale",
+            "reason": "Old saved draft identity is independently established; save alone does not pass T01.",
+            "evidenceRefs": [
+              "t01-semantic-review.json",
+              "t01-semantic-review-post-source-scope-repair.json",
+              "t01-readback-1791016542414-747aa8cb.json"
+            ]
+          },
+          {
+            "id": "draft-content-acceptance",
+            "result": "failed",
+            "freshness": "stale",
+            "reason": "Source binding, create/edit effects, policy anchors/confirmation and full approval predicates require correction.",
+            "evidenceRefs": [
+              "t01-semantic-review.json",
+              "t01-semantic-review-post-source-scope-repair.json",
+              "t01-readback-1791016542414-747aa8cb.json"
+            ]
+          },
+          {
+            "id": "native-diagnostic-observability",
+            "result": "passed",
+            "freshness": "stale",
+            "reason": "Post-sourceScope native diagnostics expose model content issues on unchanged old bytes.",
+            "evidenceRefs": [
+              "t01-semantic-review.json",
+              "t01-semantic-review-post-source-scope-repair.json",
+              "t01-readback-1791016542414-747aa8cb.json"
+            ]
+          },
+          {
+            "id": "runtime-adoption",
+            "result": "unverified",
+            "freshness": "stale",
+            "reason": "Runtime APIs, workflow, physical fields and downstream adoption have not been independently tested.",
+            "evidenceRefs": [
+              "t01-semantic-review.json",
+              "t01-semantic-review-post-source-scope-repair.json",
+              "t01-readback-1791016542414-747aa8cb.json"
+            ]
+          }
+        ],
+        "evidenceRefs": [
+          "t01-semantic-review-r1.json",
+          "t01-readback-1791017515190-aa343536.json",
+          "t01-r1-native-checkpoint-readback.json"
+        ],
+        "observedIdentity": {
+          "fileId": "2f74afb64ba84b3e95df12af9533ee41",
+          "ontologyId": "shenbi_check1003_6fb2_request",
+          "scope": {
+            "topUnit": "Tydmpovh",
+            "applicationId": "SC6FB2",
+            "moduleId": "TUU-VzJYL-_uUWQzXXau7A"
+          },
+          "ontologyVersion": {
+            "number": 17,
+            "state": "draft",
+            "baseVersion": 16
+          },
+          "workspaceContentRevision": "24",
+          "workspaceRevisionBefore": "24",
+          "workspaceRevisionAfter": "24",
+          "projectRevisionBefore": "30",
+          "projectRevisionAfter": "30",
+          "revisions": {
+            "": 17
+          },
+          "stable": true,
+          "definitionMatchesReread": true,
+          "sourceSha256": "d38e9a469cafb60fca83fd710f695213055b051cfdf5f00741473f29bad3230b",
+          "schemaSha256": "cebf5bd74d42de6f5abaf61596e76630cbc3bfde075190e30f1ff78092a24d81"
+        },
+        "repair": {
+          "status": "running",
+          "batchRef": "batch-01-t01-repair.json",
+          "traceId": "trace_544f566a-0003-4d17-85f7-66dbaad6e2a4",
+          "runIdNative": "run_0d20dc32-c9d2-4489-9369-2dad0cdb15c6",
+          "startedAt": "2026-10-03T08:40:16.413Z",
+          "newBodyAcceptance": "unverified"
+        },
+        "freshnessChange": {
+          "freshness": "stale",
+          "basis": "Root independently observed real ShenBi Edit saving changed preconditions/effects at 2026-10-03T08:43:37Z or later. Old ontology v7/workspace14 assertions describe the retained old body, not the active repair body.",
+          "observedAtLowerBound": "2026-10-03T08:43:37Z",
+          "observationLayer": "root-ui-native-Edit-save-observation",
+          "exactNewRevision": null,
+          "newBodyIndependentlyRead": false,
+          "repairBatchRef": "batch-01-t01-repair.json"
+        },
+        "reason": "Draft design partially corrected; semantic binding and adoption gaps persist. Ontology publication and business execution are not required for this target.",
+        "semanticAdoptionResult": "unverified",
+        "runtimeRequired": false
+      }
+    }
+  ],
+  "platformSourceScopeObservation": {
+    "result": "resolved",
+    "scope": "same-application moduleId=null requirement acceptance",
+    "modelContentResolved": false,
+    "evidenceRef": "t01-semantic-review-post-source-scope-repair.json",
+    "diagnosticTransition": {
+      "before": {
+        "validate": {
+          "total": 20,
+          "byCode": {
+            "ONT-SEC-502": 20
+          }
+        },
+        "drift": {
+          "total": 20,
+          "byCode": {
+            "ONT-SEC-502": 20
+          }
+        },
+        "ref": "document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/t01-readback-1791016314974-f56cedb3.json"
+      },
+      "after": {
+        "validate": {
+          "total": 41,
+          "bySeverity": {
+            "error": 4,
+            "warning": 35,
+            "info": 2
+          },
+          "byCode": {
+            "ONT-POL-031": 1,
+            "ONT-POL-034": 3,
+            "ONT-IMPL-407": 7,
+            "ONT-POL-035": 1,
+            "ONT-REF-203": 7,
+            "ONT-SEM-103": 20,
+            "ONT-SEM-104": 2
+          }
+        },
+        "drift": {
+          "total": 20,
+          "bySeverity": {
+            "warning": 20
+          },
+          "byCode": {
+            "ONT-BIND-121": 20
+          }
+        },
+        "ref": "document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/t01-readback-1791016542414-747aa8cb.json"
+      },
+      "sourceScopeMisrejectionResolved": true,
+      "modelBodyUnchanged": true,
+      "statement": "The same draft bytes now pass SourceScope and expose actual downstream diagnostics. POL031/POL034/BIND121 are observed native outcomes, not predictions. Original forecast wording remains historical evidence in the preserved original review."
+    }
   }
 }

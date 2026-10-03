@@ -80,6 +80,7 @@ import {
   measureModelContext,
   batchReport,
   batchSummary,
+  batchFileIntent,
   batchDisposition,
   persistBatch,
   restoreBatch,
@@ -2570,6 +2571,39 @@ export class PiAgentSession implements AgentSession {
       webFetch: this.runtimeOptions.webFetch,
       webFetchClient: this.webFetchClient,
       skillsProvider: this.runtimeOptions.adapters.skills,
+      readBatchResource: async (path) => {
+        const verifier = this.buildTools(state, false, undefined, true).find(
+          (tool) =>
+            tool.taskVerification?.targetKind === 'resource' &&
+            tool.taskVerification.supports(path),
+        )?.taskVerification;
+        if (!verifier) throw new Error('No host native resource verifier is available.');
+        return await verifier.read(path, {
+          workspace,
+          currentDirectory: this.currentDirectory,
+          abortSignal: signal ?? this.harnessSignal(),
+        });
+      },
+      checkpointFileIntent: async (path, content) => {
+        if (agentId || (state.appState && state.appState !== this.appState)) return;
+        const batch = (state.appState ?? this.appState).batchProgress;
+        if (!batch || batch.settled) return;
+        for (const item of batch.items) {
+          const resolved = await workspace.resolvePath(item.path, this.currentDirectory);
+          if (resolved !== path) continue;
+          item.expected = batchFileIntent(
+            this.buildTools(state, false, undefined, true),
+            item.path,
+            content,
+          );
+          item.status = 'in_progress';
+          item.reviewed = false;
+          if (item.verification?.unavailable) item.blocker = undefined;
+          item.verification = undefined;
+          await persistBatch(this.storage, this.id, batch);
+          break;
+        }
+      },
       activateSkillsForPaths: async (paths) => {
         await this.runtimeOptions.adapters.skills?.activateForPaths?.(paths, {
           cwd: this.currentDirectory,

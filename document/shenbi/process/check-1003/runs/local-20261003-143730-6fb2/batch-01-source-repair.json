@@ -1,0 +1,113 @@
+{
+  "batchId": "B01-R2",
+  "runId": "local-20261003-143730-6fb2",
+  "status": "stopped-after-independent-tool-drift-diagnosis",
+  "promptRef": "batch-01-source-repair.prompt.md",
+  "promptSha256": "4a3e9cf6d947243fabf090904e8d56df079b54b1eba76840c441ea38d25fa490",
+  "originalFrozenPromptSha256": "0a331f5f33afb7162aa778b6181a7e60824cab690c0afbd18952accafb5fd56e",
+  "actualAgentSessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+  "traceIds": [
+    "trace_e7e2eb47-78f3-4ab8-a061-7012d4968b46"
+  ],
+  "mainTargetIds": [],
+  "auxiliaryTarget": "repair same saved requirement source; autosave readback; native source verify and checkpoint only",
+  "allocatedPlan": {
+    "fileId": "fcdaf1fbf5e247d683711fe3d4630467",
+    "path": "/workspace/SHENBI_CHECK1003_6FB2_REQUIREMENTS.md",
+    "docType": "requirement",
+    "provenance": "actual saved original host identity, not new allocation"
+  },
+  "maxCompletedModelRequests": 20,
+  "maxWallMinutes": 20,
+  "budgetIsRuntimeHardLimit": false,
+  "budgetAdjustmentReason": "Previous 7-minute source-only recovery ended before complete 12/41 block; corrected autosave/type contract and use original plan upper wall observation limit for new trace",
+  "allowedWriteTargets": [
+    "application:SC6FB2",
+    "document:fcdaf1fbf5e247d683711fe3d4630467",
+    "same-session-batch-ledger"
+  ],
+  "requirementDenominatorChanged": false,
+  "unknownOperations": [],
+  "preparedAt": "2026-10-03T07:58:25.515128+00:00",
+  "businessAcceptance": "unverified",
+  "sourceGitHead": "0cf1d2fe970c7f6e3a2220e6a6861f7501b1f9f8",
+  "sourceRepairCommit": "8f70db89ede4f7e1c1e83e51edfea8fd604ab9cd",
+  "runtimeReuseNote": "No pull/sync/branch switch or backend code changes since successful controlled rebuild. Backend reuses prior actual build; Markdown runtime hint is text-only and Vite may refresh source. Do not claim a rebuilt new HEAD.",
+  "dispatchIntentAt": "2026-10-03T07:59:26.326462+00:00",
+  "uiInputSha256": "4a3e9cf6d947243fabf090904e8d56df079b54b1eba76840c441ea38d25fa490",
+  "baselineRef": "batch-01-source-repair-plan-source-readback-1791014306704-0cf6e114.json",
+  "runIdNative": "run_834237ee-04ff-472c-ba94-831584dd049f",
+  "runStartedAt": "2026-10-03T07:59:29.325Z",
+  "independentReadbackRef": "batch-01-source-repair-plan-source-readback-1791014633172-904cef50.json",
+  "independentReadbackSha256": "bad035ab4f205a5383b63ce13d787736d74319540353daeefd3c8471fad44533",
+  "sourceIntegrityResult": "failed",
+  "planBindingResult": "unverified",
+  "stop": {
+    "initiator": "Codex",
+    "action": "normal UI Stop, no restart/replay",
+    "reason": "Repeated unrelated provider built-in image/tool text and image-error1210, not a budget limit; preserve original source and registered ledger for independent route diagnosis",
+    "nativeStartedAt": "2026-10-03T07:59:29.325Z",
+    "nativeEndedAt": "2026-10-03T08:02:39.918Z",
+    "nativeRunStatus": "aborted",
+    "nativeLastCheckpointPersistedAt": "2026-10-03T08:02:39.969Z",
+    "lastCheckpointTimestampExactness": "exact final on-disk metadata",
+    "budgetReached": false,
+    "toolsInFlightAfterStop": 0,
+    "outstandingPermissionsAfterStop": 0,
+    "todoWriteCheckpointObserved": false,
+    "startedModelRequests": 4,
+    "completedModelRequests": 2,
+    "failedModelRequests": 2,
+    "failedBreakdown": {
+      "malformedTodoWrite": 1,
+      "codexStopAbort": 1
+    }
+  },
+  "nativeLedgerObservation": {
+    "evidenceSource": "original browser native IndexedDB readonly agentMetadata batch-progress session key",
+    "observedUpdatedAt": "2026-10-03T08:02:39.919Z",
+    "batchId": "b01-r2",
+    "targetCount": 19,
+    "requirementSource": "/workspace/SHENBI_CHECK1003_6FB2_REQUIREMENTS.md",
+    "requirementsKnownIds": [],
+    "requirementsRows": [],
+    "settled": false,
+    "allTargetsStatus": "pending",
+    "sourceVerificationObserved": false,
+    "extraPlaceholderTargets": [
+      "locode-db://draft/KIjh8CsqOwq93LPR6eux4w/pending",
+      "locode-db://metadata/KIjh8CsqOwq93LPR6eux4w/pending",
+      "locode-db://physical/KIjh8CsqOwq93LPR6eux4w/pending"
+    ],
+    "placeholderIdentityNote": "These are model-registered unresolved planning targets, not actual table IDs or three additional business goals; no table exists."
+  },
+  "providerToolTextObservation": {
+    "kind": "streamed assistant text only; actual provider-side execution unverified",
+    "observedMarkers": [
+      "Z.ai Built-in Tool: analyze_image",
+      "Z.ai Built-in Tool: webReader"
+    ],
+    "observedErrorCode": "1210",
+    "localToolExecutionCount": 1,
+    "localToolName": "TodoWrite",
+    "localToolUseId": "call_3db2261eb71c4d74bfc09405",
+    "localExecutionResult": "succeeded",
+    "note": "Do not count provider markers as local tool calls, backend round trips, or confirmed network operations. Adapter audit pending."
+  },
+  "metadataSha256": "1c9f9a8d9811a9fa27d2405bff3b87b8de5743010cf48fb219593253fb5c4c7e",
+  "adapterAudit": {
+    "method": "read-only source and redacted trace structure, not raw request payload",
+    "nativeToolRegistrationForImageOrWebReader": false,
+    "nativeSupportedServerToolOnly": "web_search",
+    "imageMarkerTreatedAs": "provider-returned response text; upstream execution unavailable",
+    "reason": "Adapter forwards text_delta as text, does not execute embedded textual tool markup. Actual provider request and frames persisted only redacted kind/length/hash summaries.",
+    "localToolEvidence": "one TodoWrite success; no native file_read/artifact operations",
+    "codeReferences": [
+      "locode-www/vendor/claude-lib/packages/core/src/adapters/anthropicModel.ts:351",
+      "locode-www/vendor/claude-lib/packages/core/src/adapters/anthropicModel.ts:628",
+      "locode-www/vendor/claude-lib/apps/web-api/src/server.ts:1325"
+    ],
+    "behaviorChange": false,
+    "notRuntimeToolCost": true
+  }
+}

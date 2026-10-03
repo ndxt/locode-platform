@@ -1,0 +1,140 @@
+{
+  "batchId": "B01-T01",
+  "runId": "local-20261003-143730-6fb2",
+  "status": "aborted-by-codex-normal-stop",
+  "promptRef": "batch-01-t01.prompt.md",
+  "promptSha256": "a8f57e6412a90d58d252cec4aa921edfd2d03e2b4afe4d3eec612cb721c1dc8c",
+  "actualAgentSessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+  "traceIds": [
+    "trace_c564780f-06c7-4b2a-95d4-3a755bc36476"
+  ],
+  "mainTargetIds": [
+    "T01"
+  ],
+  "allowedWriteTargets": [
+    "/workspace/T01_领用申请本体.ontology.json",
+    "same-native-batch-T01-verification-checkpoint"
+  ],
+  "maxCompletedModelRequests": 30,
+  "maxWallMinutes": 20,
+  "budgetIsRuntimeHardLimit": false,
+  "sourceGateReadbackRef": "batch-01-machine-source-resume-plan-source-readback-1791015405223-0e383f37.json",
+  "sourceDocumentId": "fcdaf1fbf5e247d683711fe3d4630467",
+  "sourceRevision": 7,
+  "frontendSourceChangesDuringRunAllowed": false,
+  "unknownOperations": [],
+  "businessAcceptance": "unverified",
+  "dispatchIntentAt": "2026-10-03T08:21:50.321880+00:00",
+  "runIdNative": "run_f86bf9d2-8b3a-42a2-942c-09826364877e",
+  "runStartedAt": "2026-10-03T08:22:21.717Z",
+  "uiInputSha256": "a8f57e6412a90d58d252cec4aa921edfd2d03e2b4afe4d3eec612cb721c1dc8c",
+  "allocatedArtifacts": [
+    {
+      "targetId": "T01",
+      "fileId": "2f74afb64ba84b3e95df12af9533ee41",
+      "ontologyId": "shenbi_check1003_6fb2_request",
+      "path": "/workspace/T01_领用申请本体.ontology.json",
+      "moduleId": "TUU-VzJYL-_uUWQzXXau7A",
+      "identityEvidenceRef": "batch-01-t01-allocated-identity-be1a5bd2.json"
+    }
+  ],
+  "runEndedAt": "2026-10-03T08:28:08.067Z",
+  "stopReason": "Codex normal UI Stop to protect requirementRef shared source binding",
+  "nativeTerminalObservation": {
+    "status": "aborted",
+    "eventName": "agent.run.failed",
+    "endedAt": "2026-10-03T08:28:08.067Z",
+    "lastStorageCheckpointAt": "2026-10-03T08:28:08.134Z",
+    "batchCheckpointObserved": false,
+    "evidenceRef": "cost-summary.json#perTrace",
+    "modelRequests": {
+      "started": 24,
+      "completed": 23,
+      "failed": 1,
+      "open": 0,
+      "conflictingTerminal": 0,
+      "terminalWithoutStarted": 0,
+      "repeatedStateEvents": 0,
+      "completionUsageConflicts": 0,
+      "missingIdentityEvents": {
+        "started": 0,
+        "completed": 0,
+        "failed": 0
+      },
+      "completedEventsWithoutUsage": 0
+    },
+    "tools": {
+      "executionAttempts": 22,
+      "terminalExecutedTrue": 22,
+      "terminalExecutedFalse": 0,
+      "rejectedOrDeferred": 0,
+      "deferred": 0,
+      "unavailable": 0,
+      "succeeded": 20,
+      "failed": 2,
+      "open": 0,
+      "terminalExecutionUnknown": 0,
+      "terminalWithoutAttempt": 0,
+      "repeatedStateEvents": 0,
+      "requestCountsFrom": "agent.turn.completed.data.toolCallCount",
+      "observedRequestedToolCalls": 22,
+      "coveredRequestTurns": 22,
+      "missingRequestTurns": 2,
+      "requestTurnsWithoutStarted": 0,
+      "requestEventsWithoutTurnId": 0,
+      "executionEventsWithoutToolUseId": 0,
+      "permissionDenied": 0,
+      "backendRoundTrips": null
+    },
+    "permissions": {
+      "requestedEvents": 7,
+      "resolvedEvents": 7,
+      "identifiedRequests": 7,
+      "identifiedResolutions": 7,
+      "matchedRequestResolutionPairs": 7,
+      "outstandingIdentifiedRequests": 0,
+      "resolutionsWithoutRequest": 0,
+      "plaintextDecisionValues": 0,
+      "redactedOrMissingDecisionValues": 7,
+      "metadataAllowCount": null,
+      "metadataDenyCount": null,
+      "metadataAlwaysGrantCount": null,
+      "decisionCoverage": "Requested/resolved identity counts observed; digest decisions are not decoded"
+    },
+    "lastToolTerminals": [
+      {
+        "toolUseId": "call_da2a546f3f654d99a7e0d685",
+        "toolName": "mcp__locode_ontology__drift",
+        "name": "tool.execution.completed",
+        "at": "2026-10-03T08:27:43.704Z",
+        "modelRequestId": "model_ae12c082-627f-49ee-95d3-9a644b15a3d1",
+        "executed": true,
+        "isError": false,
+        "errorCode": null
+      },
+      {
+        "toolUseId": "call_0747526a64ee41bdbfda2497",
+        "toolName": "Read",
+        "name": "tool.execution.completed",
+        "at": "2026-10-03T08:28:06.469Z",
+        "modelRequestId": "model_8d292ec1-56d9-4f78-982d-9ecde30008e1",
+        "executed": true,
+        "isError": false,
+        "errorCode": null
+      }
+    ],
+    "scope": "Native storage checkpoint persistence is distinct from a TodoWrite batch checkpoint"
+  },
+  "rootStopContext": {
+    "uiError": "CLIENT_ABORTED",
+    "diagnosticCodeReportedByRoot": "ONT-SEC-502",
+    "intendedReferenceDeletionPrevented": true,
+    "deletionEditDispatchedReportedByRoot": false,
+    "independentReadbackPending": true,
+    "initiator": "Codex",
+    "actualStopMethod": "normal UI Stop",
+    "reason": "Same-app app-level requirement source was incorrectly rejected by module equality; the model planned removal of requirementRef, so Codex stopped to protect the shared source binding",
+    "budgetReached": false
+  },
+  "updatedAt": "2026-10-03T08:29:36.897Z"
+}

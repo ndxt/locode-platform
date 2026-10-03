@@ -72,5 +72,14 @@ The shared `equalsFrom` checks compare fresh upstream document or native identit
 dependencies order the reads; missing values cannot pass and changed native identities reopen
 review even with identical content. Only referenced values live within the verification pass.
 
+Both engines expose the root-only `TodoWrite.allocateDatabase` planning correction. Host resource
+verifiers confirm real draft/metadata identities and table name, and a full ledger fingerprint CAS
+atomically replaces one unsaved `.db.json` plus three same-resource pending layer plans with three
+canonical DB layer targets. Compatible existing native targets retain frozen intent and history;
+checks, scopes, dependencies and source obligations remain mandatory and fully audited. Conflicting
+or ambiguous mappings reject the whole operation. This creates no business resource and assigns no
+completion; affected layers require ordinary fresh verification. See the active `locode-db`
+validation-rules contract for input and rejection conditions.
+
 See [UPSTREAM.md](./UPSTREAM.md) for the pinned Pi source provenance and local
 adaptation boundary.

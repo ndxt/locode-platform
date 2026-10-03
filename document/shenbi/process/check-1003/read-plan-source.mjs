@@ -129,10 +129,19 @@ export function analyzePlan(source, frozen, sourcePath, contractClauses = []) {
   const subchecks = frozen.subchecks.map((row) => {
     const parent = byId.get(row.id.slice(0, 3));
     const criterion = nonempty(parent?.criterion) ? parent.criterion : '';
-    return { ...compareRow(source, row), machineParentRequirementId: row.id.slice(0, 3),
-      machineParentCriterionContainsId: occurrences(criterion, row.id).length > 0,
-      machineParentCriterionRetainsClause: normalized(criterion).includes(normalized(row.criterion)),
-      note: 'Source-body completeness and machine criterion allocation are reported separately; native binding still requires ledger evidence.' };
+    const comparison = compareRow(source, row);
+    const containsId = occurrences(criterion, row.id).length > 0;
+    const retainsClause = normalized(criterion).includes(normalized(row.criterion));
+    const machineCriterionComplete = containsId && retainsClause;
+    return { ...comparison,
+      result: comparison.result === 'passed' && !machineCriterionComplete ? 'unverified' : comparison.result,
+      reason: comparison.result === 'passed' && !machineCriterionComplete
+        ? 'Frozen subcheck ID and complete clause must be preserved in its parent machine criterion; an appendix cannot prove that criterion.'
+        : comparison.reason,
+      machineParentRequirementId: row.id.slice(0, 3),
+      machineParentCriterionContainsId: containsId,
+      machineParentCriterionRetainsClause: retainsClause,
+      note: 'Source-body completeness and parent machine criterion completeness are both required; native binding still requires ledger evidence.' };
   });
   const targets = frozen.targets.map((row) => compareRow(source, row));
   const contract = contractClauses.map((criterion, index) => ({ id: `frozen-contract-${index + 1}`,

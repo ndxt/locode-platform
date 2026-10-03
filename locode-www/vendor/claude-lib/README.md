@@ -131,6 +131,12 @@ Pi 引擎有独立测量链，尚未接入这项来源统计；旧记录没有�
 逐条修订；旧检查及原因保存在 `checkRevisions`，不会清空其他约束、目标或冻结内容。
 不存在的原检查会拒绝整次更新。修订后仍须 `status: "verify"` 请求正常后台回读与校验，
 不能用改批次 ID、删除目标或改验收条件掩盖实际内容缺失。
+`TodoWrite.allocateDatabase` 仅由根 Agent 修正一个未保存 `.db.json` 加三个同资源 pending DB
+层规划项。宿主两次只读确认真实 draft/metadata ID、resource 和 tableName，完整账本 fingerprint
+CAS 后原子绑定三层 URI。已有同一真实层可合并，冻结 expected、checks、依赖和历史证据均保留；
+规划项、原有真实项、范围映射和计数变化记入 `databaseAllocations`。冲突身份/意图/检查、歧义引用、
+循环依赖或仍引用旧规划的权威需求检查整批拒绝。全部受影响证据必须正常重新核验，不创建/发布
+业务资源，不复制 actual 为 expected，不赋予完成；详见活动 `locode-db` validation-rules 合同。
 `concern` 单独记录语义疑点，不妨碍当前描述任务和其他目标；`blocked` 必须写明 `reason`，
 在最终报告中仍计为未完成。不要为解决描述中的疑点而修改业务逻辑。
 
@@ -149,6 +155,10 @@ Pi 引擎有独立测量链，尚未接入这项来源统计；旧记录没有�
 检查点通过现有 `StorageAdapter.writeAgentMetadata/readAgentMetadata` 独立保存，键为
 `batch-progress-<sessionId>`，包含范围、逐项证据、预期内容和疑点，不依赖聊天摘要。
 `Write/Edit` 在写入前持久化预期内容，避免后台丢字段后本地刷新掩盖差异。
+宿主可用 `taskVerification.intentNormalizer` 提供纯、幂等的预期内容投影；保存前冻结和
+已存冻结意图使用同一投影，不读取实际保存内容来替换意图。旧意图的形状纠正保存在
+`intentNormalizations`，含原值、规范化值、规则身份和时点；仍须正常回读与全部约束通过。
+Locode 本体意图包装为 `definition`，只剔除后台管理的版本和审批字段，保留全部业务字段。
 若压缩后需要恢复遗漏字段，可用 `TodoWrite.inspect` 读取单个目标的预期快照，避免重新载入整个目录。
 用同一 `sessionId` 和 `resume: true` 重建会话，下一次发送会先回读核对已处理项，再继续剩余任务；
 保存结果不明时不会自动重放写入。浏览器关闭或 HMR 之后不在后台自行发起新的模型请求。

@@ -1,0 +1,36 @@
+{
+  "batchId": "B01-D3",
+  "runId": "local-20261003-143730-6fb2",
+  "status": "completed-read-only-diagnostic",
+  "promptRef": "batch-01-route-diagnostic.prompt.md",
+  "promptSha256": "b6ade40a917e69772e14770d36e2de907bc9a4599e671b6b7925cf865f52d21f",
+  "actualAgentSessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+  "traceIds": [
+    "trace_ad1e4a26-d78c-4754-8518-df6fb8af03bd"
+  ],
+  "mainTargetIds": [],
+  "allowedWriteTargets": [
+    "same-session-batch-checkpoint-only"
+  ],
+  "maxCompletedModelRequests": 6,
+  "maxWallMinutes": 6,
+  "budgetIsRuntimeHardLimit": false,
+  "purpose": "Read-only native route diagnosis after response-text tool drift; explicit ToolSearch then exact file identity",
+  "allocatedPlan": {
+    "fileId": "fcdaf1fbf5e247d683711fe3d4630467",
+    "path": "/workspace/SHENBI_CHECK1003_6FB2_REQUIREMENTS.md",
+    "docType": "requirement"
+  },
+  "unknownOperations": [],
+  "dispatchIntentAt": "2026-10-03T08:05:13.864232+00:00",
+  "businessAcceptance": "unverified",
+  "runIdNative": "run_57ec3738-683b-49da-b7af-d1f33384fcbe",
+  "runStartedAt": "2026-10-03T08:05:54.782Z",
+  "uiInputSha256": "b6ade40a917e69772e14770d36e2de907bc9a4599e671b6b7925cf865f52d21f",
+  "nativeEndedAt": "2026-10-03T08:06:24.178Z",
+  "nativeRunStatus": "completed",
+  "todoWriteCheckpointObserved": true,
+  "stopReason": "batch_checkpoint",
+  "routeDiagnosticResult": "passed",
+  "sourceIntegrityResult": "failed"
+}

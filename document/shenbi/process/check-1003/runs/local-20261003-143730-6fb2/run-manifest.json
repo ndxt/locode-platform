@@ -25,23 +25,59 @@
     "definitionSha256": "4af380a75a4db9b9684c1baa03e718914bd8a6ac72c93cadd5ac1e1bfae0c626",
     "actualInitialPromptRef": "batch-01.prompt.md",
     "actualInitialPromptSha256": "0a331f5f33afb7162aa778b6181a7e60824cab690c0afbd18952accafb5fd56e",
-    "requirementSource": null,
-    "uniqueTaskRequirementsReadbackRef": "batch-01-recovery-plan-source-readback-1791013378412-a7116c6d.json",
-    "ledgerId": null,
-    "ledgerReadbackRef": null,
+    "requirementSource": "/workspace/SHENBI_CHECK1003_6FB2_REQUIREMENTS.md",
+    "uniqueTaskRequirementsReadbackRef": "batch-01-machine-source-resume-plan-source-readback-1791015405223-0e383f37.json",
+    "ledgerId": "b01-r2",
+    "ledgerReadbackRef": "source-gate-native-readback.json",
     "globalCompleteObserved": null,
     "globalCompleteEvidenceRef": null,
-    "requirementSourceStatus": "saved-incomplete-unbound-machine-block-absent",
+    "requirementSourceStatus": "saved-valid-native-ledger-bound-current; sourceReady-derived-from-native-stored-verification",
     "nativePlanCandidate": {
       "fileId": "fcdaf1fbf5e247d683711fe3d4630467",
       "path": "/workspace/SHENBI_CHECK1003_6FB2_REQUIREMENTS.md",
       "docType": "requirement",
       "moduleId": null,
-      "contentRevision": "4",
-      "sourceSha256": "be47a30a9104e7596d48ffbd7a61ccff85c132f3802bb39883dfef9bcf8e4040",
-      "sourceRef": "batch-01-recovery-plan-source-readback-1791013378412-a7116c6d-fcdaf1fbf5e247d683711fe3d4630467.source.md",
-      "status": "native-saved-incomplete",
+      "contentRevision": "7",
+      "sourceSha256": "7f8fb8490e3de4508d6abf5b9dbf90cb2cf4a827e16721814bafeecc8336c729",
+      "sourceRef": "batch-01-machine-source-resume-plan-source-readback-1791015405223-0e383f37-fcdaf1fbf5e247d683711fe3d4630467.source.md",
+      "status": "native-saved-complete-source-gate-passed",
       "unusedPreallocatedIdIsRecoveryTarget": false
+    },
+    "nativePlanCandidateHistory": [
+      {
+        "fileId": "fcdaf1fbf5e247d683711fe3d4630467",
+        "path": "/workspace/SHENBI_CHECK1003_6FB2_REQUIREMENTS.md",
+        "docType": "requirement",
+        "moduleId": null,
+        "contentRevision": "5",
+        "sourceSha256": "c63d27f50001c6531aa21b59aa679be5c5072c85b2eacabd402b07f025500bd9",
+        "sourceRef": "batch-01-machine-source-plan-source-readback-1791015076970-8626225c-fcdaf1fbf5e247d683711fe3d4630467.source.md",
+        "status": "native-saved-incomplete",
+        "unusedPreallocatedIdIsRecoveryTarget": false,
+        "supersededAt": "2026-10-03T08:21:10.901Z",
+        "supersededBy": "batch-01-machine-source-resume-plan-source-readback-1791015405223-0e383f37.json"
+      }
+    ],
+    "globalCompleteDerived": false,
+    "globalCompleteDerivationRef": "source-gate-native-readback.json#globalCompletion",
+    "sourceGateObservation": {
+      "result": "passed",
+      "freshness": "current",
+      "observedAt": "2026-10-03T08:21:10.901Z",
+      "strictSavedSourceReadbackRef": "batch-01-machine-source-resume-plan-source-readback-1791015405223-0e383f37.json",
+      "nativeStoredVerificationRef": "source-gate-native-readback.json",
+      "sourceReadyObserved": null,
+      "sourceReadyDerived": true,
+      "verificationOutputFullyRead": false,
+      "verificationFingerprint": "80589ce50fa1107f1f60e7a1162c090743f226758ae8df754ddc3951662aa4f2",
+      "nativeRequirementRows": 12,
+      "frozenSubcheckSemantics": 41,
+      "evidenceLayers": [
+        "Independent backend saved-source GET: identity/v7/raw SHA/source completeness and frozen semantics",
+        "Independent persisted native source verification and requirements binding; sourceReady is derived",
+        "Agent prose is supplementary and does not supply a direct verification-output or globalComplete observation"
+      ],
+      "businessAcceptance": "unverified"
     }
   },
   "denominators": {
@@ -79,7 +115,7 @@
     "processIdentitiesRef": "process-identities.json",
     "optionalCapabilityFailures": [],
     "companyEvidenceImportedAsLocalPass": false,
-    "postRepairReadbackRef": "redeployment-readback.json"
+    "postRepairReadbackRef": "runtime-readiness-1791019291830-c5ec9eea.json"
   },
   "model": {
     "expectedProvider": "zhipu",
@@ -100,7 +136,13 @@
     "agentSessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
     "traceIds": [
       "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
-      "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b"
+      "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
+      "trace_e7e2eb47-78f3-4ab8-a061-7012d4968b46",
+      "trace_ad1e4a26-d78c-4754-8518-df6fb8af03bd",
+      "trace_52d11151-657d-4a86-8e11-ae94476c9f39",
+      "trace_e6c3a191-684d-4a67-a0a9-b8802e8796e1",
+      "trace_c564780f-06c7-4b2a-95d4-3a755bc36476",
+      "trace_544f566a-0003-4d17-85f7-66dbaad6e2a4"
     ],
     "liveOptionsEvidenceRef": "model-options.json",
     "actualSessionEvidenceRef": "batch-01.json",
@@ -110,14 +152,21 @@
     "newProbeRequiredReason": null
   },
   "sourceVersion": {
-    "gitHead": "9eeeb0e85baea221d9df02105ad44a84488dc041",
-    "dirtySourceDigestRef": "redeployment-readback.json",
-    "actualRuntimeBuildRef": "redeployment-readback.json",
-    "toolRegistryRef": "redeployment-readback.json",
-    "skillsAndSchemaRef": "redeployment-readback.json",
+    "gitHead": "0cf1d2fe970c7f6e3a2220e6a6861f7501b1f9f8",
+    "dirtySourceDigestRef": "runtime-readiness-1791019291830-c5ec9eea.json",
+    "actualRuntimeBuildRef": "runtime-readiness-1791019291830-c5ec9eea.json",
+    "toolRegistryRef": "runtime-readiness-1791019291830-c5ec9eea.json",
+    "skillsAndSchemaRef": "runtime-readiness-1791019291830-c5ec9eea.json",
     "evidenceRef": "source-version.json",
     "secretEnvironmentFilesExcluded": true,
-    "buildIntegrityRef": "post-repair-build-integrity.json"
+    "buildIntegrityRef": "post-repair-build-integrity.json",
+    "history": [
+      {
+        "gitHead": "9eeeb0e85baea221d9df02105ad44a84488dc041",
+        "actualRuntimeBuildRef": "ontology-source-scope-runtime-readiness-5a930e03.json",
+        "dirtySourceDigestRef": "redeployment-readback.json"
+      }
+    ]
   },
   "actors": [
     {
@@ -505,15 +554,46 @@
     {
       "targetId": "T01",
       "kind": "ontology",
-      "nativeId": null,
-      "fileId": null,
-      "revision": null,
-      "digest": null,
+      "nativeId": "shenbi_check1003_6fb2_request",
+      "fileId": "2f74afb64ba84b3e95df12af9533ee41",
+      "revision": 17,
+      "digest": "d38e9a469cafb60fca83fd710f695213055b051cfdf5f00741473f29bad3230b",
       "requiredPublication": false,
-      "contentResult": "unverified",
+      "contentResult": "passed",
       "runtimeResult": "unverified",
-      "freshness": "unknown",
-      "evidenceRefs": []
+      "freshness": "current",
+      "evidenceRefs": [
+        "t01-readback-1791016314974-f56cedb3.json",
+        "t01-readback-1791016542414-747aa8cb.json",
+        "t01-readback-1791017515190-aa343536.json",
+        "t01-r1-native-checkpoint-readback.json",
+        "t01-semantic-review-r1.json",
+        "t01-semantic-review-r1-source-layer-supplement.json"
+      ],
+      "moduleId": "TUU-VzJYL-_uUWQzXXau7A",
+      "path": "/workspace/T01_领用申请本体.ontology.json",
+      "allocationEvidenceRef": "batch-01-t01-allocated-identity-be1a5bd2.json",
+      "workspaceContentRevision": "24",
+      "ontologyState": "draft",
+      "versionHistory": [
+        {
+          "revision": 7,
+          "digest": "bba62edd917a605744d7f2a879d67f846aa7d8e28721a4e805c1cea4c82f7838",
+          "workspaceContentRevision": "14",
+          "evidenceRefs": [
+            "t01-readback-1791016314974-f56cedb3.json",
+            "t01-readback-1791016542414-747aa8cb.json",
+            "t01-readback-1791017515190-aa343536.json",
+            "t01-r1-native-checkpoint-readback.json"
+          ],
+          "freshness": "stale",
+          "supersededBy": "t01-readback-1791017515190-aa343536.json"
+        }
+      ],
+      "nativeDiagnosticResult": "passed",
+      "semanticAdoptionResult": "unverified",
+      "runtimeRequired": false,
+      "runtimeNotRequiredBasis": "acceptance-plan.md sections 2 and 8: ontology is draft design; semantic adoption required; business execution and ontology publication not required"
     },
     {
       "targetId": "T02",
@@ -1650,12 +1730,12 @@
     "maxMainTargets": 3,
     "suggestedMaxCompletedModelRequests": 30,
     "suggestedMaxWallMinutes": 20,
-    "actualFrozenBudgetRef": "batch-01.json",
+    "actualFrozenBudgetRef": "batch-01-t01-repair.json",
     "budgetIsRuntimeHardLimit": false,
-    "nextPhase": "independent-diagnosis-checkpoint",
-    "checkpointReadbackRef": "batch-01-recovery.json",
-    "stopInitiator": "Codex",
-    "stopReason": "Frozen 7-minute observation reached; source generation remains incomplete."
+    "nextPhase": "generic-ontology-verifier-repair-then-same-T01-native-verification",
+    "checkpointReadbackRef": "t01-r1-native-checkpoint-readback.json",
+    "stopInitiator": null,
+    "stopReason": null
   },
   "batches": [
     {
@@ -1673,6 +1753,51 @@
       "targetIds": [],
       "auxiliaryTarget": "source-ready-only",
       "status": "stopped-at-wall-observation-budget"
+    },
+    {
+      "batchId": "B01-R2",
+      "evidenceRef": "batch-01-source-repair.json",
+      "targetIds": [],
+      "auxiliaryTarget": "source-repair-and-native-ledger-only",
+      "status": "stopped-after-independent-tool-drift-diagnosis"
+    },
+    {
+      "batchId": "B01-D3",
+      "evidenceRef": "batch-01-route-diagnostic.json",
+      "targetIds": [],
+      "status": "completed-read-only-diagnostic",
+      "auxiliaryTarget": "read-only route diagnosis"
+    },
+    {
+      "batchId": "B01-R4",
+      "evidenceRef": "batch-01-machine-source.json",
+      "targetIds": [],
+      "status": "interrupted-by-frontend-hmr-before-second-edit-authorization",
+      "auxiliaryTarget": "same-native-source-machine-block-verify"
+    },
+    {
+      "batchId": "B01-R5",
+      "evidenceRef": "batch-01-machine-source-resume.json",
+      "targetIds": [],
+      "status": "completed-source-gate-checkpoint",
+      "auxiliaryTarget": "same-source-resume-after-maintenance"
+    },
+    {
+      "batchId": "B01-T01",
+      "evidenceRef": "batch-01-t01.json",
+      "targetIds": [
+        "T01"
+      ],
+      "status": "stopped-for-platform-source-scope-and-independent-semantic-repair"
+    },
+    {
+      "batchId": "B01-T01-R1",
+      "evidenceRef": "batch-01-t01-repair.json",
+      "targetIds": [
+        "T01"
+      ],
+      "status": "completed-checkpoint-awaiting-generic-verifier-repair",
+      "semanticReviewRef": "t01-semantic-review-r1.json"
     }
   ],
   "interventions": [
@@ -1800,6 +1925,110 @@
       "approvalSource": "User message: module-table application ID max8 is a bug; repair DB and scripts",
       "timestamp": "unavailable-from-current-message-history",
       "notNewModelDispatch": true
+    },
+    {
+      "id": "I19",
+      "initiator": "human",
+      "kind": "explicit-git-publication-and-resume",
+      "action": "User authorized commit/push related changes then resume acceptance",
+      "evidenceRef": "batch-01-source-repair.json"
+    },
+    {
+      "id": "I20",
+      "initiator": "Codex",
+      "kind": "generic-markdown-contract-correction",
+      "action": "Correct active Skills/tool description to actual autosave ID/type and source verification without duplicate commit",
+      "sourceCommit": "8f70db89ede4f7e1c1e83e51edfea8fd604ab9cd"
+    },
+    {
+      "id": "I21",
+      "initiator": "Codex",
+      "kind": "directed-recovery-instruction",
+      "action": "Read exact source, complete 12/41 criteria in same identity, autosave readback, native TodoWrite source verify/checkpoint;20completed or20minutes",
+      "evidenceRef": "batch-01-source-repair.json"
+    },
+    {
+      "id": "I22",
+      "initiator": "Codex",
+      "kind": "normal-stop-after-tool-drift",
+      "action": "Repeated unrelated provider built-in image/tool text and image-error1210, not a budget limit; preserve original source and registered ledger for independent route diagnosis",
+      "evidenceRef": "batch-01-source-repair.json"
+    },
+    {
+      "id": "I23",
+      "initiator": "Codex",
+      "kind": "bounded-read-only-tool-route-diagnosis",
+      "action": "Tiny explicit ToolSearch/read existing ID/checkpoint instruction after stream-text drift;6completed or6minutes",
+      "evidenceRef": "batch-01-route-diagnostic.json"
+    },
+    {
+      "id": "I24",
+      "initiator": "Codex",
+      "kind": "source-only-recovery-on-proven-native-route",
+      "action": "Explicit ToolSearch first then read/Edit exact source/verify/checkpoint;12completed or12minutes; no duplicated appendix",
+      "evidenceRef": "batch-01-machine-source.json"
+    },
+    {
+      "id": "I25",
+      "initiator": "Codex",
+      "kind": "reviewed-native-permission",
+      "action": "Allow only reviewed same-source Edit for saved identity/ownership header",
+      "evidenceRef": "batch-01-machine-source.json"
+    },
+    {
+      "id": "I26",
+      "initiator": "Codex",
+      "kind": "maintenance-caused-hmr-interruption",
+      "action": "Active Skills Read-guard documentation change triggered Vite reload while local Edit2 waited before authorization; source same-ID GET confirms only prior header saved",
+      "evidenceRef": "batch-01-machine-source.json"
+    },
+    {
+      "id": "I27",
+      "initiator": "Codex",
+      "kind": "resume-after-maintenance-interruption",
+      "action": "SameID fresh native+workspace Read then new reviewed Edit; preserve never-authorized original call/nonterminal historical trace",
+      "evidenceRef": "batch-01-machine-source-resume.json"
+    },
+    {
+      "id": "I28",
+      "initiator": "Codex",
+      "kind": "dispatch-next-frozen-business-target",
+      "action": "Source gate passed; dispatch genuine ShenBi T01 only under original fixture/model with no code/Skills changes during active run",
+      "evidenceRef": "batch-01-t01.json"
+    },
+    {
+      "id": "I29",
+      "initiator": "Codex",
+      "kind": "generic-ontology-source-scope-repair-and-redeployment",
+      "action": "Allow only same-app module-null requirement sources;31 targeted tests passed; rebuild/install core, package backend, frozen pnpm and authenticated proxy/module/native-diagnostic verification",
+      "evidenceRef": "ontology-source-scope-runtime-readiness-5a930e03.json",
+      "testsLogRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/ontology-source-scope-test.log"
+    },
+    {
+      "id": "I30",
+      "initiator": "Codex",
+      "kind": "same-identity-directed-ontology-semantic-repair",
+      "action": "Native scope fix exposed model errors; give independent diagnosis and source-section hash input to genuine ShenBi; preserve original model IDs and source bindings",
+      "evidenceRef": "batch-01-t01-repair.json"
+    },
+    {
+      "id": "I31",
+      "initiator": "Codex",
+      "kind": "generic-ontology-verifier-chain-repair",
+      "action": "Independent readback and code audit isolate pre-write intent wrapper bug; repair and targeted regressions while native run is idle. Preserve original frozen business intent.",
+      "evidenceRef": "t01-r1-native-checkpoint-readback.json",
+      "testEvidenceRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/ontology-intent-repair-test-evidence.json",
+      "testEvidenceSha256": "f7524df7a6470f81473b8d345554ce0fee6242fb2a28aa262c1435b55ea81639",
+      "sharedPiTestEvidenceRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/pi-ontology-intent-repair-test-evidence.json",
+      "sharedPiTestEvidenceSha256": "9f55d0be980dbe27d84a0dc074474ecdf96207cd838d2318b56d9a8fb6c12817",
+      "activeSharedCallers": "Max and Pi genuine Write/Edit pre-write path verified offline; native business acceptance separate"
+    },
+    {
+      "id": "I32",
+      "initiator": "Codex",
+      "kind": "generic-db-planning-identity-allocation-repair",
+      "action": "While native run idle, add host double-read identity and full-ledger CAS allocation of four pure DB planning representations to three actual layers, preserving scope/check/dependency/requirement/frozen-intent/history obligations; 25 offline fixtures passed. Native allocation not executed and no business writes.",
+      "evidenceRef": "database-planning-allocation-proof.json"
     }
   ],
   "scopeEvents": [
@@ -1896,12 +2125,29 @@
   "conditionalRegressions": [],
   "blockers": [
     {
-      "id": "B01-source-ready-gate",
-      "kind": "observed-source-integrity-failure",
+      "id": "native-ledger-planning-db-placeholders",
+      "kind": "unallocated-placeholder-targets",
+      "result": "unverified",
+      "freshness": "current",
+      "evidenceRef": "batch-01-source-repair.json",
+      "note": "Three pending database URIs were registered as planning placeholders, not native table identities; append-only registration needs a proper correction before all-target closure. Does not block T01 source/draft work."
+    },
+    {
+      "id": "T01-native-and-semantic-diagnostics",
+      "kind": "downstream-adoption-and-runtime-implementation-pending",
+      "result": "unverified",
+      "freshness": "current",
+      "evidenceRef": "t01-semantic-review-r1-source-layer-supplement.json",
+      "note": "T01 source/design diagnostic layers accepted. Complete downstream adoption/T15 remains unverified. Four-way runtime guards are checked on real APIs/flow, not by imposing a particular T01 expression format.",
+      "supersededBy": "t01-readback-1791017515190-aa343536.json"
+    },
+    {
+      "id": "ontology-prewrite-intent-wrapper-mismatch",
+      "kind": "generic-verifier-bug",
       "result": "failed",
       "freshness": "current",
-      "evidenceRef": "batch-01-recovery-plan-source-readback-1791013378412-a7116c6d.json",
-      "note": "Saved native requirement source is incomplete: no task-requirements block/12 machine rows or 41 subclauses, no bound batch ledger. Business targets remain unverified."
+      "evidenceRef": "t01-r1-native-checkpoint-readback.json",
+      "note": "Pre-write freeze stores bare definition while host verifier returns wrapped definition. Separate model checks also use incorrect paths/types. Preserve original frozen intent and fix canonical normalization; no fabricated completion."
     }
   ],
   "cost": {
@@ -1909,54 +2155,54 @@
     "rawUsageCoverageRef": "cost-summary.json",
     "observedRequestEventName": "model.turn.started",
     "requestIdentityCoverageRef": "cost-summary.json",
-    "startedModelRequests": 39,
-    "failedModelRequests": 3,
+    "startedModelRequests": 111,
+    "failedModelRequests": 6,
     "unterminatedModelRequests": 0,
-    "modelInputTokens": 366756,
-    "modelOutputTokens": 30991,
-    "cacheReadTokens": 686400,
+    "modelInputTokens": 2341598,
+    "modelOutputTokens": 90040,
+    "cacheReadTokens": 6519232,
     "cacheWriteTokens": null,
-    "missingUsageEvents": 3,
-    "completedModelRequests": 36,
-    "toolCalls": 42,
+    "missingUsageEvents": 6,
+    "completedModelRequests": 105,
+    "toolCalls": 109,
     "requestedToolCalls": null,
-    "executedToolCalls": 42,
+    "executedToolCalls": 108,
     "rejectedOrDeferredToolCalls": 0,
     "reworkCount": null,
     "targetedParameterRetryCount": 1,
-    "codexInterventionCount": 13,
-    "humanInterventionCount": 5,
+    "codexInterventionCount": 26,
+    "humanInterventionCount": 6,
     "wallTimeMs": null,
     "usageFieldCoverage": [
       {
         "field": "input_tokens",
-        "observedSubtotal": 366756,
-        "coveredCompletedEvents": 36,
+        "observedSubtotal": 2341598,
+        "coveredCompletedEvents": 105,
         "missingCompletedEvents": 0,
         "providerFieldUnavailable": null,
-        "completeTotal": 366756
+        "completeTotal": 2341598
       },
       {
         "field": "output_tokens",
-        "observedSubtotal": 30991,
-        "coveredCompletedEvents": 36,
+        "observedSubtotal": 90040,
+        "coveredCompletedEvents": 105,
         "missingCompletedEvents": 0,
         "providerFieldUnavailable": null,
-        "completeTotal": 30991
+        "completeTotal": 90040
       },
       {
         "field": "cache_read_input_tokens",
-        "observedSubtotal": 686400,
-        "coveredCompletedEvents": 36,
+        "observedSubtotal": 6519232,
+        "coveredCompletedEvents": 105,
         "missingCompletedEvents": 0,
         "providerFieldUnavailable": null,
-        "completeTotal": 686400
+        "completeTotal": 6519232
       },
       {
         "field": "cache_creation_input_tokens",
         "observedSubtotal": 0,
         "coveredCompletedEvents": 0,
-        "missingCompletedEvents": 36,
+        "missingCompletedEvents": 105,
         "providerFieldUnavailable": null,
         "completeTotal": null
       }
@@ -1973,40 +2219,100 @@
     "summaryRef": "cost-summary.json",
     "comparableFullTaskBaselineExists": false,
     "fullTaskSavingsClaim": null,
-    "snapshotCollectedAt": "2026-10-03T07:39:58.718Z",
-    "snapshotObservedThrough": "2026-10-03T07:38:52.811Z",
-    "snapshotKind": "terminated_metadata_snapshot",
+    "snapshotCollectedAt": "2026-10-03T08:54:23.120Z",
+    "snapshotObservedThrough": "2026-10-03T08:47:45.785Z",
+    "snapshotKind": "aggregate_with_historical_interrupted_nonterminal",
     "fullRunUsage": null,
     "backendRoundTrips": null,
     "missingUsageEventsDefinition": "Open or failed model requests plus completed events without any observed token field; missing cache-write is per-field coverage",
     "toolCounterScope": "Execution attempts and terminal executed flag describe the runtime tool layer, not backend round trips",
-    "usageCounterScope": "Aggregate only of 36 observed completed model requests across two registered aborted traces; 3 failed requests lack completion usage. This is not full-run or billing usage",
+    "usageCounterScope": "Aggregate 105 deduplicated ordinary completed model turns; 6 failed requests have no completion usage, 2 compact proxy requests have unknown usage, and R4 remains an unresolved tool/permission orphan. Not full-task or billing totals",
     "interventionCounterScope": "All registered independent instructions and maintenance actions, counted by unique intervention.id; related replies are consolidated, and source tests, message fragments or status-only questions do not add counts",
-    "modelTargetedInputRecoveryRequestedEvents": 4,
+    "modelTargetedInputRecoveryRequestedEvents": 8,
     "nativeRunWallTimeMs": null,
-    "agentTerminalObserved": true,
-    "agentTerminalAt": "2026-10-03T07:38:52.765Z",
-    "nativeRunStatus": "all_registered_runs_aborted",
+    "agentTerminalObserved": false,
+    "agentTerminalAt": null,
+    "nativeRunStatus": "registered_runs_include_historical_maintenance_interrupted_orphan",
     "modelInFlightClosed": true,
-    "toolInFlightClosed": true,
+    "toolInFlightClosed": false,
     "nativeRunWallTimeScope": "Individual native-run elapsed time is in cost-summary.perTrace; no aggregate full-task duration is inferred",
     "perTraceCostRef": "cost-summary.json#perTrace",
     "aggregateCoverageRef": "cost-summary.json#aggregateCoverage",
     "permissionCoverageRef": "cost-summary.json#perTrace",
-    "interventionCoverageRef": "cost-summary.json#interventionCounts.coverage"
+    "interventionCoverageRef": "cost-summary.json#interventionCounts.coverage",
+    "latestNativeRunStatus": "completed",
+    "latestNativeRunEndedAt": "2026-10-03T08:47:45.785Z",
+    "latestRunUiErrorLabel": null,
+    "latestRunBatchCheckpointObserved": true,
+    "latestRunStatusEvidenceRef": "cost-summary.json#perTrace",
+    "permissionCounterScope": "Native requested/resolved identity counts are separate from UI error labels; digest decisions are not decoded",
+    "compactionCompletions": 2,
+    "modelProxyRequests": 113,
+    "latestRunObserverPolicyRef": "cost-summary.json#perTrace",
+    "latestRunCompactionUsage": null
   },
   "closure": {
-    "localResult": "failed",
-    "freshness": "unknown",
+    "localResult": "unverified",
+    "freshness": "current",
     "qualitySummaryRef": "quality-summary.json",
     "handoffRef": "handoff.md",
     "companyOriginalStillUnclosed": true,
     "companyOriginalStageMayBeReplayed": false,
     "fullLongTaskCostReductionProven": false,
     "closedAt": null,
-    "checkpointReason": "Source integrity gate failed; no business target accepted.",
+    "checkpointReason": "T01 remains unverified/failed pending same-identity genuine model repair; source scope platform fix deployed and authenticated proxies verified.",
     "executionReportRef": "execution-checkpoint.md",
     "executionReportSha256": "5fe2d14290eae52f1d932051e99a2436b50c21eb08358a811cb1185ac36a92ee"
   },
-  "preparationCheckpointAt": "2026-10-03T07:00:16.891595+00:00"
+  "preparationCheckpointAt": "2026-10-03T07:00:16.891595+00:00",
+  "gitPublication": {
+    "sourceCommit": "8f70db89ede4f7e1c1e83e51edfea8fd604ab9cd",
+    "checkpointCommit": "0cf1d2fe970c7f6e3a2220e6a6861f7501b1f9f8",
+    "remote": "origin",
+    "branch": "master",
+    "pushResult": "passed",
+    "remoteHead": "0cf1d2fe970c7f6e3a2220e6a6861f7501b1f9f8",
+    "verifiedAt": "2026-10-03T07:58:25.515128+00:00",
+    "excludedUserFiles": [
+      "document/delopAndVersion/process/task-histories.md",
+      "document/metadata/process/task-histories.md"
+    ],
+    "noPullOrBranchSwitch": true,
+    "frozenPromptBlankLinePreserved": true
+  },
+  "blockerHistory": [
+    {
+      "id": "B01-source-ready-gate",
+      "kind": "observed-source-integrity-failure",
+      "result": "failed",
+      "freshness": "current",
+      "evidenceRef": "batch-01-recovery-plan-source-readback-1791013378412-a7116c6d.json",
+      "note": "Saved native requirement source is incomplete: no task-requirements block/12 machine rows or 41 subclauses, no bound batch ledger. Business targets remain unverified."
+    },
+    {
+      "id": "T01-native-and-semantic-diagnostics",
+      "kind": "genuine-generated-model-needs-repair",
+      "result": "failed",
+      "freshness": "current",
+      "evidenceRef": "t01-semantic-review-r1.json",
+      "note": "Native errors/drift resolved. Complete approval four-way binding declaration and per-element adoption remain incomplete; revisit with real T06/T08/T09/T10 contracts.",
+      "supersededBy": "t01-semantic-review-r1-source-layer-supplement.json",
+      "supersededAt": "2026-10-03T09:11:56.679Z"
+    }
+  ],
+  "closureHistory": [
+    {
+      "localResult": "failed",
+      "freshness": "unknown",
+      "qualitySummaryRef": "quality-summary.json",
+      "handoffRef": "handoff.md",
+      "companyOriginalStillUnclosed": true,
+      "companyOriginalStageMayBeReplayed": false,
+      "fullLongTaskCostReductionProven": false,
+      "closedAt": null,
+      "checkpointReason": "R2 registered ledger but source remains incomplete; unrelated provider tool text and native malformed TodoWrite recovered once then Codex normalStop. Independent adapter diagnosis next.",
+      "executionReportRef": "execution-checkpoint.md",
+      "executionReportSha256": "5fe2d14290eae52f1d932051e99a2436b50c21eb08358a811cb1185ac36a92ee"
+    }
+  ]
 }

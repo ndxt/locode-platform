@@ -11,6 +11,8 @@ Embedded Markdown plans/notes follow that reference's automatic synchronization 
 reuse the actual saved ID/type and compare complete remote source. The artifact commit sequence
 below applies to business API/page/flow artifacts; it does not require committing an already
 synchronized Markdown document again.
+Before `Edit`, use workspace `Read` for the complete file in the current run; remote `file_read`
+is backend evidence and does not satisfy the host's read guard.
 
 When the user bounds the current run to a small batch, keep the complete TodoWrite target and
 requirement ledger. After the agreed batch (or its exact diagnostic limit), call

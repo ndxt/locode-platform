@@ -1,0 +1,5 @@
+继续原SID/SC6FB2，B01-R5仅补现有源并verify/checkpoint。R4被Codex维护触发重载，不计模型自主失败。独立GET确认actual fcdaf1fbf5e247d683711fe3d4630467=requirement，revision5，仅header已保存；旧Edit call_a6227dd6c8ec453faee9fda1从未获授权/取得writer，第3节仍原内容。不要重放旧call，先新鲜读取后提交新预览。
+现在直接ToolSearch {"query":"read saved requirement source","names":["mcp__locode_file__read","mcp__locode_file_tree__list"]}。完整原生file_read上述fileId/fileType=md，并在当前run用workspace Read全文读取 /workspace/SHENBI_CHECK1003_6FB2_REQUIREMENTS.md（无offset/limit）以满足Edit guard；原生读不替代workspace Read。
+直接精确Edit第3节：B02=T03/T06/T10,B03=T04/T05/T07,B04=T08/T09,B05=T11/T12/T13,B06=T14/T15，每批1～3主目标；首次提交等T14发布且T10绑定实际办理页与支持参数。保留其余已有全文。
+你生成并追加唯一task-requirements JSON，根requirements恰R01～R12，每行id/criterion/checks；criterion使用本会话B01-R2冻结输入的每R完整原文及归属41子ID/完整子句，checks先[]。不另写附录、不丢子句，不新建文档，不冒充业务通过。
+自动同步后同ID完整后端读回核对workspace相等。保持requirement类型，无重复stage/commit。沿用b01-r2账本不register；TodoWrite仅源updates.status=verify，checks:[{pointer:"",contains:"```task-requirements"}]。实际sourceReady=true且total=12，再单独list requirements/inspect源，真实checkpoint停止。业务未验，全任务false。最多12完成模型请求或12分钟观察；同类失败一次恢复仍失败则停止。

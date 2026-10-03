@@ -1,6 +1,6 @@
 # 后续验收详细执行计划
 
-日期：2026-10-03，Asia/Shanghai。状态：计划已编制，尚未执行本机五域验收。
+日期：2026-10-03，Asia/Shanghai。状态：本机五域验收执行中；本轮身份、当前证据和未完成项见实际 `runs/` 清单，未标记整体验收通过。
 
 ## 1. 目标、路线与责任
 
@@ -176,20 +176,39 @@ T10在B02可保存/发布结构，但在T14真实ID与参数合同确认前禁�
 
 发现实际失败先冻结错误输入/合同版本/目标/回执和失败证据，定位最窄所属层。通用修复不得加入历史兼容别名/资源副本，更新全部活动调用、Skills、文档和测试。修复代码后定向回归并按第3节重新加载，再让真实ShenBi修正/续验受影响成果，不由Codex补写业务实现。
 
-以下命令均从仓库根使用，**仅在相应代码变化、新失败或证据不足时运行**，不是每批重复门槛：
+以下命令从仓库根开始，使用已安装的 Node/测试器直接启动，**仅在相应代码变化、新失败或证据不足时运行**，不是每批重复门槛。不要从 `vendor/claude-lib` 的内层工作区运行 `pnpm exec`：它可能重新安装并把共享包链接改到内层 virtual store。
+
+第3节的根工作区 `pnpm install --frozen-lockfile` 仍必须执行。安装退出码0还需检查受影响包的实际链接与模块加载；本轮 pnpm 11.19 的 `optimisticRepeatInstall` 曾提前返回 `Already up to date`，而共享包链接仍指向空缓存。遇到同样证据时，在 `locode-www` 根执行 `pnpm install --frozen-lockfile --force --config.optimistic-repeat-install=false` 后再检查，不能把该提示或主页200当成依赖恢复证据。记录实际命令、工作目录、退出码和日志。
 
 ```powershell
+$check1003Frontend = Join-Path (Get-Location).Path 'locode-www'
+$check1003Vendor = Join-Path $check1003Frontend 'vendor/claude-lib'
+$check1003Mcp = Join-Path $check1003Vendor 'packages/locode-mcp'
+$check1003Tsx = Join-Path $check1003Mcp 'node_modules/tsx/dist/cli.mjs'
+$check1003Vitest = Join-Path $check1003Vendor 'node_modules/vitest/vitest.mjs'
+foreach ($launcher in @($check1003Tsx, $check1003Vitest)) {
+  if (-not (Test-Path -LiteralPath $launcher)) { throw "Missing installed test launcher: $launcher" }
+}
+
 # generation/CAS、持久stage、commit失败/未知回执
-pnpm --dir locode-www/vendor/claude-lib/packages/locode-mcp exec node --import tsx --test test/projectGeneration.test.ts test/workspaceArtifactCommit.test.ts test/workspaceCommitFailure.test.ts
+Push-Location $check1003Mcp
+try { node $check1003Tsx --test test/projectGeneration.test.ts test/workspaceArtifactCommit.test.ts test/workspaceCommitFailure.test.ts }
+finally { Pop-Location }
 
 # 需求/依赖/完成门禁、checkpoint、失败守卫
-pnpm --dir locode-www/vendor/claude-lib exec vitest run test/batch-requirements.test.ts test/batch-dependencies.test.ts test/batch-checkpoint.test.ts test/batch-boundary.test.ts test/tool-failure-guard.test.ts
+Push-Location $check1003Vendor
+try { node $check1003Vitest run test/batch-requirements.test.ts test/batch-dependencies.test.ts test/batch-checkpoint.test.ts test/batch-boundary.test.ts test/tool-failure-guard.test.ts }
+finally { Pop-Location }
 
 # Pi共享合同受影响时
-pnpm --dir locode-www/packages/agent-pi exec node --import tsx --test test/batch-boundary.test.ts test/tool-failure-guard.test.ts
+Push-Location (Join-Path $check1003Frontend 'packages/agent-pi')
+try { node $check1003Tsx --test test/batch-boundary.test.ts test/tool-failure-guard.test.ts }
+finally { Pop-Location }
 
 # API合同审计或跨层比较受影响时
-pnpm --dir locode-www/vendor/claude-lib/packages/locode-mcp exec node --import tsx --test test/businessContractAudit.test.ts test/databaseComparison.test.ts
+Push-Location $check1003Mcp
+try { node $check1003Tsx --test test/businessContractAudit.test.ts test/databaseComparison.test.ts }
+finally { Pop-Location }
 
 # JDBC语义/原生fake路由受影响时，使用标准JDK17
 mvn -pl locode-platform-core -am test '-Dtest=JdbcSemanticAcceptanceTest,OptApiRouteQueryTest' '-Dsurefire.failIfNoSpecifiedTests=false' '-DskipTests=false' -B
@@ -200,7 +219,7 @@ mvn -pl locode-platform-core -am test '-Dtest=JdbcSemanticAcceptanceTest,OptApiR
 只有修改压缩、断流、429/暂停、恢复存储或跨引擎共享合同，才需要完整六类恢复入口；指定新的脱敏证据输出文件，故障注入只在隔离存储/传输，不在真实业务POST上故意丢回执：
 
 ```powershell
-pnpm --dir locode-www/vendor/claude-lib exec tsx D:/projects/centit/locode-platform/document/shenbi/process/agent-evaluation/recovery-001/run.mts D:/projects/centit/locode-platform/document/shenbi/process/check-1003/runs/ACTUAL_RUN_ID/recovery-results.json
+node $check1003Tsx D:/projects/centit/locode-platform/document/shenbi/process/agent-evaluation/recovery-001/run.mts D:/projects/centit/locode-platform/document/shenbi/process/check-1003/runs/ACTUAL_RUN_ID/recovery-results.json
 ```
 
 把 ACTUAL_RUN_ID 替换成已经建立的运行目录。已有28/28及其排除项见[恢复记录](../2026-09-30-agent-recovery-matrix.md)；本轮不重做UI重连/长期worker大矩阵。

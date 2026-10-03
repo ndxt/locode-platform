@@ -286,5 +286,61 @@
     "packageBuilds": "Package builds using skipTests are not counted as test evidence.",
     "acceptanceBoundary": "These supporting regression checks do not establish a completed real Agent efficiency case or a business acceptance outcome.",
     "fileMutationBoundary": "Only this newly created evidence file was written for this handoff; manifest, cost, quality, handoff and prior run evidence were not edited."
+  },
+  "markdownContractHintChecks": {
+    "sourceCommit": "8f70db89e",
+    "startedAt": "2026-10-03T07:56:58Z",
+    "endedAt": "2026-10-03T07:57:01Z",
+    "commands": [
+      {
+        "command": "pnpm --filter @local/claude-code-agent-locode-mcp check",
+        "exitCode": 0
+      },
+      {
+        "command": "pnpm exec prettier --check vendor/claude-lib/packages/locode-mcp/src/runtimeTools.ts",
+        "exitCode": 0
+      },
+      {
+        "command": "node skills/locode/scripts/validate-skill-content.mjs skills",
+        "exitCode": 0
+      },
+      {
+        "command": "git show --format= --check 8f70db89e -- five changed Markdown contract paths",
+        "exitCode": 0
+      }
+    ],
+    "logRef": null,
+    "evidenceSource": "requirements_audit tool transcript chunks 6027d6/7f9b62/8af9d1/d4a3af",
+    "runtimeFreshness": {
+      "5173ServedSourceContainsNewHint": true,
+      "3100SkillResourceEqualsCurrentFile": true,
+      "historicalToolObjectFreshness": "unknown",
+      "directedPromptExplicitContract": true
+    },
+    "backendRestartPerformed": false,
+    "noRuntimeBehaviorChange": true
+  },
+  "ontologyIntentRepair": {
+    "result": "passed",
+    "evidenceRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/ontology-intent-repair-test-evidence.json",
+    "sha256": "f7524df7a6470f81473b8d345554ce0fee6242fb2a28aa262c1435b55ea81639",
+    "scope": "Max pure pre-write normalization and shared Write/Edit, deferred host verifier, malformed input and default-context omission; includes initial real failures and corrected tests. Pi active caller supplement recorded separately.",
+    "nativeT01VerificationResult": "unverified",
+    "piActiveCallerSupplement": {
+      "result": "passed",
+      "evidenceRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/pi-ontology-intent-repair-test-evidence.json",
+      "sha256": "9f55d0be980dbe27d84a0dc074474ecdf96207cd838d2318b56d9a8fb6c12817",
+      "actualSharedWriteEditCasesPassed": 11,
+      "boundaryGuardCasesPassed": 5,
+      "nativePiEngineEvaluationPerformed": false
+    }
+  },
+  "databasePlanningAllocationRepair": {
+    "result": "passed",
+    "evidenceRef": "database-planning-allocation-proof.json",
+    "sha256": "a90b2d40d88ec609a004f96f9fc77e30ab2bfd1bf67cf65fd7fe9169d6f18a6f",
+    "offlineCasesPassed": 25,
+    "nativeAllocationApplied": false,
+    "businessWrites": 0
   }
 }

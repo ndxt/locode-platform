@@ -1,0 +1,79 @@
+{
+  "kind": "independent_requirement_section_hash_input",
+  "observedAt": "2026-10-03T08:38:19.717293+00:00",
+  "documentId": "fcdaf1fbf5e247d683711fe3d4630467",
+  "contentRevision": "7",
+  "sourceRef": "batch-01-machine-source-resume-plan-source-readback-1791015405223-0e383f37-fcdaf1fbf5e247d683711fe3d4630467.source.md",
+  "sourceSha256": "7f8fb8490e3de4508d6abf5b9dbf90cb2cf4a827e16721814bafeecc8336c729",
+  "algorithmRef": "locode-platform-core/src/main/java/net/locode/platform/ontology/utils/RequirementSectionHash.java",
+  "algorithm": "heading body up to next arbitrary-level heading, remove @req anchors, NFC, Java whitespace compress, trim, MD5",
+  "evidenceLayer": "independently computed over exact saved GET source, not a native section-list endpoint",
+  "rows": [
+    {
+      "sectionId": "SHENBI_CHECK1003_6FB2 唯一验收需求计划",
+      "normalizedBodyMd5": "340cb216c66ce97577bc759e2a1264f3",
+      "level": 1
+    },
+    {
+      "sectionId": "1. 环境与真实身份（R01-01 基线）",
+      "normalizedBodyMd5": "932870fc26add0f358f403cf6035dc0d",
+      "level": 2
+    },
+    {
+      "sectionId": "2. 15 主目标（T01～T15，分母冻结）",
+      "normalizedBodyMd5": "f5fa6dd5bac6e4c67bbc8b6de5f3e4ea",
+      "level": 2
+    },
+    {
+      "sectionId": "3. 依赖与批次",
+      "normalizedBodyMd5": "68978e99bbfdb2a40193f7b49abb026f",
+      "level": 2
+    },
+    {
+      "sectionId": "4. 保存与终态合同（冻结）",
+      "normalizedBodyMd5": "88726b9bac6eeef502e4ba6b9fb8ec9e",
+      "level": 2
+    },
+    {
+      "sectionId": "5. 最小数据集与动作计数",
+      "normalizedBodyMd5": "1d0f0ea3760ab17302caccc45fa16909",
+      "level": 2
+    },
+    {
+      "sectionId": "6. 原生 20 例（精确 ID 冻结）",
+      "normalizedBodyMd5": "b7fb46b4257958a8737ad302f1391956",
+      "level": 2
+    },
+    {
+      "sectionId": "7. 七接口合同与反例",
+      "normalizedBodyMd5": "76745b6ed5ac83c94bff4d4302e58c9a",
+      "level": 2
+    },
+    {
+      "sectionId": "8. 四页面实际交互（T11～T14）",
+      "normalizedBodyMd5": "d6bda509cffee218e9ded0fd6320f9da",
+      "level": 2
+    },
+    {
+      "sectionId": "9. 本体、映射和局部失效",
+      "normalizedBodyMd5": "7f0b2025029a547ca1d62ddb826e7257",
+      "level": 2
+    },
+    {
+      "sectionId": "10. 最终判定",
+      "normalizedBodyMd5": "9612302f1165f6c70119d3df758c0de3",
+      "level": 2
+    },
+    {
+      "sectionId": "11. 当前状态与恢复点",
+      "normalizedBodyMd5": "534d70977f767480a004031ab9f6052e",
+      "level": 2
+    },
+    {
+      "sectionId": "12. 机器需求块（唯一 task-requirements 围栏）",
+      "normalizedBodyMd5": "7395f2f8b5f7d13bf2fff5d79e0b511f",
+      "level": 2
+    }
+  ],
+  "businessMappingsProvided": false
+}

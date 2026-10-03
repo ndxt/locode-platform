@@ -1,0 +1,23 @@
+{
+  "kind": "allocated_ontology_identity_observation",
+  "method": "GET",
+  "observedAt": "2026-10-03T08:25:15.340419+00:00",
+  "route": "/app/document/list/SC6FB2?docType=ontology",
+  "httpStatus": 200,
+  "businessCode": 0,
+  "nativeResponseSha256": "282f2fe3cdac5850e3859e8ea28672565b8c4182a518f0f670020f6f4a77564a",
+  "rows": [
+    {
+      "docId": "2f74afb64ba84b3e95df12af9533ee41",
+      "applicationId": "SC6FB2",
+      "moduleId": "TUU-VzJYL-_uUWQzXXau7A",
+      "docType": "ontology",
+      "docName": "T01_领用申请本体",
+      "lastUpdateTime": "2026-10-03 16:24:52",
+      "deleted": false
+    }
+  ],
+  "acceptance": "unverified",
+  "freshness": "unknown",
+  "note": "Active generation; identity registration only, not completed content verification."
+}

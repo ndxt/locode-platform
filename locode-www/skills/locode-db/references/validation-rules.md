@@ -26,6 +26,51 @@ Expected live outcomes:
 
 Do not use the offline `.db.json` validator to validate live ER state.
 
+## Correct pure planning identities
+
+Normally register each real layer URI when native create/publish returns its ID. If the existing
+ledger instead contains exactly one unsaved `.db.json` aggregate and three same-resource `pending`
+layer URIs, the root agent can allocate those planning representations after both native IDs exist:
+
+```json
+{
+  "allocateDatabase": {
+    "workspaceTarget": "/workspace/T02.db.json",
+    "resourceId": "actual-resource-id",
+    "draftTableId": "actual-draft-id",
+    "metadataTableId": "actual-metadata-id",
+    "tableName": "ACTUAL_TABLE_NAME",
+    "reason": "Native create/publish receipts and independent reads identify the same table."
+  }
+}
+```
+
+Call this separately from todos, batch registration, updates or checkpoint. The host independently
+reads draft and metadata identities twice and compares the whole ledger fingerprint before its
+atomic replacement. It requires the same resource and table name; metadata/physical bind the real
+metadata ID and draft binds the real draft ID. These IDs need not match. Identity confirmation
+does not verify physical structure or acceptance.
+
+Only the old four items must be pure planning: pending or unavailable-verifier blocked, unreviewed,
+with no frozen expected content, saved/native evidence, successful verification, decision history or
+external blockers. Even a resolved prior concern excludes an old item from this narrow operation;
+retain that audit and inspect the remaining blocker rather than deleting it to force allocation.
+An unavailable-verifier blocker alone can be corrected. Their scopes and dependencies expand to the three real layers; the aggregate
+workspace obligation covers all three. Only aggregate `/columns` and `/tableProperties` checks have
+a draft mapping. Layer-specific checks map to their own layer. Ambiguous aggregate `equalsFrom`,
+conflicting predicates, cycles or authoritative requirement checks still naming the old paths reject
+the entire operation. Correct the genuine source allocation or audited mistaken checks first while
+preserving every criterion; allocation never rewrites that source or shrinks its denominator.
+
+An already registered canonical layer can merge only after host identity proof and compatibility
+with its stored identity, table name, frozen intent and checks. Its expected content, checks,
+dependencies, correction/decision history and prior evidence are retained. The full old planning
+and native items, scope mapping, before/after fingerprints and actual target counts are audited in
+`databaseAllocations`. Four duplicate planning representations become three native layer targets;
+business target and requirement obligations do not decrease. Changed layer/dependent evidence
+requires fresh review and ordinary `in_progress`/`verify`; allocation does not mark completion or
+copy native actual content into expected. A rejection leaves the entire ledger unchanged.
+
 ## Offline Execution Modes
 
 Offline validation applies only to explicit `.db.json` file output.

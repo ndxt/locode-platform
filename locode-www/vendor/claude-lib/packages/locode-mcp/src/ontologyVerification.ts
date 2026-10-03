@@ -13,6 +13,21 @@ export function ontologyWriteIntent(definition: Record<string, unknown>) {
   return { definition: expected };
 }
 
+/** Project only the supplied frozen/write intent, never current backend content. */
+export const ontologyIntentNormalizer = {
+  id: 'locode-ontology-write-intent-v1',
+  normalize(intent: unknown) {
+    if (!isRecord(intent)) throw new Error('Ontology intended content must be an object.');
+    const definition = Object.hasOwn(intent, 'definition') ? intent.definition : intent;
+    if (
+      !isRecord(definition) ||
+      (Object.hasOwn(intent, 'definition') && Object.keys(intent).length !== 1)
+    )
+      throw new Error('Ontology frozen intent must contain only its intended definition.');
+    return ontologyWriteIntent(definition);
+  },
+};
+
 export async function readOntologyVerification(
   client: Pick<LocodeBackendClient, 'request'>,
   applicationId: string,

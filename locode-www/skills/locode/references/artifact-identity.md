@@ -20,6 +20,8 @@ Embedded Markdown Write/Edit queues automatic workspace synchronization. A new `
 defaults to `docType:"requirement"` and uses the host's actual storage ID, even when its content is
 a task plan. Preserve the saved type; an earlier allocated ID or intended `plan` type does not
 override it. Read the complete backend source before claiming synchronization or binding a source.
+Before `Edit`, also use workspace `Read` for that exact path in the current run; backend
+`file_read` does not establish the host's complete-file read guard.
 The current `id_generate` requires a stable string `value`; `length` defaults to 22 and optional
 `count` defaults to 1. For explicit-ID transport, request `length: 32` for ordinary document storage. The result contains
 `id` (the first ID) and `ids` (the complete batch). Record seed, length, count and the resulting map:

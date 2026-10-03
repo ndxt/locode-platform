@@ -1,0 +1,55 @@
+{
+  "batchId": "B01-T01-R1",
+  "runId": "local-20261003-143730-6fb2",
+  "status": "completed-checkpoint-awaiting-generic-verifier-repair",
+  "promptRef": "batch-01-t01-repair.prompt.md",
+  "promptSha256": "4fb08265ea1b3d549321dadf9c2b2e97c9f10bc129ed5c41b40acd21407682ef",
+  "actualAgentSessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+  "traceIds": [
+    "trace_544f566a-0003-4d17-85f7-66dbaad6e2a4"
+  ],
+  "mainTargetIds": [
+    "T01"
+  ],
+  "allowedWriteTargets": [
+    "/workspace/T01_领用申请本体.ontology.json",
+    "same-native-batch-T01-verification-checkpoint"
+  ],
+  "allocatedArtifacts": [
+    {
+      "fileId": "2f74afb64ba84b3e95df12af9533ee41",
+      "ontologyId": "shenbi_check1003_6fb2_request",
+      "version": 7,
+      "workspaceContentRevision": "14"
+    }
+  ],
+  "maxCompletedModelRequests": 20,
+  "maxWallMinutes": 15,
+  "budgetIsRuntimeHardLimit": false,
+  "frontendSourceChangesDuringRunAllowed": false,
+  "unknownOperations": [],
+  "businessAcceptance": "unverified",
+  "dispatchIntentAt": "2026-10-03T08:39:21.851275+00:00",
+  "baselineReadbackRef": "t01-readback-1791016542414-747aa8cb.json",
+  "independentSemanticReviewRef": "t01-semantic-review-post-source-scope-repair.json",
+  "sourceHashInputRef": "requirement-source7-section-hash-input.json",
+  "runIdNative": "run_0d20dc32-c9d2-4489-9369-2dad0cdb15c6",
+  "runStartedAt": "2026-10-03T08:40:16.413Z",
+  "uiInputSha256": "4fb08265ea1b3d549321dadf9c2b2e97c9f10bc129ed5c41b40acd21407682ef",
+  "runEndedAt": "2026-10-03T08:47:45.785Z",
+  "nativeStopReason": "batch_checkpoint",
+  "checkpointReadbackRef": "t01-r1-native-checkpoint-readback.json",
+  "independentReadbackRef": "t01-readback-1791017515190-aa343536.json",
+  "budgetObservation": {
+    "completedModelTurns": 24,
+    "compactionProxyRequests": 2,
+    "completedTurnLimit": 20,
+    "overage": 4,
+    "wallMs": 449372,
+    "wallLimitMs": 900000,
+    "stopInitiator": "ShenBi checkpoint",
+    "monitoringLimitNotEnforced": true,
+    "attribution": "Codex observational monitoring did not stop at 20 completed turns; runtime has no claimed hard limit",
+    "compactionUsage": null
+  }
+}

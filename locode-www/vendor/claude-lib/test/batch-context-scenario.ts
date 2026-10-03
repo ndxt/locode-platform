@@ -103,7 +103,11 @@ export async function verifyBatchContextRequests(
     assert.ok(requests[2]!.includes('PREDICATE_101'));
     assert.ok(requests[2]!.includes('EVIDENCE_END_101'));
     assert.ok(!requests[2]!.includes('EXPECTED_100'));
-    assert.deepEqual(await restoreBatch(storage, sessionId), batch);
+    const restored = await restoreBatch(storage, sessionId);
+    // prepareForRun clears the optional resume checkpoint; all other ledger fields stay exact.
+    assert.equal(restored?.checkpoint, undefined);
+    if (restored) delete restored.checkpoint;
+    assert.deepEqual(restored, batch);
   } finally {
     await runtime.dispose();
   }

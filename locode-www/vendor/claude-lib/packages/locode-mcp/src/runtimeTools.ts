@@ -43,7 +43,7 @@ import { LocodeWorkspaceCommitError } from './workspaceCommitFailure.js';
 import { LocodeToolInputValidationError } from './toolInputValidation.js';
 import { readLocodePartialWriteDetails } from './partialWrite.js';
 import { parseDatabaseVerificationTarget } from './databaseVerification.js';
-import { ontologyWriteIntent } from './ontologyVerification.js';
+import { ontologyIntentNormalizer, ontologyWriteIntent } from './ontologyVerification.js';
 
 function artifactReadIdentity(
   ref: LocodeArtifactRef,
@@ -203,6 +203,13 @@ export function createLocodeArtifactRuntimeTools(
             taskVerification: {
               supports: (path: string) =>
                 /\.(api|page|mobile|flow|ontology)\.json$|\.md$/i.test(path),
+              intentNormalizer: {
+                id: ontologyIntentNormalizer.id,
+                normalize: (intent, path) =>
+                  /\.ontology\.json$/i.test(path)
+                    ? ontologyIntentNormalizer.normalize(intent)
+                    : intent,
+              },
               async prepare(path, services) {
                 if (/\.ontology\.json$/i.test(path)) {
                   const file = await readWorkspaceDocumentSource(path, services);

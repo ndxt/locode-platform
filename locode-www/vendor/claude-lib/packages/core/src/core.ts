@@ -303,6 +303,7 @@ export { isSkillReferenceUri } from './adapters/contextSource.js';
 export {
   batchReport,
   batchSummary,
+  batchFileIntent,
   persistBatch,
   restoreBatch,
   verifyBatchTargets,

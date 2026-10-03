@@ -1767,6 +1767,7 @@ export class QueryEngine {
       toolCall,
       loopGuard: this.toolLoopGuard,
       tools: this.visibleTools(),
+      verificationTools: this.policyTools(),
       container: this.container,
       agentId: this.agentId,
       runSubagent: (subagentInput) => this.runSubagent(subagentInput),

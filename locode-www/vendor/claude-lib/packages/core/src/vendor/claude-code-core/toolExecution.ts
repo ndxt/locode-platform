@@ -4,7 +4,7 @@ import type { SkillEffort } from '../../protocol/skills.js';
 import type { RuntimeToolCall } from '../../protocol/tools.js';
 import type { RuntimeContainer } from '../../runtime/RuntimeContainer.js';
 import { createRuntimeSkillProvider } from '../../runtime/skills.js';
-import { persistBatch } from '../../runtime/batchProgress.js';
+import { batchFileIntent, persistBatch } from '../../runtime/batchProgress.js';
 import type {
   RuntimeTool,
   ToolExecutionContext,
@@ -26,6 +26,8 @@ import type { ToolLoopGuard } from '../../runtime/toolLoopGuard.js';
 export async function* executeToolCall(input: {
   toolCall: RuntimeToolCall;
   tools: RuntimeTool[];
+  /** Host verification contracts include deferred tools without activating their execution. */
+  verificationTools: RuntimeTool[];
   container: RuntimeContainer;
   agentId?: string;
   runSubagent(input: {
@@ -106,7 +108,7 @@ export async function* executeToolCall(input: {
   const writerOwner =
     trace?.runId ?? stringMetadata(container.metadata, 'runId') ?? `session:${container.sessionId}`;
   const context: ToolExecutionContext = {
-    services: createToolServices(container, trace),
+    services: createToolServices(container, input.verificationTools, trace),
     toolUseId: toolCall.id,
     agentId,
     rootRunId: trace?.rootRunId,
@@ -311,7 +313,11 @@ async function* drainTool(
   }
 }
 
-function createToolServices(container: RuntimeContainer, trace?: AgentTraceContext): ToolServices {
+function createToolServices(
+  container: RuntimeContainer,
+  tools: RuntimeTool[],
+  trace?: AgentTraceContext,
+): ToolServices {
   const skillsProvider = createRuntimeSkillProvider(container.adapters);
   return {
     sessionId: container.sessionId,
@@ -327,6 +333,18 @@ function createToolServices(container: RuntimeContainer, trace?: AgentTraceConte
     webFetch: container.webFetch,
     webFetchClient: container.webFetchClient,
     skillsProvider,
+    readBatchResource: async (path) => {
+      const verifier = tools.find(
+        (tool) =>
+          tool.taskVerification?.targetKind === 'resource' && tool.taskVerification.supports(path),
+      )?.taskVerification;
+      if (!verifier) throw new Error('No host native resource verifier is available.');
+      return await verifier.read(path, {
+        workspace: container.adapters.workspace,
+        currentDirectory: container.currentDirectory,
+        abortSignal: container.abortController.signal,
+      });
+    },
     checkpointFileIntent: async (path, content) => {
       const batch = container.appState.get().batchProgress;
       if (!batch || batch.settled) return;
@@ -336,11 +354,7 @@ function createToolServices(container: RuntimeContainer, trace?: AgentTraceConte
           container.currentDirectory,
         );
         if (resolved !== path) continue;
-        try {
-          item.expected = /\.md$/i.test(path) ? content : JSON.parse(content);
-        } catch {
-          item.expected = content;
-        }
+        item.expected = batchFileIntent(tools, item.path, content);
         item.status = 'in_progress';
         item.reviewed = false;
         if (item.verification?.unavailable) item.blocker = undefined;

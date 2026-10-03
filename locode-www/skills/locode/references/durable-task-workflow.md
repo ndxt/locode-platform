@@ -74,6 +74,18 @@ be discarded; continue independent supported targets and retry verification when
 support. Keep genuine business/access blockers until resolved. A settled registered phase does not
 mean the entire agreed task is complete: reconcile the root plan and register remaining phases.
 
+For one live DB obligation mistakenly represented by an unsaved `.db.json` plus three same-resource
+`locode-db://{draft,metadata,physical}/<resource>/pending` plans, use the root-only
+`TodoWrite.allocateDatabase` contract in `skill://locode-db/references/validation-rules.md` after
+genuine native creation/publication supplies both IDs. Host identity reads and a ledger fingerprint
+CAS atomically replace only these pure planning representations with three canonical layer targets.
+Same proven real targets can merge while preserving frozen intent and historical evidence. The
+workspace aggregate covers all layers, scopes/checks/dependencies remain mandatory, and the audit
+records both representations and actual count changes. Source criteria and their denominator stay
+unchanged. Conflicting identity/intent/checks, ambiguous references, cycles or source checks still
+pointing at old plans reject the operation. Fresh verification remains required; do not create an
+offline file or edit native storage to escape a blocked planning target.
+
 ## Bind dependent evidence
 
 Use `updates.dependencies` to append actual registered upstream target paths, including native
@@ -97,10 +109,10 @@ not change the one-file live commit protocol in `live-mcp-progressive-workflow.m
 
 Use the existing environment-specific persistence channel:
 
-| Result                                                   | Backend persistence and verification                                                                                                                                                                                                                                                           |
-| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Plan, requirements/design notes and supporting documents | Use the Markdown artifact checkpoint below, then independently read the backend document's `source`. A local Write/Read pair or IndexedDB record alone is insufficient. If remote document IO is unavailable, retain the local checkpoint and report synchronization as unresolved.            |
-| APIs, pages and flows                                    | Follow `artifact_validate` → `artifact_diff` → `artifact_stage` → `artifact_commit`, then verify commit identity/revision, file-tree membership and remote `file_read` content.                                                                                                                |
+| Result                                                   | Backend persistence and verification                                                                                                                                                                                                                                                                                                                      |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Plan, requirements/design notes and supporting documents | Use the Markdown artifact checkpoint below, then independently read the backend document's `source`. A local Write/Read pair or IndexedDB record alone is insufficient. If remote document IO is unavailable, retain the local checkpoint and report synchronization as unresolved.                                                                       |
+| APIs, pages and flows                                    | Follow `artifact_validate` → `artifact_diff` → `artifact_stage` → `artifact_commit`, then verify commit identity/revision, file-tree membership and remote `file_read` content.                                                                                                                                                                           |
 | Live table structures                                    | Follow `locode-db`: `db_create_draft_table` or `db_save_draft_table_columns`, then refresh the selected table with `db_read_context`. Read complete `draftColumns` when metadata exists; for `columnsSource: "draft"`, read `columns`. Compare names, types, keys, required/default/reference information. Metadata columns cannot prove the saved draft. |
 
 Inspect available tool schemas rather than inventing a generic document commit or DB verifier.
@@ -110,7 +122,12 @@ Inspect available tool schemas rather than inventing a generic document commit o
 1. Use `file_search` / remote `file_read` to resolve the existing document's actual `fileId`, path
    and `docType`. Read its complete current source and preserve that identity/type when resuming.
    Do not duplicate an existing plan or use an earlier allocated ID instead of the saved identity.
-2. In the embedded editor, Write/Edit queues automatic workspace synchronization. A new Markdown
+2. Before embedded `Edit`, use workspace `Read` with the existing file's exact path in the current
+   run, without `offset` or `limit`, and confirm the complete view is not partial or truncated.
+   Remote `file_read` supplies backend identity/source evidence; it does not populate the host
+   `Edit` read guard. A resumed run must establish that workspace Read again. If the file changed
+   since Read, reread it before editing; preserve the guard rather than bypassing it.
+   In the embedded editor, Write/Edit queues automatic workspace synchronization. A new Markdown
    file receives a host-allocated UUID32 and defaults to `docType:"requirement"`; being a task plan
    does not change that stored type. Resolve the actual first-save identity before dependent writes.
    Do not allocate another ID, force `docType:"plan"` after Write, or add a root ID to Markdown text.
@@ -149,7 +166,9 @@ At every stage boundary:
 3. Update the root plan with those results, completed targets, concerns and next steps; save the
    updated plan to the backend and read it back before declaring the stage complete.
 
-Before editing a plan, read its complete current source without `offset` or `limit`. When prior
+Before editing a plan, read its complete current source without `offset` or `limit`. In the
+embedded editor, establish the current run's workspace `Read` guard as described above, even when
+remote `file_read` has already supplied the complete backend source. When prior
 stage history must be preserved, append the new stage without replacing earlier receipts with
 "see above" or a rewritten summary. Keep the new entry short: identities, revisions/digests,
 results, unresolved checks and the next batch; do not copy full tool responses into the plan.

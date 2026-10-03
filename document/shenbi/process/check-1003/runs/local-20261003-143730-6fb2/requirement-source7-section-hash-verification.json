@@ -1,0 +1,111 @@
+{
+  "kind": "independent_requirement_section_hash_verification",
+  "runId": "local-20261003-143730-6fb2",
+  "recordedAt": "2026-10-03T08:43:31.412Z",
+  "documentId": "fcdaf1fbf5e247d683711fe3d4630467",
+  "contentRevision": "7",
+  "verificationMode": "Persisted result of already completed read-only Java invocation; no rerun",
+  "java": {
+    "versionObserved": "17.0.18",
+    "versionEvidence": "JShell welcome line in successful tool output",
+    "distributionPath": "C:/Program Files/Eclipse Adoptium/jdk-17.0.18.8-hotspot",
+    "executable": "C:/Program Files/Eclipse Adoptium/jdk-17.0.18.8-hotspot/bin/jshell.exe",
+    "classPathSource": "Existing locode-platform-core/target/surefire-reports/*OntologySourceScopeTest.xml java.class.path",
+    "invokedClass": "net.locode.platform.ontology.utils.RequirementSectionHash",
+    "invokedMethod": "hashSection(actualMarkdown, sectionId)",
+    "loadedClassPath": "D:/projects/centit/locode-platform/locode-platform-core/target/classes/net/locode/platform/ontology/utils/RequirementSectionHash.class",
+    "loadedClassSha256": "c80cec475ce414442ab2802b8c42b21edcd1e04954516b9b2b29e7ca25ea8660",
+    "classHashCapturedAt": "2026-10-03T08:43:31.412Z",
+    "nativeInvocation": true,
+    "algorithmReimplemented": false
+  },
+  "sourceReferences": [
+    {
+      "ref": "document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/requirement-source7-section-hash-input.json",
+      "byteLength": 2866,
+      "sha256": "94be494060e0a9bf26fb78d065ce864b5ba2524d7389f4a132a98c50b9e60c29",
+      "lastModifiedAt": "2026-10-03T08:38:19.718Z"
+    },
+    {
+      "ref": "document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/batch-01-machine-source-resume-plan-source-readback-1791015405223-0e383f37-fcdaf1fbf5e247d683711fe3d4630467.source.md",
+      "byteLength": 26063,
+      "sha256": "7f8fb8490e3de4508d6abf5b9dbf90cb2cf4a827e16721814bafeecc8336c729",
+      "lastModifiedAt": "2026-10-03T08:16:45.292Z"
+    },
+    {
+      "ref": "D:/projects/centit/locode-platform/locode-platform-core/target/classes/net/locode/platform/ontology/utils/RequirementSectionHash.class",
+      "byteLength": 3140,
+      "sha256": "c80cec475ce414442ab2802b8c42b21edcd1e04954516b9b2b29e7ca25ea8660",
+      "lastModifiedAt": "2026-10-03T08:33:42.842Z"
+    },
+    {
+      "ref": "locode-platform-core/src/main/java/net/locode/platform/ontology/utils/RequirementSectionHash.java",
+      "byteLength": 3802,
+      "sha256": "139047c8ba777b7324c14c883bfb227b6e291a48397137ff22e09ddb68d66adf",
+      "lastModifiedAt": "2026-09-14T01:15:04.152Z"
+    }
+  ],
+  "result": {
+    "rowCount": 13,
+    "matched": 13,
+    "failed": 0,
+    "matchingRowIndexes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12
+    ],
+    "sections": "One document title plus twelve numbered headings",
+    "exactSourceByteLength": 26063,
+    "exactSourceSha256": "7f8fb8490e3de4508d6abf5b9dbf90cb2cf4a827e16721814bafeecc8336c729",
+    "sourceSha256MatchesInput": true,
+    "allNativeSectionMd5MatchInput": true,
+    "businessMappingsProvided": false,
+    "verdict": "passed",
+    "verdictScope": "Faithfulness of independent section-hash input to native Java hash over exact source7; no element mapping or business acceptance"
+  },
+  "hashContracts": {
+    "sourceSha256": "SHA-256 over complete exact saved source bytes;64hex",
+    "normalizedBodyMd5": "Native section lookup and body to next arbitrary-level heading; remove @req anchors, NFC, default Java ASCII whitespace compression, String.trim, UTF-8 MD5;32hex",
+    "noHashLayerConflation": true
+  },
+  "executionEvidence": {
+    "successfulTool": "functions.exec -> exec_command",
+    "successfulChunkId": "21a807",
+    "javaProcessExitCode": 0,
+    "execCommandWallTimeSeconds": 4.1949248,
+    "functionsExecReportedWallTimeSeconds": 4.9,
+    "executionStartedAt": null,
+    "executionEndedAt": null,
+    "timestampNote": "The observed tool result supplies elapsed wall time but no start/end timestamp; neither timestamp is inferred from the later evidence-record time.",
+    "logStatus": "tool-output-only(no persisted log)",
+    "persistedLogPath": null,
+    "observedSummaryLines": [
+      "AUDIT_SOURCE_SHA256_MATCH=true actual=7f8fb8490e3de4508d6abf5b9dbf90cb2cf4a827e16721814bafeecc8336c729",
+      "AUDIT_ROWS=13 FAILURES=0 mappings=false"
+    ],
+    "rowOutputSummary": "Successful tool output contained13 AUDIT_ROW lines, each match=true and nativeMd5 equal to the input row.",
+    "priorLaunchAttempt": {
+      "chunkId": "250863",
+      "exitCode": 1,
+      "reason": "PowerShell native argument parsing of unquoted -J-Dfile.encoding=UTF-8; Java section verification did not run in that attempt."
+    }
+  },
+  "reviewerActions": {
+    "sectionHashReruns": 0,
+    "httpRequests": 0,
+    "businessWrites": 0,
+    "sourceOrInputEdits": 0,
+    "manifestEdits": 0,
+    "createdArtifact": "requirement-source7-section-hash-verification.json"
+  }
+}
