@@ -422,3 +422,36 @@ and independent readback remain required. Read-only publication previews do not 
 Database writes require explicit `resourceId` for multi-resource applications. A canvas node ID, a draft table ID and a metadata table ID are independent. Reverse engineering (`mcp__locode_db__sync_metadata`) updates metadata and its formal baseline without creating or replacing draft bodies. `mcp__locode_db__revert_table` previews and restores a draft from the full baseline; execute with the returned fingerprint and write authorization. Missing baselines and new draft-only tables are skipped.
 
 Publication previews include SQL, metadata before/after and a fingerprint; `mcp__locode_db__publish_table` requires that fingerprint and separate publish confirmation. Unknown DDL results must not be replayed automatically. Successful writes with failed context refresh return a warning; retry the read. Design files use explicit docId and V2 per-table database references; file save/delete does not publish or delete shared tables. Deploy the platform baseline migration and backend before updating these clients. No npm release is implied by this source change.
+
+### Authored flow save projection
+
+The shared schema projection derives only missing redundant identities: root name/flowName,
+id/flowCode, current node kind/type/nodeType/routerType/optType/default label and missing node
+name/code, transition renderer type, and an explicitly supplied layout direction. It never
+generates layout provenance or business defaults. A conflicting supplied identity is rejected
+with its JSON pointer before any draft write. Custom node labels use the current editorLabel presentation field; edge label is retained in
+the native JSON. A field the current transport cannot preserve is retained in author intent
+and rejected with its pointer before saving, rather than dropped to make readback match. Open attrs and declared groups/stages/roles/organizes/variables
+remain in flowJsonDesc even when layout is absent. Null, blank, false and zero are supplied values.
+
+Root name is the business name authority. Explicit editor rename updates name and attrs.flowName
+together. Workflow files authored by an Agent still supply their actual module; direct writers
+may bind an omitted attrs.moduleId from an already resolved actual owner. A supplied different
+module or flow ID is rejected. Unknown attrs stay in flowJsonDesc.attrs, rather than overriding
+protected FlowInfo metadata.
+
+Both codecs keep the existing formal optParam business wrappers. Current draft-only
+editorOptParam preserves a supplied object, null, empty binding or formatted JSON text;
+its value is never the business authority. Readback restores it only if the formal optParam
+equals its current wrapper semantics; independent business mutations fail at the parameter
+pointer. Native definitions without this provenance read their formal optParam normally.
+Current editorTransId records a transition's authored handle identity so published ID remapping
+can rebind generated handles without rewriting custom handles or dropping custom ports.
+These are current presentation fields inside flowJsonDesc, not resource aliases or duplicate
+business parameters. Publishing changes IDs inside the same JSON while retaining other fields;
+operational node/transition tables do not expose presentation provenance.
+
+The host prepares expected content from authored workspace source through the same pure
+projection. Actual content comes from an independent native read and codec. No backend
+roundtrip supplies frozen expected content, and no readback difference is mirrored into intent.
+The standalone validator consumes generated workflow-flow-intent.mjs from this same source.

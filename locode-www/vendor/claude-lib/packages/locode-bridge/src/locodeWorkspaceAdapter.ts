@@ -386,8 +386,8 @@ export function createLocodeWorkspaceAdapter({
           isFile: file.exists,
           isDirectory: false,
           size: file.exists ? byteLength(file.content) : 0,
-          mtimeMs: file.mtimeMs,
-          version: file.version,
+          ...(file.mtimeMs !== undefined ? { mtimeMs: file.mtimeMs } : {}),
+          ...(file.version !== undefined ? { version: file.version } : {}),
         };
       }
       if (node) {

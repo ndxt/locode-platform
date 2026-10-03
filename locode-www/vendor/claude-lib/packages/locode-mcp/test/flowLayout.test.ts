@@ -197,7 +197,7 @@ test('new topology explicitly requests full rearrangement and reports changes wi
     result.quality.issues.filter((issue) => issue.severity === 'error'),
     [],
   );
-  assert.deepEqual(result.document.attrs, source.attrs);
+  assert.deepEqual(result.document.attrs, { ...source.attrs, layoutDirection: 'vertical' });
   assert.deepEqual(
     result.document.edges.map((edge) => edge.id),
     source.edges.map((edge) => edge.id),
@@ -412,7 +412,7 @@ test('context validation and staging gate new geometry but preserve existing dra
   assert.equal(JSON.stringify(invalid), before);
 });
 
-test('backend transition layout and legacy ports survive ID remapping without carrying old IDs', () => {
+test('backend transition layout and custom ports survive ID remapping without fabricating handles', () => {
   const source = document();
   const explicit = {
     ...source,
@@ -440,7 +440,7 @@ test('backend transition layout and legacy ports survive ID remapping without ca
   assert.ok(isRecord(legacyPort));
   assert.deepEqual(result.layout, source.layout);
   assert.deepEqual(edge.layout, source.edges[0]!.layout);
-  assert.equal(edge.sourceHandle, 'source:published-edge');
+  assert.equal(Object.hasOwn(edge, 'sourceHandle'), false);
   assert.equal(legacyPort.id, 'legacy-port');
   assert.deepEqual(result.attrs?.flowDesc, source.attrs.flowDesc);
 });
@@ -590,7 +590,12 @@ test('frozen create payload is geometrically checked while completed receipt rep
       {
         kind: 'upsert',
         fileType: 'flow',
-        draft: { flowCode: 'flow1', flowJsonDesc: flowDocumentToBackendFormat(invalid) },
+        draft: {
+          flowCode: 'flow1',
+          flowName: invalid.name,
+          moduleId: 'business',
+          flowJsonDesc: flowDocumentToBackendFormat(invalid),
+        },
       },
     ],
   };

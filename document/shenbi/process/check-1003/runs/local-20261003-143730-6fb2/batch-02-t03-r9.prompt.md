@@ -1,0 +1,7 @@
+同原 SID session_807780bc-3751-4960-8a42-c8124ebbd9c6、run local-20261003-143730-6fb2、app SC6FB2、原生 batch b01-r2。仅处理 T03 /workspace/T03_领用申请保存.api.json，fileId db031ed8887b4fbe08b7d6b6d2611739，module TUU-VzJYL-_uUWQzXXau7A。保持15目标/12要求/41子项/7API/4页及需求源v7。本次只保存原 node_validate 文本守卫修正并 checkpoint，完整T03仍未完成。
+这是新有界批次；R8实际在首请求被底层client_abort，未执行任何host工具，上层终态/usage仍不可用，不补写历史、不重放旧请求。通用清理归属修复经独立测试/重新部署后才派本批，实际R8取消原因仍未知。
+先发现当前 file_read、validate/static/diff/stage/commit、TodoWrite schema（不传count）。file_read精确原对象；另workspace Read本run读取全文建立Edit guard。TodoWrite inspect读取完整T03和冻结意图，但本批不reviseChecks、不改其它target、不手填completed/globalComplete。已知当前rev66、42检查/7历史修订仅为历史，fresh实际为准。
+只修现有 node_validate：itemName/purpose原JSON值必须是string，不能经String转换接受number/boolean/object/array；原始字符串的maxLength128/1024遵循canonical/AJV Unicode字符计数，不能用trim后长度替代原长。合法string仍trim；缺失/null/空串/空白拒绝。保留quantity仅正整数JSON number、六服务端key即使null拒绝、explicit id本人draft修改和完整expectedDraft三旧值原子比较/精确一行效果。不要扩schema或给nested expectedDraft添加新上限；不改SQL、图边、其它脚本、ID及其它API/flow/page。
+Read→Edit→validate/static/diff→fresh stage审阅后首次commit→同ID回读。若当前合同auto-save或diff无变化，以实际回执记录，不为保存造编辑。未知commit只查询原stage/receipt，不重发。保存层与stage提交层分开记。不得执行SQL、业务HTTP/fake/发布/实例；不得新ID、Move、复制。
+原五条branch/rows ledger目的错误仍待后续专批修正，本批保留所有checks/revisions/failed原样；不要用actual镜像expected或删检查来消除红项。T03未完成/原concern保留；保存稳定后由独立grader执行新的受影响Graal/schema边界，历史82/旧12测试不等于当前通过。
+最多12普通完成请求/8分钟，10请求或6分钟开始收束；同类错误一次定向修复仍失败则停止该依赖。执行TodoWrite checkpoint(reason<200字符)保留未完成T03、此次真实保存版本/回执和下一步，不接其它工作。

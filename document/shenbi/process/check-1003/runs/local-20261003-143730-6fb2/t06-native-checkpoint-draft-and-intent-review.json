@@ -1,0 +1,204 @@
+{
+  "kind": "genuine_T06_checkpoint_saved_draft_and_independent_semantic_review",
+  "runId": "local-20261003-143730-6fb2",
+  "batchId": "B02-T06",
+  "recordedAt": "2026-10-03T19:48:39.045Z",
+  "result": "native-draft-saved-readback-passed-static-business-guard-failed-business-runtime-unverified",
+  "nativeTerminal": {
+    "name": "agent.run.completed",
+    "at": "2026-10-03T19:30:47.096Z",
+    "source": "core.runtime",
+    "sourceSequence": 767,
+    "stopReason": "batch_checkpoint"
+  },
+  "nativeLifecycle": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T06-private-terminal-lifecycle-proof-20261004.json",
+    "sha256": "91fbb9a25f49b475dd392d58f7fe187e0dd28118483ed53ba060be153300115f"
+  },
+  "persistentNative": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t06-persistent-native-terminal-20261004-01.json",
+    "sha256": "6bc387716302c1f9313cc836f3ab7b9a17afc698ad08d2f85a24905c2b771cb8"
+  },
+  "rootClosure": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t06-root-true-terminal-idle-closure-20261004-01.json",
+    "sha256": "fd03ae8f5fb803b54e05552c0dee0ceafd4c22c2fd6300c0c0c5af4e451e6e78"
+  },
+  "fullNativeReadback": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t06-api-readback-preparation-20261004-01/execution-20261004-01/proof.json",
+    "sha256": "1a1ef3226b9f9b605c6dbba7659ab076feb257b98794ca6f333847977128f34c"
+  },
+  "independentReadbackReview": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t06-api-readback-preparation-20261004-01/independent-readback-review-20261004-02.json",
+    "sha256": "f6db2d816a0855b85aa960df49bbe7d360025f684e1301f405d8f5e37941cda0"
+  },
+  "independentIntentReview": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t06-source-intent-ledger-semantic-independent-review-20261004-01.json",
+    "sha256": "ee15ee90b46ed006c57ad4ac7ba199a76890e49a9ce921199ef2e621a9b741d7"
+  },
+  "actualIdentity": {
+    "nativeId": "94b84e417d5f",
+    "fileId": "94b84e417d5f",
+    "fileType": "api",
+    "moduleId": "TUU-VzJYL-_uUWQzXXau7A",
+    "contentRevision": "104",
+    "projectRevision": "116",
+    "generation": "0"
+  },
+  "draftDigest": "aa4dbeb1c47023b6a043b096884e821f25f43f716a32b0357cf98d4dbdff8aff",
+  "firstCommit": {
+    "callId": "call_deef8ecb5fba40e88e7ecab4",
+    "stageId": "locode-stage-mussdy4f-a2e2e3f0b3b678",
+    "revision": "104",
+    "projectRevision": "116",
+    "generation": "0",
+    "replayed": false,
+    "published": false
+  },
+  "checkpoint": {
+    "callId": "call_2f3c41e59cd14ab9bd6cf6b3",
+    "reason": "T06完成：新ID 94b84e417d5f，B会话守卫+pending+flow-query/task-list双验证，11字段+approval；validate/static过，commit rev104/proj116，四标志全过（saved/valid/checksPassed/readback matched）。未发布；T10发布/C03/20例/真实受派运行待后继。"
+  },
+  "nativeLedger": {
+    "status": "completed",
+    "reviewed": true,
+    "checks": 18,
+    "verification": {
+      "checkedAt": 1791055834397,
+      "checksPassed": true,
+      "details": [],
+      "fingerprint": "f91e4fd7b5837dbb53ae74da258e39966b080f8494145976f5f132b7ea13fd3c",
+      "identity": {
+        "fileId": "94b84e417d5f",
+        "fileType": "api",
+        "moduleId": "TUU-VzJYL-_uUWQzXXau7A"
+      },
+      "readback": "matched",
+      "requirements": {},
+      "saved": true,
+      "valid": true
+    },
+    "expectedSource": "genuine author intent independently reviewed; no actual mirror",
+    "other17LedgerExact": true
+  },
+  "staticBusinessGuard": {
+    "result": "failed",
+    "summary": "unverified_with_static_semantic_failures",
+    "findings": [
+      {
+        "id": "T06-SELF-GUARD",
+        "requirement": "R07-02",
+        "layer": "static source",
+        "result": "failed",
+        "pointer": "/nodes/1/config/scriptText;/nodes/3/config/scriptText;/nodes/6/config/scriptText",
+        "evidence": "Session restricted to B, but no comparison of actual row.applicantId with trusted current session user. A valid self-approval fixture with applicantId=B and task=B is not explicitly rejected by this implementation.",
+        "runtime": "unverified; no HTTP or fixture execution in this review"
+      },
+      {
+        "id": "T06-BUSINESS-FLOW-TUPLE",
+        "requirement": "R07-02",
+        "layer": "static source",
+        "result": "failed",
+        "pointer": "/nodes/6/config/scriptText",
+        "evidence": "flowOk compares only rec.flowCode and rec.flowInstId with constant flowCode and row.flowInstId. FlowInstance.flowOptId exists but is never compared with actual business row.id; c.id is produced by node_check but not consumed for this cross-binding decision.",
+        "runtime": "unverified; not claiming observed data leak or successful wrong-binding request"
+      },
+      {
+        "id": "T06-ACTUAL-NODE-TUPLE",
+        "requirement": "R07-02",
+        "layer": "static source",
+        "result": "failed",
+        "pointer": "/nodes/6/config/scriptText",
+        "evidence": "taskOk compares only flowInstId/userCode and speculative taskState. No returned task.nodeInstId/task.nodeCode or real node-query identity is checked; output approval.nodeCode is constant APPROVE_B. Current draft tag is not published native/runtime identity.",
+        "runtime": "unverified"
+      },
+      {
+        "id": "T06-TASK-STATE-FIELD",
+        "requirement": "R07-02",
+        "layer": "source contract",
+        "result": "failed",
+        "pointer": "/nodes/6/config/scriptText",
+        "evidence": "Current UserTask DTO has instState/nodeCode/nodeInstId/flowCode/flowVersion/userCode/taskAssigned, no taskState. Missing t.taskState becomes empty string and passes !==F. TaskList all routes to real pending task query; this finding does not prove completed-task leakage.",
+        "runtime": "unverified; implicit DAO active filtering is not erased by this finding"
+      },
+      {
+        "id": "T06-TRUSTED-SESSION-READ",
+        "requirement": "R05-03",
+        "layer": "authored static intent",
+        "result": "passed_static_only",
+        "pointer": "/nodes/1/config/scriptText",
+        "evidence": "Real session dataset precedes SQL read, configured B required; no client userCode accepted. Actual Java UserInfo/map bridge and A/B/U requests were not executed.",
+        "runtime": "unverified"
+      },
+      {
+        "id": "T06-EXISTENCE-PENDING-FLOW-NONNULL",
+        "requirement": "R05-03/R07-02",
+        "layer": "authored static intent",
+        "result": "passed_static_only",
+        "pointer": "/nodes/3/config/scriptText",
+        "evidence": "No row/id, non-pending or missing flowInstId is rejected. SQL firstRowAsObject has no dataset for empty rows per actual QuerySqlOperation source.",
+        "runtime": "unverified"
+      },
+      {
+        "id": "T06-TERMINAL-READ-SCOPE",
+        "requirement": "R05-03/R09-04",
+        "layer": "consumer policy",
+        "result": "unverified",
+        "pointer": "/nodes/3/config/scriptText;/extProps/responses/0",
+        "evidence": "Only pending accepted. T14 not created, completed/handled detail consumption not proven; do not add a blanket new terminal403 requirement or claim this alone violates frozen requirements."
+      },
+      {
+        "id": "T06-ROW-AND-CANONICAL-TYPES",
+        "requirement": "R08-01/R08-03",
+        "layer": "authored metadata",
+        "result": "unverified_runtime",
+        "pointer": "/nodes/7/config/scriptText;/extProps/responses/0/schema",
+        "evidence": "11 real business fields plus approval transport object; approval is not a new persistent business field. id string/quantity Number/null/date pattern declared. No DB query/response/Java array bridge was executed. Request id regex permits all digits including zero and has no proven BIGINT precision/range boundary before toNumber."
+      },
+      {
+        "id": "T06-FAKE-CONTRACT",
+        "requirement": "R08-04",
+        "layer": "runtime fake",
+        "result": "unverified",
+        "pointer": "/meta/fakeData",
+        "evidence": "Actual author meta.fakeData is null; no original fake call or zero-write snapshot in this batch. Static ok/findings[] does not establish fake payload conformance."
+      }
+    ],
+    "scope": "Independent static source review only; all native runtime/business cases remain unverified"
+  },
+  "procedureBoundary": {
+    "explicitSkill": "No explicit Skill or skill_read call in captured R6 run. ToolSearch activation only exposes callable definitions; actual prior/auto skill activation cannot be inferred or rejected from absence of explicit call. Current successful validator does not prove current dependency sourcing.",
+    "dependentBodyRead": "Only own T06 full file_read; no actual T10/T03/T04/T05/ontology/DB dependency body read in captured tool calls. Root prompt contained fixed actual references; file_search target discovery does not establish all dependency bodies were read.",
+    "finalInspect": true
+  },
+  "budget": {
+    "completedLimit": 20,
+    "completedActual": 21,
+    "excess": 1,
+    "result": "failed",
+    "nativeCheckpointObserved": true,
+    "observerStopRequested": false,
+    "failureReview": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t06-single-native-model-failure-review-20261004-01.json",
+      "sha256": "8c8491b6a45bb075825ce6d7ace55f4605ab7c3646e8ab517e286eff52d8b48b"
+    }
+  },
+  "cost36": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary36-T06-private-20261004.json",
+    "sha256": "33139610171de3c96b51881c68c432199025b7ece0ffd903d84db8641d0a0f3a"
+  },
+  "costProof": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T06-private-cost36-proof-20261004.json",
+    "sha256": "4616fa637f32aa23692677293e5e8cc645fa9fcff103a95c4a151b44df8d6719"
+  },
+  "sourceVersion": {
+    "path": "D:/projects/centit/locode-platform/document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/source-version.json",
+    "sha256": "e2107844837c0de652dd9547f7040ebe6279427c90c1a504268fe2fc1af911bc"
+  },
+  "publicationResult": "unverified",
+  "publicationObserved": "unpublished",
+  "apiRuntimeResult": "unverified",
+  "businessAcceptance": "unverified",
+  "fullyPassedTargets": 0,
+  "boundary": "Eighteen registered checks and native completed/matched flags do not establish flowOptId/business-PK/nodeInstId/definition-node/current-task-state/own-row authorization correctness. Static failures are retained independently of saved readback.",
+  "nextStep": "Retain any independently identified static guard failure; do not publish or run business/flow instances. Other API/page targets may be drafted under their own registered batch."
+}

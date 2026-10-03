@@ -107,7 +107,7 @@ describe('flow group compile helpers', () => {
         expect.objectContaining({ id: 'edge-entry-b', startNodeId: 'after', endNodeId: 'entry' }),
       ]),
     );
-    expect(compiled.edges.every((edge) => !edge.targetHandle)).toBe(true);
+    expect(compiled.edges.map((edge) => edge.targetHandle)).toEqual(['group-entry', 'group-entry']);
   });
 
   it('rewrites each group exit edge to its mapped internal exit node', () => {

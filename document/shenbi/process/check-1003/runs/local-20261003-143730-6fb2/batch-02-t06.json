@@ -1,0 +1,93 @@
+{
+  "runId": "local-20261003-143730-6fb2",
+  "batchId": "B02-T06",
+  "actualAgentSessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+  "mainTargetIds": [
+    "T06"
+  ],
+  "allowedWriteTargets": [
+    "Only genuine ShenBi authors one approval-detail API draft at original T06 path in evaluation module, discovers one real API ID if no saved identity, preserves prospective intent",
+    "Validate/static/diff/fresh stage/first commit/readback/source-derived checks/verify/final inspect/checkpoint only; published-node/page/runtime dependencies remain unverified"
+  ],
+  "status": "native-checkpoint-completed-draft-saved-static-guard-failed-business-unverified",
+  "maxCompletedModelRequests": 20,
+  "maxWallMinutes": 12,
+  "observerEarlyStopAtCompleted": 18,
+  "observerEarlyStopWallMinutes": 10,
+  "budgetIsRuntimeHardLimit": false,
+  "businessAndWorkflowRuntimeWritesAllowed": false,
+  "publicationAllowed": false,
+  "promptRef": "batch-02-t06.prompt.md",
+  "promptSha256": "b7e513f099ae3b912811724750c0ef414017421472793d2c92f285ba6b73ec97",
+  "promptChars": 6728,
+  "traceIds": [
+    "trace_4ed80c5e-089c-43cb-8e58-c6f3829e50ce"
+  ],
+  "sourceCommit": "ed248fa5b772236b43c11ee97e2895814d934a3c",
+  "sourceDigestAtRegistration": "7e5d8398f23fd2db00e8475770b49bacc539967f57183dddf34df89bd552aec6",
+  "registeredAt": "2026-10-03T19:25:46.530Z",
+  "interventionId": "I73",
+  "priorNativeIdleTrace": "trace_113c3f42-6285-456c-8579-03568bfed37f",
+  "businessAcceptance": "unverified",
+  "requiredProofs": [
+    {
+      "path": "D:/projects/centit/locode-platform/document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/source-version.json",
+      "sha256": "e2107844837c0de652dd9547f7040ebe6279427c90c1a504268fe2fc1af911bc"
+    },
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t06-predispatch-source-ui-idle-20261004-01.json",
+      "sha256": "acb4be634c5f67f84dedf964420116e79d66decf444481bf519c270b6f664bfe"
+    },
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t10-r3-readback-preparation-20261004-01/execution-20261004-01/proof.json",
+      "sha256": "7be392b295738afb8c2daa86eb84830e809e888a362b71ff24a6b52c2010835e"
+    },
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t10-r3-readback-preparation-20261004-01/independent-readback-review-20261004-01.json",
+      "sha256": "6dd1acf378c89b5fd2dac47717bb98a69991a17e659454feceae60f2d0e463a7"
+    },
+    {
+      "path": "D:/projects/centit/locode-platform/document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/t10-r3-native-checkpoint-draft-and-intent-review.json",
+      "sha256": "c2e642e0b7e6705ae9cae22be46526723ad1a5ebcc1ec0e6fa0dc7429202fe4d"
+    },
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t10-r3-persistent-native-terminal-20261004-01.json",
+      "sha256": "406e6b5e84cfde9ac391395a93a0fa236e4d02bd128d686383382c5be06ec509"
+    },
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t14-uncreated-dependency-for-t06-20261004-01.json",
+      "sha256": "726f5e7b547746fca3acade7c80a3c81124448b1749384da5c19626ad82df7ee"
+    },
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t06-approval-detail-private-prompt-scope-review-20261004-01.json",
+      "sha256": "2003d6c972ea3d6a815bf862eb22d9537210d9b0f5bbc11a058918b3ac506585"
+    },
+    {
+      "path": "D:/projects/centit/locode-platform/document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/cost-summary.json",
+      "sha256": "22d9a625682140a992067e9b246366b06d8376eeb2af556108cd43b169673c1b"
+    }
+  ],
+  "action": "Genuine ShenBi generates T06 readonly approval-detail draft from frozen requirements and real same-ID T10 saved draft; resolves supported current flow/node/assignee/business guard contracts, preserves unpublished identity/page dependencies, no business/runtime/fake/SQL/publication.",
+  "actualAgentRunId": "run_38473782-b9db-4f06-b16c-f494f4faa886",
+  "startedAt": "2026-10-03T19:26:00.994Z",
+  "sourceDigestAtDispatch": "7e5d8398f23fd2db00e8475770b49bacc539967f57183dddf34df89bd552aec6",
+  "sourceVersionRef": "source-version.json",
+  "sourceChangesFrozenBeforeDispatch": {
+    "offlineC01": "platform-c01-equivalent-date-repair.json",
+    "genericSQL": "platform-sql-query-guidance-repair-v2.json",
+    "genericSQLCommitted": true
+  },
+  "sourceOrSkillsChangesDuringNativeRunAllowed": false,
+  "endedAt": "2026-10-03T19:30:47.096Z",
+  "nativeTerminal": "agent.run.completed",
+  "stopReason": "batch_checkpoint",
+  "batchCheckpointObserved": true,
+  "terminalEvidenceRef": "t06-native-checkpoint-draft-and-intent-review.json",
+  "terminalEvidenceSha256": "417e4f02d2a7ea78bbc1c9d7af0162edef3c15dab595705dee76104659ffbaa3",
+  "ordinaryModelTerminalOpen": 0,
+  "hostPermissionWriterOpen": 0,
+  "observerStopRequested": false,
+  "observerBudgetResult": "failed",
+  "completedBudgetOverrun": 1,
+  "nextStep": "Retain any independently identified static guard failure; do not publish or run business/flow instances. Other API/page targets may be drafted under their own registered batch."
+}

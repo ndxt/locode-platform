@@ -114,8 +114,6 @@ export function compileFlowGroupsForPersist(document: FlowDocumentSchema): FlowD
       ...edge,
       startNodeId: sourceGroup && sourceExit?.nodeId ? sourceExit.nodeId : edge.startNodeId,
       endNodeId: targetGroup?.entryNodeId ? targetGroup.entryNodeId : edge.endNodeId,
-      sourceHandle: undefined,
-      targetHandle: undefined,
     } satisfies FlowDocumentEdge;
   });
 

@@ -87,7 +87,13 @@ import {
   getFlowSaveBlockReason,
   type FlowDocumentSchema,
 } from '@shenbi/editor-plugin-workflow';
-import { validatePageStaticDocument, type PageSchema } from '@shenbi/schema';
+import {
+  assertWorkflowFlowSaveIntent,
+  bindWorkflowFlowSaveIntent,
+  rekeyWorkflowFlowIntent,
+  validatePageStaticDocument,
+  type PageSchema,
+} from '@shenbi/schema';
 import { LocodeApiClient, LocodeApiError } from './client';
 import { isLocodeDatabaseSnapshotFileName } from './database-draft-bindings';
 import { draftDigest, draftDigestMigration, normalizeDraftDigest } from './draft-digest';
@@ -5858,7 +5864,21 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     ) {
       await this.readFile(projectId, nodeId);
     }
+    let renamedFlowContent: Record<string, unknown> | undefined;
+    if (original?.type === 'file' && original.fileType === 'flow') {
+      const source = assertWorkflowFlowSaveIntent(await this.baseVfs.readFile(projectId, nodeId));
+      renamedFlowContent = rekeyWorkflowFlowIntent(source, {
+        id: String(source.id),
+        name: newName,
+      });
+      const moduleId = (renamedFlowContent.attrs as Record<string, unknown>).moduleId;
+      if (typeof moduleId !== 'string' || !moduleId.trim())
+        throw new Error(
+          'FLOW_MODULE_REQUIRED /attrs/moduleId: Autosave requires the actual business owner before rename.',
+        );
+    }
     const renamedNode = await this.baseVfs.rename(projectId, nodeId, newName, { trackSync: true });
+    if (renamedFlowContent) await this.baseVfs.writeFile(projectId, nodeId, renamedFlowContent);
     if (isLocalOnlyNode(renamedNode)) {
       return renamedNode;
     }
@@ -7392,17 +7412,21 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         lastUpdateTime: now,
       } satisfies OptApiDraftPayload;
     } else {
-      const flowDocument = isFlowDocument(content) ? content : undefined;
+      const flowDocument = bindWorkflowFlowSaveIntent(content, {
+        id: remoteId,
+      }) as unknown as FlowDocumentSchema;
+      if (typeof flowDocument.attrs.moduleId !== 'string' || !flowDocument.attrs.moduleId.trim())
+        throw new Error(
+          'FLOW_MODULE_REQUIRED /attrs/moduleId: Autosave requires the actual business owner.',
+        );
       draft = {
+        ...stripUndefined(extractFlowAttrs(flowDocument) as Record<string, unknown>),
         flowCode: remoteId,
-        flowName: getNodeName(node, content),
+        flowName: flowDocument.name,
         applicationId: this.options.applicationId,
         moduleId: String(flowDocument?.attrs?.moduleId ?? ''),
         ...(topUnit ? { topUnit } : {}),
-        ...(flowDocument ? { flowJsonDesc: flowDocumentToBackendFormat(flowDocument) } : {}),
-        ...(flowDocument
-          ? stripUndefined(extractFlowAttrs(flowDocument) as Record<string, unknown>)
-          : {}),
+        flowJsonDesc: flowDocumentToBackendFormat(flowDocument),
         ...(hasRemoteDraft(existingLink)
           ? {}
           : {

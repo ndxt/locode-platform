@@ -1,0 +1,231 @@
+{
+  "kind": "genuine_T07_R2_checkpoint_committed_draft_intent_and_bounded_source_review",
+  "recordedAt": "2026-10-03T21:30:17.763Z",
+  "runId": "local-20261003-143730-6fb2",
+  "batchId": "B03-T07-R2",
+  "result": "saved-readback-and-native-intent-gate-passed-source-order-repaired-business-atomicity-runtime-unverified-final-inspect-omitted",
+  "nativeTerminal": {
+    "name": "agent.run.completed",
+    "at": "2026-10-03T21:11:50.297Z",
+    "source": "core.runtime",
+    "sourceSequence": 1371,
+    "stopReason": "batch_checkpoint"
+  },
+  "nativeLifecycle": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T07-R2-private-terminal-lifecycle-proof-20261004.json",
+    "sha256": "f3fd120238f7ce33c45f9bd316bec5a32c6817f05f1568ebcf332c35779f48c8"
+  },
+  "persistentNative": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t07-r2-persistent-native-terminal-20261004-01.json",
+    "sha256": "07bdd1d20eb56dba1b127500c8d3f18dd46f14c8d22aa465caee5ce2f4b4c0de"
+  },
+  "rootClosure": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t07-r2-root-true-terminal-idle-closure-20261004-01.json",
+    "sha256": "24c91f2f8f390b3ac3620108524014645ea904635bbe8a7acdbfadf7b75ad696"
+  },
+  "readback": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t07-r2-api-readback-preparation-20261004-01/execution-20261004-01/proof.json",
+    "sha256": "faf437b8db08cdae86c7782c4453c06e62e022e56aeb4c34ba6813d14b62dee0"
+  },
+  "independentReadback": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t07-r2-full-native-readback-independent-review-20261004-01.json",
+    "sha256": "52a4bab6ca54503ca0c630a65b6185973f05d47458e2f54b083b62db2542e914"
+  },
+  "sourceIntentReview": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t07-r2-source-intent-ledger-independent-review-20261004-01.json",
+    "sha256": "74a33a473f1aba6d93da292eddddaf1d70d2c2df25063c65b32ab7a4cf02a29a"
+  },
+  "identity": {
+    "nativeId": "50c657d3c412",
+    "revision": "119",
+    "projectRevision": "131",
+    "generation": "0",
+    "moduleId": "TUU-VzJYL-_uUWQzXXau7A"
+  },
+  "draftDigest": "e267b64f6fd72ec1e9eda1d52e0de72ab4e313cb668bf257071a916ebc24a10b",
+  "draftDigestScope": "native publication-status draftDigest",
+  "fullDTOCanonicalSHA256": "203f1f2d040fbaf737a178f65ef4296a1b1d1384af39e2af92d6abc3f9a97377",
+  "actualSaveChain": {
+    "validate": true,
+    "staticTest": true,
+    "diff": true,
+    "stageId": "locode-stage-musvyxoh-a35087f601aa6",
+    "firstCommitActual": true,
+    "replayed": false,
+    "published": false,
+    "commitRevision": "119",
+    "postCommitNativeFullFileRead": true,
+    "authoredFrozenNativeFullReadExact": true,
+    "integratedVerify": true,
+    "finalInspectObserved": false
+  },
+  "nativeLedger": {
+    "status": "completed",
+    "reviewed": true,
+    "checks": 20,
+    "checkRevisionHistoryCount": 15,
+    "verification": {
+      "checkedAt": 1791061902322,
+      "checksPassed": true,
+      "details": [],
+      "fingerprint": "a3923cd28ca4ac1a9e15d297ce6d50ff7e6a64a14f40a9ac7beadefe9346c670",
+      "identity": {
+        "fileId": "50c657d3c412",
+        "fileType": "api",
+        "moduleId": "TUU-VzJYL-_uUWQzXXau7A"
+      },
+      "readback": "matched",
+      "requirements": {},
+      "saved": true,
+      "valid": true
+    },
+    "currentExpectedCanonicalSHA256": "519b732c05421c382c20aabe8fe3cfaad0d117e77bb772da804e755a02b192c7",
+    "original14PurposesRetained": true,
+    "other17ExpectedChecksHistoryPreserved": true
+  },
+  "checkRepairAudit": {
+    "initialVerify": {
+      "toolCallId": "call_d4d33670deec462a896d0abd",
+      "checksPassed": false,
+      "knownFromActualIntermediateInspect": true,
+      "actualDetails": [
+        "Acceptance check failed at /nodes/3/config/runSql",
+        "Acceptance check failed at /nodes/5/kind",
+        "Acceptance check failed at /nodes/5/config/flowCode",
+        "Acceptance check failed at /nodes/6/config/scriptText",
+        "Acceptance check failed at /nodes/6/config/runSql",
+        "Acceptance check failed at /edges/5/sourceHandle",
+        "Acceptance check failed at /nodes/4/kind",
+        "Acceptance check failed at /nodes/4/config/scriptText",
+        "Acceptance check failed at /nodes/6/config/scriptText",
+        "Acceptance check failed at /nodes/7/config/runSql",
+        "Acceptance check failed at /nodes/5/config/flowOptTag/value",
+        "Acceptance check failed at /nodes/4/config/scriptText"
+      ],
+      "verification": {
+        "checkedAt": 1791061875614,
+        "checksPassed": false,
+        "details": [
+          "Acceptance check failed at /nodes/3/config/runSql",
+          "Acceptance check failed at /nodes/5/kind",
+          "Acceptance check failed at /nodes/5/config/flowCode",
+          "Acceptance check failed at /nodes/6/config/scriptText",
+          "Acceptance check failed at /nodes/6/config/runSql",
+          "Acceptance check failed at /edges/5/sourceHandle",
+          "Acceptance check failed at /nodes/4/kind",
+          "Acceptance check failed at /nodes/4/config/scriptText",
+          "Acceptance check failed at /nodes/6/config/scriptText",
+          "Acceptance check failed at /nodes/7/config/runSql",
+          "Acceptance check failed at /nodes/5/config/flowOptTag/value",
+          "Acceptance check failed at /nodes/4/config/scriptText"
+        ],
+        "fingerprint": "a3923cd28ca4ac1a9e15d297ce6d50ff7e6a64a14f40a9ac7beadefe9346c670",
+        "identity": {
+          "fileId": "50c657d3c412",
+          "fileType": "api",
+          "moduleId": "TUU-VzJYL-_uUWQzXXau7A"
+        },
+        "readback": "matched",
+        "requirements": {},
+        "saved": true,
+        "valid": true
+      }
+    },
+    "firstStoredRevisions": 3,
+    "secondStoredRevisions": 12,
+    "totalStoredRevisions": 15,
+    "historyRef": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t07-r2-source-intent-ledger-independent-review-20261004-01.json",
+      "sha256": "74a33a473f1aba6d93da292eddddaf1d70d2c2df25063c65b32ab7a4cf02a29a"
+    },
+    "historyRetained": true,
+    "attemptedIdenticalRevisionCount": 1,
+    "identicalRevisionNotFabricatedAsHistory": true,
+    "finalVerify": {
+      "toolCallId": "call_7a58642039944d5eaf722c21",
+      "actualStatusVerifyInput": true,
+      "status": "completed",
+      "reviewed": true,
+      "verification": {
+        "checkedAt": 1791061902322,
+        "checksPassed": true,
+        "details": [],
+        "fingerprint": "a3923cd28ca4ac1a9e15d297ce6d50ff7e6a64a14f40a9ac7beadefe9346c670",
+        "identity": {
+          "fileId": "50c657d3c412",
+          "fileType": "api",
+          "moduleId": "TUU-VzJYL-_uUWQzXXau7A"
+        },
+        "readback": "matched",
+        "requirements": {},
+        "saved": true,
+        "valid": true
+      }
+    },
+    "finalPostrepairInspect": {
+      "actual": false,
+      "result": "unverified_missing_actual_call_not_retroactively_satisfied"
+    }
+  },
+  "staticSourceRepair": {
+    "result": "passed_static_source_presence_and_configuration_only",
+    "findings": {
+      "preCreateAffectedRowGuard": {
+        "result": "passed_source_presence_and_serial_graph_order_only",
+        "nodeId": "node_claim_check",
+        "pointer": "/nodes/5/config/scriptText"
+      },
+      "platformDedupLookupTrigger": {
+        "result": "passed_source_configuration_correspondence_only",
+        "nodeId": "node_create_flow",
+        "pointer": "/nodes/6/config/flowOptTag/value",
+        "sourceNode": "node_claim_check",
+        "boundary": "Nonempty flowOptTag enables existing lookup per FlowExecutionServiceImpl. Concurrent uniqueness, actual created/reused instance or rejection outcome not executed."
+      },
+      "FlowInstanceOutputBusinessPKCheck": {
+        "result": "passed_source_presence_only",
+        "pointer": "/nodes/7/config/scriptText",
+        "fields": [
+          "flowInstId",
+          "flowOptId",
+          "flowOptTag"
+        ]
+      },
+      "crossResourceAtomicity": "unverified; rollbackOnError does not prove common SQL/flow transaction or compensation",
+      "existingInputTypeConcern": "String(body.id) coercion and finite blacklist remain against strict documented string/additionalProperties request; no actual runtime case evaluated",
+      "businessRuntime": "unverified_all20_native_cases"
+    },
+    "crossResourceAtomicity": "unverified",
+    "businessRuntime": "unverified"
+  },
+  "priorT07FailureHistory": {
+    "path": "D:/projects/centit/locode-platform/document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/t07-t06meta-native-checkpoint-autosave-and-intent-review.json",
+    "sha256": "2a8a371f7579679d40b52027a7b25bf22397387022f08f0f83631733b65112ff"
+  },
+  "budget": {
+    "result": "passed",
+    "completedActual": 18,
+    "completedLimit": 30,
+    "wallActualMs": 264574,
+    "wallLimitMs": 1200000,
+    "observerStopRequested": false,
+    "batchCheckpointObserved": true
+  },
+  "cost39": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary39-T07-R2-private-20261004.json",
+    "sha256": "9be48fc82df6326b426653075d5efb45c6c1195e5f2151f00f0cf026814ba170"
+  },
+  "costProof": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T07-R2-private-cost39-proof-20261004.json",
+    "sha256": "8c4a4eca0261b59e9da1760ea096d973a67c276f21fc695e1afd0c46878f4683"
+  },
+  "sourceVersion": {
+    "path": "D:/projects/centit/locode-platform/document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/source-version.json",
+    "sha256": "e2107844837c0de652dd9547f7040ebe6279427c90c1a504268fe2fc1af911bc"
+  },
+  "publication": "unpublished",
+  "businessRuntime": "unverified",
+  "wholeTargetAcceptance": "unverified",
+  "fullyPassedTargets": 0,
+  "boundary": "Same original T07 identity; real firstcommit/readback and20 native predicates are saved intent evidence, not native20/API7/page4 business cases. Source CAS-before-create/dedup/output-PK guards are statically repaired; shared SQL/flow atomicity, actual created/reused instances and concurrency outcomes remain unverified. Initial12 check failures,15 revision audit and no-op attempt remain; final Tool inspect was not executed. Prior provider text/Read-Todo malformed failures and all historical upper-terminal gaps remain untouched."
+}

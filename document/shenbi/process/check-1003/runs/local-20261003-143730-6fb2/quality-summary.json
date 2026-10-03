@@ -6,7 +6,7 @@
   "environmentId": "local-mysql-check1003-6fb2",
   "createdAt": "2026-10-03T06:38:58.2260027+00:00",
   "timezone": "Asia/Shanghai",
-  "phase": "I68-source-isolated-recovery-deployment-and-loaded-source-passed-related-publication-pending",
+  "phase": "T07-R2-committed-native-intent-source-order-repaired-business-unverified",
   "frozen": true,
   "localResult": "unverified",
   "freshness": "current",
@@ -39,9 +39,9 @@
       "failed": 0,
       "unverified": 15,
       "unavailable": 0,
-      "current": 5,
+      "current": 8,
       "stale": 0,
-      "unknownFreshness": 10
+      "unknownFreshness": 7
     },
     "nativeCases": {
       "total": 20,
@@ -1776,7 +1776,7 @@
       "requiredPublication": true,
       "freshness": "current",
       "nativeId": "db031ed8887b4fbe08b7d6b6d2611739",
-      "revision": "66",
+      "revision": "95",
       "digest": null,
       "layerResults": [
         {
@@ -2050,20 +2050,68 @@
         {
           "id": "R7-independent-predicate-intent-audit",
           "result": "failed",
-          "freshness": "current",
+          "freshness": "stale",
           "evidenceRefs": [
             "batch-02-t03-r7.json"
           ],
-          "reason": "Unchanged R5/R6 graph;2length corrections preserve counts,5edge expected-value substitutions fail equivalence and auditreason contradicts graph; entire businessgraph weakening not inferred"
+          "reason": "Unchanged R5/R6 graph;2length corrections preserve counts,5edge expected-value substitutions fail equivalence and auditreason contradicts graph; entire businessgraph weakening not inferred",
+          "supersededBy": "t03-r10-native-checkpoint-and-ledger-review.json"
         },
         {
           "id": "T03-current-string-type-and-raw-length-guard-frontier",
           "result": "failed",
-          "freshness": "current",
+          "freshness": "stale",
           "evidenceRefs": [
             "t03-current-input-guard-frontier-review.json"
           ],
-          "reason": "2 of12 schema/guard cases agree;10 rejected canonical inputs are accepted by guard. No HTTP/SQL observed."
+          "reason": "2 of12 schema/guard cases agree;10 rejected canonical inputs are accepted by guard. No HTTP/SQL observed.",
+          "supersededBy": "t03-r9-affected-guard-and-source-ledger-review.json"
+        },
+        {
+          "id": "R9-same-ID-autosave95-stable-readback",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "t03-r9-affected-guard-and-source-ledger-review.json"
+          ],
+          "reason": "Native same-ID autosave/readback; no stage or commit was executed."
+        },
+        {
+          "id": "R9-fresh-28-isolated-guard-schema-frontier",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "t03-r9-affected-guard-and-source-ledger-review.json"
+          ],
+          "reason": "Fresh28 packaged isolated guard/schema cases; does not complete native cases, publication or business runtime."
+        },
+        {
+          "id": "R9-native-ledger-purposes-still-unclosed",
+          "result": "failed",
+          "freshness": "stale",
+          "evidenceRefs": [
+            "t03-r9-affected-guard-and-source-ledger-review.json"
+          ],
+          "reason": "R9 did not revise the incomplete source-bound ledger purposes; independent stored checks remain false.",
+          "supersededBy": "t03-r10-native-checkpoint-and-ledger-review.json"
+        },
+        {
+          "id": "R9-canonical-description-layout-schemaProps-drift",
+          "result": "unverified",
+          "freshness": "current",
+          "evidenceRefs": [
+            "t03-r9-affected-guard-and-source-ledger-review.json"
+          ],
+          "reason": "Canonical wrapper/description/layout differences are disclosed; logical guard-only source changes do not erase fullgraph/UI layout boundaries."
+        },
+        {
+          "id": "R10-purpose-preserving-ledger-and-history",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "t03-r10-native-checkpoint-and-ledger-review.json"
+          ],
+          "reason": "Original42 purposes preserved/legally merged with complete source and history, expected/other17 checks unchanged; same-ID95 stable. Native ledger only, no business/publication pass."
         }
       ],
       "evidenceRefs": [
@@ -2078,20 +2126,23 @@
         "t03-r6-date-contract-review.json",
         "batch-02-t03-r6-api-readback-1791031086431-744a4a29.json",
         "native-stage-and-ledger-readonly-registration.json",
-        "t03-current-input-guard-frontier-review.json"
+        "t03-current-input-guard-frontier-review.json",
+        "t03-r9-affected-guard-and-source-ledger-review.json",
+        "batch-02-t03-r9.json",
+        "t03-r10-native-checkpoint-and-ledger-review.json"
       ],
       "localStructureResult": "unverified",
       "backendSyncResult": "passed",
       "candidateNativeId": "db031ed8887b4fbe08b7d6b6d2611739",
       "repair": {
-        "status": "date-saved-ledger-failed-next-independent-query-repair",
-        "batchRefs": [
-          "batch-02-t03-r6.json",
-          "batch-02-t03-r7.json"
-        ]
+        "status": "guard-and-ledger-purpose-passed-publication-business-unverified",
+        "batchRef": "batch-02-t03-r10.json",
+        "sourceReviewRef": "t03-r10-native-checkpoint-and-ledger-review.json"
       },
       "moduleScopeResult": "passed",
-      "nativeSavedIntentGateResult": "failed"
+      "nativeSavedIntentGateResult": "passed",
+      "nativeLedgerResult": "passed",
+      "nativeLedgerEvidenceRef": "t03-r10-native-checkpoint-and-ledger-review.json"
     },
     {
       "id": "T04",
@@ -2444,12 +2495,116 @@
       "contentResult": "unverified",
       "runtimeResult": "unverified",
       "requiredPublication": true,
-      "freshness": "unknown",
-      "nativeId": null,
-      "revision": null,
-      "digest": null,
-      "layerResults": [],
-      "evidenceRefs": []
+      "freshness": "current",
+      "nativeId": "94b84e417d5f",
+      "revision": "113",
+      "digest": "73a19c0928dfbb5ac274067c3b9bc853fc19d19eadbe0e8b600a8806c1f74c53",
+      "layerResults": [
+        {
+          "id": "T06-native-saved-draft-readback",
+          "result": "passed",
+          "freshness": "stale",
+          "evidenceRefs": [
+            "t06-native-checkpoint-draft-and-intent-review.json"
+          ],
+          "reason": "Stable real same-ID draft/first commit plus native completed saved/valid/matched/checks flags; source author intent independently reviewed",
+          "supersededBy": "t06-r2-native-checkpoint-draft-and-intent-review.json"
+        },
+        {
+          "id": "T06-independent-static-business-guard",
+          "result": "failed",
+          "freshness": "stale",
+          "evidenceRefs": [
+            "t06-native-checkpoint-draft-and-intent-review.json"
+          ],
+          "reason": "unverified_with_static_semantic_failures",
+          "supersededBy": "t06-r2-native-checkpoint-draft-and-intent-review.json"
+        },
+        {
+          "id": "T06-R2-native-saved-readback",
+          "result": "passed",
+          "freshness": "stale",
+          "evidenceRefs": [
+            "t06-r2-native-checkpoint-draft-and-intent-review.json"
+          ],
+          "supersededBy": "t07-t06meta-native-checkpoint-autosave-and-intent-review.json"
+        },
+        {
+          "id": "T06-R2-original-source-guard-repair",
+          "result": "passed",
+          "scope": "static only, runtime unverified",
+          "freshness": "stale",
+          "evidenceRefs": [
+            "t06-r2-native-checkpoint-draft-and-intent-review.json"
+          ],
+          "supersededBy": "t07-t06meta-native-checkpoint-autosave-and-intent-review.json"
+        },
+        {
+          "id": "T06-R2-R08-response-transport",
+          "result": "failed",
+          "scope": "static String/integer mismatch",
+          "freshness": "stale",
+          "evidenceRefs": [
+            "t06-r2-native-checkpoint-draft-and-intent-review.json"
+          ],
+          "supersededBy": "t07-t06meta-native-checkpoint-autosave-and-intent-review.json"
+        },
+        {
+          "id": "T06-B03-autosave-readback",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "t07-t06meta-native-checkpoint-autosave-and-intent-review.json"
+          ],
+          "scope": "Backend saved-only independent GET readback, no explicit stage/commit"
+        },
+        {
+          "id": "T06-B03-static-source",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "t07-t06meta-native-checkpoint-autosave-and-intent-review.json"
+          ],
+          "scope": "Only affected metadata transport String/N; whole runtime unverified"
+        },
+        {
+          "id": "T06-B03-explicit-saveclosure",
+          "result": "unverified",
+          "freshness": "current",
+          "evidenceRefs": [
+            "t07-t06meta-native-checkpoint-autosave-and-intent-review.json"
+          ],
+          "scope": "No explicit validate/static/diff/stage/commit/native-file_read/verify/final inspect"
+        }
+      ],
+      "evidenceRefs": [
+        "t06-native-checkpoint-draft-and-intent-review.json",
+        "t06-r2-native-checkpoint-draft-and-intent-review.json",
+        "t07-t06meta-native-checkpoint-autosave-and-intent-review.json"
+      ],
+      "nativeSavedIntentGateResult": "unverified",
+      "observationHistory": [
+        {
+          "recordedAt": "2026-10-03T20:22:52.311Z",
+          "previousRevision": "104",
+          "previousDigest": "aa4dbeb1c47023b6a043b096884e821f25f43f716a32b0357cf98d4dbdff8aff",
+          "previousContentResult": "failed",
+          "priorEvidenceRefs": [
+            "t06-native-checkpoint-draft-and-intent-review.json"
+          ]
+        },
+        {
+          "recordedAt": "2026-10-03T21:06:30.780Z",
+          "previousRevision": "111",
+          "previousDigest": "65ed72d6ea708188ce33608862f3000519b09ccd53cf9ad24afa2474fe1cc22b",
+          "previousContentResult": "failed",
+          "priorEvidenceRefs": [
+            "t06-native-checkpoint-draft-and-intent-review.json",
+            "t06-r2-native-checkpoint-draft-and-intent-review.json"
+          ]
+        }
+      ],
+      "fullDTOCanonicalSHA256": "c98fb408e2feed2dffaa55826d91cd7b022392eb22b3866d353582eb3e50cf5e"
     },
     {
       "id": "T07",
@@ -2458,12 +2613,93 @@
       "contentResult": "unverified",
       "runtimeResult": "unverified",
       "requiredPublication": true,
-      "freshness": "unknown",
-      "nativeId": null,
-      "revision": null,
-      "digest": null,
-      "layerResults": [],
-      "evidenceRefs": []
+      "freshness": "current",
+      "nativeId": "50c657d3c412",
+      "revision": "119",
+      "digest": "e267b64f6fd72ec1e9eda1d52e0de72ab4e313cb668bf257071a916ebc24a10b",
+      "layerResults": [
+        {
+          "id": "T07-B03-autosave-readback",
+          "result": "passed",
+          "freshness": "stale",
+          "evidenceRefs": [
+            "t07-t06meta-native-checkpoint-autosave-and-intent-review.json"
+          ],
+          "scope": "Backend saved-only independent GET readback, no explicit stage/commit",
+          "supersededBy": "t07-r2-native-checkpoint-draft-and-intent-review.json"
+        },
+        {
+          "id": "T07-B03-static-source",
+          "result": "failed",
+          "freshness": "stale",
+          "evidenceRefs": [
+            "t07-t06meta-native-checkpoint-autosave-and-intent-review.json"
+          ],
+          "scope": "Submission uniqueness/order guard; static only",
+          "supersededBy": "t07-r2-native-checkpoint-draft-and-intent-review.json"
+        },
+        {
+          "id": "T07-B03-explicit-saveclosure",
+          "result": "unverified",
+          "freshness": "stale",
+          "evidenceRefs": [
+            "t07-t06meta-native-checkpoint-autosave-and-intent-review.json"
+          ],
+          "scope": "No explicit validate/static/diff/stage/commit/native-file_read/verify/final inspect",
+          "supersededBy": "t07-r2-native-checkpoint-draft-and-intent-review.json"
+        },
+        {
+          "id": "T07-R2-committed-native-readback-and-intent",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "t07-r2-native-checkpoint-draft-and-intent-review.json"
+          ]
+        },
+        {
+          "id": "T07-R2-source-CAS-dedup-output-order",
+          "result": "passed",
+          "freshness": "current",
+          "scope": "Static source presence/configuration only; atomicity/concurrency/runtime unknown",
+          "evidenceRefs": [
+            "t07-r2-native-checkpoint-draft-and-intent-review.json"
+          ]
+        },
+        {
+          "id": "T07-R2-final-Tool-inspect",
+          "result": "unverified",
+          "freshness": "current",
+          "scope": "Actual final postrepair inspect call absent",
+          "evidenceRefs": [
+            "t07-r2-native-checkpoint-draft-and-intent-review.json"
+          ]
+        }
+      ],
+      "evidenceRefs": [
+        "t07-t06meta-native-checkpoint-autosave-and-intent-review.json",
+        "t07-r2-native-checkpoint-draft-and-intent-review.json"
+      ],
+      "observationHistory": [
+        {
+          "recordedAt": "2026-10-03T21:06:30.780Z",
+          "previousRevision": null,
+          "previousDigest": null,
+          "previousContentResult": "unverified",
+          "priorEvidenceRefs": []
+        },
+        {
+          "recordedAt": "2026-10-03T21:30:17.763Z",
+          "previousRevision": "114",
+          "previousDigest": "705367e9e21cbb7fe4771e347cf9de7d482ab5e4f17821b95a0ae8df99ee8203",
+          "previousContentResult": "failed",
+          "priorEvidenceRefs": [
+            "t07-t06meta-native-checkpoint-autosave-and-intent-review.json"
+          ]
+        }
+      ],
+      "fullDTOCanonicalSHA256": "203f1f2d040fbaf737a178f65ef4296a1b1d1384af39e2af92d6abc3f9a97377",
+      "nativeSavedIntentGateResult": "passed",
+      "finalInspectObserved": false
     },
     {
       "id": "T08",
@@ -2497,29 +2733,61 @@
       "id": "T10",
       "kind": "flow",
       "result": "unverified",
-      "contentResult": "failed",
+      "contentResult": "unverified",
       "runtimeResult": "unverified",
       "requiredPublication": true,
       "freshness": "current",
-      "nativeId": null,
-      "revision": "85",
-      "digest": null,
+      "nativeId": "44490d9c741ab45b046911",
+      "revision": "99",
+      "digest": "5cf88329f4b89a9fbf7a64d12553ae8487bcef3ae254090cff51f2e6badad146",
       "layerResults": [
         {
           "id": "T10-placeholder-and-approval-declaration",
           "result": "failed",
-          "freshness": "current",
+          "freshness": "stale-recycled-history",
           "evidenceRefs": [
             "t10-placeholder-independent-readback.json"
           ],
-          "reason": "Actual stored placeholder, unsupported assignee expression, reject route, and unsatisfied native save intent; business runtime unverified"
+          "reason": "Actual stored placeholder, unsupported assignee expression, reject route, and unsatisfied native save intent; business runtime unverified",
+          "supersededForActiveIdentityBy": "t10-r2-native-checkpoint-and-retention-review.json"
+        },
+        {
+          "id": "T10-R2-recoverable-delete-and-full-retention",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "t10-r2-native-checkpoint-and-retention-review.json"
+          ],
+          "reason": "Old graph retained in tombstone/recycle with joined references; candidate unused, current app has zero instances including archived and other six full definitions unchanged. Replacement flow and business acceptance remain unverified."
+        },
+        {
+          "id": "T10-R3-stable-real-draft-and-old-retention",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "t10-r3-native-checkpoint-draft-and-intent-review.json"
+          ],
+          "reason": "Actual stable same-ID v0 embedded graph/native JSON and first stage commit; joined arrays are empty, operational publication/runtime unverified"
+        },
+        {
+          "id": "T10-R3-frozen-intent-readback",
+          "result": "failed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "t10-r3-native-checkpoint-draft-and-intent-review.json"
+          ],
+          "reason": "Six precise frozen-intent differences retained; 21 source-derived checks pass but saved=false and target remains in_progress"
         }
       ],
       "evidenceRefs": [
         "t10-placeholder-independent-readback.json",
-        "native-stage-and-ledger-readonly-registration.json"
+        "native-stage-and-ledger-readonly-registration.json",
+        "t10-r2-native-checkpoint-and-retention-review.json",
+        "t10-r3-native-checkpoint-draft-and-intent-review.json"
       ],
-      "observedInvalidNativeId": "TBD-ALLOCATED-ON-FIRST-SAVE"
+      "observedInvalidNativeId": "TBD-ALLOCATED-ON-FIRST-SAVE",
+      "recoverabilityResult": "passed",
+      "nativeSavedIntentGateResult": "failed"
     },
     {
       "id": "T11",
@@ -5049,7 +5317,7 @@
     "T02 same-ID native publication recovered via exact published receipt with zero new DDL; detailed comments/labels/logical enum restored. Original failed receipt, original metadata-loss review and physical probe/counter effects are retained. Full target/R03 remains unverified pending real API/server and downstream adoption evidence.",
     "Source publication is now passed/current for b96a8abc after root third push exited0; the earlier timeout observations remain historical, and this does not promote business or build results."
   ],
-  "updatedAt": "2026-10-03T17:36:35.319Z",
+  "updatedAt": "2026-10-03T21:30:17.763Z",
   "sourceIntegrityObservation": {
     "result": "passed",
     "freshness": "current",
@@ -7761,8 +8029,8 @@
     "observedAt": "2026-10-03T17:36:35.319Z",
     "sourceVersionRef": "source-version.json",
     "sourceDigest": "7e5d8398f23fd2db00e8475770b49bacc539967f57183dddf34df89bd552aec6",
-    "sourceCommit": "a6d7166e8afcf27d5e2fb31542a654e543b7c089",
-    "newSourcePublication": "pending",
+    "sourceCommit": "ed248fa5b772236b43c11ee97e2895814d934a3c",
+    "newSourcePublication": "passed",
     "businessAcceptance": "unverified",
     "repairRef": "generic-session-ownership-repair-final-review.json",
     "repairSha256": "8668621699dff92643c944021fbeb0b080203a354da0b0ef85f462d0f8229867"
@@ -8250,6 +8518,336 @@
         "moduleScopeResult": "passed",
         "nativeSavedIntentGateResult": "failed"
       }
+    },
+    {
+      "capturedAt": "2026-10-03T18:11:09.970Z",
+      "reason": "R9 affected guard/source review supersedes guard frontier only; prior failures and full target retained",
+      "target": {
+        "id": "T03",
+        "kind": "save-api",
+        "result": "unverified",
+        "contentResult": "unverified",
+        "runtimeResult": "unverified",
+        "requiredPublication": true,
+        "freshness": "current",
+        "nativeId": "db031ed8887b4fbe08b7d6b6d2611739",
+        "revision": "66",
+        "digest": null,
+        "layerResults": [
+          {
+            "id": "local-generated-graph-structure",
+            "result": "failed",
+            "freshness": "stale",
+            "reason": "Native local Write exists, but description length, sql-query output handles and single-input fan-in fail validation; draft sync is not confirmed.",
+            "evidenceRefs": [
+              "batch-02-t03-r1.json"
+            ],
+            "supersededBy": "batch-02-t03-r2.json"
+          },
+          {
+            "id": "same-id-native-backend-draft-identity",
+            "result": "passed",
+            "freshness": "stale",
+            "evidenceRefs": [
+              "batch-02-t03-r2.json"
+            ],
+            "reason": "Two stable exact same-ID backend GETs prove application/tenant and saved current graph; no publication or runtime claim.",
+            "supersededBy": "batch-02-t03-r3.json"
+          },
+          {
+            "id": "frozen-module-scope",
+            "result": "failed",
+            "freshness": "stale",
+            "evidenceRefs": [
+              "batch-02-t03-r2.json"
+            ],
+            "reason": "Actual common module differs from the frozen evaluation module. Original expected module remains unchanged.",
+            "supersededBy": "batch-02-t03-r3.json"
+          },
+          {
+            "id": "current-graph-static-and-contract-audit",
+            "result": "unverified",
+            "freshness": "stale",
+            "evidenceRefs": [
+              "batch-02-t03-r2.json"
+            ],
+            "reason": "Native run stopped during unrelated provider image calls before fresh validator evidence.",
+            "supersededBy": "batch-02-t03-r3.json"
+          },
+          {
+            "id": "same-id-revision46-backend-module",
+            "result": "passed",
+            "freshness": "stale",
+            "evidenceRefs": [
+              "batch-02-t03-r3.json",
+              "batch-02-t03-r3-api-readback-1791026795016-e4894693.json"
+            ],
+            "reason": "Two stable direct draft GETs plus GET-only51 observations establish actual same API identity and frozen evaluation module; actual publication still absent.",
+            "supersededBy": "batch-02-t03-r5.json"
+          },
+          {
+            "id": "native-ledger-original-path-checkpoint",
+            "result": "failed",
+            "freshness": "stale",
+            "evidenceRefs": [
+              "batch-02-t03-r3.json"
+            ],
+            "reason": "Commit changed workspace file name from prefixed ledger path. TodoWrite.verify has saved/valid/checks=false and readback unknown; checkpoint schema exhausted. No fabricated completed claim.",
+            "supersededBy": "batch-02-t03-r5.json"
+          },
+          {
+            "id": "post-publication-doc-mcp-fake",
+            "result": "unverified",
+            "freshness": "current",
+            "evidenceRefs": [
+              "batch-02-t03-r3-api-readback-1791026795016-e4894693.json"
+            ],
+            "reason": "Unpublished status, real ApiDoc/MCP403; no fullAPI, fake or business runtime pass."
+          },
+          {
+            "id": "actual-java17-script-input-contract-fixtures",
+            "result": "failed",
+            "freshness": "stale",
+            "evidenceRefs": [
+              "batch-02-t03-r3.json"
+            ],
+            "independentObservation": {
+              "result": "failed",
+              "freshness": "current",
+              "absolutePath": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t03-r3-guard-canonical-review.json",
+              "sha256": "a81398b394d5a3ea347e56cc398a08aefe16fbc627503d33ead295ddee1e7756",
+              "sourceProofSha256": "60e885ceb67cf6679f010d77fc0bcf9694ed58c97b26e13072d52127df7840b6",
+              "fixtureCounts": {
+                "total": 82,
+                "matched": 80,
+                "failed": 2
+              },
+              "failure": "numeric string2 accepted contrary to integer request-body contract",
+              "httpRequests": 0,
+              "sqlStatements": 0,
+              "businessRuntimeAcceptance": "unverified",
+              "dayTagObservation": {
+                "pureCalls": 2,
+                "matched": 2,
+                "absolutePath": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t03-graal-bridge-probe-20261003-04/proof.json",
+                "sha256": "d48cda01f1d8988b9a078393c7f01089698ec16b179b1375d6813e8b8597e834",
+                "result": "passed",
+                "scope": "Actual packaged ExpressionOpt/OptNodeParamUtil in memory; no SQL sequence or uniqueness execution"
+              }
+            },
+            "reason": "Current source accepts numeric string quantity against canonical integer schema; sixservernull guards/downstream actual bridge now match. Pure fixture80/82 does not change20 HTTP case denominator.",
+            "supersededBy": "batch-02-t03-r5.json"
+          },
+          {
+            "id": "canonical-fake-explicit-null-preservation",
+            "result": "failed",
+            "freshness": "stale",
+            "evidenceRefs": [
+              "batch-02-t03-r3-api-readback-1791026795016-e4894693.json"
+            ],
+            "reason": "Actual DTO.fakeData and both canonical schemaProps copies contain8fields, missing3 required explicitnull approval fields. Platform serializer diagnosis ongoing; do not reduce response/field requirements.",
+            "supersededBy": "batch-02-t03-r5.json"
+          },
+          {
+            "id": "native-file-operation-original-ledger-path-restoration",
+            "result": "passed",
+            "freshness": "stale",
+            "evidenceRefs": [
+              "batch-02-t03-r4.json",
+              "batch-02-t03-r4-api-readback-1791028881134-85cc1127.json"
+            ],
+            "reason": "Genuine file_operation validation/stage/commit restores original prefixed path with same API ID and revision52; quantity/fake/schema/ledger checks remain unresolved",
+            "supersededBy": "batch-02-t03-r5.json"
+          },
+          {
+            "id": "R5-same-ID-original-path-stable-revision63",
+            "result": "passed",
+            "freshness": "stale",
+            "evidenceRefs": [
+              "batch-02-t03-r5-api-readback-1791029451909-253fd15a.json"
+            ],
+            "reason": "Original ID/module/path retained with stable saved revision63, unpublished",
+            "supersededBy": "batch-02-t03-r6.json"
+          },
+          {
+            "id": "R5-native-intent-save-readback",
+            "result": "passed",
+            "freshness": "stale",
+            "evidenceRefs": [
+              "batch-02-t03-r5.json"
+            ],
+            "reason": "Native saved/valid=true and readback=matched; 37 acceptance checks still false",
+            "supersededBy": "batch-02-t03-r6.json"
+          },
+          {
+            "id": "R5-native-acceptance-predicates",
+            "result": "failed",
+            "freshness": "stale",
+            "evidenceRefs": [
+              "batch-02-t03-r5.json"
+            ],
+            "reason": "Two unsupported count pointers and five incorrect edge indexes; exact previous/replacement audit pending",
+            "supersededBy": "batch-02-t03-r6.json"
+          },
+          {
+            "id": "R5-Java17-input-build-insert-fixtures",
+            "result": "passed",
+            "freshness": "current",
+            "independentObservation": {
+              "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t03-r5-guard-canonical-review.json",
+              "sha256": "d86cd2f1ba9cd54beee718dc5667e897fa2bab075eb5daab75094648a5b13a16",
+              "result": "passed",
+              "scope": "82 pure Java17/Graal input/build-insert fixtures; not SQL execution/other scripts/20 native HTTP cases",
+              "fixtureCount": 82,
+              "matched": 82,
+              "failed": 0,
+              "businessAcceptance": "unverified"
+            },
+            "evidenceRefs": [
+              "batch-02-t03-r5.json"
+            ],
+            "reason": "82 pure Java17/Graal input/build-insert fixtures; not SQL execution/other scripts/20 native HTTP cases"
+          },
+          {
+            "id": "R5-canonical-fake-literal-11-fields-3null",
+            "result": "passed",
+            "freshness": "current",
+            "evidenceRefs": [
+              "batch-02-t03-r5.json"
+            ],
+            "reason": "DTO/meta/editor declarations agree; native fake payload and zero-write acceptance remain unverified"
+          },
+          {
+            "id": "R5-declared-date-format",
+            "result": "unverified",
+            "freshness": "stale",
+            "evidenceRefs": [
+              "batch-02-t03-r5.json"
+            ],
+            "reason": "Only date descriptions persisted; raw schema allows two invalid-date controls",
+            "supersededBy": "batch-02-t03-r6.json"
+          },
+          {
+            "id": "R6-stable-same-ID-original-path-revision66",
+            "result": "passed",
+            "freshness": "current",
+            "evidenceRefs": [
+              "batch-02-t03-r6-api-readback-1791031086431-744a4a29.json"
+            ],
+            "reason": "Fresh stable original ID/name/module/path revision66, unpublished; snapshot projectRevision76/generation0"
+          },
+          {
+            "id": "R6-native-intent-save-readback",
+            "result": "passed",
+            "freshness": "current",
+            "evidenceRefs": [
+              "batch-02-t03-r6.json"
+            ],
+            "reason": "Native saved/valid=true/readback=matched; original37 acceptance checks still false"
+          },
+          {
+            "id": "R6-date-declaration-fields",
+            "result": "passed",
+            "freshness": "current",
+            "evidenceRefs": [
+              "t03-r6-date-contract-review.json"
+            ],
+            "reason": "createdAt/reviewedAt exact yyyy-MM-dd HH:mm:ss shape pattern persisted, reviewedAt nullable,11 required and decision enum/null retained; raw regex not calendar proof"
+          },
+          {
+            "id": "R6-pure-script-proof-inheritance",
+            "result": "passed",
+            "freshness": "current",
+            "evidenceRefs": [
+              "t03-r6-date-contract-review.json",
+              "batch-02-t03-r5.json"
+            ],
+            "reason": "All6 persisted script SHA unchanged from R5 actual82-fixture input/build-insert proof; inherit that exact pure-memory scope, no new R6 business execution"
+          },
+          {
+            "id": "R6-consumer-calendar-pattern-recognition",
+            "result": "unverified",
+            "freshness": "stale",
+            "evidenceRefs": [
+              "t03-r6-date-contract-review.json"
+            ],
+            "reason": "Old offline helper misses equivalent[0-9] declaration; rawAJV/currenthelper36/58 with22 invalid calendar/clock accepted. Generic grader repair pending, no business failure inferred",
+            "supersededBy": "platform-c01-equivalent-date-repair.json"
+          },
+          {
+            "id": "R7-native-acceptance-predicates",
+            "result": "failed",
+            "freshness": "current",
+            "evidenceRefs": [
+              "batch-02-t03-r7.json"
+            ],
+            "reason": "Actual42 checks/7 revisions, saved/valid=true/readbackmatched but checksPassed=false at /edges/3/sourceHandle; 6min budget exceeded3937ms by observer Stop; no checkpoint"
+          },
+          {
+            "id": "R7-original-predicate-intent-preservation",
+            "result": "unverified",
+            "freshness": "stale",
+            "evidenceRefs": [
+              "batch-02-t03-r7.json"
+            ],
+            "reason": "5 edge revisions change expected equals at same indices rather than relocating original-purpose predicates. Independent semantic audit pending, nativeflags cannot establish equivalence",
+            "supersededBy": "platform-c01-equivalent-date-repair.json"
+          },
+          {
+            "id": "C01-current-helper-R6-equivalent-pattern-recognition",
+            "result": "passed",
+            "freshness": "current",
+            "evidenceRefs": [
+              "platform-c01-equivalent-date-repair.json"
+            ],
+            "reason": "Actualcurrenthelper schema/dateinspection passed and2 immutableR6 in-memory controls matched; nativepayload/SQL/fullOAS unverified"
+          },
+          {
+            "id": "R7-independent-predicate-intent-audit",
+            "result": "failed",
+            "freshness": "current",
+            "evidenceRefs": [
+              "batch-02-t03-r7.json"
+            ],
+            "reason": "Unchanged R5/R6 graph;2length corrections preserve counts,5edge expected-value substitutions fail equivalence and auditreason contradicts graph; entire businessgraph weakening not inferred"
+          },
+          {
+            "id": "T03-current-string-type-and-raw-length-guard-frontier",
+            "result": "failed",
+            "freshness": "current",
+            "evidenceRefs": [
+              "t03-current-input-guard-frontier-review.json"
+            ],
+            "reason": "2 of12 schema/guard cases agree;10 rejected canonical inputs are accepted by guard. No HTTP/SQL observed."
+          }
+        ],
+        "evidenceRefs": [
+          "batch-02-t03-r1.json",
+          "batch-02-t03-r2.json",
+          "batch-02-t03-r3.json",
+          "batch-02-t03-r3-api-readback-1791026795016-e4894693.json",
+          "batch-02-t03-r5.json",
+          "batch-02-t03-r5-api-readback-1791029451909-253fd15a.json",
+          "batch-02-t03-r6.json",
+          "batch-02-t03-r7.json",
+          "t03-r6-date-contract-review.json",
+          "batch-02-t03-r6-api-readback-1791031086431-744a4a29.json",
+          "native-stage-and-ledger-readonly-registration.json",
+          "t03-current-input-guard-frontier-review.json"
+        ],
+        "localStructureResult": "unverified",
+        "backendSyncResult": "passed",
+        "candidateNativeId": "db031ed8887b4fbe08b7d6b6d2611739",
+        "repair": {
+          "status": "date-saved-ledger-failed-next-independent-query-repair",
+          "batchRefs": [
+            "batch-02-t03-r6.json",
+            "batch-02-t03-r7.json"
+          ]
+        },
+        "moduleScopeResult": "passed",
+        "nativeSavedIntentGateResult": "failed"
+      }
     }
   ],
   "platformNullPreservationObservation": {
@@ -8378,6 +8976,36 @@
       "phase": "generic-session-ownership-and-UI-cancel-origin-repair-in-progress",
       "updatedAt": "2026-10-03T16:49:47.072Z",
       "supersededAt": "2026-10-03T17:36:35.319Z"
+    },
+    {
+      "phase": "I68-source-isolated-recovery-deployment-loaded-source-and-publication-passed-native-T03-repair-next",
+      "updatedAt": "2026-10-03T17:37:49.330Z",
+      "supersededAt": "2026-10-03T17:40:23.561Z"
+    },
+    {
+      "phase": "T03-R9-native-checkpoint-same-ID-autosave95-stable-guard-frontier-and-ledger-review-pending",
+      "updatedAt": "2026-10-03T17:50:24.382Z",
+      "supersededAt": "2026-10-03T18:11:09.970Z"
+    },
+    {
+      "phase": "T10-real-replacement-draft-saved-intent-mismatch-T06-next",
+      "updatedAt": "2026-10-03T19:24:00.583Z",
+      "supersededAt": "2026-10-03T19:48:39.045Z"
+    },
+    {
+      "phase": "T06-saved-native-draft-independent-static-guard-and-runtime-boundaries",
+      "updatedAt": "2026-10-03T19:48:39.045Z",
+      "supersededAt": "2026-10-03T20:22:52.311Z"
+    },
+    {
+      "phase": "T06-R2-saved-source-corrected-static-transport-failed-runtime-unverified",
+      "updatedAt": "2026-10-03T20:22:52.311Z",
+      "supersededAt": "2026-10-03T21:06:30.780Z"
+    },
+    {
+      "phase": "B03-T07-T06-META-autosave-static-T07-failed-runtime-unverified",
+      "updatedAt": "2026-10-03T21:06:30.780Z",
+      "supersededAt": "2026-10-03T21:30:17.763Z"
     }
   ],
   "t10NativeTerminalObservation": {
@@ -8408,11 +9036,13 @@
     "T10PendingStageMustNotReplay": true
   },
   "t03GuardFrontierObservation": {
-    "evidenceRef": "t03-current-input-guard-frontier-review.json",
-    "sha256": "f89fecbefc5316f2cbca891c0ab4a41ccbf20f51c48c0ff390f10ab9832fff96",
-    "guardLayerResult": "failed",
+    "evidenceRef": "t03-r9-affected-guard-and-source-ledger-review.json",
+    "sha256": "5d88df3ffe6932115bd87f87f4d9eb5bf6303bc14126a999875fc28e811d7460",
+    "guardLayerResult": "passed",
     "wholeBusinessResult": "unverified",
-    "prior82CasesRetained": true
+    "prior82CasesRetained": true,
+    "affectedIsolatedCases": 28,
+    "nativeCasesPassedByThisEvidence": 0
   },
   "genericNativeLifecycleRepair": {
     "evidenceRef": "generic-native-lifecycle-repair-registration.json",
@@ -8452,6 +9082,71 @@
       "ui": 8
     },
     "recoveryCases": 28,
-    "deploymentResult": "passed"
+    "deploymentResult": "passed",
+    "sourceCommit": "ed248fa5b772236b43c11ee97e2895814d934a3c",
+    "remotePublished": true
+  },
+  "t03R9Observation": {
+    "result": "passed",
+    "scope": "Lifecycle/checkpoint and native metadata only",
+    "evidenceRef": "t03-r9-native-checkpoint-terminal.json",
+    "sha256": "af32255ebe0467691c16ecce09b8ac66711b3771542d9f800458b2926824a9b3",
+    "businessAcceptance": "unverified",
+    "guardFrontier": "unverified"
+  },
+  "t03GuardFrontierObservationHistory": [
+    {
+      "evidenceRef": "t03-current-input-guard-frontier-review.json",
+      "sha256": "f89fecbefc5316f2cbca891c0ab4a41ccbf20f51c48c0ff390f10ab9832fff96",
+      "guardLayerResult": "failed",
+      "wholeBusinessResult": "unverified",
+      "prior82CasesRetained": true
+    }
+  ],
+  "t03R10Observation": {
+    "evidenceRef": "t03-r10-native-checkpoint-and-ledger-review.json",
+    "sha256": "3c5b914858af08c07fb4ad8fb6f718c8123c6005d70608fc5051b4bc4e470d25",
+    "result": "passed",
+    "businessAcceptance": "unverified"
+  },
+  "t10R2RecoverabilityObservation": {
+    "evidenceRef": "t10-r2-native-checkpoint-and-retention-review.json",
+    "sha256": "ad517fefee27750c628eaa795a0c20aa4fa63141e6dec003f1d50e9eee9c07c9",
+    "result": "passed",
+    "businessAcceptance": "unverified"
+  },
+  "t10R3Observation": {
+    "evidenceRef": "t10-r3-native-checkpoint-draft-and-intent-review.json",
+    "sha256": "c2e642e0b7e6705ae9cae22be46526723ad1a5ebcc1ec0e6fa0dc7429202fe4d",
+    "result": "draft-saved-identity-and-retention-passed-native-intent-failed-business-unverified",
+    "businessAcceptance": "unverified"
+  },
+  "t06Observation": {
+    "evidenceRef": "t06-r2-native-checkpoint-draft-and-intent-review.json",
+    "sha256": "a5238a1aa132e1b80f47038d2a20d88539e2eb60c9b3c2d153669ac86be8b385",
+    "result": "native-saved-readback-passed-original-source-guards-corrected-static-R08-transport-failed-business-runtime-unverified",
+    "businessAcceptance": "unverified"
+  },
+  "t06ObservationHistory": [
+    {
+      "evidenceRef": "t06-native-checkpoint-draft-and-intent-review.json",
+      "sha256": "417e4f02d2a7ea78bbc1c9d7af0162edef3c15dab595705dee76104659ffbaa3",
+      "result": "native-draft-saved-readback-passed-static-business-guard-failed-business-runtime-unverified",
+      "businessAcceptance": "unverified"
+    }
+  ],
+  "t07T06MetaObservationHistory": [],
+  "t07T06MetaObservation": {
+    "evidenceRef": "t07-t06meta-native-checkpoint-autosave-and-intent-review.json",
+    "sha256": "2a8a371f7579679d40b52027a7b25bf22397387022f08f0f83631733b65112ff",
+    "result": "backend-autosave-readback-passed-T06-static-metadata-corrected-T07-static-uniqueness-failed-saveclosure-runtime-unverified",
+    "businessAcceptance": "unverified"
+  },
+  "t07ObservationHistory": [],
+  "t07Observation": {
+    "evidenceRef": "t07-r2-native-checkpoint-draft-and-intent-review.json",
+    "sha256": "8e7e5572b9976caa932870455bf898f8fbc6b2ba4ea245319717415f281b284f",
+    "result": "saved-readback-and-native-intent-gate-passed-source-order-repaired-business-atomicity-runtime-unverified-final-inspect-omitted",
+    "businessAcceptance": "unverified"
   }
 }

@@ -947,7 +947,7 @@ export async function layoutWorkflow<T extends WorkflowLayoutDocument>(
   options: WorkflowLayoutOptions = {},
 ): Promise<WorkflowLayoutResult<T>> {
   const direction = options.direction ?? workflowLayoutDirection(input);
-  return runConstrainedLayout(
+  const result = await runConstrainedLayout(
     input,
     options,
     WORKFLOW_LAYOUT_VERSION,
@@ -956,4 +956,14 @@ export async function layoutWorkflow<T extends WorkflowLayoutDocument>(
     (document, context) =>
       routeDocument(document, direction, graphData(document, options).feedback, false, context),
   );
+  if (result.status === 'candidate') {
+    result.document.attrs = {
+      ...result.document.attrs,
+      layoutDirection: direction,
+      ...(Object.hasOwn(result.document.attrs ?? {}, 'stageLayoutDirection')
+        ? { stageLayoutDirection: direction }
+        : {}),
+    };
+  }
+  return result;
 }

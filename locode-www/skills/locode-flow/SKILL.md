@@ -55,3 +55,36 @@ changed/protected elements and quality before applying an authorized scope. Miss
 metadata is manual; do not overwrite it to bypass protection. Fixed elements stay fixed and
 manual routes are preserved unless their reset was requested. The editor and MCP share these
 rules. Do not invent coordinates or apply these rules to ActionChains/runtime instance data.
+
+### Authored flow save projection
+
+The shared schema projection derives only missing redundant identities: root name/flowName,
+id/flowCode, current node kind/type/nodeType/routerType/optType/default label and missing node
+name/code, transition renderer type, and an explicitly supplied layout direction. It never
+generates layout provenance or business defaults. A conflicting supplied identity is rejected
+with its JSON pointer before any draft write. Custom node labels use the current editorLabel presentation field; edge label is retained in
+the native JSON. A field the current transport cannot preserve is retained in author intent
+and rejected with its pointer before saving, rather than dropped to make readback match. Open attrs and declared groups/stages/roles/organizes/variables
+remain in flowJsonDesc even when layout is absent. Null, blank, false and zero are supplied values.
+
+Root name is the business name authority. Explicit editor rename updates name and attrs.flowName
+together. Workflow files authored by an Agent still supply their actual module; direct writers
+may bind an omitted attrs.moduleId from an already resolved actual owner. A supplied different
+module or flow ID is rejected. Unknown attrs stay in flowJsonDesc.attrs, rather than overriding
+protected FlowInfo metadata.
+
+Both codecs keep the existing formal optParam business wrappers. Current draft-only
+editorOptParam preserves a supplied object, null, empty binding or formatted JSON text;
+its value is never the business authority. Readback restores it only if the formal optParam
+equals its current wrapper semantics; independent business mutations fail at the parameter
+pointer. Native definitions without this provenance read their formal optParam normally.
+Current editorTransId records a transition's authored handle identity so published ID remapping
+can rebind generated handles without rewriting custom handles or dropping custom ports.
+These are current presentation fields inside flowJsonDesc, not resource aliases or duplicate
+business parameters. Publishing changes IDs inside the same JSON while retaining other fields;
+operational node/transition tables do not expose presentation provenance.
+
+The host prepares expected content from authored workspace source through the same pure
+projection. Actual content comes from an independent native read and codec. No backend
+roundtrip supplies frozen expected content, and no readback difference is mirrored into intent.
+The standalone validator consumes generated workflow-flow-intent.mjs from this same source.

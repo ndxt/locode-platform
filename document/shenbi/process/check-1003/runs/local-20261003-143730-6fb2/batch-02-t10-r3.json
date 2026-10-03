@@ -1,0 +1,100 @@
+{
+  "runId": "local-20261003-143730-6fb2",
+  "batchId": "B02-T10-R3",
+  "actualAgentSessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+  "mainTargetIds": [
+    "T10"
+  ],
+  "allowedWriteTargets": [
+    "Genuine native fresh T10 Write/layout/validate/diff/new stage/first commit/full same-candidate readback only, original path with fixed candidate ID",
+    "Lawful prior-intent checks/verify/inspect and unfinished checkpoint; NO page is unbound draft"
+  ],
+  "status": "native-checkpoint-completed-draft-saved-native-intent-mismatch-business-unverified",
+  "maxCompletedModelRequests": 20,
+  "maxWallMinutes": 12,
+  "observerEarlyStopAtCompleted": 18,
+  "observerEarlyStopWallMinutes": 10,
+  "budgetIsRuntimeHardLimit": false,
+  "businessAndWorkflowRuntimeWritesAllowed": false,
+  "publicationAllowed": false,
+  "promptRef": "batch-02-t10-r3.prompt.md",
+  "promptSha256": "9261c00c1b63bb57e7a899f05f1d314969659b8dab6a2639ed9fce485e6543f2",
+  "promptChars": 6287,
+  "traceIds": [
+    "trace_113c3f42-6285-456c-8579-03568bfed37f"
+  ],
+  "sourceCommit": "ed248fa5b772236b43c11ee97e2895814d934a3c",
+  "sourceDigestAtRegistration": "7e5d8398f23fd2db00e8475770b49bacc539967f57183dddf34df89bd552aec6",
+  "registeredAt": "2026-10-03T18:59:45.713Z",
+  "interventionId": "I72",
+  "priorNativeIdleTrace": "trace_66c18456-054d-4fb1-b0b3-d67da500a169",
+  "businessAcceptance": "unverified",
+  "requiredProofs": [
+    {
+      "path": "D:/projects/centit/locode-platform/document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/source-version.json",
+      "sha256": "e2107844837c0de652dd9547f7040ebe6279427c90c1a504268fe2fc1af911bc"
+    },
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/session-ownership-deployment-20261004-01/session-ownership-build-identity.json",
+      "sha256": "cf3867c1fd1493cdff10558ea92d073b5a9ceeb5c4c601d8c030ef3e637e0aca"
+    },
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t10-r3-predispatch-ui-native-20261004-01.json",
+      "sha256": "8c48d0219c5f3a59f34faf8caa9860d2cca633f25eb67dd87f5c7a27c943e096"
+    },
+    {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\t10-postdelete-get-gate-preparation-20261004-01\\independent-post-delete-review-v03.json",
+      "sha256": "77ca9211fc05a0502401dc5b6ec9746b925ff6523d120e4e1e674bdd57a7a692"
+    },
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t10-postdelete-get-gate-preparation-20261004-01/execution-20261004-03/proof.json",
+      "sha256": "d0a2715014499309f907dfa38be2733403524706d130c63b7514094cf7d8ca55"
+    },
+    {
+      "path": "D:/projects/centit/locode-platform/document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/t10-r2-native-checkpoint-and-retention-review.json",
+      "sha256": "ad517fefee27750c628eaa795a0c20aa4fa63141e6dec003f1d50e9eee9c07c9"
+    },
+    {
+      "path": "D:/projects/centit/locode-platform/document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/cost-summary.json",
+      "sha256": "43db6667aae0d2e63d4a476cc1aed9c0ac96c8f1a367942cb74cb22f64da0d17"
+    },
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t10-r3-root-write-only-go-20261004-01.json",
+      "sha256": "f8325ed95af512d901d8e86fc452a1aa00d76b1295f051e5d776606e60c0acf3"
+    },
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t10-r3-write-only-proposal-scope-review-20261004-01.json",
+      "sha256": "85f30b4de83d32a4f84f172c7bdab0188d1e6f07dd767870f9c26c1482e9e0be"
+    }
+  ],
+  "action": "After independently passed recoverable Delete gate, genuine ShenBi authors fresh legal single-B flow at original path with fixed unused candidate, NO interactive page unbound draft, fresh stage/first commit and intent-preserving readback; no Delete/restore/purge/old-stage replay or business/publication.",
+  "promptFormattingHistory": [
+    {
+      "sha256": "4dc652e401a734c3e7406700096fbb2d2f253f2528665179485e0a65de5fe51c",
+      "chars": 6288,
+      "sourceRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/batch-02-t10-r3-write-only.private.prompt.final-20261004-01.md",
+      "predispatchFailure": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t10-r3-predispatch-line-ending-correction-20261004-01.json"
+    }
+  ],
+  "promptLineEndingCorrectionRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t10-r3-predispatch-line-ending-correction-20261004-01.json",
+  "actualAgentRunId": "run_5d852103-2006-4226-8c34-a9aa6afa45f9",
+  "startedAt": "2026-10-03T19:00:49.358Z",
+  "sourceDigestAtDispatch": "7e5d8398f23fd2db00e8475770b49bacc539967f57183dddf34df89bd552aec6",
+  "sourceVersionRef": "source-version.json",
+  "sourceChangesFrozenBeforeDispatch": {
+    "offlineC01": "platform-c01-equivalent-date-repair.json",
+    "genericSQL": "platform-sql-query-guidance-repair-v2.json",
+    "genericSQLCommitted": true
+  },
+  "sourceOrSkillsChangesDuringNativeRunAllowed": false,
+  "endedAt": "2026-10-03T19:07:11.149Z",
+  "nativeTerminal": "agent.run.completed",
+  "stopReason": "batch_checkpoint",
+  "batchCheckpointObserved": true,
+  "terminalEvidenceRef": "t10-r3-native-checkpoint-draft-and-intent-review.json",
+  "terminalEvidenceSha256": "c2e642e0b7e6705ae9cae22be46526723ad1a5ebcc1ec0e6fa0dc7429202fe4d",
+  "ordinaryModelTerminalOpen": 0,
+  "hostPermissionWriterOpen": 0,
+  "observerStopRequested": false,
+  "nextStep": "T06 draft may use actual saved flowCode and stable definition nodeCode with unpublished node/version/page dependencies explicit; no C03 or business runtime authorization"
+}

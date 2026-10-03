@@ -1,8 +1,15 @@
 import {
   resolveFlowTopologyEdges,
-  normalizeWorkflowEdgeLayout,
-  normalizeWorkflowDocumentLayout,
-  normalizeWorkflowElementLayout,
+  normalizeWorkflowFlowIntent,
+  assertWorkflowFlowSaveIntent,
+  resolveWorkflowFlowKind,
+  WORKFLOW_FLOW_NODE_IDENTITIES,
+  WORKFLOW_FLOW_NODE_PROPERTY_KEYS,
+  WORKFLOW_FLOW_EDGE_PROPERTY_KEYS,
+  workflowOptParamToBackend,
+  workflowOptParamToFrontend,
+  rebindPublishedWorkflowHandles,
+  workflowFlowAttrsToDraft,
 } from '@shenbi/schema';
 import { firstString, isRecord } from './utils.js';
 
@@ -17,78 +24,21 @@ export interface LocodeFlowDocument {
   [key: string]: unknown;
 }
 
-const NODE_TYPE_BY_FRONTEND: Record<string, string> = {
-  start: 'A',
-  commonly: 'C',
-  auto: 'D',
-  child: 'S',
-  synchro: 'E',
-  end: 'F',
-  branch: 'R',
-  parallel: 'R',
-  instance: 'R',
-  converge: 'R',
-  youli: 'R',
-};
-
-const ROUTER_TYPE_BY_FRONTEND: Record<string, string> = {
-  branch: 'D',
-  parallel: 'H',
-  instance: 'G',
-  converge: 'E',
-  youli: 'R',
-};
-
-const FRONTEND_TYPE_BY_BACKEND: Record<string, string> = {
-  A: 'start',
-  C: 'commonly',
-  D: 'auto',
-  E: 'synchro',
-  F: 'end',
-  S: 'child',
-};
-
-const NODE_PROPERTY_KEYS = [
-  'groupId',
-  'stageCode',
-  'optCode',
-  'optBean',
-  'messageCode',
-  'subFlowCode',
-  'roleType',
-  'roleCode',
-  'unitExp',
-  'powerExp',
-  'multiInstType',
-  'multiInstParam',
-  'convergeType',
-  'convergeParam',
-  'limitType',
-  'timeLimit',
-  'inheritType',
-  'inheritNodeCode',
-  'expireOpt',
-  'expireCallApi',
-  'warningParam',
-  'noticeType',
-  'noticeUserExp',
-  'noticeMessage',
-  'nodeDesc',
-] as const;
-
 // The backend executes the expanded graph, while these collections retain editor
 // containers and workflow declarations for a lossless draft read/edit/save cycle.
 const DOCUMENT_COLLECTION_KEYS = ['groups', 'stages', 'variables', 'roles', 'organizes'] as const;
 
 function containerLayout(value: unknown, direction: 'read' | 'write'): unknown {
   if (!isRecord(value)) return value;
-  const layout = normalizeWorkflowElementLayout(
-    direction === 'write' ? value.layout : (value.editorLayout ?? value.layout),
-  );
   const result = { ...value };
-  delete result.layout;
-  delete result.editorLayout;
-  if (layout) result[direction === 'write' ? 'editorLayout' : 'layout'] = layout;
+  if (direction === 'write' && Object.hasOwn(value, 'layout')) {
+    result.editorLayout = value.layout;
+    delete result.layout;
+  }
+  if (direction === 'read' && Object.hasOwn(value, 'editorLayout')) {
+    result.layout = value.editorLayout;
+    delete result.editorLayout;
+  }
   return result;
 }
 
@@ -129,7 +79,7 @@ export function backendFormatToFlowDocument(
   const parsed = parseJsonLike(flowJsonDesc);
   const raw = isRecord(parsed) ? parsed : {};
   const fullDocument = raw.type === 'workflow-flow' ? raw : {};
-  const layout = normalizeWorkflowDocumentLayout(fullDocument.layout ?? raw.editorLayout);
+  const layout = Object.hasOwn(fullDocument, 'layout') ? fullDocument.layout : raw.editorLayout;
 
   const frontendNodes =
     normalizeArray(fullDocument.nodes) ??
@@ -142,17 +92,21 @@ export function backendFormatToFlowDocument(
     normalizeArray(raw.transList)?.filter(isRecord).map(backendTransToFrontend) ??
     [];
 
-  return {
+  const document = normalizeWorkflowFlowIntent({
     ...documentCollections(raw, 'read'),
     ...fullDocument,
     id: firstString(fullDocument, ['id']) ?? flowCode,
-    name: firstString(fullDocument, ['name']) ?? flowName,
+    name: typeof fullDocument.name === 'string' ? fullDocument.name : flowName,
     type: 'workflow-flow',
     attrs: {
       ...(isRecord(raw.attrs) ? raw.attrs : {}),
       ...(isRecord(fullDocument.attrs) ? fullDocument.attrs : {}),
-      flowCode,
-      flowName,
+      ...(Object.hasOwn(isRecord(raw.attrs) ? raw.attrs : {}, 'flowCode') ? {} : { flowCode }),
+      ...(Object.hasOwn(isRecord(raw.attrs) ? raw.attrs : {}, 'flowName') ? {} : { flowName }),
+      ...(typeof raw.moduleId === 'string' &&
+      !Object.hasOwn(isRecord(raw.attrs) ? raw.attrs : {}, 'moduleId')
+        ? { moduleId: raw.moduleId }
+        : {}),
     },
     nodes: frontendNodes,
     edges: frontendEdges,
@@ -160,23 +114,32 @@ export function backendFormatToFlowDocument(
     ...(fullDocument.viewport !== undefined || raw.viewport !== undefined
       ? { viewport: fullDocument.viewport ?? raw.viewport }
       : {}),
-  };
+  }).document;
+  rebindPublishedWorkflowHandles(
+    document,
+    Object.fromEntries(
+      (normalizeArray(raw.transList) ?? [])
+        .filter(isRecord)
+        .map((edge) => [String(edge.transId), edge.editorTransId]),
+    ),
+  );
+  return document as unknown as LocodeFlowDocument;
 }
 
 export function flowDocumentToBackendFormat(document: LocodeFlowDocument): Record<string, unknown> {
-  const layout = normalizeWorkflowDocumentLayout(document.layout);
+  const authored = assertWorkflowFlowSaveIntent(document) as unknown as LocodeFlowDocument;
   return {
-    ...documentCollections(document, 'write'),
-    nodeList: (document.nodes ?? []).filter(isRecord).map(frontendNodeToBackend),
-    transList: resolveFlowTopologyEdges(document).map(frontendTransToBackend),
-    ...(layout ? { editorLayout: layout } : {}),
-    ...(document.viewport !== undefined ? { viewport: document.viewport } : {}),
-    ...(document.attrs ? { attrs: document.attrs } : {}),
+    ...documentCollections(authored, 'write'),
+    nodeList: authored.nodes.map((node) => frontendNodeToBackend(node as Record<string, unknown>)),
+    transList: resolveFlowTopologyEdges(authored).map(frontendTransToBackend),
+    ...(Object.hasOwn(authored, 'layout') ? { editorLayout: authored.layout } : {}),
+    ...(Object.hasOwn(authored, 'viewport') ? { viewport: authored.viewport } : {}),
+    attrs: authored.attrs,
   };
 }
 
 export function extractFlowAttrs(document: LocodeFlowDocument): Record<string, unknown> {
-  return isRecord(document.attrs) ? document.attrs : {};
+  return workflowFlowAttrsToDraft(document);
 }
 
 function parseJsonLike(value: unknown): unknown {
@@ -196,177 +159,93 @@ function finiteNumber(value: unknown, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 }
 
-function parseStructuredOptParam(value: string): unknown {
-  try {
-    const parsed = JSON.parse(value);
-    return isRecord(parsed) ? parsed : value;
-  } catch {
-    return value;
-  }
-}
-
-function optParamToBackend(value: unknown, nodeType: string, optType: unknown): unknown {
-  if (typeof value !== 'string') return value;
-  if (nodeType === 'D' && optType === 'S') return { script: value };
-  if (optType === 'M') return { eventParam: value };
-  // D+C（自动节点接口调用）保持字符串，避免变量占位符被解析为 JSON 对象
-  if (nodeType === 'D' && optType === 'C') return value;
-  return parseStructuredOptParam(value);
-}
-
-function optParamToFrontend(value: unknown, nodeType: string, optType: unknown): unknown {
-  if (!isRecord(value)) return value;
-  if (nodeType === 'D' && optType === 'S') return value.script ?? '';
-  if (optType === 'M') return value.eventParam ?? '';
-  if (nodeType === 'C') return JSON.stringify(value);
-  // D+C 自动节点接口调用：后端若已按结构化对象保存，读回时恢复为 JSON 字符串
-  if (nodeType === 'D' && optType === 'C') return JSON.stringify(value);
-  return value;
-}
-
 function frontendNodeToBackend(node: Record<string, unknown>): Record<string, unknown> {
-  const properties = isRecord(node.properties) ? node.properties : {};
-  const frontendType = typeof node.type === 'string' ? node.type : 'commonly';
-  const nodeType = NODE_TYPE_BY_FRONTEND[frontendType] ?? 'C';
-  const nodeId = typeof node.id === 'string' ? node.id : '';
+  const properties = node.properties as Record<string, unknown>;
+  const identity =
+    WORKFLOW_FLOW_NODE_IDENTITIES[node.type as keyof typeof WORKFLOW_FLOW_NODE_IDENTITIES];
   const backend: Record<string, unknown> = {
-    nodeId,
-    nodeName:
-      typeof properties.nodeName === 'string' && properties.nodeName.trim()
-        ? properties.nodeName.trim()
-        : nodeId,
-    nodeCode: typeof properties.nodeCode === 'string' ? properties.nodeCode : nodeId,
-    nodeType,
-    iconPos: {
-      x: finiteNumber(node.x, 120),
-      y: finiteNumber(node.y, 160),
-    },
+    nodeId: node.id,
+    nodeType: identity.nodeType,
+    editorLabel: properties.label,
+    nodeName: Object.hasOwn(properties, 'nodeName') ? properties.nodeName : identity.label,
+    nodeCode: Object.hasOwn(properties, 'nodeCode') ? properties.nodeCode : node.id,
+    iconPos: { x: node.x, y: node.y },
   };
-
-  const routerType = ROUTER_TYPE_BY_FRONTEND[frontendType];
-  const ports = normalizeFlowPorts(node.ports);
-  if (ports) backend.ports = ports;
-  const layout = normalizeWorkflowElementLayout(node.layout);
-  if (layout) backend.editorLayout = layout;
-  if (routerType) backend.optType = routerType;
-  if (typeof properties.optType === 'string') backend.optType = properties.optType;
-  for (const key of NODE_PROPERTY_KEYS) {
-    if (properties[key] !== undefined && properties[key] !== null) backend[key] = properties[key];
+  if ('routerType' in identity) backend.optType = identity.routerType;
+  for (const key of WORKFLOW_FLOW_NODE_PROPERTY_KEYS)
+    if (key !== 'optParam' && Object.hasOwn(properties, key)) backend[key] = properties[key];
+  if (Object.hasOwn(properties, 'optParam')) {
+    backend.optParam = workflowOptParamToBackend(
+      properties.optParam,
+      identity.nodeType,
+      backend.optType,
+    );
+    backend.editorOptParam = properties.optParam;
   }
-  if (properties.optParam !== undefined && properties.optParam !== null) {
-    backend.optParam = optParamToBackend(properties.optParam, nodeType, backend.optType);
-  }
+  if (Object.hasOwn(node, 'ports')) backend.ports = node.ports;
+  if (Object.hasOwn(node, 'layout')) backend.editorLayout = node.layout;
   return backend;
 }
 
 function frontendTransToBackend(edge: Record<string, unknown>): Record<string, unknown> {
-  const properties = isRecord(edge.properties) ? edge.properties : {};
+  const properties = edge.properties as Record<string, unknown>;
   const backend: Record<string, unknown> = {
-    transId: typeof edge.id === 'string' ? edge.id : '',
-    startNodeId: typeof edge.startNodeId === 'string' ? edge.startNodeId : '',
-    endNodeId: typeof edge.endNodeId === 'string' ? edge.endNodeId : '',
+    transId: edge.id,
+    editorTransId: edge.id,
+    startNodeId: edge.startNodeId,
+    endNodeId: edge.endNodeId,
   };
-  const layout = normalizeWorkflowEdgeLayout(edge.layout);
-  if (layout) backend.editorLayout = layout;
-  for (const key of [
-    'transName',
-    'transCondition',
-    'limitType',
-    'timeLimit',
-    'canIgnore',
-    'transDesc',
-    'lineAttrs',
-  ]) {
-    if (properties[key] !== undefined && properties[key] !== null) backend[key] = properties[key];
-  }
+  for (const key of WORKFLOW_FLOW_EDGE_PROPERTY_KEYS)
+    if (Object.hasOwn(properties, key)) backend[key] = properties[key];
+  if (Object.hasOwn(edge, 'layout')) backend.editorLayout = edge.layout;
+  for (const key of ['sourceHandle', 'targetHandle'])
+    if (Object.hasOwn(edge, key)) backend[key] = edge[key];
   return backend;
 }
 
 function backendNodeToFrontend(node: Record<string, unknown>): Record<string, unknown> {
-  const nodeType = typeof node.nodeType === 'string' ? node.nodeType : 'C';
-  const optType = node.optType;
-  const frontendType =
-    nodeType === 'R' && typeof optType === 'string'
-      ? ({ D: 'branch', H: 'parallel', G: 'instance', E: 'converge', R: 'youli' }[optType] ??
-        'branch')
-      : (FRONTEND_TYPE_BY_BACKEND[nodeType] ?? 'commonly');
+  const kind = resolveWorkflowFlowKind(node.nodeType, node.optType) ?? String(node.nodeType ?? '');
   const properties: Record<string, unknown> = {
-    nodeName: typeof node.nodeName === 'string' ? node.nodeName : '',
-    nodeCode: typeof node.nodeCode === 'string' ? node.nodeCode : node.nodeId,
-    nodeType,
+    nodeType: node.nodeType,
+    ...(Object.hasOwn(node, 'editorLabel') ? { label: node.editorLabel } : {}),
   };
-  if (nodeType !== 'R' && typeof optType === 'string') properties.optType = optType;
-  for (const key of NODE_PROPERTY_KEYS) {
-    if (node[key] !== undefined && node[key] !== null) properties[key] = node[key];
-  }
-  if (node.optParam !== undefined && node.optParam !== null) {
-    properties.optParam = optParamToFrontend(node.optParam, nodeType, optType);
-  }
+  if (node.nodeType === 'R') properties.routerType = node.optType;
+  for (const key of WORKFLOW_FLOW_NODE_PROPERTY_KEYS)
+    if (key !== 'optParam' && Object.hasOwn(node, key)) properties[key] = node[key];
+  if (Object.hasOwn(node, 'optParam'))
+    properties.optParam = workflowOptParamToFrontend(
+      node.optParam,
+      node.nodeType,
+      node.optType,
+      Object.hasOwn(node, 'editorOptParam') ? { value: node.editorOptParam } : undefined,
+    );
   const iconPos = isRecord(node.iconPos) ? node.iconPos : {};
-  const ports = normalizeFlowPorts(node.ports);
-  const layout = normalizeWorkflowElementLayout(node.editorLayout);
   return {
-    id: typeof node.nodeId === 'string' ? node.nodeId : '',
-    type: frontendType,
+    id: node.nodeId,
+    type: kind,
     x: finiteNumber(iconPos.x, 120),
     y: finiteNumber(iconPos.y, 160),
     properties,
-    ...(ports ? { ports } : {}),
-    ...(layout ? { layout } : {}),
+    ...(Object.hasOwn(node, 'ports') ? { ports: node.ports } : {}),
+    ...(Object.hasOwn(node, 'editorLayout') ? { layout: node.editorLayout } : {}),
   };
 }
 
 function backendTransToFrontend(edge: Record<string, unknown>): Record<string, unknown> {
-  const layout = normalizeWorkflowEdgeLayout(edge.editorLayout);
   const properties: Record<string, unknown> = {};
-  for (const key of [
-    'transName',
-    'transCondition',
-    'limitType',
-    'timeLimit',
-    'canIgnore',
-    'transDesc',
-    'lineAttrs',
-  ]) {
-    if (edge[key] !== undefined && edge[key] !== null) properties[key] = edge[key];
-  }
+  for (const key of WORKFLOW_FLOW_EDGE_PROPERTY_KEYS)
+    if (Object.hasOwn(edge, key)) properties[key] = edge[key];
   return {
-    id: typeof edge.transId === 'string' ? edge.transId : '',
-    startNodeId: typeof edge.startNodeId === 'string' ? edge.startNodeId : '',
-    endNodeId: typeof edge.endNodeId === 'string' ? edge.endNodeId : '',
+    id: edge.transId,
+    startNodeId: edge.startNodeId,
+    endNodeId: edge.endNodeId,
     type: 'customLine',
     properties,
-    ...(layout
-      ? {
-          layout,
-          sourceHandle: `source:${edge.transId}`,
-          targetHandle: `target:${edge.transId}`,
-        }
-      : {}),
+    ...(Object.hasOwn(edge, 'editorLayout') ? { layout: edge.editorLayout } : {}),
+    ...Object.fromEntries(
+      ['sourceHandle', 'targetHandle']
+        .filter((key) => Object.hasOwn(edge, key))
+        .map((key) => [key, edge[key]]),
+    ),
   };
-}
-
-/** Legacy explicit ports remain readable; new edge layout anchors never embed edge IDs. */
-function normalizeFlowPorts(value: unknown): Record<string, unknown>[] | undefined {
-  if (!Array.isArray(value)) return undefined;
-  const ports = value.filter(isRecord).flatMap((port) => {
-    if (
-      typeof port.id !== 'string' ||
-      !['source', 'target'].includes(String(port.kind)) ||
-      !['top', 'right', 'bottom', 'left'].includes(String(port.side)) ||
-      typeof port.offset !== 'number' ||
-      !Number.isFinite(port.offset)
-    )
-      return [];
-    return [
-      {
-        id: port.id,
-        kind: port.kind,
-        side: port.side,
-        offset: Math.min(1, Math.max(0, port.offset)),
-        mode: port.mode === 'manual' ? 'manual' : 'auto',
-      },
-    ];
-  });
-  return ports.length ? ports : undefined;
 }

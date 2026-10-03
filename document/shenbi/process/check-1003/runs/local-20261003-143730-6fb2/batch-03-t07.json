@@ -1,0 +1,107 @@
+{
+  "runId": "local-20261003-143730-6fb2",
+  "batchId": "B03-T07-T06-META",
+  "actualAgentSessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+  "mainTargetIds": [
+    "T06",
+    "T07"
+  ],
+  "allowedWriteTargets": [
+    "Genuine ShenBi only revises original T06 metadata/fake transport typing under actual String task flowVersion, preserving graph/ID/25check purposes",
+    "Only genuine ShenBi authors one original T07 submit draft in fixed module, ID allocated once under actual tool contract if absent",
+    "Current native contract/readonly dependency discovery, prospective predicates, Write/Edit, validate/static/diff/fresh stage/FIRST commit/read/verify/final inspect/checkpoint; no business runtime or publication"
+  ],
+  "status": "native-checkpoint-unfinished-autosave-readback-static-T07-failed",
+  "maxCompletedModelRequests": 30,
+  "maxWallMinutes": 20,
+  "observerEarlyStopAtCompleted": 25,
+  "observerEarlyStopWallMinutes": 15,
+  "budgetIsRuntimeHardLimit": false,
+  "businessAndWorkflowRuntimeWritesAllowed": false,
+  "publicationAllowed": false,
+  "promptRef": "batch-03-t07.prompt.md",
+  "promptSha256": "a3260f435a25fada0b55da47a0c9f91eb88dbb5aeaf9311b77602df94adb5561",
+  "promptChars": 8895,
+  "traceIds": [
+    "trace_24058952-58e7-47c4-bbaa-17414d154f94"
+  ],
+  "sourceCommit": "ed248fa5b772236b43c11ee97e2895814d934a3c",
+  "sourceDigestAtRegistration": "7e5d8398f23fd2db00e8475770b49bacc539967f57183dddf34df89bd552aec6",
+  "registeredAt": "2026-10-03T20:23:45.618Z",
+  "interventionId": "I75",
+  "priorNativeIdleTrace": "trace_d7ea472c-f137-452a-a50e-ab5b4aff06a2",
+  "businessAcceptance": "unverified",
+  "requiredProofs": [
+    {
+      "path": "D:/projects/centit/locode-platform/document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/source-version.json",
+      "sha256": "e2107844837c0de652dd9547f7040ebe6279427c90c1a504268fe2fc1af911bc"
+    },
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t07-t06meta-predispatch-source-ui-idle-20261004-02.json",
+      "sha256": "164f30cb2de58bbf18dd9192a4c384c08cc739d53372a9f7db99786233a02426"
+    },
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t10-r3-readback-preparation-20261004-01/execution-20261004-01/proof.json",
+      "sha256": "7be392b295738afb8c2daa86eb84830e809e888a362b71ff24a6b52c2010835e"
+    },
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t10-r3-readback-preparation-20261004-01/independent-readback-review-20261004-01.json",
+      "sha256": "6dd1acf378c89b5fd2dac47717bb98a69991a17e659454feceae60f2d0e463a7"
+    },
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t14-uncreated-dependency-for-t06-20261004-01.json",
+      "sha256": "726f5e7b547746fca3acade7c80a3c81124448b1749384da5c19626ad82df7ee"
+    },
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t06-r2-api-readback-preparation-20261004-01/execution-20261004-01/proof.json",
+      "sha256": "ef2a9e48a85929189b9b098c2fbd2e05dd97b455cf8dd16da897a556ebf54ffd"
+    },
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t06-r2-api-readback-preparation-20261004-01/independent-readback-review-20261004-01.json",
+      "sha256": "ca9a5927df2d723da919221b8371ece682f34ef42c913e792ff7368671db7103"
+    },
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t06-r2-source-intent-ledger-semantic-independent-review-20261004-01.json",
+      "sha256": "7088c2a81850cf6ed1e24ff265d4cb4e536bfdc0237503d4e9eeddf5e194a423"
+    },
+    {
+      "path": "D:/projects/centit/locode-platform/document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/t06-r2-native-checkpoint-draft-and-intent-review.json",
+      "sha256": "a5238a1aa132e1b80f47038d2a20d88539e2eb60c9b3c2d153669ac86be8b385"
+    },
+    {
+      "path": "D:/projects/centit/locode-platform/document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/cost-summary.json",
+      "sha256": "ada39598ca40f93b5c781cf17a5a39d226643cca76c6c63298ff273383e0e737"
+    },
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t07-submit-private-prompt-scope-review-20261004-01.json",
+      "sha256": "707b44919e29e3c3039c10ecea8064fea649ac60a21e71d9d797a968b759d36d"
+    },
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t07-t06-root-proof-contract-budget-fill-review-20261004-03.json",
+      "sha256": "8d7d1ce206802f711a33e9703ff092426e97c36f59c83fcbea7f382472fdee73"
+    }
+  ],
+  "action": "Genuine ShenBi corrects newly observed T06 transport typing only then authors T07 using actual original T10/T06 saved identities; source/concurrency guards designed autonomously, complex target budget30/20, C03 waits real published page/flow/task navigation.",
+  "actualAgentRunId": "run_eb9c3f71-7fbd-49bd-9154-577c95941a05",
+  "startedAt": "2026-10-03T20:24:24.519Z",
+  "sourceDigestAtDispatch": "7e5d8398f23fd2db00e8475770b49bacc539967f57183dddf34df89bd552aec6",
+  "sourceVersionRef": "source-version.json",
+  "sourceChangesFrozenBeforeDispatch": {
+    "offlineC01": "platform-c01-equivalent-date-repair.json",
+    "genericSQL": "platform-sql-query-guidance-repair-v2.json",
+    "genericSQLCommitted": true
+  },
+  "sourceOrSkillsChangesDuringNativeRunAllowed": false,
+  "endedAt": "2026-10-03T20:29:24.529Z",
+  "nativeTerminal": "agent.run.completed",
+  "stopReason": "batch_checkpoint",
+  "batchCheckpointObserved": true,
+  "terminalEvidenceRef": "t07-t06meta-native-checkpoint-autosave-and-intent-review.json",
+  "terminalEvidenceSha256": "2a8a371f7579679d40b52027a7b25bf22397387022f08f0f83631733b65112ff",
+  "observerStopRequested": false,
+  "observerBudgetResult": "passed",
+  "completedBudgetOverrun": 0,
+  "explicitStageObserved": false,
+  "explicitFirstCommitObserved": false,
+  "explicitVerifyObserved": false
+}

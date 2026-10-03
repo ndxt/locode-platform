@@ -1,3 +1,4 @@
+import { WORKFLOW_FLOW_NODE_IDENTITIES } from '@shenbi/schema';
 import type {
   WorkflowEdgeLayout,
   WorkflowDocumentLayout,
@@ -97,19 +98,17 @@ export interface FlowNodeDefinition {
 export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
   {
     type: 'start',
-    label: '开始',
+    ...WORKFLOW_FLOW_NODE_IDENTITIES.start,
     description: '流程的起始节点，标识流程的入口点。每个流程有且仅有一个开始节点。',
     group: 'base',
-    nodeType: 'A',
     color: '#10B981',
   },
   {
     type: 'commonly',
-    label: '交互操作',
+    ...WORKFLOW_FLOW_NODE_IDENTITIES.commonly,
     description:
       '需要用户参与的流程环节。到达该节点后，会触发对应页面或操作，等待用户处理完成后流程继续流转。',
     group: 'base',
-    nodeType: 'C',
     color: '#0f766e',
     defaultProperties: {
       noticeType: 'N',
@@ -120,11 +119,10 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
   },
   {
     type: 'auto',
-    label: '自动执行',
+    ...WORKFLOW_FLOW_NODE_IDENTITIES.auto,
     description:
       '系统自动执行的业务操作节点。到达该节点后，自动调用指定的接口或执行预定义的操作，无需人工干预。',
     group: 'base',
-    nodeType: 'D',
     color: '#7c3aed',
     defaultProperties: {
       noticeType: 'N',
@@ -133,11 +131,10 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
   },
   {
     type: 'child',
-    label: '子流程',
+    ...WORKFLOW_FLOW_NODE_IDENTITIES.child,
     description:
       '在当前流程中嵌套执行另一个流程。到达该节点后，挂起当前流程并启动子流程，子流程完成后返回继续执行。',
     group: 'base',
-    nodeType: 'S',
     color: '#db2777',
     defaultProperties: {
       noticeType: 'N',
@@ -148,11 +145,10 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
   },
   {
     type: 'synchro',
-    label: '同步',
+    ...WORKFLOW_FLOW_NODE_IDENTITIES.synchro,
     description:
       '等待多个并行分支汇聚的同步点。当所有上游并行路径都到达该节点后，流程才会继续向下流转。',
     group: 'base',
-    nodeType: 'E',
     color: '#0891b2',
     defaultProperties: {
       type: 'synchro',
@@ -160,20 +156,17 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
   },
   {
     type: 'end',
-    label: '结束',
+    ...WORKFLOW_FLOW_NODE_IDENTITIES.end,
     description: '流程的终止节点。流程到达该节点后正常结束，标志着该流程实例的生命周期完成。',
     group: 'base',
-    nodeType: 'F',
     color: '#EF4444',
   },
   {
     type: 'branch',
-    label: '分支',
+    ...WORKFLOW_FLOW_NODE_IDENTITIES.branch,
     description:
       '根据条件判断将流程分流到不同的路径。可配置多个条件分支和一个默认分支（否则），满足条件的分支将被执行。',
     group: 'route',
-    nodeType: 'R',
-    routerType: 'D',
     color: '#13C2C2',
     defaultProperties: {
       type: 'branch',
@@ -181,12 +174,10 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
   },
   {
     type: 'parallel',
-    label: '并行',
+    ...WORKFLOW_FLOW_NODE_IDENTITIES.parallel,
     description:
       '将流程同时分流到多条路径上并行执行。所有分支路径会同时启动，后续需通过汇聚节点等待所有分支完成。',
     group: 'route',
-    nodeType: 'R',
-    routerType: 'H',
     color: '#1677FF',
     defaultProperties: {
       type: 'parallel',
@@ -194,12 +185,10 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
   },
   {
     type: 'instance',
-    label: '多实例',
+    ...WORKFLOW_FLOW_NODE_IDENTITIES.instance,
     description:
       '根据数据集合动态创建多个流程实例。集合中的每个数据项会触发一次后续流程操作，适用于批量处理场景。',
     group: 'route',
-    nodeType: 'R',
-    routerType: 'G',
     color: '#FA8C16',
     defaultProperties: {
       type: 'instance',
@@ -207,12 +196,10 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
   },
   {
     type: 'converge',
-    label: '汇聚',
+    ...WORKFLOW_FLOW_NODE_IDENTITIES.converge,
     description:
       '将并行分支或多实例的多个执行路径汇聚到单一流程。等待所有上游路径完成后，合并为一条继续执行。',
     group: 'route',
-    nodeType: 'R',
-    routerType: 'E',
     color: '#a9c729',
     defaultProperties: {
       type: 'converge',
@@ -220,12 +207,10 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
   },
   {
     type: 'youli',
-    label: '游离',
+    ...WORKFLOW_FLOW_NODE_IDENTITIES.youli,
     description:
       '不强制依赖前置路径的灵活路由节点。可从任意上游节点连接到达，适用于灵活编排和动态流程跳转。',
     group: 'route',
-    nodeType: 'R',
-    routerType: 'R',
     color: '#64748b',
     defaultProperties: {
       type: 'youli',
@@ -1106,6 +1091,9 @@ export interface FlowNodeSelectorPanelProps {
 }
 
 export interface BackendFlowNode {
+  /** Current draft presentation; business optParam remains the execution authority. */
+  editorOptParam?: unknown;
+  editorLabel?: unknown;
   editorLayout?: WorkflowElementLayout | undefined;
   groupId?: string | undefined;
   nodeId: string;
@@ -1145,6 +1133,8 @@ export interface BackendFlowNode {
 }
 
 export interface BackendFlowTrans {
+  editorTransId?: string;
+  label?: unknown;
   editorLayout?: WorkflowEdgeLayout | undefined;
   transId: string;
   transName?: string | undefined;

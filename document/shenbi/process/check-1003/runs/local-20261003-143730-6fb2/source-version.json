@@ -1,8 +1,8 @@
 {
   "runId": "local-20261003-143730-6fb2",
   "observedAt": "2026-10-03T17:36:35.319Z",
-  "gitHead": "a6d7166e8afcf27d5e2fb31542a654e543b7c089",
-  "gitStatus": "I68 worktree source and bookkeeping reviewed and deployed; new source commit/push still pending",
+  "gitHead": "ed248fa5b772236b43c11ee97e2895814d934a3c",
+  "gitStatus": "Related session ownership source and exact scanned current run evidence committed and pushed; later bookkeeping and unrelated histories may remain uncommitted",
   "sourceFiles": [
     {
       "path": "locode-platform-core/src/main/java/net/locode/platform/dde/controller/ApiFakeController.java",
@@ -1117,21 +1117,21 @@
       }
     }
   ],
-  "sourceHashRecheck": "All current inventory source bytes verified; new core/backend JAR identity and embedded core match; actual three loaded browser source contents match worktree; original SID/history/settings restored. Current source publication pending.",
+  "sourceHashRecheck": "All 38 registered source byte hashes reverified at exact source publication; deployed core/backend JAR and embedded core identity, frozen frontend links and three actual loaded-source matches are recorded separately. Original SID/history/settings preserved.",
   "gitPublication": {
-    "commit": "a6d7166e8afcf27d5e2fb31542a654e543b7c089",
+    "commit": "ed248fa5b772236b43c11ee97e2895814d934a3c",
     "branch": "master",
     "remote": "origin",
     "result": "passed",
-    "verifiedAt": "2026-10-03T16:12:05.673Z",
-    "remoteTrackingHead": "a6d7166e8afcf27d5e2fb31542a654e543b7c089",
+    "verifiedAt": "2026-10-03T17:37:49.330Z",
+    "remoteTrackingHead": "ed248fa5b772236b43c11ee97e2895814d934a3c",
     "pushProof": {
-      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/lifecycle-workflow-git-push-proof-1791043925673.json",
-      "sha256": "c1a813e1ed303595e7be1807076d68325dddd27344bb4c6d8795a91fd8ae75f3"
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/session-ownership-git-push-proof-1791049069330.json",
+      "sha256": "356dba388bc57dacd7e839fcadd76c52dd540e58a90a9e957a6c482e22db23b6"
     },
     "commitProof": {
-      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/lifecycle-workflow-git-commit-proof-1791043909566.json",
-      "sha256": "462e5a6759885de0201cf4fc9c123fb82fc53fd0e714c0d7d595c80ad9e30fb6"
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/session-ownership-git-commit-proof-1791049057910.json",
+      "sha256": "a6470851ec750b7e2051fae613ebb84d0ecfa2fe3029a16ad9717f85e8656815"
     },
     "unrelatedTaskHistoriesExcluded": true,
     "sourceDigestUnchanged": true
@@ -1242,6 +1242,24 @@
       "allCommittedBlobHashesMatchScannedIndex": true,
       "unrelatedTaskHistoriesExcluded": true,
       "priorUnpushed9096Included": true
+    },
+    {
+      "commit": "a6d7166e8afcf27d5e2fb31542a654e543b7c089",
+      "branch": "master",
+      "remote": "origin",
+      "result": "passed",
+      "verifiedAt": "2026-10-03T16:12:05.673Z",
+      "remoteTrackingHead": "a6d7166e8afcf27d5e2fb31542a654e543b7c089",
+      "pushProof": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/lifecycle-workflow-git-push-proof-1791043925673.json",
+        "sha256": "c1a813e1ed303595e7be1807076d68325dddd27344bb4c6d8795a91fd8ae75f3"
+      },
+      "commitProof": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/lifecycle-workflow-git-commit-proof-1791043909566.json",
+        "sha256": "462e5a6759885de0201cf4fc9c123fb82fc53fd0e714c0d7d595c80ad9e30fb6"
+      },
+      "unrelatedTaskHistoriesExcluded": true,
+      "sourceDigestUnchanged": true
     }
   ],
   "sourceRepairRef": "platform-fake-runtime-null-repair.json",
@@ -1441,10 +1459,10 @@
   },
   "genericSessionOwnershipRepairRef": "generic-session-ownership-repair-final-review.json",
   "currentSourceWorktree": {
-    "gitHead": "a6d7166e8afcf27d5e2fb31542a654e543b7c089",
+    "gitHead": "ed248fa5b772236b43c11ee97e2895814d934a3c",
     "sourceDigest": "7e5d8398f23fd2db00e8475770b49bacc539967f57183dddf34df89bd552aec6",
-    "sourceChangesCommitted": false,
-    "sourcePublicationResult": "pending",
+    "sourceChangesCommitted": true,
+    "sourcePublicationResult": "passed",
     "finalReviewRef": "generic-session-ownership-repair-final-review.json"
   }
 }

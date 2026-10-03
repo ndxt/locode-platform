@@ -1,3 +1,4 @@
+import { normalizeWorkflowFlowIntent } from '@shenbi/schema';
 import { describe, expect, it } from 'vitest';
 import { getWorkflowPortAnchor, layoutWorkflow } from '@shenbi/workflow-layout';
 import {
@@ -66,6 +67,8 @@ describe('workflow layout across editor and MCP persistence', () => {
       const before = document();
       const result = await layoutWorkflow(before, { direction, operation: 'rearrange' });
       expect(result.status).toBe('candidate');
+      expect(result.document.attrs.layoutDirection).toBe(direction);
+      expect(result.document.attrs.stageLayoutDirection).toBe(direction);
       expect(before.nodes.every((node) => node.x === 0 && node.y === 0)).toBe(true);
       expect(result.document.nodes.map((node) => node.properties)).toEqual(
         before.nodes.map((node) => node.properties),
@@ -249,4 +252,180 @@ describe('workflow layout across editor and MCP persistence', () => {
     expect(saved.nodes[3]?.layout).toBeUndefined();
     expect(JSON.parse(JSON.stringify(saved.nodes[3]))).not.toHaveProperty('layout');
   });
+});
+
+describe('lossless authored flow writer contract', () => {
+  const make = (): FlowDocumentSchema => ({
+    id: 'projection',
+    name: '  Author Name  ',
+    type: 'workflow-flow',
+    attrs: {
+      flowName: '  Author Name  ',
+      flowDesc: null,
+      custom: { n: null },
+    } as unknown as FlowDocumentSchema['attrs'],
+    nodes: [
+      { id: 's', type: 'start', x: 0, y: 0, properties: {} },
+      {
+        id: 'c',
+        type: 'commonly',
+        x: 100,
+        y: 100,
+        properties: {
+          nodeName: '',
+          nodeCode: 'C',
+          label: 'custom-label',
+          optCode: 'NO',
+          roleCode: null,
+          powerExp: false,
+          inheritType: '',
+          inheritNodeCode: null,
+        },
+      },
+      { id: 'e', type: 'end', x: 200, y: 200, properties: {} },
+    ],
+    edges: [
+      {
+        id: 'a',
+        startNodeId: 's',
+        endNodeId: 'c',
+        properties: {
+          label: '',
+          transName: '',
+          transCondition: '1',
+          canIgnore: false,
+          timeLimit: 0,
+          lineAttrs: null,
+        },
+        sourceHandle: null,
+      },
+      { id: 'b', startNodeId: 'c', endNodeId: 'e', properties: { transCondition: '1' } },
+    ],
+    groups: [
+      { id: 'g', name: '', description: null, x: 0, y: 0, width: 200, height: 200 },
+    ] as unknown as FlowDocumentSchema['groups'],
+    stages: [
+      { stageCode: 'stage', stageName: '', timeLimit: null },
+    ] as unknown as FlowDocumentSchema['stages'],
+    variables: [{ varName: 'v', defaultValue: null }] as unknown as FlowDocumentSchema['variables'],
+    roles: [{ roleCode: 'r', roleOrder: 0 }],
+    organizes: [{ roleCode: 'o', roleName: '' }],
+  });
+  it('keeps all declared collections/null/blank/false/zero without layout through both actual codecs', () => {
+    const source = make(),
+      expected = normalizeWorkflowFlowIntent(source).document;
+    const mcp = mcpRead(flowDocumentToBackendFormat(source), source.id, source.name);
+    const result = backendFormatToFlowDocument(mcpWrite(mcp), source.id, source.name);
+    expect(result).toEqual(expected);
+    expect(source.layout).toBeUndefined();
+    expect(result.layout).toBeUndefined();
+  });
+  it.each([
+    ['C', 'C', '{ "mode": "form", "params": [] }'],
+    ['C', 'C', { mode: 'form', params: [] }],
+    ['C', 'C', null],
+    ['C', 'C', ''],
+    ['D', 'S', 'return 1;'],
+    ['D', 'M', 'param=value'],
+    ['D', 'C', '{"id": "$' + '{itemId}"}'],
+  ] as const)(
+    'keeps %s/%s parameter presentation and exposes formal mutations',
+    (nodeType, optType, value) => {
+      const source = make(),
+        node = source.nodes[1]!;
+      node.type = nodeType === 'C' ? 'commonly' : 'auto';
+      node.properties = { optType, optParam: value };
+      const backend = flowDocumentToBackendFormat(source);
+      const native = backend.nodeList[1]!;
+      expect(mcpRead(backend, source.id, source.name).nodes[1]).toMatchObject({
+        properties: { optParam: value },
+      });
+      expect(
+        backendFormatToFlowDocument(
+          mcpWrite(mcpRead(backend, source.id, source.name)),
+          source.id,
+          source.name,
+        ).nodes[1]!.properties.optParam,
+      ).toEqual(value);
+      native.optParam = { independentMutation: true };
+      expect(() => mcpRead(backend, source.id, source.name)).toThrow('/properties/optParam');
+      expect(() => backendFormatToFlowDocument(backend, source.id, source.name)).toThrow(
+        '/properties/optParam',
+      );
+    },
+  );
+  it('rejects conflicting authored aliases before either codec can return a payload', () => {
+    const source = make();
+    source.attrs.flowName = 'Other';
+    expect(() => flowDocumentToBackendFormat(source)).toThrow('/attrs/flowName');
+    expect(() => mcpWrite(source)).toThrow('/attrs/flowName');
+  });
+});
+
+it('preserves a declared custom handle through both codecs and the actual graph renderer', async () => {
+  const { document: original } = await layoutWorkflow(document(), { operation: 'rearrange' });
+  const edge = original.edges[0]!,
+    old = edge.sourceHandle;
+  edge.sourceHandle = 'custom-source';
+  const source = original.nodes.find((node) => node.id === edge.startNodeId)!;
+  source.ports = source.ports!.map((port) =>
+    port.id === old ? { ...port, id: 'custom-source' } : port,
+  );
+  const reopened = backendFormatToFlowDocument(
+    mcpWrite(mcpRead(flowDocumentToBackendFormat(original), original.id, original.name)),
+    original.id,
+    original.name,
+  );
+  const graph = flowDocumentToGraph(reopened);
+  expect(graph.edges[0]!.sourceHandle).toBe('custom-source');
+  expect(
+    graph.nodes
+      .find((node) => node.id === edge.startNodeId)!
+      .data.ports!.some((port) => port.id === 'custom-source'),
+  ).toBe(true);
+});
+it('reports independent saved alias mutations instead of using native values to repair intent', () => {
+  const source = document(),
+    native = flowDocumentToBackendFormat(source);
+  native.attrs!.flowName = 'independent-native-alias';
+  const actual = mcpRead(native, source.id, source.name);
+  expect(actual.attrs?.flowName).toBe('independent-native-alias');
+  expect(() => mcpWrite(actual)).toThrow('/attrs/flowName');
+});
+
+describe('current generic structured parameter semantics', () => {
+  it.each(['child', 'synchro', 'auto'] as const)(
+    'keeps %s generic object text/object/plain/null/array and null literal through actual codecs',
+    (kind) => {
+      for (const value of [
+        '{ "key": null, "nested": { "a": 1 } }',
+        { key: null, nested: { a: 1 } },
+        'plain text',
+        null,
+        '[1,2]',
+        'null',
+      ]) {
+        const source = document();
+        source.nodes[1]!.type = kind;
+        source.nodes[1]!.properties = { optType: 'O', optParam: value };
+        const backend = flowDocumentToBackendFormat(source);
+        const expectedFormal =
+          typeof value === 'string' && value.startsWith('{') ? JSON.parse(value) : value;
+        expect(backend.nodeList[1]!.optParam).toEqual(expectedFormal);
+        const mcp = mcpRead(backend, source.id, source.name);
+        expect(
+          (mcp.nodes[1] as { properties: Record<string, unknown> }).properties.optParam,
+        ).toEqual(value);
+        expect(
+          backendFormatToFlowDocument(mcpWrite(mcp), source.id, source.name).nodes[1]!.properties
+            .optParam,
+        ).toEqual(value);
+        backend.nodeList[1]!.optParam = { independentFormalChange: true };
+        expect(() => mcpRead(backend, source.id, source.name)).toThrow('/properties/optParam');
+        expect(() => backendFormatToFlowDocument(backend, source.id, source.name)).toThrow(
+          '/properties/optParam',
+        );
+      }
+    },
+  );
 });

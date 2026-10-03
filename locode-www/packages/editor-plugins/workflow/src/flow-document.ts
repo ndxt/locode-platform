@@ -552,11 +552,15 @@ export function flowDocumentToGraph(documentSchema?: FlowDocumentSchema | null):
         (item) => item.id === (kind === 'source' ? edge.startNodeId : edge.endNodeId),
       );
       if (!node) continue;
-      const id = `${kind}:${edge.id}`;
       const oldId = kind === 'source' ? edge.sourceHandle : edge.targetHandle;
+      const id = typeof oldId === 'string' && oldId ? oldId : `${kind}:${edge.id}`;
       node.ports = [
-        ...(node.ports ?? []).filter((port) => port.id !== id && port.id !== oldId),
-        { id, kind, ...edge.layout[kind === 'source' ? 'sourcePort' : 'targetPort'] },
+        ...(node.ports ?? []).filter((port) => port.id !== id),
+        node.ports?.find((port) => port.id === id) ?? {
+          id,
+          kind,
+          ...edge.layout[kind === 'source' ? 'sourcePort' : 'targetPort'],
+        },
       ];
       if (kind === 'source') edge.sourceHandle = id;
       else edge.targetHandle = id;
@@ -660,7 +664,8 @@ export function flowGraphToDocument({
     type: FLOW_DOCUMENT_TYPE,
     attrs: {
       ...attrs,
-      flowName: typeof attrs.flowName === 'string' && attrs.flowName.trim() ? attrs.flowName : name,
+      // Graph editing and file rename explicitly choose the root name as authority.
+      flowName: name,
     },
     nodes: realNodes.map((node) => ({
       id: node.id,

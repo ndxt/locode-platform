@@ -603,7 +603,7 @@ describe('single file native version host', () => {
       stages: raw.flowJsonDesc.stages,
       roles: raw.flowJsonDesc.roles,
     });
-    expect(applied.attrs).not.toHaveProperty('flowCode');
+    expect(applied.attrs).toHaveProperty('flowCode', 'flow-target');
     expect(applied.attrs).not.toHaveProperty('flowVersion');
     expect(applied.attrs).not.toHaveProperty('sourceId');
     expect(applied.attrs).not.toHaveProperty('lastUpdateTime');
@@ -792,5 +792,57 @@ describe('single file native version host', () => {
       publishTime: 1234,
       status: 'draft',
     });
+  });
+});
+
+describe('flow version payload authority', () => {
+  const doc = () => ({
+    id: 'native-flow',
+    name: 'Name',
+    type: 'workflow-flow',
+    attrs: {},
+    nodes: [
+      { id: 's', type: 'start', x: 0, y: 0, properties: {} },
+      { id: 'e', type: 'end', x: 200, y: 200, properties: {} },
+    ],
+    edges: [{ id: 't', startNodeId: 's', endNodeId: 'e', properties: {} }],
+  });
+  const native = {
+    flowCode: 'native-flow',
+    flowName: 'Name',
+    flowVersion: 0,
+    moduleId: 'actual-owner',
+    flowJsonDesc: {
+      nodeList: [
+        { nodeId: 's', nodeType: 'A', iconPos: { x: 0, y: 0 } },
+        { nodeId: 'e', nodeType: 'F', iconPos: { x: 200, y: 200 } },
+      ],
+      transList: [{ transId: 't', startNodeId: 's', endNodeId: 'e' }],
+    },
+    nodeList: [],
+    transList: [],
+  };
+  it('uses the already read native owner for a document omitting its optional owner', () => {
+    const payload = currentFileVersionNative('flow', native, doc(), 'native-flow');
+    expect(payload.moduleId).toBe('actual-owner');
+    expect(payload.flowName).toBe('Name');
+  });
+  it('rejects conflicting authored owner/name before producing a write payload', () => {
+    expect(() =>
+      currentFileVersionNative(
+        'flow',
+        native,
+        { ...doc(), attrs: { moduleId: 'other-owner' } },
+        'native-flow',
+      ),
+    ).toThrow('/attrs/moduleId');
+    expect(() =>
+      currentFileVersionNative(
+        'flow',
+        native,
+        { ...doc(), attrs: { flowName: 'Other' } },
+        'native-flow',
+      ),
+    ).toThrow('/attrs/flowName');
   });
 });

@@ -1,0 +1,83 @@
+{
+  "runId": "local-20261003-143730-6fb2",
+  "batchId": "B02-T10-R2",
+  "actualAgentSessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+  "mainTargetIds": [
+    "T10"
+  ],
+  "allowedWriteTargets": [
+    "One normal recoverable workspace Delete at original T10 exact path, preserving old graph/identity in tombstone/recycle; no hardDelete/purge/restore",
+    "Original T10 concern and short unfinished checkpoint only, frozen expected/checks/history preserved; no replacement Write in this batch"
+  ],
+  "status": "native-checkpoint-completed-recoverability-passed-replacement-unsaved",
+  "maxCompletedModelRequests": 10,
+  "maxWallMinutes": 6,
+  "observerEarlyStopAtCompleted": 8,
+  "observerEarlyStopWallMinutes": 4,
+  "budgetIsRuntimeHardLimit": false,
+  "businessAndWorkflowRuntimeWritesAllowed": false,
+  "publicationAllowed": false,
+  "promptRef": "batch-02-t10-r2.prompt.md",
+  "promptSha256": "33c3c402147f8d2ca947b4da0666b5bb107b9baa082ebb22dd195a9be62bec79",
+  "promptChars": 2637,
+  "traceIds": [
+    "trace_66c18456-054d-4fb1-b0b3-d67da500a169"
+  ],
+  "sourceCommit": "ed248fa5b772236b43c11ee97e2895814d934a3c",
+  "sourceDigestAtRegistration": "7e5d8398f23fd2db00e8475770b49bacc539967f57183dddf34df89bd552aec6",
+  "registeredAt": "2026-10-03T18:30:20.705Z",
+  "interventionId": "I71",
+  "priorNativeIdleTrace": "trace_060a67ba-1499-477c-aaa2-51e93bfacdd9",
+  "businessAcceptance": "unverified",
+  "requiredProofs": [
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t10-recoverable-fresh-gate-20261004-02/proof.json",
+      "sha256": "8b59853512b954cac8ce8eaf9655a590dfacf9e8699089c87b8d64e869041c1f"
+    },
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t10-fresh-native-reference-preparation-20261004-01/execution/proof.json",
+      "sha256": "8424861cc1ee9ae54c1667809d35b7ad41f28d8ccd001481adc5c59666905477"
+    },
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t03-r10-root-true-terminal-idle-closure-20261004-01.json",
+      "sha256": "46db55c11f06622e9d04047c42ac7fb2806907bdfbea187a841571bff0f57b27"
+    },
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t10-predelete-combined-independent-review-20261004-01.json",
+      "sha256": "6acc0bea70d0d89b8bc2c361a6282a9d202d883e62f54c6e28fb53ebc13f3406"
+    },
+    {
+      "path": "D:/projects/centit/locode-platform/document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/t03-r10-native-checkpoint-and-ledger-review.json",
+      "sha256": "3c5b914858af08c07fb4ad8fb6f718c8123c6005d70608fc5051b4bc4e470d25"
+    },
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T03-R10-private-cost33-release-20261004.json",
+      "sha256": "d15501b57afc134f3c2fa5b82b49638f232207a52f24d7c4069dbd2f7cfe485d"
+    }
+  ],
+  "action": "Genuine ShenBi reads original T10 exact graph and intent, checks released fresh readonly gates, performs one normal recoverable Delete only, then unfinished checkpoint. Root independent full tombstone/recycle-retention gate is required before future new Write; fixed candidate ID is not regenerated.",
+  "actualAgentRunId": "run_2e019b8a-079e-4fee-ad03-8e458f8f1f67",
+  "startedAt": "2026-10-03T18:30:51.297Z",
+  "sourceDigestAtDispatch": "7e5d8398f23fd2db00e8475770b49bacc539967f57183dddf34df89bd552aec6",
+  "sourceVersionRef": "source-version.json",
+  "sourceChangesFrozenBeforeDispatch": {
+    "offlineC01": "platform-c01-equivalent-date-repair.json",
+    "genericSQL": "platform-sql-query-guidance-repair-v2.json",
+    "genericSQLCommitted": true
+  },
+  "sourceOrSkillsChangesDuringNativeRunAllowed": false,
+  "endedAt": "2026-10-03T18:31:45.223Z",
+  "nativeTerminal": "agent.run.completed",
+  "stopReason": "batch_checkpoint",
+  "batchCheckpointObserved": true,
+  "observerStopRequested": false,
+  "terminalEvidenceRef": "t10-r2-native-checkpoint-and-retention-review.json",
+  "terminalEvidenceSha256": "ad517fefee27750c628eaa795a0c20aa4fa63141e6dec003f1d50e9eee9c07c9",
+  "independentPostDeleteReview": {
+    "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\t10-postdelete-get-gate-preparation-20261004-01\\independent-post-delete-review-v03.json",
+    "sha256": "77ca9211fc05a0502401dc5b6ec9746b925ff6523d120e4e1e674bdd57a7a692"
+  },
+  "ordinaryModelTerminalOpen": 0,
+  "hostPermissionWriterOpen": 0,
+  "nextStep": "Separate genuine T10 Write-only batch at same path with fixed unused candidate, NO page binding remains unverified dependency."
+}

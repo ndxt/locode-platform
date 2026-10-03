@@ -6,7 +6,9 @@
     "flowName": "考勤审批流程",
     "flowTag": "attendance-approval",
     "expireOpt": "O",
-    "flowDesc": "会签+逐层+自由链三段审批：第一段全员会签，第二段按 approverList 逐层审批，第三段首审人自由加签"
+    "flowDesc": "会签+逐层+自由链三段审批：第一段全员会签，第二段按 approverList 逐层审批，第三段首审人自由加签",
+    "flowCode": "4f8a91c2a00a",
+    "layoutDirection": "vertical"
   },
   "nodes": [
     {
@@ -16,7 +18,10 @@
       "y": 0,
       "properties": {
         "nodeName": "开始",
-        "nodeType": "A"
+        "nodeType": "A",
+        "type": "start",
+        "label": "开始",
+        "nodeCode": "node-start"
       },
       "layout": {
         "version": 1,
@@ -44,7 +49,11 @@
         "multiInstType": "U",
         "unitExp": "initiatorUnit",
         "roleType": "R",
-        "roleCode": "attendance-approver"
+        "roleCode": "attendance-approver",
+        "type": "instance",
+        "label": "多实例",
+        "nodeCode": "node-sign-expand",
+        "optType": "G"
       },
       "layout": {
         "version": 1,
@@ -84,7 +93,8 @@
         "roleType": "EN",
         "powerExp": "hasRole('attendance-approver')",
         "optParam": "{\"mode\":\"form\",\"approve\":{\"mode\":\"S\",\"reject\":\"route\"}}",
-        "nodeCode": "SIGN"
+        "nodeCode": "SIGN",
+        "label": "交互操作"
       },
       "layout": {
         "version": 1,
@@ -124,7 +134,8 @@
         "roleType": "EN",
         "powerExp": "hasRole('attendance-manager')",
         "optParam": "{\"mode\":\"form\",\"approve\":{\"mode\":\"L\",\"param\":\"approverList\",\"reject\":\"route\",\"urge\":{\"dailyLimit\":2}}}",
-        "nodeCode": "LAYER"
+        "nodeCode": "LAYER",
+        "label": "交互操作"
       },
       "layout": {
         "version": 1,
@@ -164,7 +175,8 @@
         "roleType": "EN",
         "powerExp": "hasRole('attendance-final-approver')",
         "optParam": "{\"mode\":\"form\",\"approve\":{\"mode\":\"F\",\"param\":\"firstApprover\",\"reject\":\"toStart\",\"maxChainLength\":10}}",
-        "nodeCode": "FREE_CHAIN"
+        "nodeCode": "FREE_CHAIN",
+        "label": "交互操作"
       },
       "layout": {
         "version": 1,
@@ -194,7 +206,10 @@
       "y": 638,
       "properties": {
         "nodeName": "结束",
-        "nodeType": "F"
+        "nodeType": "F",
+        "type": "end",
+        "label": "结束",
+        "nodeCode": "node-end"
       },
       "layout": {
         "version": 1,
@@ -217,7 +232,10 @@
       "y": 532,
       "properties": {
         "nodeName": "审批否决结束",
-        "nodeType": "F"
+        "nodeType": "F",
+        "type": "end",
+        "label": "结束",
+        "nodeCode": "node-rejected"
       },
       "layout": {
         "version": 1,
@@ -250,7 +268,9 @@
         "nodeCode": "SIGN_RESULT",
         "nodeType": "R",
         "type": "branch",
-        "routerType": "D"
+        "routerType": "D",
+        "label": "分支",
+        "optType": "D"
       },
       "layout": {
         "version": 1,
@@ -290,7 +310,9 @@
         "nodeCode": "LAYER_RESULT",
         "nodeType": "R",
         "type": "branch",
-        "routerType": "D"
+        "routerType": "D",
+        "label": "分支",
+        "optType": "D"
       },
       "layout": {
         "version": 1,
@@ -656,7 +678,8 @@
         }
       },
       "sourceHandle": "source:node-sign-to-result",
-      "targetHandle": "target:node-sign-to-result"
+      "targetHandle": "target:node-sign-to-result",
+      "type": "customLine"
     },
     {
       "id": "node-layer-to-result",
@@ -690,7 +713,8 @@
         }
       },
       "sourceHandle": "source:node-layer-to-result",
-      "targetHandle": "target:node-layer-to-result"
+      "targetHandle": "target:node-layer-to-result",
+      "type": "customLine"
     }
   ],
   "variables": [],

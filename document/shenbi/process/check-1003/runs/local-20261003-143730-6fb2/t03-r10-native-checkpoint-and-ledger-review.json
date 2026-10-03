@@ -1,0 +1,140 @@
+{
+  "kind": "genuine_t03_r10_checkpoint_and_purpose_preserving_ledger_review",
+  "runId": "local-20261003-143730-6fb2",
+  "batchId": "B02-T03-R10",
+  "recordedAt": "2026-10-03T18:29:37.002Z",
+  "result": "passed",
+  "scope": "Original T03 native ledger purposes, canonical merge/history, frozen expected, unchanged same-ID draft and genuine checkpoint only",
+  "nativeLifecycle": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T03-R10-private-terminal-lifecycle-proof-20261004.json",
+    "sha256": "66a324e91c21ae230d2ae62b8a9bd4cc860599a2bf45f9fd8399ccc88f8f7bc8"
+  },
+  "nativeTerminal": {
+    "name": "agent.run.completed",
+    "at": "2026-10-03T18:16:43.456Z",
+    "source": "core.runtime",
+    "sourceSequence": 231,
+    "stopReason": "batch_checkpoint"
+  },
+  "checkpoint": {
+    "callId": "call_1875984f0fcf459aab7f340f",
+    "reason": "T03账本收束：42→41条（两条cond_update canonical合并）；两条rows义务移到edge_seq_build/edge_cond_check，补edge[7]/[13] rows与四路线12个id/source/target守卫共55条；四标志全过，审核全审计。业务/SQL仍unverified。",
+    "native18LedgerIsNot15TargetDenominator": true
+  },
+  "independentPurposeReview": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t03-r10-purpose-ledger-independent-review-20261004-01.json",
+    "sha256": "4dde339c4a5e7eb87c8c306b0517fdede110c1b5e0695c8aece1ff5f136038b9"
+  },
+  "persistentNative": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t03-r10-persistent-native-terminal-20261004-01.json",
+    "sha256": "34b3ea261a31e54e2ea786612b29095149b61799b37be618119a8f4ae51e1c43"
+  },
+  "readback": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t03-r10-full-native-readback-20261004-01/proof.json",
+    "sha256": "1e360452b4ebad9b2598ffdf989c97f9a99107a53840a8e6f3cd58fccd69c607"
+  },
+  "actualIdentity": {
+    "nativeId": "db031ed8887b4fbe08b7d6b6d2611739",
+    "fileId": "db031ed8887b4fbe08b7d6b6d2611739",
+    "remoteId": "db031ed8887b4fbe08b7d6b6d2611739",
+    "contentRevision": "95",
+    "nodeRevision": "95",
+    "workspaceRevision": "95",
+    "projectRevision": "107",
+    "generation": "0"
+  },
+  "ledger": {
+    "checkCountBefore": 42,
+    "afterBranchCanonicalMerge": 41,
+    "uniqueNewRows": 2,
+    "uniqueNewIdentityGuards": 12,
+    "checkCountAfter": 55,
+    "revisionHistoryBefore": 7,
+    "after": 12,
+    "reviewed": true,
+    "status": "completed",
+    "verification": {
+      "checkedAt": 1791051392836,
+      "checksPassed": true,
+      "details": [],
+      "fingerprint": "369a4fbf8c0b06d39395f691e4570688a50fdab723299032338eccc2edd45edb",
+      "identity": {
+        "fileId": "db031ed8887b4fbe08b7d6b6d2611739",
+        "fileType": "api",
+        "moduleId": "TUU-VzJYL-_uUWQzXXau7A"
+      },
+      "readback": "matched",
+      "requirements": {},
+      "saved": true,
+      "valid": true
+    },
+    "originalPurposeCount": 42,
+    "allOriginalPurposesRetainedOrLegallyMerged": true,
+    "businessExpectedUnchanged": true,
+    "other17ChecksAndHistoryUnchanged": true
+  },
+  "proceduralObservation": {
+    "integratedStatusVerifyObserved": true,
+    "standaloneVerifyCall": false,
+    "finalNativeInspectCall": false,
+    "rootFullPersistentLedgerCaptureAfterTerminal": true
+  },
+  "noBusinessOrDefinitionWrites": true,
+  "ordinaryRequests": {
+    "started": 7,
+    "completed": 7,
+    "failed": 0,
+    "open": 0,
+    "conflictingTerminal": 0,
+    "terminalWithoutStarted": 0,
+    "repeatedStateEvents": 0,
+    "completionUsageConflicts": 0,
+    "missingIdentityEvents": {
+      "started": 0,
+      "completed": 0,
+      "failed": 0
+    },
+    "completedEventsWithoutUsage": 0
+  },
+  "hostTools": {
+    "executionAttempts": 7,
+    "terminalExecutedTrue": 7,
+    "terminalExecutedFalse": 0,
+    "rejectedOrDeferred": 0,
+    "deferred": 0,
+    "unavailable": 0,
+    "succeeded": 7,
+    "failed": 0,
+    "open": 0,
+    "terminalExecutionUnknown": 0,
+    "terminalWithoutAttempt": 0,
+    "repeatedStateEvents": 0,
+    "requestCountsFrom": "agent.turn.completed.data.toolCallCount",
+    "observedRequestedToolCalls": 6,
+    "coveredRequestTurns": 6,
+    "missingRequestTurns": 1,
+    "requestTurnsWithoutStarted": 0,
+    "requestEventsWithoutTurnId": 0,
+    "executionEventsWithoutToolUseId": 0,
+    "permissionDenied": 0,
+    "backendRoundTrips": null
+  },
+  "cost33": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary33-T03-R10-private-20261004.json",
+    "sha256": "d7bbe3eb576841b17a8e6bfa59b456b043db55a4a3e84e9ad9d593c03b4e8776"
+  },
+  "costProof": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T03-R10-private-cost33-proof-20261004.json",
+    "sha256": "4eeda80f6de2fc36705b3b8a0634b80e42be8a6572499fb31d4c485096cde2e3"
+  },
+  "observerStopRequested": false,
+  "requirements": {
+    "total": 12,
+    "covered": 0,
+    "unresolved": 12
+  },
+  "businessAcceptance": "unverified",
+  "publication": "unverified",
+  "fullyPassedTargets": 0,
+  "historicalUnavailableTerminalsNotBackfilled": true
+}

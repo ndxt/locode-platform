@@ -16,7 +16,12 @@ import {
   FLOW_NODE_TYPES,
   type FlowDocumentSchema,
 } from '@shenbi/editor-plugin-workflow';
-import { validatePageStaticDocument, type PageSchema } from '@shenbi/schema';
+import {
+  assertWorkflowFlowSaveIntent,
+  bindWorkflowFlowSaveIntent,
+  validatePageStaticDocument,
+  type PageSchema,
+} from '@shenbi/schema';
 import type { LocodeApiClient } from './client';
 import { splitPageSchemaForDraft } from './page-draft-payload';
 import { mergeLocodePageDraftToSchema } from './runtime-api';
@@ -295,10 +300,10 @@ function documentFields(kind: FileVersionKind, document: NativeRecord): NativeRe
       ),
     };
   }
-  const doc = document as unknown as FlowDocumentSchema;
+  const doc = assertWorkflowFlowSaveIntent(document) as unknown as FlowDocumentSchema;
   return {
-    flowName: doc.name,
     ...extractFlowAttrs(doc),
+    flowName: doc.name,
     flowJsonDesc: flowDocumentToBackendFormat(doc),
   };
 }
@@ -311,7 +316,15 @@ export function currentFileVersionNative(
   nativeId: string,
 ): NativeRecord {
   const baseline = documentFields(kind, fileVersionToDocument(kind, native));
-  const working = documentFields(kind, document);
+  const working = documentFields(
+    kind,
+    kind === 'flow'
+      ? bindWorkflowFlowSaveIntent(document, {
+          id: nativeId,
+          ...(typeof native.moduleId === 'string' ? { moduleId: native.moduleId } : {}),
+        })
+      : document,
+  );
   const result = structuredClone(native);
   for (const key of new Set([...Object.keys(baseline), ...Object.keys(working)])) {
     if (sameValue(baseline[key], working[key])) continue;

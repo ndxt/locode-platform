@@ -162,3 +162,45 @@ propEntry(
 ## 独立工作流拓扑
 
 `collectFlowTopologyIssues` 和 `getFlowNodeMaxOutgoing` 是工作流画布与 Locode MCP 共用的纯校验入口。普通节点最多一条出线，结束无出线、开始无入线；分支条件非空，ELSE 可选且最多一条。校验展开分组边界，但不修改输入或条件；不适用于页面 ActionChain。审批跨节点分流使用持久化的 `_approveResult_<nodeCode>`。
+
+### Authored flow save projection
+
+The shared schema projection derives only missing redundant identities: root name/flowName,
+id/flowCode, current node kind/type/nodeType/routerType/optType/default label and missing node
+name/code, transition renderer type, and an explicitly supplied layout direction. It never
+generates layout provenance or business defaults. A conflicting supplied identity is rejected
+with its JSON pointer before any draft write. Custom node labels use the current editorLabel presentation field; edge label is retained in
+the native JSON. A field the current transport cannot preserve is retained in author intent
+and rejected with its pointer before saving, rather than dropped to make readback match. Open attrs and declared groups/stages/roles/organizes/variables
+remain in flowJsonDesc even when layout is absent. Null, blank, false and zero are supplied values.
+
+Root name is the business name authority. Explicit editor rename updates name and attrs.flowName
+together. Workflow files authored by an Agent still supply their actual module; direct writers
+may bind an omitted attrs.moduleId from an already resolved actual owner. A supplied different
+module or flow ID is rejected. Unknown attrs stay in flowJsonDesc.attrs, rather than overriding
+protected FlowInfo metadata.
+
+Both codecs keep the existing formal optParam business wrappers. Current draft-only
+editorOptParam preserves a supplied object, null, empty binding or formatted JSON text;
+its value is never the business authority. Readback restores it only if the formal optParam
+equals its current wrapper semantics; independent business mutations fail at the parameter
+pointer. Native definitions without this provenance read their formal optParam normally.
+Current editorTransId records a transition's authored handle identity so published ID remapping
+can rebind generated handles without rewriting custom handles or dropping custom ports.
+These are current presentation fields inside flowJsonDesc, not resource aliases or duplicate
+business parameters. Publishing changes IDs inside the same JSON while retaining other fields;
+operational node/transition tables do not expose presentation provenance.
+
+The host prepares expected content from authored workspace source through the same pure
+projection. Actual content comes from an independent native read and codec. No backend
+roundtrip supplies frozen expected content, and no readback difference is mirrored into intent.
+The standalone validator consumes generated workflow-flow-intent.mjs from this same source.
+
+Current parameter semantics retain the existing MCP parsing of any remaining JSON object
+string after the D+S script, M event and D+C placeholder branches. Array and null literal
+strings remain strings; objects and explicit null retain their value. The editor codec now
+uses that same native JSONObject semantic wrapper. An empty C PageBinding means no binding:
+its formal native value is null, while editorOptParam preserves the exact empty text. The
+previous editor dropped it and the previous MCP kept a plain string; this current repair
+chooses the nullable JSONObject meaning supported by NodeInfo and the empty-binding field.
+This is an explicit current contract correction, with no legacy resource or alias branch.

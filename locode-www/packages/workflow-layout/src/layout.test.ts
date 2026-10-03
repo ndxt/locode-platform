@@ -76,7 +76,11 @@ describe('shared workflow layout', () => {
       const first = await layoutWorkflow(input, { direction, operation: 'rearrange' });
       expect(first).toEqual(await layoutWorkflow(input, { direction, operation: 'rearrange' }));
       expect(JSON.stringify(input)).toBe(before);
-      expect(business(first.document)).toEqual(business(input));
+      expect(business(first.document)).toEqual({
+        ...business(input),
+        attrs: { ...input.attrs, layoutDirection: direction },
+      });
+      expect(Object.hasOwn(first.document.attrs ?? {}, 'stageLayoutDirection')).toBe(false);
       expect(first.quality.issues).toEqual([]);
       const axis = direction === 'vertical' ? 'y' : 'x';
       expect(first.document.nodes[0]![axis]).toBeLessThan(first.document.nodes[1]![axis]);
@@ -376,7 +380,10 @@ describe('shared workflow layout', () => {
         },
       ];
       const result = await layoutWorkflow(input, { direction, operation: 'rearrange' });
-      expect(business(result.document)).toEqual(business(input));
+      expect(business(result.document)).toEqual({
+        ...business(input),
+        attrs: { ...input.attrs, layoutDirection: direction },
+      });
       expect(result.document.stages?.map((stage) => stage.stageCode)).toEqual(['first', 'second']);
       for (const stage of result.document.stages!) {
         expect(Number.isInteger(stage.laneX)).toBe(true);

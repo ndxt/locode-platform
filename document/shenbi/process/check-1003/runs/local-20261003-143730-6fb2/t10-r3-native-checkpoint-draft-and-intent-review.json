@@ -1,0 +1,245 @@
+{
+  "kind": "genuine_t10_r3_replacement_checkpoint_full_draft_readback_and_intent_review",
+  "runId": "local-20261003-143730-6fb2",
+  "batchId": "B02-T10-R3",
+  "recordedAt": "2026-10-03T19:24:00.583Z",
+  "result": "draft-saved-identity-and-retention-passed-native-intent-failed-business-unverified",
+  "nativeTerminal": {
+    "name": "agent.run.completed",
+    "at": "2026-10-03T19:07:11.149Z",
+    "source": "core.runtime",
+    "sourceSequence": 501,
+    "stopReason": "batch_checkpoint"
+  },
+  "nativeLifecycle": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T10-R3-private-terminal-lifecycle-proof-20261004.json",
+    "sha256": "0c0bae2b3face83134b4bb1a4c6ce30196a09a5f43a97f97e7f631ef15669ebf"
+  },
+  "persistentNative": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t10-r3-persistent-native-terminal-20261004-01.json",
+    "sha256": "406e6b5e84cfde9ac391395a93a0fa236e4d02bd128d686383382c5be06ec509"
+  },
+  "independentIntentReview": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t10-r3-intent-checks-identity-independent-review-20261004-01.json",
+    "sha256": "c07c17aefbda0644eeb1c766bd8b92246b29970736685751bc15a931b7ae5551"
+  },
+  "independentReadbackReview": {
+    "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\t10-r3-readback-preparation-20261004-01\\independent-readback-review-20261004-01.json",
+    "sha256": "6dd1acf378c89b5fd2dac47717bb98a69991a17e659454feceae60f2d0e463a7"
+  },
+  "fullNativeReadback": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t10-r3-readback-preparation-20261004-01/execution-20261004-01/proof.json",
+    "sha256": "7be392b295738afb8c2daa86eb84830e809e888a362b71ff24a6b52c2010835e"
+  },
+  "actualIdentity": {
+    "nativeId": "44490d9c741ab45b046911",
+    "fileId": "44490d9c741ab45b046911",
+    "remoteId": "44490d9c741ab45b046911",
+    "nodeRevision": "99",
+    "contentRevision": "99",
+    "workspaceRevision": "99",
+    "projectRevision": "111",
+    "generation": "0",
+    "path": "/workspace/T10_领用审批流程.flow.json"
+  },
+  "draftDigest": "5cf88329f4b89a9fbf7a64d12553ae8487bcef3ae254090cff51f2e6badad146",
+  "publication": {
+    "flowCode": "44490d9c741ab45b046911",
+    "applicationId": "SC6FB2",
+    "fileType": "flow",
+    "draftDigest": "5cf88329f4b89a9fbf7a64d12553ae8487bcef3ae254090cff51f2e6badad146",
+    "publishedDigest": null,
+    "hasPublishedVersion": false,
+    "contentRevision": "5cf88329f4b89a9fbf7a64d12553ae8487bcef3ae254090cff51f2e6badad146",
+    "status": "unpublished",
+    "flowVersion": null
+  },
+  "stage": {
+    "stageId": "locode-stage-musrjgi2-08207da0bf136",
+    "firstCommit": true,
+    "replayed": false,
+    "callId": "call_5285962c6dfc4a3da253591e",
+    "revision": "99",
+    "published": false
+  },
+  "checkpoint": {
+    "callId": "call_ef60799b268d41f090c2c360",
+    "reason": "T10 write-only完成：candidate 44490d9c741ab45b046911 完整新图已保存commit rev99/proj111，layout rearrange质量佳，validate/diff/stage/commit/readback全真实。21条checks全过；DTO规范化mismatch（name/label/type/layoutDirection后端补齐）如实保留。未发布；T14 pageId/发布/实例/C03/20例待后继批次。"
+  },
+  "nativeLedger": {
+    "status": "in_progress",
+    "reviewed": true,
+    "checks": 21,
+    "checksRegistrationPhase": "after commit and native readback; all purposes traceable to first Write",
+    "verification": {
+      "checkedAt": 1791054417156,
+      "checksPassed": true,
+      "details": [
+        "Saved content differs at /name",
+        "Saved content differs at /nodes/1/properties/type",
+        "Saved content differs at /attrs/layoutDirection",
+        "Saved content differs at /nodes/0/properties/label",
+        "Saved content differs at /nodes/1/properties/label",
+        "Saved content differs at /nodes/2/properties/label"
+      ],
+      "fingerprint": "7cb81733983728a57066b08150d312c2e96774c5ee0ab44eac9f1c08486f301a",
+      "identity": {
+        "fileId": "44490d9c741ab45b046911",
+        "fileType": "flow",
+        "moduleId": "TUU-VzJYL-_uUWQzXXau7A"
+      },
+      "readback": "mismatch",
+      "requirements": {},
+      "saved": false,
+      "valid": true
+    },
+    "expectedSource": "complete genuine pre-write input; last Write exact genuine layout output; no actual mirror",
+    "other17ExpectedChecksAndHistoryExact": true,
+    "oldExpectedRetainedExternallyNoNativeAppend": true
+  },
+  "draftGraph": {
+    "version": 0,
+    "embeddedNodeCount": 3,
+    "embeddedTransitionCount": 2,
+    "joinedNodeCount": 0,
+    "joinedTransitionCount": 0,
+    "approvalDefinitionNodeCode": "APPROVE_B",
+    "authoredDraftNodeTag": "node-approve-b",
+    "assignment": {
+      "roleType": "EN",
+      "powerExp": "U(Uh9je2vz)"
+    },
+    "approvalConfig": {
+      "mode": "S",
+      "reject": "end",
+      "dedup": false,
+      "allowBlankSubmit": false,
+      "opinionRequired": false
+    },
+    "page": {
+      "optCode": "NO",
+      "meaning": "不指定",
+      "pageId": null,
+      "actualTodoRoute": "unverified"
+    },
+    "publishedNodeIdentity": null,
+    "publishedNativeReferencesNotProven": true
+  },
+  "projectionDifferences": [
+    {
+      "pointer": "/name",
+      "beforePresent": true,
+      "afterPresent": true,
+      "before": "T10_领用审批流程",
+      "after": "领用审批流程"
+    },
+    {
+      "pointer": "/attrs/layoutDirection",
+      "beforePresent": false,
+      "afterPresent": true,
+      "before": null,
+      "after": "vertical"
+    },
+    {
+      "pointer": "/nodes/0/properties/label",
+      "beforePresent": false,
+      "afterPresent": true,
+      "before": null,
+      "after": "开始"
+    },
+    {
+      "pointer": "/nodes/1/properties/type",
+      "beforePresent": true,
+      "afterPresent": false,
+      "before": "commonly",
+      "after": null
+    },
+    {
+      "pointer": "/nodes/1/properties/label",
+      "beforePresent": false,
+      "afterPresent": true,
+      "before": null,
+      "after": "交互操作"
+    },
+    {
+      "pointer": "/nodes/2/properties/label",
+      "beforePresent": false,
+      "afterPresent": true,
+      "before": null,
+      "after": "结束"
+    }
+  ],
+  "strictWholeIntentResult": "failed",
+  "savedReplacementReadback": true,
+  "fullOtherSixBodiesFreshlyRead": false,
+  "sourceVersion": {
+    "path": "D:/projects/centit/locode-platform/document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/source-version.json",
+    "sha256": "e2107844837c0de652dd9547f7040ebe6279427c90c1a504268fe2fc1af911bc"
+  },
+  "cost35": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary35-T10-R3-private-20261004.json",
+    "sha256": "22d9a625682140a992067e9b246366b06d8376eeb2af556108cd43b169673c1b"
+  },
+  "costProof": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T10-R3-private-cost35-proof-20261004.json",
+    "sha256": "2a1c66c983887e8496b4cb5344ceee6126cfab2a47b352e12a533e266dd9cb20"
+  },
+  "ordinaryRequests": {
+    "started": 17,
+    "completed": 17,
+    "failed": 0,
+    "open": 0,
+    "conflictingTerminal": 0,
+    "terminalWithoutStarted": 0,
+    "repeatedStateEvents": 0,
+    "completionUsageConflicts": 0,
+    "missingIdentityEvents": {
+      "started": 0,
+      "completed": 0,
+      "failed": 0
+    },
+    "completedEventsWithoutUsage": 0
+  },
+  "hostTools": {
+    "executionAttempts": 17,
+    "terminalExecutedTrue": 17,
+    "terminalExecutedFalse": 0,
+    "rejectedOrDeferred": 0,
+    "deferred": 0,
+    "unavailable": 0,
+    "succeeded": 17,
+    "failed": 0,
+    "open": 0,
+    "terminalExecutionUnknown": 0,
+    "terminalWithoutAttempt": 0,
+    "repeatedStateEvents": 0,
+    "requestCountsFrom": "agent.turn.completed.data.toolCallCount",
+    "observedRequestedToolCalls": 16,
+    "coveredRequestTurns": 16,
+    "missingRequestTurns": 1,
+    "requestTurnsWithoutStarted": 0,
+    "requestEventsWithoutTurnId": 0,
+    "executionEventsWithoutToolUseId": 0,
+    "permissionDenied": 0,
+    "backendRoundTrips": null
+  },
+  "observerStopRequested": false,
+  "preHTTPCollectorAdmissionFailure": {
+    "toolExecution": "e2f04b",
+    "GETs": 0,
+    "reason": "Windows pin path slash string spelling",
+    "correctedRootGoRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t10-r3-readback-preparation-20261004-01/root-go.actual-20261004-02.json",
+    "collectorSourceChanged": false
+  },
+  "publicationResult": "unverified",
+  "workflowRuntimeResult": "unverified",
+  "businessAcceptance": "unverified",
+  "fullyPassedTargets": 0,
+  "requirements": {
+    "total": 12,
+    "covered": 0,
+    "unresolved": 12
+  },
+  "nextStep": "T06 draft may use actual saved flowCode and stable definition nodeCode with unpublished node/version/page dependencies explicit; no C03 or business runtime authorization",
+  "boundary": "The v0 full DTO includes empty relational arrays. Saved embedded graph and native JSON are complete; operational node identities/references are created/remapped during actual publication and require later fresh verification."
+}

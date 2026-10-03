@@ -23,6 +23,9 @@ import {
 } from './ontologyCandidateSelection.js';
 import {
   collectFlowTopologyIssues,
+  collectWorkflowFlowSaveIssues,
+  bindWorkflowFlowSaveIntent,
+  rekeyWorkflowFlowIntent,
   normalizeWorkflowEdgeLayout,
   validateGatewayApiStaticDocument,
   validatePageStaticDocument,
@@ -797,7 +800,7 @@ export class LocodeArtifactService {
       content: backendFormatToFlowDocument(
         { ...(isRecord(raw.flowJsonDesc) ? raw.flowJsonDesc : {}), moduleId: raw.moduleId },
         firstString(raw, ['flowCode']) ?? ref.fileId,
-        firstString(raw, ['flowName']) ?? ref.name,
+        typeof raw.flowName === 'string' ? raw.flowName : ref.name,
       ) as unknown as Record<string, unknown>,
     };
   }
@@ -1336,7 +1339,14 @@ export class LocodeArtifactService {
       return {
         input: isDocumentArtifact(artifact.fileType)
           ? { ...artifact, docType: artifact.docType ?? firstString(existing?.raw, ['docType']) }
-          : artifact,
+          : artifact.fileType === 'flow' &&
+              moduleId &&
+              !collectWorkflowFlowSaveIssues(artifact.content).length
+            ? {
+                ...artifact,
+                content: bindWorkflowFlowSaveIntent(artifact.content, { id: fileId, moduleId }),
+              }
+            : artifact,
         fileId,
         name,
         moduleId,
@@ -1940,6 +1950,7 @@ export class LocodeArtifactService {
           if (offset > 0 || input.expectedSnapshots)
             throw new Error(
               'Diff base readback is unavailable; do not combine pages or infer a new artifact.',
+              { cause: error },
             );
           const proposed =
             artifact.fileType === REACT_PAGE_FILE_TYPE
@@ -3267,13 +3278,16 @@ export class LocodeArtifactService {
         ...gatewayDocumentToDraftFields(document, previousApiFlow),
       };
     }
-    const document = artifact.input.content as unknown as LocodeFlowDocument;
+    const document = bindWorkflowFlowSaveIntent(artifact.input.content, {
+      id: artifact.fileId,
+      moduleId: artifact.moduleId,
+    }) as unknown as LocodeFlowDocument;
     return {
       ...common,
-      flowCode: artifact.fileId,
-      flowName: artifact.name,
-      flowJsonDesc: flowDocumentToBackendFormat(document),
       ...extractFlowAttrs(document),
+      flowCode: artifact.fileId,
+      flowName: document.name,
+      flowJsonDesc: flowDocumentToBackendFormat(document),
       moduleId: artifact.moduleId,
     };
   }
@@ -6132,6 +6146,15 @@ function validateArtifactInput(
   }
   if (artifact.fileType === 'flow' && isFlowDocumentSchema(artifact.content)) {
     issues.push(
+      ...collectWorkflowFlowSaveIssues(artifact.content).map((issue) => ({
+        artifactIndex,
+        severity: 'error' as const,
+        code: issue.code,
+        target: issue.pointer,
+        message: issue.message,
+      })),
+    );
+    issues.push(
       ...collectFlowTopologyIssues(artifact.content).map((issue) => ({
         artifactIndex,
         severity: 'error' as const,
@@ -6423,8 +6446,9 @@ function artifactIdFromContent(artifact: LocodeArtifactInput): string | undefine
 function artifactNameFromContent(artifact: LocodeArtifactInput): string | undefined {
   if (!artifact.content) return undefined;
   if (artifact.fileType === 'flow') {
-    const attrs = isRecord(artifact.content.attrs) ? artifact.content.attrs : undefined;
-    return firstString(artifact.content, ['name']) ?? firstString(attrs, ['flowName']);
+    return typeof artifact.content.name === 'string' && artifact.content.name.trim()
+      ? artifact.content.name
+      : undefined;
   }
   return firstString(artifact.content, ['name']);
 }
@@ -7290,8 +7314,7 @@ function normalizeCopiedFileOperationInput(
   next.id = id;
   next.name = name;
   if (fileType === 'flow') {
-    const attrs = isRecord(next.attrs) ? next.attrs : {};
-    next.attrs = { ...attrs, flowName: name };
+    return { content: rekeyWorkflowFlowIntent(content, { id, name }) };
   }
   return { content: next };
 }
@@ -7311,6 +7334,10 @@ function assertFrozenFlowTopology(
       String(draft.flowCode ?? ''),
       String(draft.flowName ?? ''),
     );
+    bindWorkflowFlowSaveIntent(document, {
+      id: String(draft.flowCode ?? ''),
+      ...(typeof draft.moduleId === 'string' ? { moduleId: draft.moduleId } : {}),
+    });
     const issues = collectFlowTopologyIssues(document);
     if (issues.length)
       throw new Error(issues.map((issue) => `${issue.code}: ${issue.message}`).join('; '));

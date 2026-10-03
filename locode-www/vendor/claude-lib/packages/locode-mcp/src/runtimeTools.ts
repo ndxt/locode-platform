@@ -1,3 +1,8 @@
+import {
+  assertWorkflowFlowSaveIntent,
+  bindWorkflowFlowSaveIntent,
+  WORKFLOW_FLOW_INTENT_NORMALIZER_ID,
+} from '@shenbi/schema';
 import type { RuntimeTool, ToolExecutionResult } from '@local/claude-code-agent-runtime/browser';
 import type { LocodeArtifactService } from './artifactService.js';
 import type {
@@ -204,11 +209,13 @@ export function createLocodeArtifactRuntimeTools(
               supports: (path: string) =>
                 /\.(api|page|mobile|flow|ontology)\.json$|\.md$/i.test(path),
               intentNormalizer: {
-                id: ontologyIntentNormalizer.id,
+                id: ontologyIntentNormalizer.id + '+' + WORKFLOW_FLOW_INTENT_NORMALIZER_ID,
                 normalize: (intent, path) =>
                   /\.ontology\.json$/i.test(path)
                     ? ontologyIntentNormalizer.normalize(intent)
-                    : intent,
+                    : /\.flow\.json$/i.test(path)
+                      ? assertWorkflowFlowSaveIntent(intent)
+                      : intent,
               },
               async prepare(path, services) {
                 if (/\.ontology\.json$/i.test(path)) {
@@ -803,7 +810,11 @@ async function hydrateRuntimeArtifactsFromPaths(
         name === LOCODE_ARTIFACT_STAGE_TOOL_NAME,
       );
       Object.assign(artifact, reference);
-      if (isRecord(artifact.content))
+      if (artifact.fileType === 'flow')
+        artifact.content = bindWorkflowFlowSaveIntent(artifact.content, {
+          id: reference.fileId,
+        });
+      else if (isRecord(artifact.content))
         artifact.content = { ...artifact.content, id: reference.fileId };
     }
     artifacts.push(artifact);
@@ -942,18 +953,14 @@ function runtimeArtifactFromFile(
         ? content.attrs.moduleId
         : undefined
       : content.moduleId;
-  if (fileType === 'flow' && (typeof moduleId !== 'string' || !moduleId.trim())) {
-    throw new Error(
-      `FLOW_MODULE_REQUIRED: ${path} requires attrs.moduleId from an actual business module. ` +
-        'Set it in the workflow document, then validate and stage again; a root moduleId or stage argument does not set the draft owner.',
-    );
-  }
+  const authored = fileType === 'flow' ? assertWorkflowFlowSaveIntent(content) : content;
+
   return {
     fileType,
     path,
-    content,
-    ...(typeof content.id === 'string' ? { fileId: content.id } : {}),
-    ...(typeof content.name === 'string' ? { name: content.name } : {}),
+    content: authored,
+    ...(typeof authored.id === 'string' ? { fileId: authored.id } : {}),
+    ...(typeof authored.name === 'string' ? { name: authored.name } : {}),
     ...(typeof moduleId === 'string' ? { moduleId } : {}),
   };
 }

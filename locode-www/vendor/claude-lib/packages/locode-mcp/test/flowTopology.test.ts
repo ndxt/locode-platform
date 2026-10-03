@@ -18,7 +18,19 @@ const cases = JSON.parse(
     ),
     'utf8',
   ),
-);
+).map((item: { name: string; document: Record<string, unknown>; codes: string[] }) => ({
+  ...item,
+  document: {
+    ...item.document,
+    // The shared fixtures isolate topology and omit geometry. Supply canonical coordinates
+    // for this full-artifact transport test without changing topology, properties or codes.
+    nodes: (item.document.nodes as Array<Record<string, unknown>>).map((node, index) => ({
+      x: index * 300,
+      y: index * 300,
+      ...node,
+    })),
+  },
+}));
 
 test('embedded agent hydrates workspace flows and rejects invalid topology before staging', async () => {
   const service = new LocodeArtifactService({
@@ -85,7 +97,7 @@ for (const { name, document, codes } of cases) {
 for (const frozenOnly of [false, true]) {
   test(`unfinished old stage is rejected before writes (frozenOnly=${frozenOnly})`, async () => {
     const repository = new MemoryStageRepository();
-    const invalid = cases[1].document;
+    const invalid = { ...cases[1].document, id: 'flow1' };
     const valid = { ...invalid, edges: invalid.edges.slice(0, 1) };
     const record = createStageRecord({
       id: 'old',
@@ -106,7 +118,12 @@ for (const frozenOnly of [false, true]) {
         {
           kind: 'upsert',
           fileType: 'flow',
-          draft: { flowCode: 'flow1', flowJsonDesc: flowDocumentToBackendFormat(invalid) },
+          draft: {
+            flowCode: 'flow1',
+            flowName: invalid.name,
+            moduleId: 'business',
+            flowJsonDesc: flowDocumentToBackendFormat(invalid),
+          },
         },
       ],
     };

@@ -1,0 +1,30 @@
+{
+  "kind": "generic_flow_projection_repair_pending_registration",
+  "runId": "local-20261003-143730-6fb2",
+  "recordedAt": "2026-10-03T21:41:49.459Z",
+  "interventionId": "I77",
+  "result": "pending",
+  "candidate": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/generic-flow-projection-patch-20261004-02/candidate-release.json",
+    "sha256": "5aabb563ba79ed2cc21dc6ec89a773159d83f6484e170bec91edb790f6691074"
+  },
+  "actualApply": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/generic-flow-projection-apply-tests-preparation-20261004-01/apply-execution-20261004-01/proof.json",
+    "sha256": "ae130a4fd4dcfb24b4eb29cf0b073cbb06d577417f48246a6b2c5a87f1623d76"
+  },
+  "closedT07": {
+    "path": "D:/projects/centit/locode-platform/document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/t07-r2-native-checkpoint-draft-and-intent-review.json",
+    "sha256": "8e7e5572b9976caa932870455bf898f8fbc6b2ba4ea245319717415f281b284f"
+  },
+  "sourceApplied": true,
+  "appliedSourceFileCount": 24,
+  "testsPassed": null,
+  "deploymentPassed": null,
+  "sourceVersionFresh": false,
+  "costSnapshot": {
+    "sequence": 39,
+    "sha256": "9be48fc82df6326b426653075d5efb45c6c1195e5f2151f00f0cf026814ba170",
+    "interventionsFrozen": 76
+  },
+  "boundary": "Generic source maintenance only. No model trace allocated. Tests, deployed identity and readiness require actual final proofs; historical unknown traces remain unchanged."
+}

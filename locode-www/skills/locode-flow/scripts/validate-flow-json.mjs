@@ -1,4 +1,9 @@
 #!/usr/bin/env node
+import {
+  collectWorkflowFlowSaveIssues,
+  normalizeWorkflowFlowIntent,
+  WORKFLOW_FLOW_NODE_IDENTITIES,
+} from './workflow-flow-intent.mjs';
 import { collectFlowTopologyIssues } from './workflow-topology.mjs';
 import { inspectWorkflowLayout } from './workflow-layout.mjs';
 import fs from 'node:fs';
@@ -49,19 +54,7 @@ const CONTRACTS = {
   emit: { required: ['event'], subChains: [] },
 };
 
-const WORKFLOW_NODE_DEFINITIONS = {
-  start: { nodeType: 'A' },
-  commonly: { nodeType: 'C' },
-  auto: { nodeType: 'D' },
-  child: { nodeType: 'S' },
-  synchro: { nodeType: 'E' },
-  end: { nodeType: 'F' },
-  branch: { nodeType: 'R', routerType: 'D' },
-  parallel: { nodeType: 'R', routerType: 'H' },
-  instance: { nodeType: 'R', routerType: 'G' },
-  converge: { nodeType: 'R', routerType: 'E' },
-  youli: { nodeType: 'R', routerType: 'R' },
-};
+const WORKFLOW_NODE_DEFINITIONS = WORKFLOW_FLOW_NODE_IDENTITIES;
 
 const WORKFLOW_NODE_TYPES = new Set(Object.keys(WORKFLOW_NODE_DEFINITIONS));
 
@@ -527,6 +520,9 @@ function validateFlowDocument(filePath, doc) {
     errors.push(`${filePath}: workflow-flow document must be an object`);
     return;
   }
+  for (const issue of collectWorkflowFlowSaveIssues(doc))
+    errors.push(filePath + ': ' + issue.code + ' ' + issue.pointer + ' ' + issue.message);
+  doc = normalizeWorkflowFlowIntent(doc).document;
   validateLocodeId(filePath, 'workflow-flow.id', doc.id);
   if (doc.type !== 'workflow-flow')
     errors.push(`${filePath}: workflow-flow type must be "workflow-flow"`);
