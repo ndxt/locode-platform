@@ -152,7 +152,14 @@ function TabItem({
           {...triggerProps}
           className={`
             group relative h-full px-3 flex items-center gap-2 flex-shrink-0 cursor-pointer min-w-[120px] max-w-[200px] transition-colors border-r border-border-ide
-            ${active ? 'bg-bg-editor text-text-primary' : 'bg-bg-panel text-text-secondary hover:bg-hover-bg hover:text-text-primary'}
+            ${
+              isPreview
+                ? 'bg-bg-tab-preview hover:bg-bg-tab-preview-hover'
+                : active
+                  ? 'bg-bg-editor'
+                  : 'bg-bg-panel hover:bg-hover-bg'
+            }
+            ${active ? 'text-text-primary' : 'text-text-secondary hover:text-text-primary'}
             ${dragging ? 'opacity-50' : ''}
           `}
           onClick={onClick}

@@ -3,6 +3,8 @@
   --color-bg-activity-bar: var(--bg-activity-bar);
   --color-bg-sidebar: var(--bg-sidebar);
   --color-bg-editor: var(--bg-editor);
+  --color-bg-tab-preview: color-mix(in srgb, #facc15 16%, var(--bg-editor));
+  --color-bg-tab-preview-hover: color-mix(in srgb, #facc15 24%, var(--bg-editor));
   --color-bg-canvas: var(--bg-canvas);
   --color-bg-panel: var(--bg-panel);
   --color-bg-status-bar: var(--bg-status-bar);
