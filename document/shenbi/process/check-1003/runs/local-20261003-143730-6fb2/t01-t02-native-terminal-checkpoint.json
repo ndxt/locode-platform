@@ -1,0 +1,79 @@
+{
+  "kind": "native_terminal_batch_checkpoint_readback",
+  "runId": "local-20261003-143730-6fb2",
+  "batchId": "B01-T01-T02",
+  "nativeBatchId": "b01-r2",
+  "observedAt": "2026-10-03T09:41:27.704Z",
+  "nativeLedgerUpdatedAt": "2026-10-03T09:40:01.066Z",
+  "traceId": "trace_f9e34d84-69dc-4a3d-ba93-474823a07a06",
+  "nativeRun": {
+    "runId": "run_fc19f371-af53-47ad-89ae-21d5874d2d55",
+    "status": "error",
+    "startedAt": "2026-10-03T09:30:59.549Z",
+    "endedAt": "2026-10-03T09:40:01.065Z",
+    "error": "Context budget exceeded: estimated 233234 input tokens, blockAt=231280."
+  },
+  "ledger": {
+    "settled": false,
+    "itemCount": 19,
+    "requirementCount": 12,
+    "databaseAllocations": 0
+  },
+  "source": {
+    "path": "/workspace/SHENBI_CHECK1003_6FB2_REQUIREMENTS.md",
+    "status": "completed",
+    "saved": true,
+    "valid": true,
+    "checksPassed": true,
+    "readback": "matched",
+    "fingerprint": "80589ce50fa1107f1f60e7a1162c090743f226758ae8df754ddc3951662aa4f2",
+    "checkedAt": 1791019965891
+  },
+  "T01": {
+    "path": "/workspace/T01_领用申请本体.ontology.json",
+    "status": "completed",
+    "reviewed": true,
+    "saved": true,
+    "valid": true,
+    "checksPassed": true,
+    "readback": "matched",
+    "fingerprint": "2a76a85914c6d68206354abc169329264920459b50b86c512dc41347afe156b9",
+    "checkedAt": 1791019966003,
+    "expectedObjects": 1,
+    "expectedActions": 7,
+    "checkRevisions": 10,
+    "intentNormalizations": 1,
+    "independentReadbackRef": "t01-readback-1791020165196-a6a4bc9d.json",
+    "semanticAdoption": "unverified"
+  },
+  "database": {
+    "draftTableId": "phEzC2vUTk-TluX6Usk1hw",
+    "metadataTableId": "nFBkvPl5a-IX3XphcsNHXA",
+    "resourceId": "KIjh8CsqOwq93LPR6eux4w",
+    "draftTableName": "AI_TEST_6FB2_REQUISITION",
+    "metadataTableName": "ai_test_6fb2_requisition",
+    "identityEvidenceRef": "t02-native-identities-1791020448595.json",
+    "publishToolResult": "failed",
+    "draftPublishStatus": "W",
+    "syncMetadataToolResult": "succeeded",
+    "allocationToolResult": "failed",
+    "allocationError": "Host readback did not confirm the same database resource, draft/metadata identities and table name.",
+    "nativeDatabaseTargetsRemainPlanning": true,
+    "physicalConstraintEffects": "unverified",
+    "businessAcceptance": "unverified"
+  },
+  "rawEventCounts": {
+    "modelStarted": 29,
+    "modelCompleted": 28,
+    "modelFailed": 2,
+    "compactionCompleted": 28,
+    "toolStarted": 34,
+    "toolCompleted": 24,
+    "toolFailed": 10
+  },
+  "rawEventCountNote": "Counts are event rows, not deduplicated request identities. Cost summary must deduplicate trace/modelRequestId and toolUseId.",
+  "globalCompleteObserved": null,
+  "globalCompleteDerived": false,
+  "writesPerformedByCollector": 0,
+  "wholeBusinessAcceptance": "unverified"
+}

@@ -29,7 +29,12 @@ export interface DatabasePlanningAllocationAudit {
   scopesBefore: BatchProgress['scopes'];
   coverage: Array<{ planningTarget: string; nativeTargets: string[] }>;
   identity: Omit<DatabasePlanningAllocationInput, 'workspaceTarget' | 'reason'>;
-  nativeReads: Array<{ target: string; tableName: string; identity: Record<string, string> }>;
+  nativeReads: Array<{
+    target: string;
+    tableName: string;
+    identity: Record<string, string>;
+    physicalIdentity?: Record<string, unknown>;
+  }>;
   changedDependents: Array<{ before: BatchItem; after: BatchItem }>;
   requirementsFingerprint: string | null;
   ledgerTargetsBefore: number;
@@ -106,6 +111,7 @@ function assertNativeItemIdentity(
   item: BatchItem,
   layer: string,
   input: DatabasePlanningAllocationInput,
+  tableName?: string,
 ): void {
   const identity = {
     resourceId: input.resourceId,
@@ -121,12 +127,18 @@ function assertNativeItemIdentity(
   if (item.expected !== undefined) {
     if (!record(item.expected))
       throw new Error('An existing native database intent has an unknown shape.');
-    for (const [key, value] of Object.entries({ ...identity, tableName: input.tableName }))
+    for (const [key, value] of Object.entries({
+      ...identity,
+      ...(tableName === undefined ? {} : { tableName }),
+    }))
       if (Object.hasOwn(item.expected, key) && item.expected[key] !== value)
         throw new Error('An existing native target has conflicting frozen identity or table name.');
   }
   for (const check of item.checks)
-    for (const [key, value] of Object.entries({ ...identity, tableName: input.tableName }))
+    for (const [key, value] of Object.entries({
+      ...identity,
+      ...(tableName === undefined ? {} : { tableName }),
+    }))
       if (check.pointer === `/${key}` && 'equals' in check && check.equals !== value)
         throw new Error('An existing native target has conflicting identity obligations.');
 }
@@ -169,7 +181,13 @@ export async function allocateDatabasePlanningTargets(
   );
   const nativeItems = actual.map((path) => batch.items.find((item) => item.path === path));
   nativeItems.forEach((item, index) => {
-    if (item) assertNativeItemIdentity(item, layers[index]!, input);
+    if (item)
+      assertNativeItemIdentity(
+        item,
+        layers[index]!,
+        input,
+        index === 0 ? input.tableName : undefined,
+      );
   });
   // The unsupported workspace item is the aggregate T02 obligation, not a fourth artifact.
   // Only predicates with the same draft readback shape can move to its draft representation.
@@ -200,8 +218,8 @@ export async function allocateDatabasePlanningTargets(
     throw new Error(
       'Authoritative requirement checks still reference planning identities; update the real source allocation and verify it before resolving the plan.',
     );
-  const readIdentity = async (layer: 'draft' | 'metadata') => {
-    const index = layer === 'draft' ? 0 : 1;
+  const readIdentity = async (layer: (typeof layers)[number]) => {
+    const index = layers.indexOf(layer);
     signal.throwIfAborted();
     const result = await readResource(actual[index]!);
     signal.throwIfAborted();
@@ -214,7 +232,8 @@ export async function allocateDatabasePlanningTargets(
     if (
       !record(observed) ||
       observed.target !== actual[index] ||
-      observed.tableName !== input.tableName ||
+      typeof observed.tableName !== 'string' ||
+      !observed.tableName.trim() ||
       Object.entries(expected).some(
         ([key, value]) => observed[key] !== value || result.identity?.[key] !== value,
       )
@@ -222,14 +241,60 @@ export async function allocateDatabasePlanningTargets(
       throw new Error(
         'Host readback did not confirm the same database resource, draft/metadata identities and table name.',
       );
-    return { target: actual[index]!, tableName: input.tableName, identity: expected };
+    return {
+      target: actual[index]!,
+      tableName: observed.tableName,
+      identity: expected,
+      ...(layer === 'physical' && record(observed.physicalIdentity)
+        ? { physicalIdentity: observed.physicalIdentity }
+        : {}),
+    };
+  };
+  const readIdentities = async () => {
+    const draft = await readIdentity('draft');
+    const metadata = await readIdentity('metadata');
+    if (draft.tableName !== input.tableName)
+      throw new Error('Host readback did not confirm the requested draft table name.');
+    const reads = [draft, metadata];
+    if (metadata.tableName !== draft.tableName) {
+      const physical = await readIdentity('physical');
+      const evidence = physical.physicalIdentity;
+      const rule = evidence?.unquotedIdentifierCase;
+      const folded =
+        rule === 'lower'
+          ? draft.tableName.toLowerCase()
+          : rule === 'upper'
+            ? draft.tableName.toUpperCase()
+            : null;
+      if (
+        folded === null ||
+        folded === draft.tableName ||
+        metadata.tableName !== folded ||
+        physical.tableName !== metadata.tableName ||
+        evidence?.requestedTableName !== metadata.tableName ||
+        evidence?.tableName !== metadata.tableName ||
+        evidence?.identityResolution !== 'exact'
+      )
+        throw new Error('Database-declared identifier folding did not confirm the table identity.');
+      reads.push(physical);
+    }
+    return reads;
   };
   // Confirm stable identities twice. Structure is used only by subsequent normal verification;
   // none of this readback becomes expected content or a completed status.
-  const nativeReads = [await readIdentity('draft'), await readIdentity('metadata')];
-  const rereads = [await readIdentity('draft'), await readIdentity('metadata')];
+  const nativeReads = await readIdentities();
+  const rereads = await readIdentities();
   if (canonical(nativeReads) !== canonical(rereads))
     throw new Error('Database identities changed during planning allocation.');
+  nativeItems.forEach((item, index) => {
+    if (item)
+      assertNativeItemIdentity(
+        item,
+        layers[index]!,
+        input,
+        nativeReads[index === 0 ? 0 : 1]!.tableName,
+      );
+  });
   if (canonical(original) !== beforeCanonical)
     throw new Error('Database ledger changed during host readback; inspect it again.');
   const replacement = new Map<string, string[]>([

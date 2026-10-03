@@ -231,10 +231,14 @@ function compactMessageGroups(
     let incomplete = first.role === 'tool';
     if (first.role === 'assistant' && first.toolCalls?.length) {
       const pending = new Set(first.toolCalls.map((call) => call.id));
+      // A protocol group contains only this assistant's contiguous receipts.
+      // An interrupted historical call must retain its own partial group, not
+      // absorb later user turns and otherwise complete tool exchanges forever.
       while (end < messages.length && pending.size > 0) {
-        const next = messages[end++]!;
-        if (next.role === 'tool' && next.toolCallId) pending.delete(next.toolCallId);
-        for (const call of next.toolCalls ?? []) pending.add(call.id);
+        const next = messages[end]!;
+        if (next.role !== 'tool' || !next.toolCallId || !pending.has(next.toolCallId)) break;
+        pending.delete(next.toolCallId);
+        end += 1;
       }
       incomplete = pending.size > 0;
     }

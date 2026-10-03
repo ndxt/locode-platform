@@ -34,6 +34,24 @@ public final class TableIndexPlanner {
                 || !Objects.equals(fold(table.getTableName(), identifierCase), physical.getString("tableName")))) {
             fail("error.611.index_evidence_unavailable");
         }
+        Set<String> nativeColumns = new HashSet<>();
+        Map<String, List<JSONObject>> nativeIndexes = new HashMap<>();
+        if (existingTable) {
+            JSONArray actualColumns = physical.getJSONArray("columns");
+            if (actualColumns == null || actualColumns.isEmpty()) fail("error.611.index_evidence_unavailable");
+            for (Object value : actualColumns) {
+                if (!(value instanceof JSONObject)) fail("error.611.index_evidence_unavailable");
+                String name = ((JSONObject) value).getString("columnName");
+                if (StringUtils.isBlank(name) || !nativeColumns.add(name)) fail("error.611.index_evidence_unavailable");
+            }
+            for (Object value : indexes) {
+                if (!(value instanceof JSONObject)) fail("error.611.index_evidence_unavailable");
+                JSONObject row = (JSONObject) value;
+                String name = row.getString("name");
+                if (StringUtils.isBlank(name)) fail("error.611.index_evidence_unavailable");
+                nativeIndexes.computeIfAbsent(name, ignored -> new ArrayList<>()).add(row);
+            }
+        }
         List<String> result = new ArrayList<>();
         Set<String> names = new HashSet<>();
         for (TableIndexInfo desired : requested) {
@@ -42,16 +60,8 @@ public final class TableIndexPlanner {
                     || desired.getIndexFields().stream().anyMatch(field -> !columns.contains(field.toLowerCase(Locale.ROOT)))) {
                 fail("error.611.index_definition_invalid");
             }
-            List<JSONObject> matches = new ArrayList<>();
-            if (indexes != null) {
-                for (Object value : indexes) {
-                    if (!(value instanceof JSONObject)) fail("error.611.index_evidence_unavailable");
-                    JSONObject row = (JSONObject) value;
-                    if (Objects.equals(fold(desired.getIndexName(), identifierCase), row.getString("name"))) {
-                        matches.add(row);
-                    }
-                }
-            }
+            String nativeName = nativeIdentifier(desired.getIndexName(), nativeIndexes.keySet(), identifierCase, dbType);
+            List<JSONObject> matches = nativeName == null ? new ArrayList<>() : nativeIndexes.get(nativeName);
             if (matches.isEmpty()) {
                 result.add(sql);
                 continue;
@@ -61,9 +71,10 @@ public final class TableIndexPlanner {
             for (int i = 0; equal && i < matches.size(); i++) {
                 JSONObject row = matches.get(i);
                 Integer type = row.getInteger("type");
+                String nativeColumn = nativeIdentifier(desired.getIndexFields().get(i), nativeColumns, identifierCase, dbType);
                 equal = Objects.equals(row.get("unique"), "UNIQUE".equals(desired.getIndexType()))
                         && Objects.equals(row.getInteger("sequence"), i + 1)
-                        && Objects.equals(row.getString("columnName"), fold(desired.getIndexFields().get(i), identifierCase))
+                        && nativeColumn != null && Objects.equals(row.getString("columnName"), nativeColumn)
                         && "A".equals(row.getString("direction"))
                         && StringUtils.isBlank(row.getString("filter"))
                         && (Objects.equals(type, (int) DatabaseMetaData.tableIndexOther)
@@ -75,6 +86,22 @@ public final class TableIndexPlanner {
             }
         }
         return result;
+    }
+
+    private static String nativeIdentifier(String requested, Set<String> nativeNames, String rule, DBType dbType) {
+        // MySQL table case rules do not describe its column/index spelling. Resolve the exact
+        // JDBC name first; MySQL column/index identities are case-insensitive on every platform.
+        // Other dialects may use only their explicit unquoted JDBC rule. Never merge two native
+        // identities merely because they share a folded spelling.
+        Set<String> candidates = new HashSet<>();
+        if (nativeNames.contains(requested)) candidates.add(requested);
+        for (String name : nativeNames) {
+            if (dbType == DBType.MySql ? requested.equalsIgnoreCase(name) : fold(requested, rule).equals(name)) {
+                candidates.add(name);
+            }
+        }
+        if (candidates.size() > 1) fail("error.611.index_evidence_unavailable");
+        return candidates.isEmpty() ? null : candidates.iterator().next();
     }
 
     private static String fold(String value, String rule) {

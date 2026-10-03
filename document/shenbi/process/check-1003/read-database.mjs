@@ -32,7 +32,10 @@ const requests = [];
 const sha = (value) => createHash('sha256').update(value).digest('hex');
 async function get(route) {
   const response = await fetch('http://localhost:8080/apis' + route, {
-    headers: { 'x-auth-token': sessions.developer.token, Accept: 'application/json' },
+    headers: {
+      'x-auth-token': sessions.developer.token,
+      Accept: 'application/json',
+    },
     signal: AbortSignal.timeout(15000),
     redirect: 'error',
   });
@@ -88,16 +91,23 @@ async function readLayers() {
   ]) {
     assert.equal(table.tableId, id);
     assert.equal(table.serviceId, resourceId);
-    assert(/^AI_TEST_6FB2[A-Z0-9_]*$/.test(table.tableName), 'Table outside frozen fixture');
+    assert(
+      /^AI_TEST_6FB2[A-Z0-9_]*$/.test(table.tableName.toUpperCase()),
+      'Table outside frozen fixture',
+    );
   }
-  assert.equal(draftTable.tableName, metadataTable.tableName);
-  const draft = JSON.parse(draftTable.metadataJson);
+  assert.equal(draftTable.tableName, artifact.tableName);
+  const draft =
+    typeof draftTable.metadataJson === 'string'
+      ? JSON.parse(draftTable.metadataJson)
+      : draftTable.metadataJson;
+  assert(draft && typeof draft === 'object' && !Array.isArray(draft));
   assert(Array.isArray(draft.columns));
   const [metadataColumns, metadataRelations, physical] = await Promise.all([
     completeRows(`/res/meta/columns/${encodeURIComponent(metadataTableId)}`, 'columnName'),
     completeRows(`/res/meta/relations/${encodeURIComponent(metadataTableId)}`, 'relationId'),
     get(
-      `/res/meta/database/${encodeURIComponent(resourceId)}/${encodeURIComponent(metadataTable.tableName)}/verification`,
+      `/res/meta/database/${encodeURIComponent(resourceId)}/${encodeURIComponent(draftTable.tableName)}/verification`,
     ),
   ]);
   assert(metadataColumns.every((row) => row.tableId === metadataTableId));
@@ -107,21 +117,22 @@ async function readLayers() {
     ),
   );
   assert.equal(physical.source, 'jdbc-verification');
-  assert.equal(physical.requestedTableName, metadataTable.tableName);
+  assert.equal(physical.requestedTableName, draftTable.tableName);
   const foldedName =
     physical.unquotedIdentifierCase === 'upper'
-      ? metadataTable.tableName.toUpperCase()
+      ? draftTable.tableName.toUpperCase()
       : physical.unquotedIdentifierCase === 'lower'
-        ? metadataTable.tableName.toLowerCase()
+        ? draftTable.tableName.toLowerCase()
         : null;
   assert(
-    (physical.identityResolution === 'exact' && physical.tableName === metadataTable.tableName) ||
+    (physical.identityResolution === 'exact' && physical.tableName === draftTable.tableName) ||
       (physical.identityResolution === 'unquoted-case-fold' &&
         foldedName !== null &&
-        foldedName !== metadataTable.tableName &&
+        foldedName !== draftTable.tableName &&
         physical.tableName === foldedName),
     'Physical identity not confirmed by exact name or declared identifier folding',
   );
+  assert.equal(metadataTable.tableName, physical.tableName);
   assert([physical.catalog, physical.schema].includes('shenbi_check_1003_6fb2'));
   for (const key of [
     'columns',
@@ -133,7 +144,14 @@ async function readLayers() {
   ]) {
     assert(Array.isArray(physical[key]), `Missing physical ${key} evidence`);
   }
-  return { draftTable, draft, metadataTable, metadataColumns, metadataRelations, physical };
+  return {
+    draftTable,
+    draft,
+    metadataTable,
+    metadataColumns,
+    metadataRelations,
+    physical,
+  };
 }
 const before = await readLayers();
 const after = await readLayers();

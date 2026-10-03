@@ -1,0 +1,13 @@
+继续原本机五域验收，当前仅完成原T02的身份分配、发布收束和三层验收后checkpoint。保留原run local-20261003-143730-6fb2/case LOCAL-CHECK1003-6fb2/namespace SHENBI_CHECK1003_6FB2/完整15目标、12要求、41子检查；不要globalComplete。继续同SID同b01-r2 ledger，不新建运行/表/流程/业务行。
+
+固定身份：tenant Tydmpovh，application SC6FB2，module TUU-VzJYL-_uUWQzXXau7A，resource KIjh8CsqOwq93LPR6eux4w，schema shenbi_check_1003_6fb2。原需求源 /workspace/SHENBI_CHECK1003_6FB2_REQUIREMENTS.md（fileId fcdaf1fbf5e247d683711fe3d4630467，v7）已经saved/valid/requirements-bound。原T01 /workspace/T01_领用申请本体.ontology.json 已原生completed/saved/valid/checksPassed/readback matched，draft17/body d38e9a469cafb60fca83fd710f695213055b051cfdf5f00741473f29bad3230b；业务采用仍未来T15，不修改T01/需求正文。
+
+你已真实创建的唯一T02：draftTableId phEzC2vUTk-TluX6Usk1hw，draftName AI_TEST_6FB2_REQUISITION；metadataTableId nFBkvPl5a-IX3XphcsNHXA，actual meta/physicalName ai_test_6fb2_requisition。JDBC声明unquotedIdentifierCase=lower，完整11/11/11列、ID主键和UQ_REQUEST_NO唯一索引真实存在。首次publish回执attemptId70f607e6f8169c66c10907938873fd99确认CREATE TABLE和CREATE UNIQUE INDEX已执行，remaining=[]；当时失败仅“物理索引证据缺失或不匹配”，后来你scoped sync_metadata成功，草稿W。禁止重放原DDL或再创建。
+
+后台索引exact名称识别、host allocateDatabase的已声明物理fold验证、Max历史孤儿上下文分组均已通用修复/测试/重新部署，10当前认证/proxy/module检查通过。原历史R4未决Edit call_a6227dd6c8ec453faee9fda1没有执行证明，保留审计，不补造result、不重放。
+
+按当前工具schema先读取原ledger必要部分及原表必要context；用原六字段TodoWrite.allocateDatabase真实身份合同解析4个纯规划表示到3个真实层，保留scope/依赖/原冻结意图/历史/来源义务。全task仍15业务目标；19旧条目迁为18真实层只是表示调整。不能删未验义务或造离线.db。随后审阅fresh publish SQL preview；本次已有DDL完整，应先核对planned SQL为空，仅收束元数据与状态。若出现新DDL、冲突、unknown或需要改变模型业务设计，先checkpoint并说明，不执行。空DDL确认与原任务授权内的合法发布收束可以执行一次，使用当前真实预览指纹，保留首次失败历史。
+
+按来源验收原T02所有11字段与PK/UQ，完整draft/metadata/physical读回；用你审阅后的源规则登记正确checks并verify（并保留原检查/audit）。实际enum固定映射VARCHAR64、text不物理强制逻辑长度、integer/datetime的JDBC长度/scale不能当varchar限长，null/空串/默认表达式各自区分；未知/承载层诚实记录。独立43项真实物理插入/更新probe已passed，最终rollback、新连接行摘要及prefix0；AUTO_INCREMENT1→11已披露。这只是物理层，未来API正整数/非空白/服务器默认、T15模型采用及最终整体验收均未验。
+
+当前仅T02，预算最多18个普通完成模型请求/12分钟，遇无变化、未知结果或依赖需要业务变更先checkpoint；不要启动B02，也不写其他成果/业务数据/权限。成功后用checkpoint终止，汇报原T02真实IDs、publish/readback/version/fingerprint、原ledger层判定和未验项。

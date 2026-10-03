@@ -1,0 +1,28 @@
+{
+  "fieldMap": {
+    "id": "ID",
+    "requestNo": "REQUEST_NO",
+    "itemName": "ITEM_NAME",
+    "quantity": "QUANTITY",
+    "purpose": "PURPOSE",
+    "applicantId": "APPLICANT_ID",
+    "createdAt": "CREATED_AT",
+    "status": "STATUS",
+    "flowInstId": "FLOW_INST_ID",
+    "decision": "DECISION",
+    "reviewedAt": "REVIEWED_AT"
+  },
+  "seedValues": {
+    "itemName": "DB_PROBE isolated physical test",
+    "quantity": 2,
+    "purpose": "DB_PROBE fixture only; never business or workflow acceptance",
+    "applicantId": "DB_PROBE_OWNER",
+    "createdAt": "2026-10-03 00:00:00",
+    "status": "draft",
+    "flowInstId": null,
+    "decision": null,
+    "reviewedAt": null
+  },
+  "maxProbeCharacters": 4096,
+  "acknowledgeAutoIncrementEffects": true
+}

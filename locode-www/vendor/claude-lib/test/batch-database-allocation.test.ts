@@ -239,6 +239,103 @@ it('atomically allocates four pure plans to three host-confirmed layers without 
   expect(await restoreBatch(storage, 'fixture')).toEqual(JSON.parse(JSON.stringify(after)));
 });
 
+it.each(['lower', 'upper'] as const)(
+  'confirms database-declared %s table folding without capturing structure as intent',
+  async (rule) => {
+    const f = fixture();
+    const logicalName = rule === 'lower' ? 'AI_TABLE' : 'ai_table';
+    const nativeName = rule === 'lower' ? 'ai_table' : 'AI_TABLE';
+    const before = structuredClone(f.batch);
+    f.setReader(async (path) => {
+      const value = await f.reader(path);
+      const layer = path === native[0] ? 'draft' : path === native[1] ? 'metadata' : 'physical';
+      const identity = { ...value.identity, layer };
+      return {
+        identity,
+        actual: {
+          ...value.actual,
+          ...identity,
+          tableName: layer === 'draft' ? logicalName : nativeName,
+          ...(layer === 'physical'
+            ? {
+                physicalIdentity: {
+                  requestedTableName: nativeName,
+                  tableName: nativeName,
+                  unquotedIdentifierCase: rule,
+                  identityResolution: 'exact',
+                },
+              }
+            : {}),
+        },
+      };
+    });
+    const result = await f.execute({ ...input, tableName: logicalName });
+    expect(result.isError).not.toBe(true);
+    expect(f.calls).toEqual([...native, ...native]);
+    const audit = f.state.batchProgress.databaseAllocations![0]!;
+    expect(audit.nativeReads.map((read) => read.tableName)).toEqual([
+      logicalName,
+      nativeName,
+      nativeName,
+    ]);
+    expect(audit.nativeReads[2]!.physicalIdentity?.unquotedIdentifierCase).toBe(rule);
+    expect(f.state.batchProgress.requirements).toEqual(before.requirements);
+    expect(f.state.batchProgress.items.filter((item) => native.includes(item.path))).toEqual(
+      expect.arrayContaining([expect.objectContaining({ reviewed: false, status: 'pending' })]),
+    );
+    expect(
+      f.state.batchProgress.items
+        .filter((item) => native.includes(item.path))
+        .every((item) => item.expected === undefined && item.verification === undefined),
+    ).toBe(true);
+  },
+);
+
+it.each([
+  'missing-rule',
+  'preserved-rule',
+  'wrong-resolved',
+  'wrong-requested',
+  'wrong-id',
+  'unstable',
+])('rejects %s folding evidence and preserves the entire ledger', async (mode) => {
+  const f = fixture();
+  const before = structuredClone(f.state);
+  let physicalReads = 0;
+  f.setReader(async (path) => {
+    const value = await f.reader(path);
+    const layer = path === native[0] ? 'draft' : path === native[1] ? 'metadata' : 'physical';
+    if (layer === 'physical') physicalReads++;
+    const identity = { ...value.identity, layer };
+    return {
+      identity,
+      actual: {
+        ...value.actual,
+        ...identity,
+        ...(layer === 'physical' && mode === 'wrong-id' ? { tableId: 'other-meta' } : {}),
+        tableName: layer === 'draft' ? 'AI_TABLE' : 'ai_table',
+        ...(layer === 'physical'
+          ? {
+              physicalIdentity: {
+                requestedTableName: mode === 'wrong-requested' ? 'another_table' : 'ai_table',
+                tableName: mode === 'wrong-resolved' ? 'another_table' : 'ai_table',
+                unquotedIdentifierCase:
+                  mode === 'missing-rule'
+                    ? undefined
+                    : mode === 'preserved-rule' || (mode === 'unstable' && physicalReads === 2)
+                      ? 'preserved'
+                      : 'lower',
+                identityResolution: 'exact',
+              },
+            }
+          : {}),
+      },
+    };
+  });
+  expect((await f.execute()).isError).toBe(true);
+  expect(f.state).toEqual(before);
+});
+
 it.each([
   'intent',
   'saved',
@@ -531,6 +628,48 @@ it('does not discard internal dependency obligations by forcing an invalid merge
   const before = structuredClone(f.state);
   expect((await f.execute()).isError).toBe(true);
   expect(f.state).toEqual(before);
+});
+
+it('preserves existing folded metadata intent and checks rather than rewriting them to the draft name', async () => {
+  const f = fixture();
+  const expected = {
+    resourceId: 'db',
+    tableId: 'meta-1',
+    layer: 'metadata',
+    tableName: 'ai_table',
+  };
+  const check = { pointer: '/tableName', equals: 'ai_table' };
+  f.batch.items.push({ path: native[1]!, status: 'pending', expected, checks: [check] });
+  f.batch.scopes[0]!.targets.push(native[1]!);
+  f.setReader(async (path) => {
+    const value = await f.reader(path);
+    const layer = path === native[0] ? 'draft' : path === native[1] ? 'metadata' : 'physical';
+    const identity = { ...value.identity, layer };
+    return {
+      identity,
+      actual: {
+        ...value.actual,
+        ...identity,
+        tableName: layer === 'draft' ? 'AI_TABLE' : 'ai_table',
+        ...(layer === 'physical'
+          ? {
+              physicalIdentity: {
+                requestedTableName: 'ai_table',
+                tableName: 'ai_table',
+                unquotedIdentifierCase: 'lower',
+                identityResolution: 'exact',
+              },
+            }
+          : {}),
+      },
+    };
+  });
+  expect((await f.execute()).isError).not.toBe(true);
+  const item = f.state.batchProgress.items.find((item) => item.path === native[1])!;
+  expect(item.expected).toEqual(expected);
+  expect(item.checks).toContainEqual(check);
+  expect(item.reviewed).toBe(false);
+  expect(item.verification).toBeUndefined();
 });
 
 it('rejects fake pending identities and changed native rereads even in the isolated helper', async () => {

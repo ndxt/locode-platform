@@ -1,0 +1,26 @@
+{
+  "batchId": "B01-T02-RESUME",
+  "runId": "local-20261003-143730-6fb2",
+  "status": "prepared",
+  "promptRef": "batch-01-t02-resume.prompt.md",
+  "promptSha256": "b1f516d93d63a4e85050ddcb43591050895ceea299e22df7a02d5975784299ba",
+  "actualAgentSessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+  "traceIds": [],
+  "mainTargetIds": [
+    "T02"
+  ],
+  "allowedWriteTargets": [
+    "locode-db://draft/KIjh8CsqOwq93LPR6eux4w/phEzC2vUTk-TluX6Usk1hw",
+    "locode-db://metadata/KIjh8CsqOwq93LPR6eux4w/nFBkvPl5a-IX3XphcsNHXA",
+    "same-native-batch-allocation-checks-verification-checkpoint"
+  ],
+  "newBusinessDefinitionChangesAllowed": false,
+  "publicationAllowedOnlyAfterFreshEmptyDdlPreview": true,
+  "maxCompletedModelRequests": 18,
+  "maxWallMinutes": 12,
+  "budgetIsRuntimeHardLimit": false,
+  "unknownOperations": [],
+  "businessAcceptance": "unverified",
+  "predecessorCheckpointRef": "t01-t02-native-terminal-checkpoint.json",
+  "runtimeReadinessRef": "runtime-readiness-1791021377414-49b5956d.json"
+}

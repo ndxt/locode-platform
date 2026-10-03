@@ -1,0 +1,172 @@
+{
+  "kind": "independent_runtime_readiness",
+  "runId": "local-20261003-143730-6fb2",
+  "observedAt": "2026-10-03T09:56:17.345Z",
+  "method": "GET-only",
+  "result": "passed",
+  "checks": [
+    {
+      "kind": "authenticated-current-user",
+      "origin": "http://localhost:8080",
+      "httpStatus": 200,
+      "businessCode": 0,
+      "userCode": "Up2s66wx",
+      "sessionReused": true,
+      "result": "passed"
+    },
+    {
+      "kind": "authenticated-current-user",
+      "origin": "http://localhost:5173",
+      "httpStatus": 200,
+      "businessCode": 0,
+      "userCode": "Up2s66wx",
+      "sessionReused": true,
+      "result": "passed"
+    },
+    {
+      "kind": "authenticated-current-user",
+      "origin": "http://localhost:8890",
+      "httpStatus": 200,
+      "businessCode": 0,
+      "userCode": "Up2s66wx",
+      "sessionReused": true,
+      "result": "passed"
+    },
+    {
+      "kind": "agent-health",
+      "origin": "http://localhost:3100",
+      "result": "passed"
+    },
+    {
+      "kind": "public-model-options",
+      "origin": "http://localhost:3100",
+      "result": "passed",
+      "containsFrozenProvider": true,
+      "containsFrozenModel": true,
+      "containsFrozenApiFormat": true
+    },
+    {
+      "kind": "agent-health",
+      "origin": "http://localhost:5173",
+      "result": "passed"
+    },
+    {
+      "kind": "public-model-options",
+      "origin": "http://localhost:5173",
+      "result": "passed",
+      "containsFrozenProvider": true,
+      "containsFrozenModel": true,
+      "containsFrozenApiFormat": true
+    },
+    {
+      "kind": "affected-vite-module",
+      "origin": "http://localhost:5173",
+      "route": "/src/main.tsx",
+      "transformedSha256": "1ada02abd24f32abea6d4e47a980b54e16207a2f2164038a408ee662f6c5323d",
+      "result": "passed"
+    },
+    {
+      "kind": "affected-vite-module",
+      "origin": "http://localhost:5173",
+      "route": "/src/locode/useLocodePreviewHost.tsx",
+      "transformedSha256": "215dfce01e015f4f918bca62ac29be680972fe5ca2a0ff742b3adb1aa1a9b15c",
+      "result": "passed"
+    },
+    {
+      "kind": "affected-vite-module",
+      "origin": "http://localhost:8890",
+      "route": "/src/main.tsx",
+      "transformedSha256": "0149c4cb089d5b6a50079273daf54a4cb8447ff30b49584a0375c07386c9bcf7",
+      "result": "passed"
+    }
+  ],
+  "gitHead": "e49eb559736e38f5058fc7e3379cf3f1c6507cdf",
+  "buildProofRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/folding-compaction-deployment-20261003-1756/backend-build-proof.json",
+  "buildProofSha256": "02f732d4012def5b30295bbeb48954b14476be7048690eb0aa16f5cc5dbcb5ce",
+  "buildProof": {
+    "kind": "backend_build_artifact_identity",
+    "checkedAt": "2026-10-03T09:55:59.143779+00:00",
+    "backendPid": 19892,
+    "profile": "local-mysql",
+    "coreJar": "D:\\projects\\centit\\locode-platform\\locode-platform-core\\target\\locode-platform-core-1.0-SNAPSHOT.jar",
+    "coreSha256": "05f000c03a3dc675663613c23e1b607583d55f8c9063a84a7601916c9d882b81",
+    "backendJar": "D:\\projects\\centit\\locode-platform\\locode-background-apis\\target\\locode-background-apis-1.0-SNAPSHOT.jar",
+    "backendSha256": "f9559087e7f232d137ac08b1c9e7e3b50e7fd206c5959553309e1306ba897a0a",
+    "embeddedCoreEntry": "BOOT-INF/lib/locode-platform-core-1.0-SNAPSHOT.jar",
+    "embeddedCoreSha256": "05f000c03a3dc675663613c23e1b607583d55f8c9063a84a7601916c9d882b81",
+    "embeddedCoreMatches": true,
+    "skipTestsBuildIsTestEvidence": false,
+    "requiredCoreInstallExit": 0,
+    "requiredBackendPackageExit": 0,
+    "requiredFrozenInstallExit": 0
+  },
+  "sourceHashes": [
+    {
+      "path": "locode-platform-core/src/main/java/net/locode/platform/ontology/validation/OntologySourceScope.java",
+      "sha256": "5e759870581556938888e5c7cfc36babd35114826a682ae50ff2a0d908ccdc02"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/core/src/runtime/batchProgress.ts",
+      "sha256": "1201ca0d5679e31dc68f582b7ad2307dee8de5cacd1e67d648a43ff5bc04fe89"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/core/src/runtime/batchDatabaseAllocation.ts",
+      "sha256": "7ef8514ccb6163a446aa6778eef64585fab6e1e8ed9880f115fdc54912a87064"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/core/src/tools/todo/createTodoWriteTool.ts",
+      "sha256": "cede23a9d1312871efda12b8545f7da143ab4653f630ad2bc017b30804ea2c83"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/core/src/tools/file/createEditTool.ts",
+      "sha256": "58aae9847681de3b4f14ef92ea3605e9b72700a238815b2b1fa4f80fc970c9aa"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/core/src/tools/types.ts",
+      "sha256": "fab0e834c5cfae33583cf07b672dec00f99ba1165fe40240f23e3d9e4746245d"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/core/src/vendor/claude-code-core/QueryEngine.ts",
+      "sha256": "2cfd23fb0b26d08307293015fcc6c2121b9f8fb257c1189abebb216edf4476eb"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/core/src/vendor/claude-code-core/toolExecution.ts",
+      "sha256": "919b95e6ec9fedfa4c08223a7b088e2b620eca099fbc268e9baa78b93b918f42"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/locode-mcp/src/ontologyVerification.ts",
+      "sha256": "1474dd3e2ad99d13c30a3762c3ba3a1f9a6833c330e3d8a87a56e541b5ecd45e"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/locode-mcp/src/runtimeTools.ts",
+      "sha256": "7797cdfccd5e7e48f76fcf43252aa223e773b1793c6451602a18583dabe40869"
+    },
+    {
+      "path": "locode-www/packages/agent-pi/src/runtime.ts",
+      "sha256": "82144c964f994cb4cf567e0cdb24f9e969c0407cbe6cc9d0b760323c56fc43e9"
+    },
+    {
+      "path": "locode-www/skills/locode/SKILL.md",
+      "sha256": "1b99b495006b300bed999b8e8d6f181043826eb4e68b1f8b620c5df1c6586612"
+    },
+    {
+      "path": "locode-www/skills/locode-db/SKILL.md",
+      "sha256": "9e54756a9bb8c3875652448927892f128760e25eb2e55c5a3085425d7c18d970"
+    },
+    {
+      "path": "locode-www/skills/locode-db/references/validation-rules.md",
+      "sha256": "1d0748d8ed5de29630e67025c0a83a09803965b6b5b259ec2d8468f703629824"
+    },
+    {
+      "path": "locode-www/skills/locode/references/durable-task-workflow.md",
+      "sha256": "dc75264d0c7840f1d5cbc9b948a67b7b3cd7d82e3b88769514f49be269f0da2c"
+    }
+  ],
+  "sourceDigest": "77e22808cff8377cecaffaa0adfe46a9d9cf72e6df0984325e3caa2bf003c8b3",
+  "browserSessionConfiguration": "unverified; requires separate current UI observation",
+  "noNewLogin": true,
+  "noModelProbe": true,
+  "businessWrites": 0,
+  "businessAcceptance": "unverified",
+  "secretEnvironmentFilesExcluded": true
+}

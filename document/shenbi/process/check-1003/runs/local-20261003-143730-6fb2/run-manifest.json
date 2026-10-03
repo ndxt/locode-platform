@@ -142,7 +142,9 @@
       "trace_52d11151-657d-4a86-8e11-ae94476c9f39",
       "trace_e6c3a191-684d-4a67-a0a9-b8802e8796e1",
       "trace_c564780f-06c7-4b2a-95d4-3a755bc36476",
-      "trace_544f566a-0003-4d17-85f7-66dbaad6e2a4"
+      "trace_544f566a-0003-4d17-85f7-66dbaad6e2a4",
+      "trace_5224c55a-2f5b-459a-92e1-2e55434c0f76",
+      "trace_f9e34d84-69dc-4a3d-ba93-474823a07a06"
     ],
     "liveOptionsEvidenceRef": "model-options.json",
     "actualSessionEvidenceRef": "batch-01.json",
@@ -152,7 +154,7 @@
     "newProbeRequiredReason": null
   },
   "sourceVersion": {
-    "gitHead": "0cf1d2fe970c7f6e3a2220e6a6861f7501b1f9f8",
+    "gitHead": "e49eb559736e38f5058fc7e3379cf3f1c6507cdf",
     "dirtySourceDigestRef": "runtime-readiness-1791019291830-c5ec9eea.json",
     "actualRuntimeBuildRef": "runtime-readiness-1791019291830-c5ec9eea.json",
     "toolRegistryRef": "runtime-readiness-1791019291830-c5ec9eea.json",
@@ -165,8 +167,37 @@
         "gitHead": "9eeeb0e85baea221d9df02105ad44a84488dc041",
         "actualRuntimeBuildRef": "ontology-source-scope-runtime-readiness-5a930e03.json",
         "dirtySourceDigestRef": "redeployment-readback.json"
+      },
+      {
+        "gitHead": "e49eb559736e38f5058fc7e3379cf3f1c6507cdf",
+        "dirtySourceDigestRef": "runtime-readiness-1791019291830-c5ec9eea.json",
+        "actualRuntimeBuildRef": "runtime-readiness-1791019291830-c5ec9eea.json",
+        "toolRegistryRef": "runtime-readiness-1791019291830-c5ec9eea.json",
+        "skillsAndSchemaRef": "runtime-readiness-1791019291830-c5ec9eea.json",
+        "evidenceRef": "source-version.json",
+        "secretEnvironmentFilesExcluded": true,
+        "buildIntegrityRef": "post-repair-build-integrity.json",
+        "publication": {
+          "commit": "e49eb559736e38f5058fc7e3379cf3f1c6507cdf",
+          "branch": "master",
+          "remote": "origin",
+          "pushedAtObservedUtc": "2026-10-03 09:24:59 UTC",
+          "result": "passed",
+          "unrelatedTaskHistoriesExcluded": true
+        }
       }
-    ]
+    ],
+    "publication": {
+      "commit": "e49eb559736e38f5058fc7e3379cf3f1c6507cdf",
+      "branch": "master",
+      "remote": "origin",
+      "pushedAtObservedUtc": "2026-10-03 09:24:59 UTC",
+      "result": "passed",
+      "unrelatedTaskHistoriesExcluded": true
+    },
+    "currentRuntimeReadinessRef": "runtime-readiness-1791021377414-49b5956d.json",
+    "currentBackendBuildProofRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/folding-compaction-deployment-20261003-1756/backend-build-proof.json",
+    "nativeBusinessAcceptance": "unverified"
   },
   "actors": [
     {
@@ -568,7 +599,9 @@
         "t01-readback-1791017515190-aa343536.json",
         "t01-r1-native-checkpoint-readback.json",
         "t01-semantic-review-r1.json",
-        "t01-semantic-review-r1-source-layer-supplement.json"
+        "t01-semantic-review-r1-source-layer-supplement.json",
+        "t01-readback-1791020165196-a6a4bc9d.json",
+        "t01-t02-native-terminal-checkpoint.json"
       ],
       "moduleId": "TUU-VzJYL-_uUWQzXXau7A",
       "path": "/workspace/T01_领用申请本体.ontology.json",
@@ -593,20 +626,41 @@
       "nativeDiagnosticResult": "passed",
       "semanticAdoptionResult": "unverified",
       "runtimeRequired": false,
-      "runtimeNotRequiredBasis": "acceptance-plan.md sections 2 and 8: ontology is draft design; semantic adoption required; business execution and ontology publication not required"
+      "runtimeNotRequiredBasis": "acceptance-plan.md sections 2 and 8: ontology is draft design; semantic adoption required; business execution and ontology publication not required",
+      "nativeSavedIntentGateResult": "passed"
     },
     {
       "targetId": "T02",
       "kind": "table",
-      "nativeId": null,
+      "nativeId": "phEzC2vUTk-TluX6Usk1hw",
       "fileId": null,
       "revision": null,
       "digest": null,
       "requiredPublication": true,
       "contentResult": "unverified",
       "runtimeResult": "unverified",
-      "freshness": "unknown",
-      "evidenceRefs": []
+      "freshness": "current",
+      "evidenceRefs": [
+        "t02-native-identities-1791020448595.json",
+        "t01-t02-native-terminal-checkpoint.json",
+        "t02-readback-1791020612023-22601ad2.json",
+        "t02-publication-receipt-readback.json",
+        "c01-database-probe-20261003-1754.json"
+      ],
+      "draftTableId": "phEzC2vUTk-TluX6Usk1hw",
+      "metadataTableId": "nFBkvPl5a-IX3XphcsNHXA",
+      "tableName": "AI_TEST_6FB2_REQUISITION",
+      "metadataTableName": "ai_test_6fb2_requisition",
+      "publicationResult": "failed-partially-applied",
+      "draftPublishStatus": "W",
+      "physicalConstraintEffects": "passed",
+      "physicalProbeCounterEffects": {
+        "before": 1,
+        "after": 11,
+        "rowBaselineRestored": true,
+        "persistedProbeRows": 0,
+        "note": "AUTO_INCREMENT advancement remains; no claim of zero database change."
+      }
     },
     {
       "targetId": "T03",
@@ -2029,6 +2083,40 @@
       "kind": "generic-db-planning-identity-allocation-repair",
       "action": "While native run idle, add host double-read identity and full-ledger CAS allocation of four pure DB planning representations to three actual layers, preserving scope/check/dependency/requirement/frozen-intent/history obligations; 25 offline fixtures passed. Native allocation not executed and no business writes.",
       "evidenceRef": "database-planning-allocation-proof.json"
+    },
+    {
+      "id": "I33",
+      "initiator": "Codex",
+      "kind": "same-identity-directed-ontology-ledger-verification",
+      "action": "After tested generic repair and pushed code, genuine ShenBi corrects erroneous checks by audited revision, verifies unchanged T01 frozen intent and checkpoints. Frozen UI flags restored while idle; no root ledger mutation.",
+      "evidenceRef": "batch-01-t01-verify.json"
+    },
+    {
+      "id": "I34",
+      "initiator": "Codex",
+      "kind": "same-identity-reviewed-intent-resubmission-and-next-business-batch",
+      "action": "Genuine ShenBi reviews and resubmits original T01 with format-only change through fixed pre-write boundary, retaining historical skeleton mismatch, then authors T02 live design/publish and native identity allocation if dependencies verified.",
+      "evidenceRef": "batch-01-t01-t02.json"
+    },
+    {
+      "id": "I35",
+      "initiator": "Codex",
+      "kind": "generic-identifier-folding-and-compaction-repair",
+      "action": "Native T01 passed, genuine table publish partially applied and identity allocation rejected actual uppercase/lowercase names; terminal context-budget failure preserved. Repair host table identity with physical declared folding and Max orphan grouping; audit physical index exact identities and required redeployment before genuine resume. No Codex business authoring or ledger mutation.",
+      "evidenceRef": "t01-t02-native-terminal-checkpoint.json",
+      "protocolProjectionRef": "max-orphan-protocol-projection.json",
+      "compactionTestEvidenceRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/max-compaction-orphan-repair-proof.json",
+      "compactionTestEvidenceSha256": "54f77c57dd31282984421562c3f0a8339b355d0514d8e52d5a8b3e508fb136bd",
+      "status": "tests-and-required-redeployment-passed-native-resume-pending",
+      "databaseFoldingProofRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/database-identifier-folding-repair-proof.json",
+      "databaseFoldingProofSha256": "8d81195a5585c9968f320f5a0f33cd31ac37ba6ec64e9067b0b667a634a1de12",
+      "indexPlannerSourceSha256": "dc9054aa51ba093b862a18bc285c22388cae346c2fb2a31837c0729b23a6bdc2",
+      "indexPlannerTestLogRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/index-planner-jdk17-tests.log",
+      "indexPlannerTestLogSha256": "eee2aa00ed7c8e674fb787676fa6e1da8be46912eb8a42932c877a3905f3bdca",
+      "runtimeReadinessRef": "runtime-readiness-1791021377414-49b5956d.json",
+      "runtimeReadinessSha256": "33f6e4af016fa3c667c171039a671ee69ca60ecb75f37d7eb4c44daf12120ed3",
+      "requiredBuildProofRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/folding-compaction-deployment-20261003-1756/backend-build-proof.json",
+      "skippedTestBuildIsTestEvidence": false
     }
   ],
   "scopeEvents": [
@@ -2144,10 +2232,37 @@
     {
       "id": "ontology-prewrite-intent-wrapper-mismatch",
       "kind": "generic-verifier-bug",
+      "result": "passed",
+      "freshness": "current",
+      "evidenceRef": "t01-t02-native-terminal-checkpoint.json",
+      "note": "Generic pre-write repair and genuine reviewed format-only re-submission now have native saved/valid/checks/readback matched evidence. Historical mismatches remain in prior evidence and native audit. Downstream adoption remains unverified.",
+      "history": [
+        {
+          "id": "ontology-prewrite-intent-wrapper-mismatch",
+          "kind": "generic-verifier-bug",
+          "result": "failed",
+          "freshness": "current",
+          "evidenceRef": "t01-r1-native-checkpoint-readback.json",
+          "note": "Pre-write freeze stores bare definition while host verifier returns wrapped definition. Separate model checks also use incorrect paths/types. Preserve original frozen intent and fix canonical normalization; no fabricated completion.",
+          "supersededAt": "2026-10-03T09:41:27.704Z"
+        }
+      ]
+    },
+    {
+      "id": "database-table-identifier-folding-allocation",
+      "kind": "generic-native-identity-comparison",
       "result": "failed",
       "freshness": "current",
-      "evidenceRef": "t01-r1-native-checkpoint-readback.json",
-      "note": "Pre-write freeze stores bare definition while host verifier returns wrapped definition. Separate model checks also use incorrect paths/types. Preserve original frozen intent and fix canonical normalization; no fabricated completion."
+      "evidenceRef": "t02-native-identities-1791020448595.json",
+      "note": "Draft name uppercase; synchronized metadata lowercase. allocateDatabase strict name comparison rejected genuine IDs. Require database-declared identifier folding proof, not arbitrary case-insensitive acceptance."
+    },
+    {
+      "id": "max-context-compaction-no-reduction",
+      "kind": "generic-runtime-context-budget",
+      "result": "failed",
+      "freshness": "current",
+      "evidenceRef": "t01-t02-native-terminal-checkpoint.json",
+      "note": "28 completed ordinary requests, 28 compaction completion events, retained tool-result history drives context past block. No runtime budget increase or acceptance denominator change."
     }
   ],
   "cost": {
@@ -2155,54 +2270,54 @@
     "rawUsageCoverageRef": "cost-summary.json",
     "observedRequestEventName": "model.turn.started",
     "requestIdentityCoverageRef": "cost-summary.json",
-    "startedModelRequests": 111,
-    "failedModelRequests": 6,
+    "startedModelRequests": 150,
+    "failedModelRequests": 7,
     "unterminatedModelRequests": 0,
-    "modelInputTokens": 2341598,
-    "modelOutputTokens": 90040,
-    "cacheReadTokens": 6519232,
+    "modelInputTokens": 4692924,
+    "modelOutputTokens": 100452,
+    "cacheReadTokens": 10763328,
     "cacheWriteTokens": null,
-    "missingUsageEvents": 6,
-    "completedModelRequests": 105,
-    "toolCalls": 109,
+    "missingUsageEvents": 7,
+    "completedModelRequests": 143,
+    "toolCalls": 146,
     "requestedToolCalls": null,
-    "executedToolCalls": 108,
+    "executedToolCalls": 145,
     "rejectedOrDeferredToolCalls": 0,
     "reworkCount": null,
     "targetedParameterRetryCount": 1,
-    "codexInterventionCount": 26,
+    "codexInterventionCount": 29,
     "humanInterventionCount": 6,
     "wallTimeMs": null,
     "usageFieldCoverage": [
       {
         "field": "input_tokens",
-        "observedSubtotal": 2341598,
-        "coveredCompletedEvents": 105,
+        "observedSubtotal": 4692924,
+        "coveredCompletedEvents": 143,
         "missingCompletedEvents": 0,
         "providerFieldUnavailable": null,
-        "completeTotal": 2341598
+        "completeTotal": 4692924
       },
       {
         "field": "output_tokens",
-        "observedSubtotal": 90040,
-        "coveredCompletedEvents": 105,
+        "observedSubtotal": 100452,
+        "coveredCompletedEvents": 143,
         "missingCompletedEvents": 0,
         "providerFieldUnavailable": null,
-        "completeTotal": 90040
+        "completeTotal": 100452
       },
       {
         "field": "cache_read_input_tokens",
-        "observedSubtotal": 6519232,
-        "coveredCompletedEvents": 105,
+        "observedSubtotal": 10763328,
+        "coveredCompletedEvents": 143,
         "missingCompletedEvents": 0,
         "providerFieldUnavailable": null,
-        "completeTotal": 6519232
+        "completeTotal": 10763328
       },
       {
         "field": "cache_creation_input_tokens",
         "observedSubtotal": 0,
         "coveredCompletedEvents": 0,
-        "missingCompletedEvents": 105,
+        "missingCompletedEvents": 143,
         "providerFieldUnavailable": null,
         "completeTotal": null
       }
@@ -2219,20 +2334,20 @@
     "summaryRef": "cost-summary.json",
     "comparableFullTaskBaselineExists": false,
     "fullTaskSavingsClaim": null,
-    "snapshotCollectedAt": "2026-10-03T08:54:23.120Z",
-    "snapshotObservedThrough": "2026-10-03T08:47:45.785Z",
-    "snapshotKind": "aggregate_with_historical_interrupted_nonterminal",
+    "snapshotCollectedAt": "2026-10-03T09:44:10.814Z",
+    "snapshotObservedThrough": "2026-10-03T09:40:01.133Z",
+    "snapshotKind": "aggregate_with_historical_interrupted_nonterminal_and_latest_terminal_error",
     "fullRunUsage": null,
     "backendRoundTrips": null,
     "missingUsageEventsDefinition": "Open or failed model requests plus completed events without any observed token field; missing cache-write is per-field coverage",
     "toolCounterScope": "Execution attempts and terminal executed flag describe the runtime tool layer, not backend round trips",
-    "usageCounterScope": "Aggregate 105 deduplicated ordinary completed model turns; 6 failed requests have no completion usage, 2 compact proxy requests have unknown usage, and R4 remains an unresolved tool/permission orphan. Not full-task or billing totals",
+    "usageCounterScope": "Aggregate 143 deduplicated ordinary completed model turns across ten registered traces; seven failed requests, 30 compaction completions with missing usage and R4 orphan are excluded from any full-task/billing total.",
     "interventionCounterScope": "All registered independent instructions and maintenance actions, counted by unique intervention.id; related replies are consolidated, and source tests, message fragments or status-only questions do not add counts",
-    "modelTargetedInputRecoveryRequestedEvents": 8,
+    "modelTargetedInputRecoveryRequestedEvents": 10,
     "nativeRunWallTimeMs": null,
     "agentTerminalObserved": false,
     "agentTerminalAt": null,
-    "nativeRunStatus": "registered_runs_include_historical_maintenance_interrupted_orphan",
+    "nativeRunStatus": "scoped_runs_include_historical_maintenance_interrupted_orphan_and_latest_native_error",
     "modelInFlightClosed": true,
     "toolInFlightClosed": false,
     "nativeRunWallTimeScope": "Individual native-run elapsed time is in cost-summary.perTrace; no aggregate full-task duration is inferred",
@@ -2240,16 +2355,34 @@
     "aggregateCoverageRef": "cost-summary.json#aggregateCoverage",
     "permissionCoverageRef": "cost-summary.json#perTrace",
     "interventionCoverageRef": "cost-summary.json#interventionCounts.coverage",
-    "latestNativeRunStatus": "completed",
-    "latestNativeRunEndedAt": "2026-10-03T08:47:45.785Z",
+    "latestNativeRunStatus": "error",
+    "latestNativeRunEndedAt": "2026-10-03T09:40:01.065Z",
     "latestRunUiErrorLabel": null,
-    "latestRunBatchCheckpointObserved": true,
+    "latestRunBatchCheckpointObserved": false,
     "latestRunStatusEvidenceRef": "cost-summary.json#perTrace",
     "permissionCounterScope": "Native requested/resolved identity counts are separate from UI error labels; digest decisions are not decoded",
-    "compactionCompletions": 2,
-    "modelProxyRequests": 113,
+    "compactionCompletions": 30,
+    "modelProxyRequests": 179,
     "latestRunObserverPolicyRef": "cost-summary.json#perTrace",
-    "latestRunCompactionUsage": null
+    "latestRunCompactionUsage": null,
+    "latestNativeRunStatusScope": "Latest included T01/T02 native terminal; historical R4 remains nonterminal.",
+    "latestIncludedTraceId": "trace_f9e34d84-69dc-4a3d-ba93-474823a07a06",
+    "traceIds": [
+      "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
+      "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
+      "trace_e7e2eb47-78f3-4ab8-a061-7012d4968b46",
+      "trace_ad1e4a26-d78c-4754-8518-df6fb8af03bd",
+      "trace_52d11151-657d-4a86-8e11-ae94476c9f39",
+      "trace_e6c3a191-684d-4a67-a0a9-b8802e8796e1",
+      "trace_c564780f-06c7-4b2a-95d4-3a755bc36476",
+      "trace_544f566a-0003-4d17-85f7-66dbaad6e2a4",
+      "trace_5224c55a-2f5b-459a-92e1-2e55434c0f76",
+      "trace_f9e34d84-69dc-4a3d-ba93-474823a07a06"
+    ],
+    "registeredManifestTraceCount": 10,
+    "pendingCoverage": [],
+    "pendingCoverageRef": "cost-summary.json#pendingCoverage",
+    "summarySha256": "4c1ba70b6bf9b6059d9a0f93483f3f14228006c826aad1ab249de2f8e06387db"
   },
   "closure": {
     "localResult": "unverified",
