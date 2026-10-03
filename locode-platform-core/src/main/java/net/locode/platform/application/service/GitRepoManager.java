@@ -20,6 +20,8 @@ public interface GitRepoManager {
     JSONObject createSnapshotCommit(ApplicationInfo applicationInfo, Map<String, byte[]> files,
             String branch, String expectedHead, String operationId, String message) throws Exception;
     JSONArray getCommits(ApplicationInfo applicationInfo, String branch, int count) throws Exception;
+    JSONObject getObjectHistory(ApplicationInfo applicationInfo, String branch, String kind, String sourceId,
+            int count) throws Exception;
     Map<String, byte[]> readCommit(ApplicationInfo applicationInfo, String commitId) throws Exception;
     JSONArray getDiff(ApplicationInfo applicationInfo, String commitOldId, String commitNewId) throws Exception;
     JSONObject pushBranch(ApplicationInfo applicationInfo, String branch, String commitId,

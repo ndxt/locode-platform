@@ -11,6 +11,7 @@ import net.locode.platform.application.service.GitRepoManager;
 import net.locode.platform.application.utils.GitConfigCrypto;
 import net.locode.platform.application.utils.GitConfigValidator;
 import net.locode.platform.application.utils.ProjectArchiveIO;
+import net.locode.platform.application.utils.ProjectArchiveSupport;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.framework.common.I18nSupport;
 import org.apache.commons.lang3.StringUtils;
@@ -344,6 +345,85 @@ public class GitRepoManagerImpl implements GitRepoManager {
             }
             return result;
         });
+    }
+
+    @Override
+    public JSONObject getObjectHistory(ApplicationInfo app, String branch, String kind, String sourceId,
+                                       int count) throws Exception {
+        validateBranch(branch);
+        if (count < 1 || count > 100) throw error("history_limit");
+        Map<String, String> fields = Map.of("page", "pageId", "api", "optApiId", "flow", "flowCode");
+        if (kind == null || !fields.containsKey(kind) || sourceId == null || sourceId.isBlank() || sourceId.length() > 160
+                || GitConfigValidator.containsControl(sourceId)) throw error("object_identity_invalid");
+        JSONObject sourceKey = JSONObject.of(fields.get(kind), sourceId);
+        JSONObject objectKey = ProjectArchiveSupport.objectKey(kind, sourceKey);
+        return locked(app, config(app).getBooleanValue("enabled"), repo -> {
+            JSONArray result = new JSONArray();
+            if (repo != null && head(repo, branch) == null) refresh(app, repo, List.of(branch), false);
+            String headId = repo == null ? null : readHead(repo, branch);
+            JSONObject view = JSONObject.of("kind", kind, "sourceId", sourceId, "branch", branch,
+                    "head", headId, "commits", result);
+            if (headId == null) return view;
+            try (RevWalk walk = new RevWalk(repo)) {
+                RevCommit commit = walk.parseCommit(ObjectId.fromString(headId));
+                ManagedObjectVersion current = objectVersion(controlledTree(app, rawTree(repo, commit.name())), objectKey);
+                // Product writes form a forward, first-parent history. Compare the same typed
+                // object across manifests so file moves work and unrelated project edits vanish.
+                while (commit != null) {
+                    RevCommit parent = commit.getParentCount() == 0 ? null : walk.parseCommit(commit.getParent(0));
+                    ManagedObjectVersion previous = parent == null ? null
+                            : objectVersion(controlledTree(app, rawTree(repo, parent.name())), objectKey);
+                    if (current != null && !current.equals(previous)) {
+                        JSONObject item = commitResult(commit, branch, false);
+                        item.put("path", current.path()); item.put("state", current.state());
+                        item.put("version", current.version()); item.put("sha256", current.sha256());
+                        result.add(item);
+                        if (result.size() == count) break;
+                    }
+                    commit = parent; current = previous;
+                }
+            }
+            return view;
+        });
+    }
+
+    private record ManagedObjectVersion(String path, String state, String version, String sha256) { }
+
+    private static ManagedObjectVersion objectVersion(Map<String, byte[]> files, JSONObject objectKey) {
+        JSONObject manifest = JSON.parseObject(files.get(ProjectArchiveIO.MANIFEST_PATH));
+        if (!"DRAFT".equals(manifest.getString("snapshotType"))) throw error("archive_invalid");
+        for (Object objectValue : manifest.getJSONArray("objects")) {
+            JSONObject object = (JSONObject) objectValue;
+            if (!objectKey.equals(object.getJSONObject("objectKey"))) continue;
+            JSONObject selected = null;
+            long publishedVersion = Long.MIN_VALUE;
+            for (Object definitionValue : object.getJSONArray("definitions")) {
+                JSONObject definition = (JSONObject) definitionValue;
+                if ("DRAFT".equals(definition.getString("state"))) { selected = definition; break; }
+                if ("PUBLISHED".equals(definition.getString("state"))) {
+                    // Page/API publication versions are opaque publication digests and each
+                    // has one native formal definition. Only workflow versions are numeric.
+                    long version = 0;
+                    if ("flow".equals(objectKey.getString("kind"))) {
+                        try { version = Integer.parseInt(definition.getString("version")); }
+                        catch (NumberFormatException invalid) { throw error("archive_invalid"); }
+                        if (version < 1) throw error("archive_invalid");
+                    } else if (selected != null) throw error("archive_invalid");
+                    if (selected == null || version > publishedVersion) { selected = definition; publishedVersion = version; }
+                }
+            }
+            if (selected == null) throw error("archive_invalid");
+            for (Object locationValue : selected.getJSONArray("locations")) {
+                JSONObject location = (JSONObject) locationValue;
+                if (!"BODY".equals(location.getString("role"))) continue;
+                String path = location.getString("path");
+                if (location.get("pointer") != null || !files.containsKey(path)) throw error("archive_invalid");
+                return new ManagedObjectVersion(path, selected.getString("state"), selected.getString("version"),
+                        ProjectArchiveSupport.sha256(files.get(path)));
+            }
+            throw error("archive_invalid");
+        }
+        return null;
     }
 
     @Override

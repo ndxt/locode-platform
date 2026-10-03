@@ -158,11 +158,12 @@ export function BaseNode({ id, data, selected, children }: BaseNodeProps) {
     onAddNode,
     onNodeMenuAction,
     onRunToNode,
+    readOnly,
     layoutDirection = 'horizontal',
   } = useGatewayCanvasCallbacks();
   const sidebarState = useGatewaySidebarState();
   const diagnosticUpdatedAt = useDiagnosticStore((state) =>
-    sidebarState.fileId ? state.files[sidebarState.fileId]?.updatedAt : undefined,
+    !readOnly && sidebarState.fileId ? state.files[sidebarState.fileId]?.updatedAt : undefined,
   );
   void diagnosticUpdatedAt;
   const [mouseDownTime, setMouseDownTime] = useState<number>(0);
@@ -185,9 +186,10 @@ export function BaseNode({ id, data, selected, children }: BaseNodeProps) {
   const isVerticalLayout = layoutDirection === 'vertical';
   const inputHandlePosition = isVerticalLayout ? Position.Top : Position.Left;
   const outputHandlePosition = isVerticalLayout ? Position.Bottom : Position.Right;
-  const diagnosticProjection = sidebarState.fileId
-    ? getPresentedFileProjection(sidebarState.fileId, 'api')
-    : undefined;
+  const diagnosticProjection =
+    !readOnly && sidebarState.fileId
+      ? getPresentedFileProjection(sidebarState.fileId, 'api')
+      : undefined;
   const errorCount =
     id && diagnosticProjection ? (diagnosticProjection.nodeErrorCount[id] ?? 0) : 0;
   const firstErrorMessage =
@@ -262,32 +264,34 @@ export function BaseNode({ id, data, selected, children }: BaseNodeProps) {
       }}
     >
       {/* Hover toolbar: ▶ ··· */}
-      <div className="gateway-node__toolbar nodrag nopan">
-        <button
-          type="button"
-          className="gateway-node__toolbar-btn"
-          title="运行此步骤"
-          onClick={(e) => {
-            e.stopPropagation();
-            if (id && onRunToNode) {
-              onRunToNode(id);
-            }
-          }}
-        >
-          <Play size={10} fill="currentColor" />
-        </button>
-        <button
-          type="button"
-          className="gateway-node__toolbar-btn"
-          title="更多操作"
-          onClick={(e) => {
-            e.stopPropagation();
-            setMenuOpen((prev) => !prev);
-          }}
-        >
-          <MoreHorizontal size={12} />
-        </button>
-      </div>
+      {!readOnly ? (
+        <div className="gateway-node__toolbar nodrag nopan">
+          <button
+            type="button"
+            className="gateway-node__toolbar-btn"
+            title="运行此步骤"
+            onClick={(e) => {
+              e.stopPropagation();
+              if (id && onRunToNode) {
+                onRunToNode(id);
+              }
+            }}
+          >
+            <Play size={10} fill="currentColor" />
+          </button>
+          <button
+            type="button"
+            className="gateway-node__toolbar-btn"
+            title="更多操作"
+            onClick={(e) => {
+              e.stopPropagation();
+              setMenuOpen((prev) => !prev);
+            }}
+          >
+            <MoreHorizontal size={12} />
+          </button>
+        </div>
+      ) : null}
 
       {menuOpen && id && onNodeMenuAction ? (
         <NodeContextMenu
@@ -312,6 +316,7 @@ export function BaseNode({ id, data, selected, children }: BaseNodeProps) {
           <Handle
             key={port.id}
             type="target"
+            isConnectable={!readOnly}
             position={inputHandlePosition}
             id={port.id}
             className={`gateway-node__handle gateway-node__handle--input ${isSingleInput ? 'gateway-node__handle--single' : ''}`}
@@ -354,6 +359,7 @@ export function BaseNode({ id, data, selected, children }: BaseNodeProps) {
           <Handle
             key={port.id}
             type="source"
+            isConnectable={!readOnly}
             position={outputHandlePosition}
             id={port.id}
             className={`gateway-node__handle gateway-node__handle--output ${isSingleOutput ? 'gateway-node__handle--single' : ''}`}

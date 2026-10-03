@@ -1,0 +1,739 @@
+import { describe, expect, it, vi } from 'vitest';
+import { FILE_VERSION_COMMANDS as IDS } from '@shenbi/editor-plugin-app-settings';
+import type { FileContent } from '@shenbi/editor-core';
+import type { LocodeApiClient } from './client';
+import {
+  createFileVersionCommandBindings,
+  currentFileVersionNative,
+  fileVersionToDocument,
+  projectFileVersionDefinition,
+  isFileVersionScopeActive,
+  type ActiveFileVersionDocument,
+} from './file-version-bindings';
+
+const script = 'return "a\\\\b" + `${params.name}`;\n// sourceId remains opaque';
+const page = {
+  pageId: 'native-page',
+  pageName: 'Current page',
+  applicationId: 'A',
+  moduleId: 'module-A',
+  topUnit: 'tenant-A',
+  sourceId: 'origin-page',
+  status: 'draft',
+  creator: 'owner-A',
+  pageDefinition: JSON.stringify({
+    body: { id: 'root', component: 'Container', props: { script }, children: [] },
+  }),
+  dataStructure: JSON.stringify({ methods: { run: { body: [{ action: 'script', script }] } } }),
+};
+
+function harness() {
+  let nativeId: string | undefined = 'native-page';
+  let active: ActiveFileVersionDocument | undefined = {
+    fileId: 'workspace-page',
+    fileType: 'page',
+    fileName: 'Current.page.json',
+    activation: 1,
+    document: fileVersionToDocument('page', page),
+  };
+  const request = vi.fn<(path: string, options?: unknown) => Promise<unknown>>(async (path) => {
+    if (path.endsWith('/object-history'))
+      return { kind: 'page', sourceId: 'native-page', head: 'a'.repeat(40), commits: [] };
+    return { kind: 'page', sourceId: 'native-page', state: 'DRAFT', body: structuredClone(page) };
+  });
+  const replaceDocument = vi.fn<
+    (fileId: string, expected: string, content: FileContent) => Promise<void>
+  >(async () => undefined);
+  const bindings = createFileVersionCommandBindings({
+    client: { request } as unknown as LocodeApiClient,
+    applicationId: 'A',
+    getActiveDocument: () => active,
+    getActiveFile: () => active,
+    resolveNativeId: async () => nativeId,
+    replaceDocument,
+  });
+  return {
+    bindings,
+    request,
+    replaceDocument,
+    get active() {
+      return active!;
+    },
+    setActive: (value?: ActiveFileVersionDocument) => {
+      active = value;
+    },
+    setNativeId: (value?: string) => {
+      nativeId = value;
+    },
+  };
+}
+
+describe('single file native version host', () => {
+  it('reads history and preview while the active file body is still hydrating', async () => {
+    const getActiveDocument = vi.fn(() => {
+      throw new Error('body is still loading');
+    });
+    const getActiveFile = () => ({
+      fileId: 'workspace-page',
+      fileType: 'page' as const,
+      fileName: 'Current',
+      activation: 1,
+    });
+    const request = vi.fn(async () => ({ kind: 'page', sourceId: 'native-page', commits: [] }));
+    const bindings = createFileVersionCommandBindings({
+      client: { request } as unknown as LocodeApiClient,
+      applicationId: 'A',
+      getActiveFile,
+      getActiveDocument,
+      resolveNativeId: async () => 'native-page',
+      replaceDocument: vi.fn(async () => undefined),
+    });
+    expect(await bindings[IDS.history]!({ fileId: 'workspace-page' })).toMatchObject({
+      commits: [],
+      fileId: 'workspace-page',
+    });
+    expect(
+      await bindings[IDS.preview]!({ fileId: 'workspace-page', content: JSON.stringify(page) }),
+    ).toHaveProperty('document.body');
+    expect(getActiveDocument).not.toHaveBeenCalled();
+    expect(request).toHaveBeenCalledOnce();
+  });
+
+  it('keeps a live host scope through StrictMode workspace token replacement and retires switched clients', () => {
+    const vfs = {};
+    const scope = { projectId: 'A', vfs, client: {} };
+    const afterStrictCleanupAndSetup = { projectId: 'A', vfs };
+    expect(isFileVersionScopeActive(scope, scope, afterStrictCleanupAndSetup)).toBe(true);
+    expect(isFileVersionScopeActive(scope, scope, { projectId: '', vfs })).toBe(false);
+    expect(isFileVersionScopeActive(scope, scope, { projectId: 'B', vfs })).toBe(false);
+    expect(
+      isFileVersionScopeActive(scope, { ...scope, client: {} }, afterStrictCleanupAndSetup),
+    ).toBe(false);
+    expect(isFileVersionScopeActive(scope, { ...scope }, afterStrictCleanupAndSetup)).toBe(false);
+  });
+  it('downloads live unsaved changes while retaining native identity and opaque original strings', async () => {
+    const h = harness();
+    const original = structuredClone(page);
+    h.setActive({
+      ...h.active,
+      document: { ...(h.active.document as object), description: 'unsaved' },
+    });
+    const result = (await h.bindings[IDS.current]!({ fileId: 'workspace-page' })) as {
+      content: string;
+      document: Record<string, unknown>;
+    };
+    const native = JSON.parse(result.content);
+    expect(native).toMatchObject({
+      pageId: 'native-page',
+      moduleId: 'module-A',
+      sourceId: 'origin-page',
+      creator: 'owner-A',
+    });
+    expect(native.pageDefinition.description).toBe('unsaved');
+    expect(native.pageDefinition.body.props.script).toBe(script);
+    expect(native.dataStructure).toBe(page.dataStructure);
+    expect(result.content).toContain('\n\t"pageId":"native-page",\n');
+    expect(result.content).not.toContain('\r');
+    expect(native.pageDefinition.body.props.script).toBe(script);
+    expect(page).toEqual(original);
+    expect(h.replaceDocument).not.toHaveBeenCalled();
+  });
+
+  it('preserves unchanged native JSON columns and projects a null SOURCE_ID only in download memory', () => {
+    const native = { ...page, sourceId: null };
+    const result = currentFileVersionNative(
+      'page',
+      native,
+      fileVersionToDocument('page', native),
+      'native-page',
+    );
+    expect(result).toEqual({ ...native, sourceId: 'native-page' });
+    expect(native.sourceId).toBeNull();
+  });
+
+  it('uses current memory after reads complete and rejects any intervening tab activation', async () => {
+    const h = harness();
+    let resolve: ((value: unknown) => void) | undefined;
+    h.request.mockImplementationOnce(
+      () =>
+        new Promise((done) => {
+          resolve = done;
+        }) as never,
+    );
+    const pending = h.bindings[IDS.current]!({ fileId: 'workspace-page' });
+    await vi.waitFor(() => expect(resolve).toBeTypeOf('function'));
+    h.setActive({
+      ...h.active,
+      document: { ...(h.active.document as object), description: 'newest' },
+    });
+    resolve!({ kind: 'page', sourceId: 'native-page', body: page });
+    expect(((await pending) as { document: Record<string, unknown> }).document.description).toBe(
+      'newest',
+    );
+    h.request.mockImplementationOnce(
+      () =>
+        new Promise((done) => {
+          resolve = done;
+        }) as never,
+    );
+    const switched = h.bindings[IDS.current]!({ fileId: 'workspace-page' });
+    await vi.waitFor(() => expect(h.request).toHaveBeenCalledTimes(2));
+    h.setActive({ ...h.active, activation: 3 });
+    resolve!({ kind: 'page', sourceId: 'native-page', body: page });
+    await expect(switched).rejects.toThrow('当前文件已切换');
+  });
+
+  it('queries history using the actual native ID and forwards only fixed commit facts', async () => {
+    const h = harness();
+    expect(await h.bindings[IDS.history]!({ fileId: 'workspace-page' })).toMatchObject({
+      fileId: 'workspace-page',
+      commits: [],
+    });
+    expect(h.request).toHaveBeenLastCalledWith('/app/git/A/object-history', {
+      query: { kind: 'page', sourceId: 'native-page', limit: 30 },
+    });
+  });
+
+  it('requires explicit confirmation and current native/body CAS before a local replacement', async () => {
+    const h = harness();
+    await expect(
+      h.bindings[IDS.replace]!({
+        fileId: 'workspace-page',
+        content: JSON.stringify(page),
+        confirmed: false,
+      }),
+    ).rejects.toThrow('明确确认');
+    expect(h.request).not.toHaveBeenCalled();
+    const current = (await h.bindings[IDS.current]!({ fileId: 'workspace-page' })) as {
+      content: string;
+    };
+    h.setActive({
+      ...h.active,
+      document: { ...(h.active.document as object), description: 'changed after confirmation' },
+    });
+    await expect(
+      h.bindings[IDS.replace]!({
+        fileId: 'workspace-page',
+        expectedContent: current.content,
+        content: JSON.stringify(page),
+        confirmed: true,
+      }),
+    ).rejects.toThrow('当前正文已变化');
+    expect(h.replaceDocument).not.toHaveBeenCalled();
+  });
+
+  it('rechecks a live write freeze that starts while the native read is in flight', async () => {
+    const h = harness();
+    const current = (await h.bindings[IDS.current]!({ fileId: 'workspace-page' })) as {
+      content: string;
+    };
+    let resolve: ((value: unknown) => void) | undefined;
+    h.request.mockImplementationOnce(
+      () =>
+        new Promise((done) => {
+          resolve = done;
+        }),
+    );
+    const pending = h.bindings[IDS.replace]!({
+      fileId: 'workspace-page',
+      expectedContent: current.content,
+      content: JSON.stringify(page),
+      confirmed: true,
+    });
+    await vi.waitFor(() => expect(resolve).toBeTypeOf('function'));
+    h.setActive({ ...h.active, readOnlyReason: 'replacement frozen' });
+    resolve!({ kind: 'page', sourceId: 'native-page', state: 'DRAFT', body: page });
+    await expect(pending).rejects.toThrow('replacement frozen');
+    expect(h.replaceDocument).not.toHaveBeenCalled();
+  });
+
+  it('imports foreign page content into current identity and keeps original script strings', async () => {
+    const h = harness();
+    const current = (await h.bindings[IDS.current]!({ fileId: 'workspace-page' })) as {
+      content: string;
+    };
+    const foreign = {
+      ...page,
+      pageId: 'foreign-page',
+      pageName: 'Foreign',
+      applicationId: 'B',
+      topUnit: 'tenant-B',
+      moduleId: 'module-B',
+      sourceId: 'foreign-source',
+      pageDefinition: JSON.stringify({
+        id: 'foreign',
+        applicationId: 'B',
+        sourceId: 'foreign-source',
+        body: { id: 'foreign-root', component: 'Container', props: { script }, children: [] },
+      }),
+    };
+    await expect(
+      h.bindings[IDS.replace]!({
+        fileId: 'workspace-page',
+        expectedContent: current.content,
+        content: JSON.stringify(foreign),
+        confirmed: true,
+      }),
+    ).resolves.toEqual({ applied: true, fileId: 'workspace-page' });
+    expect(h.replaceDocument).toHaveBeenCalledOnce();
+    expect(h.replaceDocument.mock.calls[0]![2]).toMatchObject({
+      id: 'native-page',
+      name: 'Current page',
+      body: { id: 'foreign-root', props: { script } },
+    });
+    expect(h.replaceDocument.mock.calls[0]![2]).not.toHaveProperty('sourceId');
+    expect(h.replaceDocument.mock.calls[0]![2]).not.toHaveProperty('applicationId');
+    expect(
+      h.request.mock.calls.every((call) => !call[1] || !('method' in (call[1] as object))),
+    ).toBe(true);
+  });
+
+  it('keeps reads available under write protection and refuses to apply', async () => {
+    const h = harness();
+    h.setActive({ ...h.active, readOnlyReason: 'generation changed' });
+    const current = (await h.bindings[IDS.current]!({ fileId: 'workspace-page' })) as {
+      content: string;
+    };
+    await expect(
+      h.bindings[IDS.replace]!({
+        fileId: 'workspace-page',
+        expectedContent: current.content,
+        content: JSON.stringify(page),
+        confirmed: true,
+      }),
+    ).rejects.toThrow('generation changed');
+    expect(h.replaceDocument).not.toHaveBeenCalled();
+  });
+
+  it('rejects cross project identity and wrong object types before any replacement', async () => {
+    const h = harness();
+    h.request.mockResolvedValueOnce({
+      kind: 'page',
+      sourceId: 'native-page',
+      body: { ...page, applicationId: 'other' },
+    });
+    await expect(h.bindings[IDS.current]!({ fileId: 'workspace-page' })).rejects.toThrow(
+      '不属于当前项目',
+    );
+    await expect(
+      h.bindings[IDS.preview]!({
+        fileId: 'workspace-page',
+        content: JSON.stringify({ type: 'api-gateway', nodes: [], edges: [] }),
+      }),
+    ).rejects.toThrow('对象类型');
+    expect(h.replaceDocument).not.toHaveBeenCalled();
+  });
+
+  it('downloads a new unsaved file and reports empty Git history without any HTTP or draft creation', async () => {
+    const h = harness();
+    h.setNativeId(undefined);
+    const current = (await h.bindings[IDS.current]!({ fileId: 'workspace-page' })) as {
+      content: string;
+    };
+    expect(JSON.parse(current.content)).toMatchObject({
+      pageId: 'workspace-page',
+      sourceId: 'workspace-page',
+      applicationId: 'A',
+    });
+    expect(await h.bindings[IDS.history]!({ fileId: 'workspace-page' })).toMatchObject({
+      head: null,
+      commits: [],
+    });
+    expect(h.request).not.toHaveBeenCalled();
+  });
+
+  it('uses an authorized published native BODY when no draft exists and overlays current memory only', async () => {
+    const h = harness();
+    h.request.mockResolvedValueOnce({
+      kind: 'page',
+      sourceId: 'native-page',
+      state: 'PUBLISHED',
+      body: { ...page, publishTime: 1234 },
+    });
+    h.setActive({
+      ...h.active,
+      document: { ...(h.active.document as object), description: 'unsaved published file edit' },
+    });
+    const current = (await h.bindings[IDS.current]!({ fileId: 'workspace-page' })) as {
+      content: string;
+    };
+    expect(JSON.parse(current.content)).toMatchObject({
+      pageId: 'native-page',
+      publishTime: 1234,
+      pageDefinition: { description: 'unsaved published file edit' },
+    });
+    expect(h.request).toHaveBeenCalledOnce();
+    expect(h.replaceDocument).not.toHaveBeenCalled();
+  });
+
+  it('keeps API and flow JSON script strings opaque through native decoding and unchanged export', () => {
+    const api = {
+      optApiId: 'api-A',
+      optName: 'API',
+      applicationId: 'A',
+      moduleId: 'module-A',
+      dataOptDescJson: {
+        type: 'api-gateway',
+        id: 'api-A',
+        name: 'API',
+        nodes: [
+          {
+            id: 'script',
+            kind: 'script',
+            label: 'script',
+            position: { x: 0, y: 0 },
+            config: { script },
+          },
+        ],
+        edges: [],
+      },
+      extProps: { template: script },
+      schemaProps: {},
+    };
+    const apiDocument = fileVersionToDocument('api', api);
+    expect(currentFileVersionNative('api', api, apiDocument, 'api-A')).toEqual({
+      ...api,
+      sourceId: 'api-A',
+    });
+    const flow = {
+      flowCode: 'flow-A',
+      flowName: 'Flow',
+      applicationId: 'A',
+      moduleId: 'module-A',
+      flowJsonDesc: {
+        nodeList: [
+          { nodeId: 'node-A', nodeType: 'A', nodeName: 'Begin', optParam: { template: script } },
+        ],
+        transList: [],
+      },
+    };
+    const flowDocument = fileVersionToDocument('flow', flow);
+    expect(currentFileVersionNative('flow', flow, flowDocument, 'flow-A')).toEqual({
+      ...flow,
+      sourceId: 'flow-A',
+    });
+  });
+
+  it('rejects malformed graph elements instead of dropping nodes or manufacturing a fallback graph', () => {
+    expect(() =>
+      fileVersionToDocument('flow', { flowJsonDesc: { nodeList: [{}], transList: [] } }),
+    ).toThrow('标识');
+    expect(() =>
+      fileVersionToDocument('flow', { flowJsonDesc: { nodeList: [], transList: [] } }),
+    ).toThrow('不能为空');
+    expect(() =>
+      fileVersionToDocument('flow', {
+        flowJsonDesc: { nodeList: [{ nodeId: 'n', nodeType: 'UNKNOWN' }], transList: [] },
+      }),
+    ).toThrow('节点类型');
+    expect(() =>
+      fileVersionToDocument('api', { type: 'api-gateway', nodes: [{}], edges: [] }),
+    ).toThrow('标识');
+    expect(() =>
+      fileVersionToDocument('api', {
+        type: 'api-gateway',
+        nodes: [],
+        edges: [{ id: 'e', source: 'missing', target: 'missing' }],
+      }),
+    ).toThrow('不存在');
+  });
+
+  it('keeps target flow identity, draft version, audit and current context on foreign flow import', async () => {
+    const raw = {
+      flowCode: 'flow-target',
+      flowClass: 'R',
+      flowName: 'Current flow',
+      applicationId: 'A',
+      moduleId: 'module-A',
+      sourceId: 'origin-A',
+      flowVersion: 0,
+      flowState: 'A',
+      flowPublishTime: 1234,
+      flowJsonDesc: {
+        nodeList: [
+          {
+            nodeId: 'n',
+            nodeType: 'A',
+            nodeName: 'Begin',
+            flowCode: 'flow-target',
+            flowVersion: 0,
+          },
+        ],
+        transList: [],
+        attrs: { moduleId: 'module-A' },
+        stages: [{ stageCode: 'stage-A', stageName: 'Current stage' }],
+        roles: [{ roleCode: 'role-A' }],
+        variables: [],
+        organizes: [],
+      },
+    };
+    const document = fileVersionToDocument('flow', raw);
+    const request = vi.fn(async () => ({
+      kind: 'flow',
+      sourceId: 'flow-target',
+      state: 'DRAFT',
+      body: raw,
+    }));
+    const replaceDocument = vi.fn<
+      (fileId: string, expected: string, content: FileContent) => Promise<void>
+    >(async () => undefined);
+    const bindings = createFileVersionCommandBindings({
+      client: { request } as unknown as LocodeApiClient,
+      applicationId: 'A',
+      getActiveDocument: () => ({
+        fileId: 'flow-workspace',
+        fileType: 'flow',
+        fileName: 'Current flow',
+        activation: 1,
+        document,
+      }),
+      getActiveFile: () => ({
+        fileId: 'flow-workspace',
+        fileType: 'flow',
+        fileName: 'Current flow',
+        activation: 1,
+      }),
+      resolveNativeId: async () => 'flow-target',
+      replaceDocument,
+    });
+    const current = (await bindings[IDS.current]!({ fileId: 'flow-workspace' })) as {
+      content: string;
+    };
+    const foreign = {
+      ...raw,
+      flowClass: 'A',
+      flowCode: 'foreign-flow',
+      applicationId: 'B',
+      moduleId: 'module-B',
+      sourceId: 'foreign-origin',
+      flowVersion: 8,
+      flowState: 'E',
+      flowPublishTime: 9999,
+      flowJsonDesc: {
+        ...raw.flowJsonDesc,
+        attrs: {
+          moduleId: 'module-B',
+          flowClass: 'A',
+          flowCode: 'foreign-flow',
+          flowVersion: 8,
+          sourceId: 'foreign-origin',
+          lastUpdateTime: 9999,
+          flowPublishTime: 9999,
+        },
+        nodeList: [
+          {
+            nodeId: 'foreign-n',
+            nodeType: 'A',
+            nodeName: 'Begin',
+            flowCode: 'foreign-flow',
+            flowVersion: 8,
+          },
+        ],
+        stages: [{ stageCode: 'foreign-stage', stageName: 'Untrusted' }],
+        roles: [{ roleCode: 'foreign-role' }],
+      },
+    };
+    await bindings[IDS.replace]!({
+      fileId: 'flow-workspace',
+      expectedContent: current.content,
+      content: JSON.stringify(foreign),
+      confirmed: true,
+    });
+    const applied = replaceDocument.mock.calls[0]![2] as Record<string, unknown>;
+    expect(applied).toMatchObject({
+      id: 'flow-target',
+      attrs: { moduleId: 'module-A', flowClass: 'A' },
+      stages: raw.flowJsonDesc.stages,
+      roles: raw.flowJsonDesc.roles,
+    });
+    expect(applied.attrs).not.toHaveProperty('flowCode');
+    expect(applied.attrs).not.toHaveProperty('flowVersion');
+    expect(applied.attrs).not.toHaveProperty('sourceId');
+    expect(applied.attrs).not.toHaveProperty('lastUpdateTime');
+    expect(applied.attrs).not.toHaveProperty('flowPublishTime');
+    const encoded = currentFileVersionNative('flow', raw, applied, 'flow-target');
+    expect(encoded).toMatchObject({
+      flowCode: 'flow-target',
+      flowClass: 'R',
+      sourceId: 'origin-A',
+      moduleId: 'module-A',
+      applicationId: 'A',
+      flowVersion: 0,
+      flowState: 'A',
+      flowPublishTime: 1234,
+    });
+    const definition = encoded.flowJsonDesc as { nodeList: Record<string, unknown>[] };
+    expect(definition.nodeList[0]).not.toHaveProperty('flowCode');
+    expect(definition.nodeList[0]).not.toHaveProperty('flowVersion');
+    expect(encoded.nodeList).toMatchObject([
+      { nodeId: 'foreign-n', flowCode: 'flow-target', flowVersion: 0 },
+    ]);
+  });
+
+  it('projects only declared flow contexts for native/current and historical downloads', async () => {
+    const raw = {
+      flowCode: 'flow-target',
+      sourceId: 'flow-origin',
+      flowVersion: 0,
+      applicationId: 'A',
+      stages: [{ stageCode: 'module-stage' }],
+      flowJsonDesc: {
+        nodeList: [
+          { nodeId: 'start', nodeType: 'A', optParam: { script, variables: ['opaque field'] } },
+        ],
+        transList: [],
+        variables: [{ varName: 'module-variable' }],
+        stages: [{ stageCode: 'module-stage' }],
+        roles: [{ roleCode: 'module-role' }],
+        organizes: [{ roleCode: 'module-organize' }],
+        customDefinition: { roles: ['opaque definition'] },
+      },
+      customNative: { stages: ['opaque native'] },
+    };
+    const projected = projectFileVersionDefinition('flow', raw);
+    expect(projected).not.toHaveProperty('stages');
+    for (const key of ['variables', 'stages', 'roles', 'organizes'])
+      expect(projected.flowJsonDesc).not.toHaveProperty(key);
+    expect(projected).toMatchObject({
+      customNative: raw.customNative,
+      flowJsonDesc: {
+        customDefinition: raw.flowJsonDesc.customDefinition,
+        nodeList: raw.flowJsonDesc.nodeList,
+      },
+    });
+    expect(raw.flowJsonDesc.variables).toHaveLength(1);
+    const bindings = createFileVersionCommandBindings({
+      client: {
+        request: vi.fn(async () => ({ kind: 'flow', sourceId: 'flow-target', body: raw })),
+      } as unknown as LocodeApiClient,
+      applicationId: 'A',
+      getActiveDocument: () => ({
+        fileId: 'flow-workspace',
+        fileType: 'flow',
+        fileName: 'Flow',
+        activation: 1,
+        document: fileVersionToDocument('flow', raw),
+      }),
+      getActiveFile: () => ({
+        fileId: 'flow-workspace',
+        fileType: 'flow',
+        fileName: 'Flow',
+        activation: 1,
+      }),
+      resolveNativeId: async () => 'flow-target',
+      replaceDocument: vi.fn(async () => undefined),
+    });
+    const current = (await bindings[IDS.current]!({ fileId: 'flow-workspace' })) as {
+      content: string;
+    };
+    const historical = (await bindings[IDS.preview]!({
+      fileId: 'flow-workspace',
+      content: JSON.stringify(raw),
+    })) as { content: string };
+    expect(JSON.parse(current.content)).toEqual(JSON.parse(historical.content));
+    expect(historical.content).toContain('\n\t"flowCode":"flow-target",\n');
+    expect(JSON.parse(historical.content).flowJsonDesc.nodeList[0].optParam.script).toBe(script);
+    const column = projectFileVersionDefinition('flow', {
+      ...raw,
+      flowJsonDesc: JSON.stringify(raw.flowJsonDesc),
+    });
+    expect(typeof column.flowJsonDesc).toBe('string');
+    expect(JSON.parse(column.flowJsonDesc as string)).not.toHaveProperty('variables');
+    expect(projectFileVersionDefinition('page', page)).toEqual(page);
+  });
+
+  it('keeps target API source identity, module and native publication metadata while importing content', async () => {
+    const raw = {
+      optApiId: 'api-A',
+      optName: 'Current API',
+      applicationId: 'A',
+      moduleId: 'module-A',
+      sourceId: 'origin-A',
+      status: 'draft',
+      publishTime: 1234,
+      dataOptDescJson: {
+        id: 'api-A',
+        name: 'Current API',
+        type: 'api-gateway',
+        nodes: [],
+        edges: [],
+      },
+      extProps: {},
+      schemaProps: {},
+    };
+    const document = fileVersionToDocument('api', raw);
+    const replaceDocument = vi.fn<
+      (fileId: string, expected: string, content: FileContent) => Promise<void>
+    >(async () => undefined);
+    const bindings = createFileVersionCommandBindings({
+      client: {
+        request: vi.fn(async () => ({ kind: 'api', sourceId: 'api-A', state: 'DRAFT', body: raw })),
+      } as unknown as LocodeApiClient,
+      applicationId: 'A',
+      getActiveDocument: () => ({
+        fileId: 'api-workspace',
+        fileType: 'api',
+        fileName: 'Current API',
+        activation: 1,
+        document,
+      }),
+      getActiveFile: () => ({
+        fileId: 'api-workspace',
+        fileType: 'api',
+        fileName: 'Current API',
+        activation: 1,
+      }),
+      resolveNativeId: async () => 'api-A',
+      replaceDocument,
+    });
+    const current = (await bindings[IDS.current]!({ fileId: 'api-workspace' })) as {
+      content: string;
+    };
+    const imported = {
+      id: 'foreign-API',
+      name: 'Foreign',
+      type: 'api-gateway',
+      applicationId: 'B',
+      sourceId: 'foreign-origin',
+      meta: {
+        moduleId: 'module-B',
+        routeUrl: '/imported',
+        taskType: 'G',
+        sourceId: 'foreign-origin',
+        applicationId: 'B',
+      },
+      nodes: [
+        {
+          id: 'script',
+          kind: 'script',
+          label: 'Imported',
+          position: { x: 0, y: 0 },
+          config: { script },
+        },
+      ],
+      edges: [],
+    };
+    await bindings[IDS.replace]!({
+      fileId: 'api-workspace',
+      expectedContent: current.content,
+      content: JSON.stringify(imported),
+      confirmed: true,
+    });
+    const applied = replaceDocument.mock.calls[0]![2] as Record<string, unknown>;
+    expect(applied).toMatchObject({
+      id: 'api-A',
+      name: 'Current API',
+      meta: { moduleId: 'module-A', routeUrl: '/imported' },
+    });
+    expect(applied.meta).not.toHaveProperty('sourceId');
+    expect(applied.meta).not.toHaveProperty('applicationId');
+    expect(currentFileVersionNative('api', raw, applied, 'api-A')).toMatchObject({
+      optApiId: 'api-A',
+      sourceId: 'origin-A',
+      applicationId: 'A',
+      moduleId: 'module-A',
+      publishTime: 1234,
+      status: 'draft',
+    });
+  });
+});

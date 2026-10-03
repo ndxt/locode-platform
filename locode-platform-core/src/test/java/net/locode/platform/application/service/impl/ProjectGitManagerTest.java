@@ -173,6 +173,31 @@ class ProjectGitManagerTest {
         }
     }
 
+    @Test
+    void objectHistoryUsesProjectPermissionAndNeverCapturesOrBeginsAnOperation() throws Exception {
+        String branch = app.getGitConfig().getString("developmentBranch");
+        String commit = repository.createSnapshotCommit(app, ProjectArchiveIO.treeFiles(archive), branch, null,
+                "0000000000000000000001", "initial").getString("commitId");
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            JSONObject history = manager.objectHistory(app.getApplicationId(), "page", "page-main", 30, user);
+            Assertions.assertEquals(commit, history.getJSONArray("commits").getJSONObject(0).getString("commitId"));
+            security.verify(() -> SecurityMetadata.assertAdminOrDeveloper(app.getTopUnit(), app.getApplicationId(), user.getUserCode()));
+            Mockito.verifyNoInteractions(snapshots, journal);
+        }
+    }
+
+    @Test
+    void objectHistoryPermissionFailureCannotReadGitOrCreateRepository() throws Exception {
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            security.when(() -> SecurityMetadata.assertAdminOrDeveloper(app.getTopUnit(), app.getApplicationId(), user.getUserCode()))
+                    .thenThrow(new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "permission denied"));
+            Assertions.assertThrows(ObjectException.class,
+                    () -> manager.objectHistory(app.getApplicationId(), "page", "page-main", 30, user));
+            Assertions.assertFalse(Files.exists(Path.of(repository.buildLocalRepoPath(app))));
+            Mockito.verifyNoInteractions(snapshots, journal);
+        }
+    }
+
     private ApplicationVersionOperation operation(String id) {
         return operations.values().stream().filter(value -> value.getOperationId().equals(id)).findFirst().orElseThrow();
     }

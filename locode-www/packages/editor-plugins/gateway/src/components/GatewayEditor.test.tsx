@@ -4,6 +4,7 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GatewayHostAdapter } from '../gateway-host-adapter';
 import { GatewayEditor } from './GatewayEditor';
+import { RendererDocumentProvider } from '@shenbi/editor-core';
 
 const gatewayCanvasSpy = vi.fn();
 
@@ -44,6 +45,56 @@ describe('GatewayEditor', () => {
     nodes: [],
     edges: [],
   };
+
+  it('replaces through the live document bridge as an unsaved undoable edit, then saves explicitly', async () => {
+    const provider = new RendererDocumentProvider({ fileId: 'api-version-host', fileType: 'api' });
+    const onSave = vi.fn();
+    const adapter = createHostAdapter({ fileId: 'api-version-host' });
+    render(
+      <GatewayEditor
+        hostAdapter={adapter}
+        documentSchema={initialDocument}
+        documentContext={provider}
+        onSave={onSave}
+      />,
+    );
+    await waitFor(() => expect(provider.getWorkingDocument()).toMatchObject({ nodes: [] }));
+    const replacement = {
+      ...(provider.getWorkingDocument() as object),
+      id: 'api-1',
+      name: 'Billing API',
+      type: 'api-gateway',
+      nodes: [
+        {
+          id: 'history-node',
+          kind: 'script',
+          label: 'Historical script',
+          position: { x: 10, y: 20 },
+          config: { script: 'return "history";' },
+        },
+      ],
+      edges: [],
+    };
+    await act(async () => provider.replaceWorkingDocument(replacement));
+    await waitFor(() => {
+      expect(provider.getWorkingDocument()).toMatchObject({ nodes: [{ id: 'history-node' }] });
+      expect(provider.getState()).toMatchObject({ isDirty: true, canUndo: true });
+    });
+    expect(onSave).not.toHaveBeenCalled();
+    expect(adapter.saveDocument).not.toHaveBeenCalled();
+    await act(async () => provider.undo());
+    await waitFor(() => expect(provider.getWorkingDocument()).toMatchObject({ nodes: [] }));
+    expect(provider.getDocument()).toMatchObject({ nodes: [] });
+    expect(provider.getState()).toMatchObject({ isDirty: false, canRedo: true });
+    await act(async () => provider.redo());
+    await waitFor(() => expect(provider.getState().isDirty).toBe(true));
+    expect(provider.getDocument()).toMatchObject({ nodes: [{ id: 'history-node' }] });
+    await act(async () => provider.save());
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ nodes: [expect.objectContaining({ id: 'history-node' })] }),
+    );
+    await waitFor(() => expect(provider.getState().isDirty).toBe(false));
+  });
 
   it('does not auto-save gateway documents after canvas edits', async () => {
     gatewayCanvasSpy.mockClear();

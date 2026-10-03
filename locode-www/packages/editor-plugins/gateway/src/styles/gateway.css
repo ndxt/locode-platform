@@ -3,6 +3,34 @@
 /* ========================================================================= */
 
 /* ---- Node Base ---- */
+.gateway-definition-view {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  min-width: 0;
+  height: 480px;
+}
+
+.gateway-definition-view__canvas {
+  position: relative;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.gateway-definition-view__details {
+  min-width: 0;
+  padding: 12px;
+  overflow: auto;
+  border-left: 1px solid var(--color-border, #e2e8f0);
+}
+
+.gateway-definition-view__details pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+
 .gateway-node {
   background: var(--color-node-bg);
   border: 1px solid var(--color-node-border);

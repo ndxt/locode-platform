@@ -14,6 +14,7 @@ import net.locode.platform.application.po.ApplicationResources;
 import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.application.dto.ProjectSnapshotRequest;
 import net.locode.platform.application.utils.ProjectArchiveSupport;
+import net.locode.platform.application.utils.GitConfigValidator;
 import net.locode.platform.application.utils.ApplicationConfigurationFields;
 import net.locode.platform.application.utils.TableDesignJsonUtils;
 import net.locode.platform.dde.dao.*;
@@ -72,6 +73,70 @@ public class ProjectSnapshotDatabaseLoader {
     @Autowired private OntologyDefineDao ontologies;
     @Autowired private OntologyDependencyDao ontologyDependencies;
 
+    SnapshotDefinition loadObject(ApplicationInfo application, String kind, String sourceId) {
+        Map<String, String> fields = Map.of("page", "pageId", "api", "optApiId", "flow", "flowCode");
+        if (kind == null || !fields.containsKey(kind) || sourceId == null || sourceId.isBlank() || sourceId.length() > 160
+                || GitConfigValidator.containsControl(sourceId)) throw objectError("object_identity_invalid");
+        String appId = application.getApplicationId(), field = fields.get(kind);
+        Object[] keys = new Object[]{appId, sourceId};
+        JSONObject body;
+        String state = "DRAFT", version = "0";
+        if ("page".equals(kind)) {
+            Object draft = single(pageDrafts.listObjectsBySql("select * from F_PAGE_DRAFT where APPLICATION_ID = ? and PAGE_ID = ?", keys));
+            if (draft != null) body = entity(draft);
+            else {
+                PageDefine formal = single(pages.listObjectsBySql("select * from F_PAGE_DEFINE where APPLICATION_ID = ? and PAGE_ID = ?", keys));
+                if (!PagePublicationDigest.hasDefinition(formal)) throw objectError("object_unavailable");
+                body = entity(formal); state = "PUBLISHED"; version = PagePublicationDigest.digest(formal);
+            }
+        } else if ("api".equals(kind)) {
+            Object draft = single(apiDrafts.listObjectsBySql("select * from F_OPT_API_DRAFT where APPLICATION_ID = ? and OPT_API_ID = ?", keys));
+            if (draft != null) body = entity(draft);
+            else {
+                OptApiInfo formal = single(apis.listObjectsBySql("select * from F_OPT_API_INFO where APPLICATION_ID = ? and OPT_API_ID = ?", keys));
+                if (!ApiPublicationDigest.hasDefinition(formal)) throw objectError("object_unavailable");
+                body = entity(formal); state = "PUBLISHED"; version = ApiPublicationDigest.digest(formal);
+            }
+            excludeSchedulingReceipts(body, "api", "optApiId", new JSONArray());
+        } else {
+            FlowInfo selected = null;
+            for (FlowInfo value : safe(flows.listObjectsBySql("select * from F_FLOW_DEFINE where APPLICATION_ID = ? and FLOW_CODE = ? order by FLOW_VERSION desc", keys))) {
+                if (value.getFlowVersion() == null || value.getFlowVersion() < 0) throw objectError("object_unavailable");
+                if (value.getFlowVersion() == 0) { selected = value; break; }
+                if (selected == null || value.getFlowVersion() > selected.getFlowVersion()) selected = value;
+            }
+            if (selected == null || Boolean.TRUE.equals(selected.isDeleted())) throw objectError("object_unavailable");
+            FlowInfo full = flows.getFlowDefineWithReferencesById(sourceId, selected.getFlowVersion());
+            if (full == null || !Objects.equals(selected.getFlowVersion(), full.getFlowVersion())) throw objectError("object_unavailable");
+            if (full.getFlowVersion() > 0) {
+                if (!FlowPublicationDigest.hasRunnableDefinition(full)) throw objectError("object_unavailable");
+                state = "PUBLISHED"; version = full.getFlowVersion().toString();
+            }
+            body = flowBody(full);
+        }
+        if (!Objects.equals(sourceId, body.getString(field)) || !Objects.equals(appId, body.getString("applicationId"))
+                || !Objects.equals(application.getTopUnit(), body.getString("topUnit"))
+                || Boolean.TRUE.equals(body.get("deleted")) || "T".equals(body.get("deleted"))) throw objectError("object_unavailable");
+        return new SnapshotDefinition(kind, JSONObject.of(field, sourceId), state, version, "page".equals(kind) ? null : kind,
+                "PROJECT", body);
+    }
+
+    private static <T> T single(List<T> values) {
+        if (values == null || values.isEmpty()) return null;
+        if (values.size() != 1) throw objectError("object_unavailable");
+        return values.get(0);
+    }
+
+    private static JSONObject flowBody(FlowInfo full) {
+        JSONObject body = entity(full);
+        body.put("nodeList", entityRows(full.getNodeList())); body.put("transList", entityRows(full.getTransList()));
+        return body;
+    }
+
+    private static ObjectException objectError(String key) {
+        return new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.project_git." + key));
+    }
+
     LoadedProject load(ApplicationInfo application, ProjectSnapshotRequest.SnapshotType snapshotType) {
         String id = application.getApplicationId();
         List<SnapshotDefinition> definitions = new ArrayList<>();
@@ -123,8 +188,7 @@ public class ProjectSnapshotDatabaseLoader {
             if (version > 0 && !FlowPublicationDigest.hasRunnableDefinition(full)) {
                 unavailable(diagnostics, "flow_not_runnable", "WARN", "flow", "flowCode", value.getFlowCode()); continue;
             }
-            JSONObject body = entity(full);
-            body.put("nodeList", entityRows(full.getNodeList())); body.put("transList", entityRows(full.getTransList()));
+            JSONObject body = flowBody(full);
             add(definitions, "flow", version == 0 ? "DRAFT" : "PUBLISHED", Integer.toString(version), "flow", "PROJECT", body, "flowCode");
         }
 

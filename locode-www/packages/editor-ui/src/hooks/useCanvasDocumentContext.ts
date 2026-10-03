@@ -32,9 +32,12 @@ export function useCanvasDocumentContext(options: {
 }): {
   context: CanvasRendererDocumentContext;
   dispatch: {
+    fileId: string;
     save: () => Promise<void>;
     undo: () => void;
     redo: () => void;
+    getWorkingDocument: () => FileContent;
+    replaceWorkingDocument: (content: FileContent) => void;
   };
   provider: DocumentProvider;
   documentVersion: number;
@@ -131,6 +134,7 @@ export function useCanvasDocumentContext(options: {
 
   const dispatch = useMemo(
     () => ({
+      fileId: provider.fileId,
       save: async () => {
         try {
           await provider.save();
@@ -146,6 +150,8 @@ export function useCanvasDocumentContext(options: {
       },
       undo: () => provider.undo(),
       redo: () => provider.redo(),
+      getWorkingDocument: () => provider.getWorkingDocument(),
+      replaceWorkingDocument: (content: FileContent) => provider.replaceWorkingDocument(content),
     }),
     [provider],
   );

@@ -36,6 +36,9 @@ export class RendererDocumentProvider implements DocumentProvider {
   private readonly saveCallbacks = new Set<SaveCallback>();
   private readonly undoCallbacks = new Set<() => void>();
   private readonly redoCallbacks = new Set<() => void>();
+  private workingDocumentHandlers:
+    | { get: () => FileContent; replace: (content: FileContent) => void }
+    | undefined;
 
   constructor(args: { fileId: string; fileType: FileType; initialContent?: FileContent }) {
     this.fileId = args.fileId;
@@ -66,6 +69,26 @@ export class RendererDocumentProvider implements DocumentProvider {
     return this.document;
   }
 
+  getWorkingDocument(): FileContent {
+    if (!this.workingDocumentHandlers) throw new Error('当前编辑器尚未提供工作正文');
+    return this.workingDocumentHandlers.get();
+  }
+
+  replaceWorkingDocument(content: FileContent): void {
+    if (!this.workingDocumentHandlers) throw new Error('当前编辑器尚未提供正文替换');
+    this.workingDocumentHandlers.replace(content);
+  }
+
+  registerWorkingDocumentHandlers(handlers: {
+    get: () => FileContent;
+    replace: (content: FileContent) => void;
+  }): () => void {
+    this.workingDocumentHandlers = handlers;
+    return () => {
+      if (this.workingDocumentHandlers === handlers) this.workingDocumentHandlers = undefined;
+    };
+  }
+
   async save(): Promise<void> {
     await Promise.all(Array.from(this.saveCallbacks, (callback) => callback()));
   }
@@ -82,6 +105,7 @@ export class RendererDocumentProvider implements DocumentProvider {
     this.saveCallbacks.clear();
     this.undoCallbacks.clear();
     this.redoCallbacks.clear();
+    this.workingDocumentHandlers = undefined;
     this.listeners.clear();
   }
 

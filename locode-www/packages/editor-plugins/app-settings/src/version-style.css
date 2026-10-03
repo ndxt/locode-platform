@@ -44,3 +44,31 @@
   border-radius: 6px;
   font-size: 12px;
 }
+.file-version-panel {
+  height: 100%;
+  overflow: auto;
+  padding: 12px 16px;
+  color: var(--editor-text-primary, #1f2937);
+}
+.file-version-panel__toolbar {
+  margin-bottom: 10px;
+}
+.file-version-panel__toolbar .version-help {
+  margin-top: 6px;
+}
+.file-version-panel__selection {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0;
+}
+.file-version-page {
+  min-height: 220px;
+  max-height: 60vh;
+  overflow: auto;
+  background: white;
+  padding: 12px;
+  border: 1px solid var(--editor-border, #e5e7eb);
+  border-radius: 6px;
+}

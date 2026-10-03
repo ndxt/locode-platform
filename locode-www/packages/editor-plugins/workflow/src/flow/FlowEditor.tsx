@@ -418,12 +418,51 @@ export function FlowEditor({
   const persistDocument = useCallback(
     (nextDocument: FlowDocumentSchema) => {
       lastLocalDocumentRef.current = nextDocument;
+      historyDocumentRef.current = nextDocument;
+      historyDirtyRef.current = true;
       history.pushState(nextDocument);
       publishFlowDocument(fileId ?? nextDocument.id, nextDocument);
       documentContext?.replaceDocument?.(nextDocument as unknown as Record<string, unknown>);
     },
     [documentContext, fileId, history],
   );
+
+  useEffect(() => {
+    return documentContext?.registerWorkingDocumentHandlers?.({
+      get: () => buildDocument(nodesRef.current, edgesRef.current, history.document.attrs),
+      replace: (content) => {
+        if (
+          !content ||
+          typeof content !== 'object' ||
+          !('type' in content) ||
+          content.type !== 'workflow-flow' ||
+          !('nodes' in content) ||
+          !Array.isArray(content.nodes) ||
+          !('edges' in content) ||
+          !Array.isArray(content.edges)
+        ) {
+          throw new Error('流程正文格式无效');
+        }
+        // The host echoes this body into documentSchema. Use the same canonical
+        // defaults as that effect so a local import cannot look like a new
+        // external document and reset its dirty/undo history.
+        const next = stripVolatileFlowFields(
+          normalizeFlowDocument(
+            content,
+            fileId ?? history.document.id,
+            fileName ?? history.document.name,
+          ),
+        );
+        const graph = flowDocumentToGraph(next);
+        nodesRef.current = graph.nodes;
+        edgesRef.current = graph.edges;
+        setNodes(graph.nodes);
+        setEdges(graph.edges);
+        persistDocument(next);
+        documentContext.markDirty(true);
+      },
+    });
+  }, [buildDocument, documentContext, fileId, fileName, history.document.attrs, persistDocument]);
 
   const handleGraphChange = useCallback(
     (
@@ -823,15 +862,26 @@ export function FlowEditor({
       return;
     }
 
-    const existingStageCodes = new Set(
-      existingStages.map((stage) => normalizeStageCode(stage.stageCode)).filter(Boolean),
+    const stagesByCode = new Map(
+      existingStages.map((stage) => [normalizeStageCode(stage.stageCode), stage]),
     );
     for (const stage of localStages) {
       const stageCode = normalizeStageCode(stage.stageCode);
-      const commandId = existingStageCodes.has(stageCode)
+      const existing = stagesByCode.get(stageCode);
+      const payload = buildStageHostPayload(stage);
+      if (existing) {
+        const current = buildStageHostPayload(existing);
+        if (
+          Object.keys(payload).every(
+            (key) => String(payload[key] ?? '') === String(current[key] ?? ''),
+          )
+        )
+          continue;
+      }
+      const commandId = existing
         ? FLOW_HOST_COMMAND_IDS.updateStage
         : FLOW_HOST_COMMAND_IDS.createStage;
-      await executeFlowHostCommand(pluginContext, commandId, buildStageHostPayload(stage));
+      await executeFlowHostCommand(pluginContext, commandId, payload);
     }
   }, []);
 
@@ -873,7 +923,11 @@ export function FlowEditor({
       return undefined;
     }
     return documentContext.onUndoRequest(() => {
-      history.undo();
+      const previous = history.undo();
+      if (previous) {
+        lastLocalDocumentRef.current = null;
+        documentContext.replaceDocument?.(previous);
+      }
     });
   }, [documentContext, history]);
 
@@ -882,7 +936,11 @@ export function FlowEditor({
       return undefined;
     }
     return documentContext.onRedoRequest(() => {
-      history.redo();
+      const next = history.redo();
+      if (next) {
+        lastLocalDocumentRef.current = null;
+        documentContext.replaceDocument?.(next);
+      }
     });
   }, [documentContext, history]);
 

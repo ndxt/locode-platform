@@ -124,3 +124,91 @@ Git payload 统一为原生 JSON BODY：设计、文档、工作区、配置和�
 ```
 
 这五个字段是 POST `/app/version/{applicationId}/imports` 的完整白名单。发布执行也必需这五项，可选原 expectedHead/configRevision；研发快照执行额外必需 expectedHead（40 位 SHA 或 null），可选 note/configRevision。FULL RESTORE执行七字段全部必需：这五项加expectedHead/configRevision；预览body只有sourceCommitId。说明不放在发布执行body，而在release-plans中固定。`snapshot-plans`、`connection-tests`和`operations/{operationId}/retries`不接受body；按幂等键查询是GET operations的query参数，不另设写入命令。
+
+## 单对象文件版本面板的只读接口（2026-10-03）
+
+控制台文件版本面板以当前活动对象自动查询其 Git 研发历史。新增 GET
+`/app/git/{applicationId}/object-history?kind=page&sourceId=<pageId>&limit=30`。
+`kind` 仅支持 `page`、`api`、`flow`，其 `sourceId` 查询参数分别指当前对象的
+**原生主键** `pageId`、`optApiId`、`flowCode`，不是 BODY 中追溯来源的 `sourceId/SOURCE_ID`。
+不接受客户端给任意 Git 路径、分支、租户或项目身份。`limit` 默认 30，范围 1～100，
+限制的是该对象实际版本条数，不是先截取最近若干项目提交再筛选。
+
+返回仍为 `{code,message,data}`，`data` 形状如下：
+
+```json
+{
+  "kind": "page",
+  "sourceId": "native-page-id",
+  "branch": "configured-development-branch",
+  "head": "1111111111111111111111111111111111111111",
+  "commits": [
+    {
+      "commitId": "1111111111111111111111111111111111111111",
+      "branch": "configured-development-branch",
+      "message": "snapshot note",
+      "authorName": "Locode",
+      "authorEmail": "locode@localhost",
+      "commitTime": "2026-10-03 10:00:00",
+      "reused": false,
+      "path": "workspace/module/example.page.json",
+      "state": "DRAFT",
+      "version": "0",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  ]
+}
+```
+
+`commitTime` 沿用项目提交列表的 Date 序列化。历史顺序沿配置开发分支的 first-parent
+从新到旧，服务端逐提交验证同项目 FULL DRAFT 的 manifest 管理树，按 typed objectKey
+匹配该主键。每个提交优先取 DRAFT；对象只有正式定义时，页面/接口取唯一正式定义
+（version 为原生发布摘要），流程严格取最高正整数 PUBLISHED 版本。与父提交相比，
+正文原始字节、BODY 位置、state 或 version 发生变化
+才列出当前提交；只修改其他对象的项目快照不产生该对象的假历史。对象改名/搬目录
+仍按相同主键追踪；已删除对象不产生可下载的空版本，较早有效版本仍可列出。
+
+列表中的 `commitId` 始终为完整 40 位 SHA，`path` 仅来自已校验清单的完整 JSON BODY
+位置。选择和下载继续复用 GET
+`/app/git/{applicationId}/commits/{commitId}/files?path=<path>`，其 `data` 为
+`{path,text}`；`text` 保留原生 BODY、统一 PrettyFormat 和嵌套正文原文。
+页面 BODY 包含原生页面定义属性；接口 BODY 包含原生 `dataOptDescJson`；流程 BODY
+包含原生流程属性及 `nodeList`、`transList`、`flowJsonDesc` 聚合，不能把正文冒充新的交换包。
+
+查询沿用真实项目开发/管理权限、租户和项目身份校验，只读，不采数据库快照，不开始
+版本操作，也不改变分支、HEAD、索引或工作树。未配置 Git 且无本地仓库时返回
+`head:null,commits:[]`，不创建仓库；已配置冷仓库沿用当前受校验的远端缓存读取规则，
+连接或历史完整性失败明确拒绝，不用空列表隐藏错误。
+
+GET `/app/git/{applicationId}/object-current?kind=<kind>&sourceId=<nativeId>` 提供当前
+单对象的原生外层 BODY，返回 `{kind,sourceId,state,version,body}`，不会读取 Git。
+它在只读一致性事务中按真实应用和原生主键查询完整 `select *`（包含 LOB），优先现有
+草稿；仅草稿真正不存在时读取页面/接口的唯一正式定义，或流程的最新正常正式版本。
+deleted、缺失、跨项目/租户或异常聚合明确拒绝，不用正式版本绕过已删除的草稿，
+也不通过 GET 合成或保存草稿。BODY 沿用同一采集器的原生列投影、流程节点/流转聚合、
+API 调度运行回执排除及 SOURCE_ID 的内存导出规则；不采其他对象、资源或工作区。
+
+“下载当前版本”在该原生外层 BODY 上合入当前编辑器的最新内存文档差异，生成单个
+原生 JSON，不读 Git head。尚未取得 remoteId 的新对象由宿主按当前编辑文档构造其
+原生外层，不发送单对象读取请求。
+历史恢复和单文件导入只在用户确认后替换当前对象的编辑文档，再走其现有保存、校验和
+CONTENT 写门禁；不调用项目 FULL Restore，不覆盖项目或正式定义，不自动发布，不建
+Git 提交，不处理包内跨项目引用映射。导入其他项目文件时保留当前对象身份和归属，
+其中引用仍须符合当前项目既有编辑/保存合同，不能扩称整包 typed mapping 已执行。
+
+单文件导入与恢复保留当前对象的原生身份、模块、SOURCE_ID 及当前审计/发布日期，不用
+外来 JSON 的相应字段覆盖当前对象。流程的单文件下载只提供流程定义，排除顶层及
+`flowJsonDesc` 中的 `variables`、`stages`、`roles`、`organizes` context 声明；Git 的
+固定 SHA 原始读取仍返回完整原文，宿主提取流程定义后生成统一 PrettyFormat 的单文件，
+因此流程单文件下载不能宣称与 Git 完整 BODY 的 SHA256 相同。流程单文件导入忽略外来
+context，转换后保留当前这四类 context，只把当前流程定义写入 dirty 编辑副本，并提醒
+用户正确维护当前 context；后续持久化由正常保存执行。不建立 contextScope
+运行合同，不修改共享模块 context，也不修改运行时消费规则。
+
+页面预览沿用设计态页面渲染；接口、流程定义预览分别复用正式 `GatewayCanvas`、
+`FlowCanvas`，共同使用节点、端口、连线、布局与样式。只读浏览包装仅保存本地选择和
+视口，允许平移、缩放、查看属性；禁用编辑、保存、运行、模块 context 读取与全局面板
+发布，并隔离同屏编辑画布的键盘事件。不得用实例运行浏览器代替纯定义预览。
+
+导入确认阶段不写数据库或更新审计日期。随后用户显式正常保存时，仍沿用原保存路径的
+服务端更新人/更新时间记录；创建、发布、调度日期和来源 JSON 的审计日期不混用。

@@ -6,6 +6,8 @@
 
 JSON renderer 的 `CanvasRendererDocumentContext` 可选提供 `getHistorySnapshot` / `setHistorySnapshot`，快照为字符串正文的 current/undoStack/redoStack。宿主将其托管到现有打开标签的 TabManager；renderer 只恢复与当前正文匹配的快照。关闭标签后丢弃，外部内容替换重置；没有这些方法的宿主保持原有单次挂载历史，不要求插件自建全局缓存。
 
+当前 Gateway/Flow renderer 可通过 `registerWorkingDocumentHandlers({ get, replace })` 注册实时正文读取和可撤销的宿主替换。`get` 包含当前画布尚未提交的内存编辑；`replace` 进入 renderer 自身历史并同步宿主正文/dirty，不能隐式保存或发布。宿主 dispatch 带真实 fileId，切换或销毁时注销旧 handler。单文件版本导入/恢复使用该桥，撤销和重做同时同步 host-visible 正文，防止切换标签后丢失撤销。
+
 ## 这个包负责什么
 
 - `PluginContext`

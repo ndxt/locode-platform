@@ -167,6 +167,7 @@ export function useCanvasPan({
   React.useEffect(() => {
     const shouldHandleCanvasSpace = (target: EventTarget | null) => {
       const element = isElementTarget(target) ? target : document.activeElement;
+      if (isElementTarget(element) && element.closest('[data-definition-view]')) return false;
       const isTyping = isElementTarget(element)
         && (element.tagName === 'INPUT' || element.tagName === 'TEXTAREA' || element.isContentEditable);
       return !isTyping;

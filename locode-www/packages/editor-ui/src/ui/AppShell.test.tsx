@@ -5341,8 +5341,22 @@ describe('AppShell', () => {
         }}
       >
         <div>Content</div>
+        <div data-definition-view="flow" onKeyDown={(event) => event.stopPropagation()}>
+          <button>历史浏览</button>
+        </div>
       </AppShell>,
     );
+
+    const previewShortcut = new KeyboardEvent('keydown', {
+      key: 'n',
+      altKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    fireEvent(screen.getByText('历史浏览'), previewShortcut);
+    expect(previewShortcut.defaultPrevented).toBe(false);
+    expect(screen.queryByTestId('component-quick-insert-panel')).toBeNull();
+    expect(onInsertComponent).not.toHaveBeenCalled();
 
     const shortcutEvent = new KeyboardEvent('keydown', {
       key: 'n',

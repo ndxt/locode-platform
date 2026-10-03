@@ -25,6 +25,8 @@ import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.system.po.UserInfo;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Date;
 import java.util.LinkedHashMap;
@@ -45,6 +47,7 @@ public class ProjectGitManagerImpl implements ProjectGitManager {
     @Autowired private GitRepoManager gitRepoManager;
     @Autowired private ApplicationVersionOperationManager operationManager;
     @Autowired private ProjectVersionArtifactManager artifactManager;
+    @Autowired private ProjectSnapshotDatabaseLoader databaseLoader;
     private static final long TTL = 30 * 60 * 1000L;
     private static final Set<String> FIELDS = Set.of("planId", "fingerprint", "idempotencyKey", "expectedRevision",
             "expectedGeneration", "expectedHead", "configRevision", "note");
@@ -66,6 +69,20 @@ public class ProjectGitManagerImpl implements ProjectGitManager {
     public JSONArray commits(String appId, int count, UserInfo user) throws Exception {
         ApplicationInfo app = app(appId, user);
         return gitRepoManager.getCommits(app, config(app).getString("developmentBranch"), count);
+    }
+
+    @Override
+    public JSONObject objectHistory(String appId, String kind, String sourceId, int count, UserInfo user) throws Exception {
+        ApplicationInfo app = app(appId, user);
+        return gitRepoManager.getObjectHistory(app, config(app).getString("developmentBranch"), kind, sourceId, count);
+    }
+
+    @Override
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public JSONObject objectCurrent(String appId, String kind, String sourceId, UserInfo user) {
+        SnapshotDefinition definition = ProjectImportSourceIdentity.exportDefinition(databaseLoader.loadObject(app(appId, user), kind, sourceId));
+        return JSONObject.of("kind", kind, "sourceId", sourceId, "state", definition.state(),
+                "version", definition.version(), "body", definition.body());
     }
 
     @Override

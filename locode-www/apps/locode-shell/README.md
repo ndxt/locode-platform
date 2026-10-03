@@ -4,6 +4,8 @@
 
 在线 Locode 项目使用服务端原生项目版本与发布工作台。共享 preview 宿主按真实 applicationId 排除旧 GitLab Sync 插件，并且不创建可读写该项目 VFS 的旧同步适配器。独立 GitLab 工程的 OAuth 登录、工程选择与同步用途继续保留。
 
+控制台单文件版本管理通过 `file-version-bindings.ts` 读取当前页面/API/流程的 Git 原生历史和授权的当前 native BODY；current 下载将最新未保存编辑覆盖到该 BODY，未变的 JSON 字符串原文保持，JSON 外部排版使用 PrettyFormat 的 tab/LF 与冒号格式。未首次保存的文件直接从内存构造 native JSON，不创建后台草稿，也没有 Git 历史。历史恢复/单 JSON 导入仅替换当前工作正文，保持文件节点/native ID、名称、项目/租户/module、SOURCE_ID 与当前审计/发布元数据。flow 单文件仅导出定义：只投影顶层及 flowJsonDesc 声明的 stages/roles/variables/organizes；导入/恢复忽略来源上下文并保留当前上下文，需要正确维护上下文才能正常工作。Git 历史原文仍保持，flow 的单文件下载是定义投影后 PrettyFormat，不能当作原 Git 字节 SHA 证明。类型校验、激活代数、原正文比较和最终实时写冻结检查拒绝迟到或过期操作；随后用户正常保存，不调用整项目 Restore。跨项目依赖与脚本字符串不自动映射或改写。
+
 真实 clean replacement 对显式 `dbApplied=true`、`changed=false` 的原无变化回执核对冻结的项目修订与代数。吻合时直接释放检查，保留缓存、clean tabs 和原 native client 基线；不读取新 snapshot 或采用新代数。缺失/字符串 changed、未知状态或任何计数不一致仍冻结原会话。Restore 已核对无变化结果也记录原回执代数，Git 重试不重复替换。
 
 ## 草稿同步与恢复

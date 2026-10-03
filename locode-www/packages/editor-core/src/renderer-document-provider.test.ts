@@ -2,6 +2,23 @@ import { describe, expect, it, vi } from 'vitest';
 import { RendererDocumentProvider } from './renderer-document-provider';
 
 describe('RendererDocumentProvider', () => {
+  it('reads and replaces through the current renderer without invoking save, and retires stale callbacks', () => {
+    const provider = new RendererDocumentProvider({ fileId: 'A', fileType: 'api' });
+    const save = vi.fn();
+    provider.onSaveRequest(save);
+    const first = { get: () => ({ id: 'old' }), replace: vi.fn() };
+    const unsubscribeFirst = provider.registerWorkingDocumentHandlers(first);
+    const second = { get: () => ({ id: 'live', unsaved: true }), replace: vi.fn() };
+    const unsubscribeSecond = provider.registerWorkingDocumentHandlers(second);
+    unsubscribeFirst();
+    expect(provider.getWorkingDocument()).toEqual({ id: 'live', unsaved: true });
+    provider.replaceWorkingDocument({ id: 'replacement' });
+    expect(second.replace).toHaveBeenCalledWith({ id: 'replacement' });
+    expect(first.replace).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+    unsubscribeSecond();
+    expect(() => provider.replaceWorkingDocument({})).toThrow('尚未提供正文替换');
+  });
   it('waits for all async save callbacks before resolving', async () => {
     const provider = new RendererDocumentProvider({
       fileId: 'renderer-1',

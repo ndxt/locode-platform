@@ -1,10 +1,12 @@
 export { createFlowManagementPlugin } from './plugin';
+export { FLOW_NODE_TYPES } from './types';
 export {
   executeFlowHostCommand,
   FLOW_HOST_COMMAND_IDS,
   createFlowHostAdapter,
 } from './flow-host-adapter';
 export { FlowEditor } from './flow/FlowEditor';
+export { FlowDefinitionView, type FlowDefinitionViewProps } from './flow/FlowDefinitionView';
 export { InstanceEditor } from './instance/InstanceEditor';
 export { InstanceListView } from './instance/InstanceListView';
 export { FlowContextPanel } from './flow/FlowContextPanel';

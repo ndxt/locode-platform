@@ -277,7 +277,16 @@ interface AppShellProps {
   rendererContentVersion?: number | undefined;
   /** Exposes the active renderer document dispatch so host toolbars can trigger save/undo/redo. */
   onRendererDocumentDispatchChange?:
-    | ((dispatch: { save: () => Promise<void>; undo: () => void; redo: () => void } | null) => void)
+    | ((
+        dispatch: {
+          fileId: string;
+          save: () => Promise<void>;
+          undo: () => void;
+          redo: () => void;
+          getWorkingDocument: () => FileContent;
+          replaceWorkingDocument: (content: FileContent) => void;
+        } | null,
+      ) => void)
     | undefined;
   /** Title displayed in the title bar (defaults to 'Shenbi IDE') */
   title?: string;
@@ -2379,6 +2388,7 @@ export function AppShell({
     }
 
     const handleComponentQuickInsertKeyDown = (event: KeyboardEvent) => {
+      if (isElementTarget(event.target) && event.target.closest('[data-definition-view]')) return;
       const isQuickInsertShortcut =
         !event.ctrlKey &&
         !event.metaKey &&

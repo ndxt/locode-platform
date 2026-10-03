@@ -306,6 +306,28 @@ export function GatewayEditor({
     [history.document],
   );
 
+  useEffect(() => {
+    return documentContext?.registerWorkingDocumentHandlers?.({
+      get: getCurrentDocument,
+      replace: (content) => {
+        if (!isGatewayDocumentSchema(content)) throw new Error('接口正文格式无效');
+        if (historyCommitTimerRef.current) {
+          clearTimeout(historyCommitTimerRef.current);
+          historyCommitTimerRef.current = null;
+        }
+        if (history.isLocked) history.commit();
+        const next = stripGatewayViewport(applyGatewayMetaToDocument(content));
+        const graph = gatewayDocumentToGraph(next);
+        setNodes(graph.nodes);
+        setEdges(graph.edges);
+        lastLocalDocumentRef.current = next;
+        history.pushState(next);
+        documentContext.replaceDocument?.(next);
+        documentContext.markDirty(true);
+      },
+    });
+  }, [documentContext, getCurrentDocument, history]);
+
   // Sync graph state when history.document changes (undo/redo/reset)
   const prevDocumentRef = useRef(history.document);
   useEffect(() => {
@@ -462,7 +484,11 @@ export function GatewayEditor({
         }
         history.commit();
       }
-      history.undo();
+      const previous = history.undo();
+      if (previous) {
+        lastLocalDocumentRef.current = null;
+        documentContext.replaceDocument?.(previous);
+      }
     });
   }, [documentContext, history]);
 
@@ -477,7 +503,11 @@ export function GatewayEditor({
         }
         history.commit();
       }
-      history.redo();
+      const next = history.redo();
+      if (next) {
+        lastLocalDocumentRef.current = null;
+        documentContext.replaceDocument?.(next);
+      }
     });
   }, [documentContext, history]);
 

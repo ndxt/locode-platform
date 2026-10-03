@@ -56,6 +56,10 @@ class GitColdRepositoryTest {
     @Test
     void coldReadFetchesNativeHistoryToPrivateRefsWithoutChangingHeadOrLocalBranches() throws Exception {
         String first = seed(development(), null, nativeFiles("first")), second = seed(development(), first, nativeFiles("second"));
+        JSONObject objectHistory = manager.getObjectHistory(app, development(), "page", "page-main", 100);
+        Assertions.assertEquals(second, objectHistory.getString("head"));
+        Assertions.assertEquals(1, objectHistory.getJSONArray("commits").size());
+        Assertions.assertEquals(first, objectHistory.getJSONArray("commits").getJSONObject(0).getString("commitId"));
         Assertions.assertEquals(2, manager.getCommits(app, development(), 100).size());
         Assertions.assertEquals("first", JSON.parseObject(manager.readCommit(app, first).get(DOCUMENT)).getString("docContent"));
         Assertions.assertEquals(2, manager.getDiff(app, first, second).size());
@@ -106,6 +110,7 @@ class GitColdRepositoryTest {
         ProjectArchivePackage archive = ProjectArchiveIO.readTree(nativeFiles("foreign")); JSONObject manifest = archive.manifest();
         manifest.put("sourceProjectIdentity", "Z".repeat(22));
         String foreign = seed(development(), null, ProjectArchiveIO.treeFiles(ProjectArchiveIO.prepare(new ProjectArchivePackage(manifest, archive.files()))));
+        Assertions.assertThrows(ObjectException.class, () -> manager.getObjectHistory(app, development(), "page", "page-main", 100));
         Assertions.assertThrows(ObjectException.class, () -> manager.getCommits(app, development(), 100));
         Assertions.assertThrows(ObjectException.class, () -> manager.readCommit(app, foreign));
         assertNoProjectRefs();
@@ -162,6 +167,7 @@ class GitColdRepositoryTest {
     @Test
     void missingCredentialFailsBeforeTransportAndNewUnmanagedFilesCannotEnterNativeWrite() throws Exception {
         JSONObject config = app.getGitConfig(); config.remove("encryptionVersion"); config.remove("tokenCiphertext"); app.setGitConfig(config);
+        Assertions.assertThrows(ObjectException.class, () -> manager.getObjectHistory(app, development(), "page", "page-main", 100));
         Assertions.assertThrows(ObjectException.class, () -> manager.getCommits(app, development(), 100));
         Assertions.assertEquals(0, manager.reads); Assertions.assertEquals(0, manager.fetches);
         Map<String, byte[]> extra = new LinkedHashMap<>(nativeFiles("draft")); extra.put("README.md", bytes("new unowned file"));

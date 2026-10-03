@@ -1,4 +1,5 @@
 import React from 'react';
+import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { Position } from '@xyflow/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -11,15 +12,26 @@ import {
   shouldEmitNodeDocumentImmediately,
 } from './GatewayCanvas';
 import { buildGatewayAutoLayout } from './gateway-auto-layout';
-import { clearGatewayInspectorState, useGatewayInspectorState } from './gateway-inspector-state';
+import {
+  clearGatewayInspectorState,
+  setGatewayInspectorState,
+  useGatewayInspectorState,
+} from './gateway-inspector-state';
+import {
+  clearGatewaySidebarState,
+  setGatewaySidebarState,
+  useGatewaySidebarState,
+} from './gateway-sidebar-state';
 import { buildGatewayNodeHandles, type GatewayEdge, type GatewayNode } from '../types';
 import { createDefaultGatewayDocument, gatewayDocumentToGraph } from '../gateway-document';
+import { GatewayDefinitionView } from './GatewayDefinitionView';
 
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   cleanup();
   clearGatewayInspectorState();
+  clearGatewaySidebarState();
 });
 
 class ResizeObserverMock {
@@ -77,7 +89,147 @@ function GatewayInspectorStateProbe() {
   );
 }
 
+function GatewayReadonlyStateProbe() {
+  const inspector = useGatewayInspectorState();
+  const sidebar = useGatewaySidebarState();
+  return (
+    <output data-testid="readonly-host-state">{`${inspector.fileId}:${inspector.selectedNode?.id}:${sidebar.fileId}:${sidebar.documentName}`}</output>
+  );
+}
+
 describe('GatewayCanvas', () => {
+  it('does not route a definition viewer capture shortcut to the working Gateway tool', async () => {
+    const onActiveCanvasToolChange = vi.fn();
+    const workingGraph = gatewayDocumentToGraph(
+      createDefaultGatewayDocument('working', '工作接口'),
+    );
+    const historical = {
+      id: 'snapshot',
+      name: '历史接口',
+      type: 'api-gateway' as const,
+      nodes: [
+        {
+          id: 'historical-query',
+          kind: 'query' as const,
+          label: '历史查询',
+          position: { x: 80, y: 80 },
+          config: {},
+        },
+      ],
+      edges: [],
+    };
+    render(
+      <>
+        <GatewayCanvas
+          documentId="working"
+          nodes={workingGraph.nodes}
+          edges={workingGraph.edges}
+          onNodesChange={vi.fn()}
+          onEdgesChange={vi.fn()}
+          onActiveCanvasToolChange={onActiveCanvasToolChange}
+        />
+        <GatewayDefinitionView document={historical} />
+      </>,
+    );
+    const view = screen.getByLabelText('接口定义只读浏览');
+    fireEvent.keyDown(view, { key: 'h', code: 'KeyH' });
+    fireEvent.keyDown(view, { code: 'Space' });
+    fireEvent.keyUp(view, { code: 'Space' });
+    expect(onActiveCanvasToolChange).not.toHaveBeenCalled();
+    fireEvent.keyDown(screen.getByTestId(`rf__node-${workingGraph.nodes[0]!.id}`), {
+      key: 'h',
+      code: 'KeyH',
+    });
+    expect(onActiveCanvasToolChange).toHaveBeenCalledWith('pan');
+  });
+  it('browses the real canvas without edits, business commands or global editor state changes', async () => {
+    vi.stubGlobal('ResizeObserver', ResizeObserverMock);
+    vi.stubGlobal('DOMMatrixReadOnly', DOMMatrixReadOnlyMock);
+    const graph = gatewayDocumentToGraph({
+      id: 'api-read-only',
+      name: '历史接口',
+      type: 'api-gateway',
+      nodes: [
+        {
+          id: 'query-history',
+          kind: 'query',
+          label: '历史查询',
+          position: { x: 180, y: 160 },
+          config: { tableId: 'foreign-table' },
+        },
+      ],
+      edges: [],
+    });
+    const execute = vi.fn();
+    const changed = vi.fn();
+    const dirty = vi.fn();
+    const onNodesChange = vi.fn();
+    setGatewayInspectorState({
+      fileId: 'api-read-only',
+      selectedNode: { ...graph.nodes[0]!, id: 'working-selection' },
+    });
+    setGatewaySidebarState({ fileId: 'api-read-only', documentName: '当前工作正文' });
+    const { container, rerender } = render(
+      <>
+        <GatewayCanvas
+          readOnly
+          documentId="api-read-only"
+          nodes={graph.nodes}
+          edges={graph.edges}
+          pluginContext={{ commands: { execute } } as unknown as PluginContext}
+          onNodesChange={onNodesChange}
+          onEdgesChange={vi.fn()}
+          onDocumentChange={changed}
+          onDirty={dirty}
+        />
+        <GatewayReadonlyStateProbe />
+        <button>外部按钮</button>
+      </>,
+    );
+    const node = await screen.findByTestId('rf__node-query-history');
+    await waitFor(() => expect(node).toHaveStyle({ visibility: 'visible' }));
+    expect(node).not.toHaveClass('draggable');
+    expect(node.querySelector('.gateway-node__icon-wrapper svg')).toBeInTheDocument();
+    expect(screen.queryByTitle('运行此步骤')).not.toBeInTheDocument();
+    expect(screen.queryByTitle('更多操作')).not.toBeInTheDocument();
+    expect(screen.getByTitle('自动布局')).toBeDisabled();
+    expect(container.querySelector('.react-flow__handle.connectable')).not.toBeInTheDocument();
+    fireEvent.click(node);
+    fireEvent.contextMenu(node);
+    fireEvent.keyDown(node, { key: 'Delete', code: 'Delete' });
+    fireEvent.drop(container.querySelector('.react-flow__pane')!, {
+      dataTransfer: createDataTransferMock({
+        'application/x-shenbi-palette-item': JSON.stringify({
+          kind: 'gateway-node',
+          type: 'script',
+        }),
+      }),
+    });
+    expect(container.querySelector('.gateway-node-context-menu')).not.toBeInTheDocument();
+    expect(screen.getByTestId('readonly-host-state')).toHaveTextContent(
+      'api-read-only:working-selection:api-read-only:当前工作正文',
+    );
+    expect(execute).not.toHaveBeenCalled();
+    expect(changed).not.toHaveBeenCalled();
+    expect(dirty).not.toHaveBeenCalled();
+    const outsideSpace = new KeyboardEvent('keydown', {
+      code: 'Space',
+      bubbles: true,
+      cancelable: true,
+    });
+    fireEvent(screen.getByText('外部按钮'), outsideSpace);
+    expect(outsideSpace.defaultPrevented).toBe(false);
+    expect(
+      onNodesChange.mock.calls
+        .flatMap(([nodes]) => nodes)
+        .every((item: GatewayNode) => item.position.x === 180 && item.position.y === 160),
+    ).toBe(true);
+    // Unmounting a historical view with the same native ID must not clear the working panels.
+    rerender(<GatewayReadonlyStateProbe />);
+    expect(screen.getByTestId('readonly-host-state')).toHaveTextContent(
+      'api-read-only:working-selection:api-read-only:当前工作正文',
+    );
+  });
   it('defers document persistence for pure node position changes', () => {
     expect(shouldDeferNodeDocumentEmit([{ type: 'position' }, { type: 'select' }])).toBe(true);
     expect(shouldEmitNodeDocumentImmediately([{ type: 'position' }, { type: 'select' }])).toBe(

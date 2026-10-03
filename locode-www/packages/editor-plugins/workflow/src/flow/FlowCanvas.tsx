@@ -2367,7 +2367,14 @@ function FlowCanvasInner({
   }, [showZoomMenu]);
 
   useEffect(() => {
+    const isCanvasKeyboardTarget = (target: EventTarget | null) => {
+      const element = target instanceof HTMLElement ? target : document.activeElement;
+      if (!(element instanceof HTMLElement)) return !suppliedReadOnly;
+      if (suppliedReadOnly) return Boolean(wrapperRef.current?.contains(element));
+      return !element.closest('[data-definition-view]');
+    };
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (!isCanvasKeyboardTarget(event.target)) return;
       if (isEditableKeyboardTarget(event.target)) {
         return;
       }
@@ -2405,6 +2412,10 @@ function FlowCanvasInner({
       }
     };
     const handleKeyUp = (event: KeyboardEvent) => {
+      if (!isCanvasKeyboardTarget(event.target)) {
+        if (suppliedReadOnly && event.code === 'Space') setIsSpacePressed(false);
+        return;
+      }
       if (event.code === 'Space') {
         setIsSpacePressed(false);
       }
@@ -2420,6 +2431,7 @@ function FlowCanvasInner({
     handleDeleteNodes,
     handleStageDelete,
     readOnly,
+    suppliedReadOnly,
     selectedElement,
     setActiveTool,
   ]);

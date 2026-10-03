@@ -718,9 +718,21 @@ importers:
 
   packages/editor-plugins/app-settings:
     dependencies:
+      '@shenbi/engine':
+        specifier: workspace:*
+        version: link:../../engine
+      '@shenbi/schema':
+        specifier: workspace:*
+        version: link:../../schema
       '@shenbi/editor-plugin-api':
         specifier: workspace:*
         version: link:../api
+      '@shenbi/editor-plugin-gateway':
+        specifier: workspace:*
+        version: link:../gateway
+      '@shenbi/editor-plugin-workflow':
+        specifier: workspace:*
+        version: link:../workflow
       '@shenbi/editor-ui':
         specifier: workspace:*
         version: link:../../editor-ui

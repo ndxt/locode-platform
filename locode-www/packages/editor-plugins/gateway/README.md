@@ -4,6 +4,11 @@
 
 ## 这个包负责什么
 
+`GatewayDefinitionView({ document })` 是独立的只读定义浏览入口，复用正式
+`GatewayCanvas`、节点、契约端口、连线和样式。节点选择与 pan/zoom 仅更新本地显示状态；
+不接宿主文档、撤销历史、保存、业务执行或元数据查询，不发布全局侧栏/属性状态。
+只读画布关闭拖动、连线、删除、添加、菜单和自动布局，保留文档坐标与已有视口。
+
 - Gateway 画布和节点拖拽：
   - `components/GatewayCanvas.tsx`
   - `components/GatewayNodePanel.tsx`

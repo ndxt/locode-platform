@@ -1,6 +1,10 @@
 export { createGatewayPlugin } from './plugin';
 export { GatewayEditor } from './components/GatewayEditor';
 export { GatewayCanvas } from './components/GatewayCanvas';
+export {
+  GatewayDefinitionView,
+  type GatewayDefinitionViewProps,
+} from './components/GatewayDefinitionView';
 export { GatewayNodePanel } from './components/GatewayNodePanel';
 export { buildGatewayPaletteAssets } from './components/gateway-palette-assets';
 export {

@@ -1,0 +1,59 @@
+import React from 'react';
+import * as antd from 'antd';
+import {
+  antdResolver,
+  compileSchema,
+  Container,
+  ShenbiPage,
+  useDesignRuntime,
+} from '@shenbi/engine';
+import type { CompiledNode } from '@shenbi/engine';
+import type { PageSchema } from '@shenbi/schema';
+import { GatewayDefinitionView, type GatewayDocumentSchema } from '@shenbi/editor-plugin-gateway';
+import { FlowDefinitionView, type FlowDocumentSchema } from '@shenbi/editor-plugin-workflow';
+import { versionRecord } from './version-commands';
+
+const resolver = antdResolver(antd);
+resolver.register('Container', Container);
+
+function PageVersionPreview({ document }: { document: PageSchema }) {
+  const runtime = useDesignRuntime(document);
+  const compiledBody = React.useMemo(
+    () => compileSchema(document.body, resolver) as CompiledNode | CompiledNode[],
+    [document],
+  );
+  return (
+    <div className="file-version-page" aria-label="页面历史版本预览">
+      <div inert style={{ pointerEvents: 'none' }}>
+        <ShenbiPage
+          schema={document}
+          resolver={resolver}
+          runtime={runtime}
+          compiledBody={compiledBody}
+          mode="design"
+        />
+      </div>
+    </div>
+  );
+}
+
+export function FileVersionPreview({
+  document,
+  fileType,
+}: {
+  document: unknown;
+  fileType: string;
+}) {
+  const value = versionRecord(document);
+  if (fileType === 'page' || fileType === 'mobile') {
+    if (!value.body) throw new Error('页面版本缺少页面正文');
+    return <PageVersionPreview document={value as unknown as PageSchema} />;
+  }
+  if (fileType === 'flow') {
+    return <FlowDefinitionView document={value as unknown as FlowDocumentSchema} />;
+  }
+  if (fileType === 'api') {
+    return <GatewayDefinitionView document={value as unknown as GatewayDocumentSchema} />;
+  }
+  throw new Error('此对象类型不支持版本预览');
+}

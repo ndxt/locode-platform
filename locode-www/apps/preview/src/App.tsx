@@ -190,6 +190,10 @@ import type { LocodeFlowCommandContext } from '../../locode-shell/src/locode/flo
 import { LocodeFlowModuleApi } from '../../locode-shell/src/locode/flow-module-resources';
 import { LocodeFlowInstanceApi } from '../../locode-shell/src/locode/flow-instance-resources';
 import { createLocodeAdminCommandBindings } from '../../locode-shell/src/locode/admin-command-bindings';
+import {
+  createFileVersionCommandBindings,
+  isFileVersionScopeActive,
+} from '../../locode-shell/src/locode/file-version-bindings';
 import { bindDatabaseProjectGeneration } from '../../locode-shell/src/locode/database-project-generations';
 import {
   buildApplicationDocumentsEntryUrl,
@@ -837,9 +841,12 @@ function PreviewShellAppContent({
   >({});
   const resolvedDocumentsUrl = useMemo(() => documentsUrl ?? resolveDocumentsUrl(), [documentsUrl]);
   const activeRendererDispatchRef = useRef<{
+    fileId: string;
     save: () => Promise<void>;
     undo: () => void;
     redo: () => void;
+    getWorkingDocument: () => FileContent;
+    replaceWorkingDocument: (content: FileContent) => void;
   } | null>(null);
   const suppressNextRendererSaveNotifyRef = useRef(false);
   const locodeDatabasePersistenceRef = useRef<{
@@ -1190,6 +1197,20 @@ function PreviewShellAppContent({
     [fileEditor.commands],
   );
   const documentTabSnapshot = useTabManager(tabManager);
+  const fileVersionActivationRef = useRef({ fileId: tabManager.getActiveTabId(), activation: 0 });
+  useEffect(
+    () =>
+      tabManager.subscribe(() => {
+        const fileId = tabManager.getActiveTabId();
+        if (fileVersionActivationRef.current.fileId !== fileId) {
+          fileVersionActivationRef.current = {
+            fileId,
+            activation: fileVersionActivationRef.current.activation + 1,
+          };
+        }
+      }),
+    [tabManager],
+  );
   const documentTabsRef = useRef(documentTabSnapshot.tabs);
   documentTabsRef.current = documentTabSnapshot.tabs;
   const activeDocumentTab = useMemo(() => {
@@ -2235,6 +2256,108 @@ function PreviewShellAppContent({
     ],
   );
 
+  const fileVersionWriteGateRef = useRef({ locked: false, reason: '' });
+  fileVersionWriteGateRef.current = {
+    locked: workspaceState.shellGenerationLock,
+    reason: workspaceState.shellGenerationReason,
+  };
+  const fileVersionScope = useMemo(
+    () => ({ projectId: runtimeProjectId, vfs, client: locodeDatabaseApiClient }),
+    [runtimeProjectId, vfs, locodeDatabaseApiClient],
+  );
+  const fileVersionScopeRef = useRef(fileVersionScope);
+  fileVersionScopeRef.current = fileVersionScope;
+  const fileVersionCommandBindings = useMemo(() => {
+    if (appMode !== 'shell' || !locodeDatabaseApiClient || !locodeHostApplicationId) return {};
+    const isCurrentScope = () =>
+      isFileVersionScopeActive(
+        fileVersionScope,
+        fileVersionScopeRef.current,
+        runtimeWorkspaceRef.current,
+      );
+    const getActiveFile = () => {
+      if (!isCurrentScope()) return undefined;
+      const tab = tabManager.getActiveTab();
+      if (!isFileTabState(tab)) return undefined;
+      return {
+        fileId: tab.fileId,
+        fileType: tab.fileType,
+        fileName: tab.fileName,
+        activation: fileVersionActivationRef.current.activation,
+      };
+    };
+    const getActiveDocument = () => {
+      const file = getActiveFile();
+      if (!file) return undefined;
+      const tab = tabManager.getActiveTab();
+      if (!isFileTabState(tab) || isFileTabUnavailable(tab))
+        throw new Error('当前文件正文正在加载，请稍后读取当前版本');
+      const renderer = activeRendererDispatchRef.current;
+      const document = isPageSchemaFileType(tab.fileType)
+        ? fileEditor.state.getSnapshot().currentFileId === tab.fileId
+          ? fileEditor.state.getSchema()
+          : undefined
+        : renderer?.fileId === tab.fileId
+          ? renderer.getWorkingDocument()
+          : undefined;
+      if (document === undefined) throw new Error('当前编辑器正在切换，请稍后重新读取版本');
+      return {
+        ...file,
+        document,
+        readOnlyReason: fileVersionWriteGateRef.current.locked
+          ? fileVersionWriteGateRef.current.reason || '当前工作区已冻结，请完成恢复核对后再替换'
+          : tab.readOnlyReason ||
+            (tab.isGenerating ? '当前文件正在生成，请等待完成后再替换' : undefined),
+      };
+    };
+    return createFileVersionCommandBindings({
+      client: locodeDatabaseApiClient,
+      applicationId: locodeHostApplicationId,
+      topUnit: locodeHostTopUnit,
+      getActiveDocument,
+      getActiveFile,
+      resolveNativeId: async (fileId) => {
+        if (!runtimeProjectId || !isCurrentScope()) throw new Error('当前项目已切换');
+        const node = await vfs.getNode(runtimeProjectId, fileId);
+        if (node?.type !== 'file') throw new Error('当前文件不存在');
+        if (!node.remoteId && (node.remoteNodeRevision || node.remoteContentRevision)) {
+          throw new Error('后台已登记文件缺少原生身份，请先核对工作区');
+        }
+        return node.remoteId;
+      },
+      replaceDocument: async (fileId, expectedDocument, content) => {
+        const current = getActiveDocument();
+        if (current?.fileId !== fileId || JSON.stringify(current.document) !== expectedDocument) {
+          throw new Error('当前文件或正文已变化，请重新查看并确认');
+        }
+        if (current.readOnlyReason) throw new Error(current.readOnlyReason);
+        if (isPageSchemaFileType(current.fileType)) {
+          await fileEditor.commands.execute('schema.replace', { schema: content });
+        } else {
+          const renderer = activeRendererDispatchRef.current;
+          if (renderer?.fileId !== fileId) throw new Error('当前编辑器已切换');
+          renderer.replaceWorkingDocument(content);
+          await fileEditor.commands.execute('tab.syncState', {
+            fileId,
+            schema: content,
+            isDirty: true,
+          });
+        }
+      },
+    });
+  }, [
+    appMode,
+    fileEditor.commands,
+    fileEditor.state,
+    fileVersionScope,
+    locodeDatabaseApiClient,
+    locodeHostApplicationId,
+    locodeHostTopUnit,
+    runtimeProjectId,
+    tabManager,
+    vfs,
+  ]);
+
   const handleResetWorkspace = useCallback(async () => {
     if (appMode === 'shell') {
       const emptySchema = createEmptyShellSchema();
@@ -2336,13 +2459,14 @@ function PreviewShellAppContent({
         return { open: false };
       },
       ...locodeAdminCommandBindings,
+      ...fileVersionCommandBindings,
     },
   });
 
   // Expose the app-level command channel to the workspace host (see
   // workspaceHostCommands above): latest executor + host command ids.
   appCommandExecutorRef.current = executeAppCommand;
-  hostCommandHandlersRef.current = locodeAdminCommandBindings;
+  hostCommandHandlersRef.current = { ...locodeAdminCommandBindings, ...fileVersionCommandBindings };
 
   useEffect(() => {
     setExpressionCalculateHostCommandExecutor(executeAppCommand);
@@ -3617,7 +3741,16 @@ function PreviewShellAppContent({
           [fileEditor.eventBus],
         )}
         onRendererDocumentDispatchChange={useCallback(
-          (dispatch: { save: () => Promise<void>; undo: () => void; redo: () => void } | null) => {
+          (
+            dispatch: {
+              fileId: string;
+              save: () => Promise<void>;
+              undo: () => void;
+              redo: () => void;
+              getWorkingDocument: () => FileContent;
+              replaceWorkingDocument: (content: FileContent) => void;
+            } | null,
+          ) => {
             activeRendererDispatchRef.current = dispatch;
           },
           [],

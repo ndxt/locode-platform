@@ -7,6 +7,8 @@ import net.locode.platform.system.po.UserInfo;
 public interface ProjectGitManager {
     JSONObject status(String appId, UserInfo user) throws Exception;
     JSONArray commits(String appId, int count, UserInfo user) throws Exception;
+    JSONObject objectHistory(String appId, String kind, String sourceId, int count, UserInfo user) throws Exception;
+    JSONObject objectCurrent(String appId, String kind, String sourceId, UserInfo user);
     JSONObject commit(String appId, String commitId, UserInfo user) throws Exception;
     String file(String appId, String commitId, String path, UserInfo user) throws Exception;
     JSONArray diff(String appId, String oldCommit, String newCommit, UserInfo user) throws Exception;

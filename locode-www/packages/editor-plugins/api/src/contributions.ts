@@ -430,6 +430,13 @@ interface CanvasRendererSurfaceContext {
 }
 
 export interface CanvasRendererDocumentContext {
+  /** Register live reads and undoable host replacements in the active renderer. */
+  registerWorkingDocumentHandlers?:
+    | ((handlers: {
+        get: () => object | string;
+        replace: (content: object | string) => void;
+      }) => () => void)
+    | undefined;
   /** Open-tab history owned by the host; discarded on close or workspace change. */
   getHistorySnapshot?:
     | (() => { current: string; undoStack: string[]; redoStack: string[] } | undefined)

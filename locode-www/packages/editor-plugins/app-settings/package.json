@@ -12,7 +12,11 @@
     "type-check": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@shenbi/engine": "workspace:*",
+    "@shenbi/schema": "workspace:*",
     "@shenbi/editor-plugin-api": "workspace:*",
+    "@shenbi/editor-plugin-gateway": "workspace:*",
+    "@shenbi/editor-plugin-workflow": "workspace:*",
     "@shenbi/editor-ui": "workspace:*",
     "@shenbi/i18n": "workspace:*",
     "@shenbi/monaco-tools": "workspace:*",

@@ -4,6 +4,20 @@ The workflow plugin owns definition/instance rendering, editing, history and bac
 It consumes the pure `@shenbi/workflow-layout` engine shared with external MCP and the built-in agent.
 Layout business rules and ELK routing must not be duplicated in this plugin.
 
+Single-file version restore/import uses the ordinary working document, dirty flag and undo/redo
+history. Its download contains the flow definition; declared variables/stages/roles/organizes are
+excluded. Import and restore ignore incoming context and retain the current flow/module context.
+The user must maintain correct context for the flow to work. Native identity, module ownership,
+source tracking and audit/publication metadata remain those of the current object. Saving stages
+skips unchanged business fields instead of repeating module CRUD. Importing does not map external
+references, and this feature has no execution-side acceptance claim.
+
+`FlowDefinitionView({ document })` provides pure, read-only definition browsing using the
+same `FlowCanvas`, node/edge/group renderers, stage lanes, saved layout and CSS as editing.
+Selection and pan/zoom remain local to the view; it has no provider, history, context RPC,
+save or execution integration. Legacy edge routing is derived locally for display only.
+Changing snapshots disposes the previous view and its pending routing computation.
+
 ## Layout and persistence
 
 - `flow-layout-worker.ts` runs layout/routing in a dedicated worker. The client terminates it on cancellation or timeout. Canvas application checks both a revision and the editable graph snapshot, so an inspector edit, undo, or document replacement wins over late results.

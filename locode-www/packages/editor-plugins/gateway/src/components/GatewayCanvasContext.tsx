@@ -9,6 +9,7 @@ import type { TypedEdgeAddNodePayload } from '../edges/TypedEdge';
 import type { GatewayAutoLayoutDirection } from './gateway-auto-layout';
 
 export interface GatewayCanvasCallbacks {
+  readOnly?: boolean | undefined;
   onAddNode?: (sourceNodeId: string, sourceHandle: string) => void;
   onNodeMenuAction?: (nodeId: string, action: NodeMenuAction) => void;
   onAddNodeFromEdge?: (payload: TypedEdgeAddNodePayload) => void;

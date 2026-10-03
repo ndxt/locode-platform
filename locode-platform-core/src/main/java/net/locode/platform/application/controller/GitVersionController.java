@@ -42,6 +42,25 @@ public class GitVersionController extends BaseController {
         return projectGitManager.commits(applicationId, limit, SessionDataUtils.assertGetSessionUser(request));
     }
 
+    @Operation(summary = "读取当前对象的研发版本历史", description = "按页面、接口或流程原生主键匹配清单，返回正文或位置发生变化的固定提交")
+    @GetMapping("/{applicationId}/object-history")
+    @WrapUpResponseBody
+    public JSONObject getObjectHistory(@PathVariable String applicationId, @RequestParam String kind,
+                                       @RequestParam String sourceId, @RequestParam(defaultValue = "30") int limit,
+                                       HttpServletRequest request) throws Exception {
+        return projectGitManager.objectHistory(applicationId, kind, sourceId, limit,
+                SessionDataUtils.assertGetSessionUser(request));
+    }
+
+    @Operation(summary = "读取当前对象的原生正文", description = "只读当前草稿，草稿不存在时读取正式定义；不创建草稿或读取Git")
+    @GetMapping("/{applicationId}/object-current")
+    @WrapUpResponseBody
+    public JSONObject getObjectCurrent(@PathVariable String applicationId, @RequestParam String kind,
+                                       @RequestParam String sourceId, HttpServletRequest request) {
+        return projectGitManager.objectCurrent(applicationId, kind, sourceId,
+                SessionDataUtils.assertGetSessionUser(request));
+    }
+
     @Operation(summary = "读取固定完整提交的归档清单")
     @GetMapping("/{applicationId}/commits/{commitId}")
     @WrapUpResponseBody

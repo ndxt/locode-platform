@@ -162,6 +162,8 @@ function getQueryNodeTableId(node: GatewayNode): string | undefined {
 }
 
 export interface GatewayCanvasProps {
+  /** Pure definition browsing; no document edits, context RPC, execution or global panels. */
+  readOnly?: boolean | undefined;
   documentId?: string;
   documentName?: string;
   pluginContext?: PluginContext | undefined;
@@ -291,6 +293,7 @@ export function buildGatewayFlowNodes(
 }
 
 export function GatewayCanvas({
+  readOnly = false,
   documentId,
   documentName,
   pluginContext,
@@ -311,6 +314,7 @@ export function GatewayCanvas({
   documentMeta,
   documentTests,
   onDocumentMetaChange,
+  initialViewport,
 }: GatewayCanvasProps) {
   const reactFlowWrapper = useRef<HTMLDivElement>(null);
   const reactFlowInstance = useRef<ReactFlowInstance<GatewayNode, GatewayEdge> | null>(null);
@@ -347,7 +351,7 @@ export function GatewayCanvas({
     () => JSON.parse(querySchemaSignature) as Array<{ nodeId: string; tableId: string }>,
     [querySchemaSignature],
   );
-  const executeSchemaCommand = pluginContext?.commands?.execute;
+  const executeSchemaCommand = readOnly ? undefined : pluginContext?.commands?.execute;
   const [queryNodeSchemas, setQueryNodeSchemas] = useState<Record<string, ContextValueSchema>>({});
   const [showZoomMenu, setShowZoomMenu] = useState(false);
   const zoomMenuRef = useRef<HTMLDivElement>(null);
@@ -359,9 +363,13 @@ export function GatewayCanvas({
   const [configPanelNodeId, setConfigPanelNodeId] = useState<string | null>(null);
   const activeTool = externalActiveCanvasTool ?? localActiveTool;
   const setActiveTool = onActiveCanvasToolChange ?? setLocalActiveTool;
-  const focusedNodeId = useExecutionStore((state: any) => state.focusedNodeId);
-  const lastResult = useExecutionStore((state: any) => state.lastResult);
-  const requestRunToNode = useExecutionStore((state: any) => state.requestRunToNode);
+  const focusedNodeId = useExecutionStore((state: any) =>
+    readOnly ? undefined : state.focusedNodeId,
+  );
+  const lastResult = useExecutionStore((state: any) => (readOnly ? undefined : state.lastResult));
+  const requestRunToNode = useExecutionStore((state: any) =>
+    readOnly ? undefined : state.requestRunToNode,
+  );
 
   const updateViewportState = useCallback((nextViewport: GatewayViewport) => {
     viewportStateRef.current = nextViewport;
@@ -497,7 +505,7 @@ export function GatewayCanvas({
 
   const emitDocumentChange = useCallback(
     (nextNodes: GatewayNode[], nextEdges: GatewayEdge[]) => {
-      if (!onDocumentChange || !documentId) {
+      if (readOnly || !onDocumentChange || !documentId) {
         return;
       }
       onDocumentChange(
@@ -515,20 +523,26 @@ export function GatewayCanvas({
         }),
       );
     },
-    [documentId, documentName, onDocumentChange],
+    [documentId, documentName, onDocumentChange, readOnly],
   );
 
   const flushPendingInteractionDocument = useCallback(() => {
+    if (readOnly) return;
     const pendingDocument = pendingInteractionDocumentRef.current;
     pendingInteractionDocumentRef.current = null;
     if (pendingDocument) {
       emitDocumentChange(pendingDocument.nodes, pendingDocument.edges);
     }
     onInteractionEnd?.();
-  }, [emitDocumentChange, onInteractionEnd]);
+  }, [emitDocumentChange, onInteractionEnd, readOnly]);
 
   const handleNodesChange: OnNodesChange = useCallback(
     (changes) => {
+      if (readOnly)
+        changes = changes.filter(
+          (change) => change.type === 'dimensions' || change.type === 'select',
+        );
+      if (changes.length === 0) return;
       const next = (applyNodeChanges(changes, nodes) as GatewayNode[]).map((node) =>
         withGatewayNodeRuntime(node),
       );
@@ -549,11 +563,13 @@ export function GatewayCanvas({
         onDirty?.();
       }
     },
-    [emitDocumentChange, nodes, onNodesChangeProp, onDirty],
+    [emitDocumentChange, nodes, onNodesChangeProp, onDirty, readOnly],
   );
 
   const handleEdgesChange: OnEdgesChange = useCallback(
     (changes) => {
+      if (readOnly) changes = changes.filter((change) => change.type === 'select');
+      if (changes.length === 0) return;
       const next = applyEdgeChanges(changes, edges) as GatewayEdge[];
       onEdgesChangeProp(next);
       if (changes.some((c) => c.type !== 'select')) {
@@ -561,11 +577,12 @@ export function GatewayCanvas({
         onDirty?.();
       }
     },
-    [edges, emitDocumentChange, onEdgesChangeProp, onDirty],
+    [edges, emitDocumentChange, onEdgesChangeProp, onDirty, readOnly],
   );
 
   const handleConnect: OnConnect = useCallback(
     (connection) => {
+      if (readOnly) return;
       const newEdge: GatewayEdge = {
         ...connection,
         id: `edge_${Date.now()}`,
@@ -578,11 +595,12 @@ export function GatewayCanvas({
       emitDocumentChange(nodesRef.current, next);
       onDirty?.();
     },
-    [edges, emitDocumentChange, onEdgesChangeProp, onDirty],
+    [edges, emitDocumentChange, onEdgesChangeProp, onDirty, readOnly],
   );
 
   const handleIsValidConnection = useCallback<IsValidConnection<GatewayEdge>>(
     (connection) =>
+      !readOnly &&
       isValidConnection(
         {
           source: connection.source,
@@ -593,22 +611,27 @@ export function GatewayCanvas({
         nodes,
         edges,
       ),
-    [nodes, edges],
+    [nodes, edges, readOnly],
   );
 
-  const handleDragOver = useCallback((event: React.DragEvent) => {
-    // During dragover, browsers restrict getData() for security.
-    // We can only check if the MIME type is present in dataTransfer.types.
-    if (!event.dataTransfer.types.includes('application/x-shenbi-palette-item')) {
-      return;
-    }
-    event.preventDefault();
-    event.dataTransfer.dropEffect = 'copy';
-  }, []);
+  const handleDragOver = useCallback(
+    (event: React.DragEvent) => {
+      if (readOnly) return;
+      // During dragover, browsers restrict getData() for security.
+      // We can only check if the MIME type is present in dataTransfer.types.
+      if (!event.dataTransfer.types.includes('application/x-shenbi-palette-item')) {
+        return;
+      }
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'copy';
+    },
+    [readOnly],
+  );
 
   const handleDrop = useCallback(
     (event: React.DragEvent) => {
       event.preventDefault();
+      if (readOnly) return;
       const payload = readPaletteDragPayload(event.dataTransfer);
       if (!payload || payload.kind !== 'gateway-node') {
         return;
@@ -648,7 +671,7 @@ export function GatewayCanvas({
       emitDocumentChange([...nodes, newNode], edgesRef.current);
       onDirty?.();
     },
-    [emitDocumentChange, nodes, onNodesChangeProp, onDirty],
+    [emitDocumentChange, nodes, onNodesChangeProp, onDirty, readOnly],
   );
 
   const defaultEdgeOptions = useMemo(
@@ -780,6 +803,7 @@ export function GatewayCanvas({
   );
   const handleAutoLayout = useCallback(
     (direction: GatewayAutoLayoutDirection) => {
+      if (readOnly) return;
       const currentNodes = nodesRef.current;
       autoLayoutLongPressTriggeredRef.current = false;
       setAutoLayoutMenuOpen(false);
@@ -831,7 +855,7 @@ export function GatewayCanvas({
       onDirty?.();
       fitLayoutNodes();
     },
-    [emitDocumentChange, onDirty, onNodesChangeProp, viewportSize],
+    [emitDocumentChange, onDirty, onNodesChangeProp, viewportSize, readOnly],
   );
 
   const clearAutoLayoutLongPressTimer = useCallback(() => {
@@ -842,13 +866,14 @@ export function GatewayCanvas({
   }, []);
 
   const openAutoLayoutDirectionMenu = useCallback(() => {
+    if (readOnly) return;
     clearAutoLayoutLongPressTimer();
     if (nodesRef.current.length === 0) {
       return;
     }
     autoLayoutLongPressTriggeredRef.current = true;
     setAutoLayoutMenuOpen(true);
-  }, [clearAutoLayoutLongPressTimer]);
+  }, [clearAutoLayoutLongPressTimer, readOnly]);
 
   const handleAutoLayoutPointerDown = useCallback(
     (event: React.PointerEvent<HTMLButtonElement>) => {
@@ -898,7 +923,7 @@ export function GatewayCanvas({
         id: 'auto-layout',
         title: '自动布局',
         icon: layoutDirection === 'horizontal' ? <ArrowRight size={14} /> : <ArrowDown size={14} />,
-        disabled: nodes.length === 0,
+        disabled: readOnly || nodes.length === 0,
         onClick: handleAutoLayoutClick,
         onContextMenu: handleAutoLayoutContextMenu,
         onPointerCancel: handleAutoLayoutPointerEnd,
@@ -944,6 +969,7 @@ export function GatewayCanvas({
       layoutDirection,
       nodes.length,
       selectedNodes,
+      readOnly,
     ],
   );
   const revealGatewayNode = useCallback(
@@ -1030,6 +1056,7 @@ export function GatewayCanvas({
   // Handle add node button click
   const handleAddNode = useCallback(
     (sourceNodeId: string, sourceHandle: string) => {
+      if (readOnly) return;
       const sourceNode = nodesRef.current.find((n) => n.id === sourceNodeId);
       if (!sourceNode || !reactFlowInstance.current) {
         return;
@@ -1059,47 +1086,52 @@ export function GatewayCanvas({
         sourceHandle,
       });
     },
-    [layoutDirection],
+    [layoutDirection, readOnly],
   );
 
-  const handleAddNodeFromEdge = useCallback((payload: TypedEdgeAddNodePayload) => {
-    const sourceNode = nodesRef.current.find((node) => node.id === payload.sourceNodeId);
-    const resolvedSourceHandle =
-      payload.sourceHandle ??
-      (sourceNode
-        ? getNodeOutputs(
-            sourceNode.data.kind,
-            sourceNode.data.config,
-            getNodeContract(sourceNode.data.kind),
-          )[0]?.id
-        : undefined);
+  const handleAddNodeFromEdge = useCallback(
+    (payload: TypedEdgeAddNodePayload) => {
+      if (readOnly) return;
+      const sourceNode = nodesRef.current.find((node) => node.id === payload.sourceNodeId);
+      const resolvedSourceHandle =
+        payload.sourceHandle ??
+        (sourceNode
+          ? getNodeOutputs(
+              sourceNode.data.kind,
+              sourceNode.data.config,
+              getNodeContract(sourceNode.data.kind),
+            )[0]?.id
+          : undefined);
 
-    if (!resolvedSourceHandle) {
-      return;
-    }
+      if (!resolvedSourceHandle) {
+        return;
+      }
 
-    // Read targetHandle from the actual edge data (edgesRef) rather than
-    // React Flow's EdgeProps, because EdgeProps.targetHandle can be null.
-    const originalEdge = edgesRef.current.find((e) => e.id === payload.edgeId);
-    const resolvedTargetHandle = originalEdge?.targetHandle ?? payload.targetHandle ?? undefined;
+      // Read targetHandle from the actual edge data (edgesRef) rather than
+      // React Flow's EdgeProps, because EdgeProps.targetHandle can be null.
+      const originalEdge = edgesRef.current.find((e) => e.id === payload.edgeId);
+      const resolvedTargetHandle = originalEdge?.targetHandle ?? payload.targetHandle ?? undefined;
 
-    setSelectorPanel({
-      visible: true,
-      position: {
-        x: payload.position.x + 24,
-        y: payload.position.y - 180,
-      },
-      sourceNodeId: payload.sourceNodeId,
-      sourceHandle: resolvedSourceHandle,
-      edgeId: payload.edgeId,
-      ...(payload.targetNodeId ? { targetNodeId: payload.targetNodeId } : {}),
-      ...(resolvedTargetHandle ? { targetHandle: resolvedTargetHandle } : {}),
-    });
-  }, []);
+      setSelectorPanel({
+        visible: true,
+        position: {
+          x: payload.position.x + 24,
+          y: payload.position.y - 180,
+        },
+        sourceNodeId: payload.sourceNodeId,
+        sourceHandle: resolvedSourceHandle,
+        edgeId: payload.edgeId,
+        ...(payload.targetNodeId ? { targetNodeId: payload.targetNodeId } : {}),
+        ...(resolvedTargetHandle ? { targetHandle: resolvedTargetHandle } : {}),
+      });
+    },
+    [readOnly],
+  );
 
   // Handle node selection from panel
   const handleSelectNodeFromPanel = useCallback(
     (kind: GatewayNodeKind) => {
+      if (readOnly) return;
       if (!selectorPanel || !reactFlowInstance.current) {
         return;
       }
@@ -1323,11 +1355,13 @@ export function GatewayCanvas({
       onNodesChangeProp,
       onEdgesChangeProp,
       onDirty,
+      readOnly,
     ],
   );
 
   const handleNodeMenuAction = useCallback(
     (nodeId: string, action: NodeMenuAction) => {
+      if (readOnly) return;
       switch (action) {
         case 'delete': {
           const nextNodes = nodesRef.current.filter((n) => n.id !== nodeId);
@@ -1377,11 +1411,12 @@ export function GatewayCanvas({
         }
       }
     },
-    [onNodesChangeProp, onEdgesChangeProp, onDirty],
+    [onNodesChangeProp, onEdgesChangeProp, onDirty, readOnly],
   );
 
   const handleUpdateNodeConfig = useCallback(
     (nodeId: string, nextConfig: Record<string, unknown>, patch?: { label?: string }) => {
+      if (readOnly) return;
       const nextNodes = nodesRef.current.map((n) => {
         if (n.id !== nodeId) return n;
         return {
@@ -1397,7 +1432,7 @@ export function GatewayCanvas({
       emitDocumentChange(nextNodes, edgesRef.current);
       onDirty?.();
     },
-    [emitDocumentChange, onNodesChangeProp, onDirty],
+    [emitDocumentChange, onNodesChangeProp, onDirty, readOnly],
   );
 
   const handleUpdateNodeConfigRef = useRef(handleUpdateNodeConfig);
@@ -1417,6 +1452,7 @@ export function GatewayCanvas({
   );
 
   React.useEffect(() => {
+    if (readOnly) return;
     setGatewayInspectorState({
       ...(documentId ? { fileId: documentId } : {}),
       documentMeta,
@@ -1432,16 +1468,19 @@ export function GatewayCanvas({
     handleInspectorUpdateNodeConfig,
     onDocumentMetaChange,
     selectedConfigNode,
+    readOnly,
   ]);
 
   React.useEffect(
     () => () => {
+      if (readOnly) return;
       clearGatewayInspectorState(documentId);
     },
-    [documentId],
+    [documentId, readOnly],
   );
 
   React.useEffect(() => {
+    if (readOnly) return;
     setGatewaySidebarState({
       ...(documentId ? { fileId: documentId } : {}),
       ...(documentName ? { documentName } : {}),
@@ -1476,25 +1515,30 @@ export function GatewayCanvas({
     pluginContext,
     queryNodeSchemas,
     selectedNodes,
+    readOnly,
   ]);
 
   React.useEffect(
     () => () => {
+      if (readOnly) return;
       clearGatewaySidebarState(documentId);
     },
-    [documentId],
+    [documentId, readOnly],
   );
 
   const canvasCallbacks = useMemo<GatewayCanvasCallbacks>(
-    () => ({
-      onAddNode: (...args) => handleAddNodeRef.current?.(...args),
-      onNodeMenuAction: (...args) => handleNodeMenuActionRef.current?.(...args),
-      onAddNodeFromEdge: (...args) => handleAddNodeFromEdgeRef.current?.(...args),
-      onUpdateConfig: (...args) => handleUpdateNodeConfigRef.current?.(...args),
-      onRunToNode: requestRunToNode,
-      layoutDirection,
-    }),
-    [layoutDirection, requestRunToNode],
+    () =>
+      readOnly
+        ? { readOnly, layoutDirection }
+        : {
+            onAddNode: (...args) => handleAddNodeRef.current?.(...args),
+            onNodeMenuAction: (...args) => handleNodeMenuActionRef.current?.(...args),
+            onAddNodeFromEdge: (...args) => handleAddNodeFromEdgeRef.current?.(...args),
+            onUpdateConfig: (...args) => handleUpdateNodeConfigRef.current?.(...args),
+            onRunToNode: requestRunToNode,
+            layoutDirection,
+          },
+    [layoutDirection, requestRunToNode, readOnly],
   );
 
   // Keep refs so context value stays stable but always calls latest handlers
@@ -1598,6 +1642,14 @@ export function GatewayCanvas({
   }, []);
 
   React.useEffect(() => {
+    const isCanvasKeyboardTarget = (target: EventTarget | null) => {
+      const element = target instanceof HTMLElement ? target : document.activeElement;
+      if (!(element instanceof HTMLElement)) return !readOnly;
+      if (readOnly) return Boolean(reactFlowWrapper.current?.contains(element));
+      // Historical canvases coexist with the working editor. Capture listeners
+      // run before their React bubble fence, so the working canvas must opt out.
+      return !element.closest('[data-definition-view]');
+    };
     const shouldHandleSpace = (target: EventTarget | null) => {
       const element = target instanceof HTMLElement ? target : document.activeElement;
       return !(
@@ -1607,6 +1659,7 @@ export function GatewayCanvas({
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (!isCanvasKeyboardTarget(event.target)) return;
       if (event.code === 'Space') {
         if (!shouldHandleSpace(event.target)) {
           return;
@@ -1627,6 +1680,10 @@ export function GatewayCanvas({
     };
 
     const handleKeyUp = (event: KeyboardEvent) => {
+      if (!isCanvasKeyboardTarget(event.target)) {
+        if (readOnly && event.code === 'Space') setIsSpacePressed(false);
+        return;
+      }
       if (event.code === 'Space') {
         if (shouldHandleSpace(event.target)) {
           event.preventDefault();
@@ -1649,7 +1706,7 @@ export function GatewayCanvas({
       window.removeEventListener('keyup', handleKeyUp, true);
       window.removeEventListener('blur', handleBlur, true);
     };
-  }, []);
+  }, [readOnly, setActiveTool]);
 
   React.useEffect(() => {
     const instance = reactFlowInstance.current;
@@ -1663,15 +1720,17 @@ export function GatewayCanvas({
       return;
     }
 
-    const nextViewport = resolveGatewayInitialViewport({
-      nodes,
-      viewportSize,
-    });
+    const nextViewport =
+      (readOnly ? initialViewport : undefined) ??
+      resolveGatewayInitialViewport({
+        nodes,
+        viewportSize,
+      });
 
     hasInitializedViewportRef.current = true;
     updateViewportState(nextViewport);
     void instance.setViewport(nextViewport, { duration: 0 });
-  }, [flowReady, nodes, updateViewportState, viewportSize]);
+  }, [flowReady, nodes, updateViewportState, viewportSize, readOnly, initialViewport]);
 
   return (
     <div
@@ -1700,7 +1759,7 @@ export function GatewayCanvas({
           }}
           actions={railActions}
         />
-        {autoLayoutMenuOpen && nodes.length > 0 ? (
+        {!readOnly && autoLayoutMenuOpen && nodes.length > 0 ? (
           <div
             ref={autoLayoutMenuRef}
             className="gateway-auto-layout-menu nopan"
@@ -1766,11 +1825,12 @@ export function GatewayCanvas({
           }}
           snapToGrid
           snapGrid={[16, 16]}
-          deleteKeyCode={['Backspace', 'Delete']}
+          deleteKeyCode={readOnly ? null : ['Backspace', 'Delete']}
           multiSelectionKeyCode="Shift"
           minZoom={0.1}
           proOptions={{ hideAttribution: true }}
-          nodesDraggable={!effectivePan}
+          nodesDraggable={!readOnly && !effectivePan}
+          nodesConnectable={!readOnly}
           onNodeClick={(_, node) => {
             setConfigPanelNodeId(resolveConfigurableNode(node as GatewayNode)?.id ?? null);
           }}
@@ -1807,7 +1867,7 @@ export function GatewayCanvas({
         </ReactFlow>
       </GatewayCanvasProvider>
 
-      {selectorPanel?.visible && (
+      {!readOnly && selectorPanel?.visible && (
         <NodeSelectorPanel
           position={selectorPanel.position}
           assetGroups={gatewayAssetGroups}
