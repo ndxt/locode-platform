@@ -1,0 +1,79 @@
+{
+  "runId": "local-20261003-143730-6fb2",
+  "batchId": "B02-T03-R8",
+  "actualAgentSessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+  "mainTargetIds": [
+    "T03"
+  ],
+  "allowedWriteTargets": [
+    "Original T03 node_validate raw string type/maxLength guard only; preserve graph routes, all other scripts, schemas and IDs",
+    "Original T03 native ledger purpose-preserving exact previous/replacement checks and current-ID fresh save/verify/checkpoint"
+  ],
+  "status": "native-terminal-unavailable-transport-aborted-UI-idle",
+  "maxCompletedModelRequests": 20,
+  "maxWallMinutes": 12,
+  "observerEarlyStopAtCompleted": 18,
+  "observerEarlyStopWallMinutes": 10,
+  "budgetIsRuntimeHardLimit": false,
+  "businessAndWorkflowRuntimeWritesAllowed": false,
+  "publicationAllowed": false,
+  "promptRef": "batch-02-t03-r8.prompt.md",
+  "promptSha256": "4ab82c0f3e95a7d53fc48b0859300f1bf43f9a157aa9852b4cba8ca950ad6517",
+  "promptChars": 2400,
+  "traceIds": [
+    "trace_af149f5a-86ed-437e-a47a-cd4830dfb08e"
+  ],
+  "sourceCommit": "a6d7166e8afcf27d5e2fb31542a654e543b7c089",
+  "sourceDigestAtRegistration": "2b32184fd1c202371707928252a5fe1bce438379ad70b19e922eca641e935ff4",
+  "registeredAt": "2026-10-03T16:27:45.192Z",
+  "interventionId": "I67",
+  "priorNativeIdleTrace": "trace_819362ad-8cf3-4b48-b458-c01a70dc0290",
+  "businessAcceptance": "unverified",
+  "requiredProofs": [
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t03-graal-guard-frontier-20261003-01/release.json",
+      "sha256": "1ec909b6816a121ffedb12802d60ddfc6e5c6de97ab2a494e74bc68497e3381d"
+    },
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t03-r8-private-prompt-review-20261004-02.json",
+      "sha256": "605a90b4f62299914f78f6bd7da792ae5d183cd96c43e9d3ed87ad0181943150"
+    },
+    {
+      "path": "D:/projects/centit/locode-platform/document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/t04-r7-native-checkpoint-terminal.json",
+      "sha256": "7de03c333ae5a41ed73ee4d082b208d717b91e8a2d1fd1cd7f792e0c5e5375b6"
+    },
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T04-R7-private-cost30-proof-20261004.json",
+      "sha256": "9c6b17e37708df665350275561ced3ba5d40476d8255ef5997f2f051f3ed40ba"
+    },
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t04-r7-persistent-ledger-1791044318549.json",
+      "sha256": "bb6e6fae5da4a4efbc869e01c31aca4072c715ed4c8dac92583718a2204550f5"
+    },
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t04-r7-independent-ledger-review-20261004-01.json",
+      "sha256": "26c5b5c03277f86e09c3774b99dc72bc2e8e1e8e1a90108bf3e82f57a7698c47"
+    }
+  ],
+  "action": "Genuine native repairs original T03 raw string/type/max contract and conservatively restores branch/rows check purposes after exact fresh source/42-check inspect; no business runtime/fake/publication/SQL/flow effects; historical guards and failed semantic frontiers retained",
+  "actualAgentRunId": "run_3f0ae62f-7c0e-432e-b617-ec9a2ee3ce6a",
+  "startedAt": "2026-10-03T16:28:04.832Z",
+  "sourceDigestAtDispatch": "2b32184fd1c202371707928252a5fe1bce438379ad70b19e922eca641e935ff4",
+  "sourceVersionRef": "source-version.json",
+  "sourceChangesFrozenBeforeDispatch": {
+    "offlineC01": "platform-c01-equivalent-date-repair.json",
+    "genericSQL": "platform-sql-query-guidance-repair-v2.json",
+    "genericSQLCommitted": true
+  },
+  "sourceOrSkillsChangesDuringNativeRunAllowed": false,
+  "endedAt": null,
+  "nativeTerminal": null,
+  "observerStopRequested": false,
+  "stopInitiator": "unknown-client-abort-not-root-stop",
+  "batchCheckpointObserved": false,
+  "terminalEvidenceRef": "t03-r8-unclosed-native-transport-and-ui-observation.json",
+  "terminalEvidenceSha256": "03a07ba35c4e36d4cf2cc47ecffdc35542cf34704c1cfe133eb022ff50b8414d",
+  "ordinaryModelTerminalOpen": 1,
+  "hostPermissionWriterOpen": 0,
+  "nextStep": "Diagnose generic UI/runtime cancellation before native repair continuation; preserve absent upper terminal/usage."
+}

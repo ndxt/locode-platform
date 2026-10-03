@@ -80,6 +80,13 @@ import {
 } from './locodeWorkspaceAdapter.js';
 import { LatestWorkspaceRefresh } from './workspaceRefresh.js';
 import {
+  LocodeRuntimeLifecycle,
+  changedLocodeRuntimeConfigurationKeys,
+  sameLocodeHostInitializationIntent,
+  type LocodeHostInitializationIntent,
+  type LocodeRuntimeDisposalOrigin,
+} from './locodeRuntimeLifecycle.js';
+import {
   createLocodeRuntimeHost,
   listRuntimeAttachmentHistory,
   runtimeAttachmentsFromFiles,
@@ -322,6 +329,8 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     Map<AgentEngineId, { configurationKey: string; host: LocodeRuntimeHost }>
   >(new Map());
   const hostInitializationGenerationRef = useRef(0);
+  const runtimeLifecycleRef = useRef(new LocodeRuntimeLifecycle());
+  const publishedHostIntentRef = useRef<LocodeHostInitializationIntent | undefined>(undefined);
   const hostCacheProjectIdRef = useRef<string | undefined>(projectId);
   const stopRequestedRef = useRef(false);
   const runActiveStartedAtRef = useRef<number | undefined>(undefined);
@@ -445,7 +454,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       const cachedHosts = [...hostCacheRef.current.values()];
       hostCacheRef.current.clear();
       for (const cached of cachedHosts) {
-        void cached.host.session.dispose().finally(() => cached.host.dispose());
+        void disposeRuntimeHost(cached.host, 'panel-unmount').catch(reportRuntimeCleanupError);
       }
     },
     [],
@@ -457,7 +466,9 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       const staleHosts = [...hostCacheRef.current.values()];
       hostCacheRef.current.clear();
       for (const cached of staleHosts) {
-        void cached.host.session.dispose().finally(() => cached.host.dispose());
+        void disposeRuntimeHost(cached.host, 'runtime-invalidated').catch(
+          reportRuntimeCleanupError,
+        );
       }
       setHost(undefined);
       setAppliedRuntimeConfig((current) => (current ? { ...current } : current));
@@ -488,7 +499,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       const staleHosts = [...hostCacheRef.current.values()];
       hostCacheRef.current.clear();
       for (const cached of staleHosts) {
-        void cached.host.session.dispose().finally(() => cached.host.dispose());
+        void disposeRuntimeHost(cached.host, 'project-change').catch(reportRuntimeCleanupError);
       }
       hostCacheProjectIdRef.current = projectId;
     }
@@ -521,7 +532,11 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       onDidChange: handleWorkspaceDidChange,
     });
     setWorkspaceState({ projectId, vfs: options.vfs, adapter });
-    return () => adapter.dispose();
+    return () => {
+      void runtimeLifecycleRef.current
+        .consumerSettledForWorkspace(adapter)
+        .then(() => adapter.dispose());
+    };
   }, [handleWorkspaceDidChange, options.vfs, projectId]);
   const workspace =
     workspaceState && workspaceState.projectId === projectId && workspaceState.vfs === options.vfs
@@ -793,6 +808,8 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   ]);
 
   useEffect(() => {
+    // Keep the latest effect inputs pending until the entire UI consumer finally ends.
+    if (runtimeLifecycleRef.current.isActiveForProject(projectId)) return;
     if (
       !projectId ||
       !workspaceReady ||
@@ -813,12 +830,6 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       modelOptions,
       appliedRuntimeConfig.modelSelection,
     );
-    setHostStatus('loading');
-    setHost(undefined);
-    clearPendingPermissions();
-    setSubagentThread(undefined);
-    setRunning(false);
-    clearRunTimer();
     const context = runtimeContextOptions(modelOptions, appliedRuntimeConfig.modelSelection);
     const apiFormat = modelOptions.providers.find(
       (provider) => provider.provider === appliedRuntimeConfig.modelSelection.provider,
@@ -829,6 +840,21 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       context,
       apiFormat,
     );
+    const intent = { configurationKey, workspace, sessionTarget };
+    const currentHost = hostRef.current;
+    const currentCached = hostCacheRef.current.get(appliedRuntimeConfig.engineId);
+    if (
+      currentHost &&
+      currentCached?.host === currentHost &&
+      sameLocodeHostInitializationIntent(publishedHostIntentRef.current, intent)
+    )
+      return;
+    setHostStatus('loading');
+    setHost(undefined);
+    clearPendingPermissions();
+    setSubagentThread(undefined);
+    const isCurrentInitialization = () =>
+      !disposed && initializationGeneration === hostInitializationGenerationRef.current;
     const createHost = () =>
       createLocodeRuntimeHost({
         engineId: appliedRuntimeConfig.engineId,
@@ -971,14 +997,31 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         runtimeIdentity: createLocodeRuntimeIdentity(),
       });
     void (async () => {
-      const previousHost = hostRef.current;
+      await runtimeLifecycleRef.current.waitForCleanup();
+      if (!isCurrentInitialization()) return;
+      const previousHost = currentHost;
       if (previousHost) {
-        await previousHost.session.dispose();
+        traceRuntimeDisposal(
+          previousHost,
+          previousHost.workspace !== workspace
+            ? 'workspace-change'
+            : currentCached?.configurationKey !== configurationKey
+              ? 'configuration-change'
+              : 'session-selection',
+          currentCached
+            ? changedLocodeRuntimeConfigurationKeys(
+                currentCached.configurationKey,
+                configurationKey,
+              )
+            : [],
+        );
+        await runtimeLifecycleRef.current.retireSession(previousHost);
+        if (!isCurrentInitialization()) return;
       }
       const cached = hostCacheRef.current.get(appliedRuntimeConfig.engineId);
       let nextHost: LocodeRuntimeHost;
       let createdRuntime = false;
-      if (cached?.configurationKey === configurationKey) {
+      if (cached?.configurationKey === configurationKey && cached.host.workspace === workspace) {
         const nextSession = await cached.host.createSession({
           sessionId: sessionTarget.sessionId,
           resume:
@@ -990,16 +1033,19 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       } else {
         if (cached) {
           hostCacheRef.current.delete(appliedRuntimeConfig.engineId);
-          await cached.host.session.dispose();
-          await cached.host.dispose();
+          await disposeRuntimeHost(
+            cached.host,
+            cached.host.workspace !== workspace ? 'workspace-change' : 'configuration-change',
+          );
+          if (!isCurrentInitialization()) return;
         }
         nextHost = await createHost();
         createdRuntime = true;
       }
-      if (disposed || initializationGeneration !== hostInitializationGenerationRef.current) {
+      if (!isCurrentInitialization()) {
         await nextHost.session.dispose();
         if (createdRuntime) {
-          await nextHost.dispose();
+          await disposeRuntimeHost(nextHost, 'stale-initialization');
         }
         return;
       }
@@ -1007,15 +1053,17 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         configurationKey,
         host: nextHost,
       });
+      publishedHostIntentRef.current = intent;
       setHost(nextHost);
       setHostStatus('ready');
       await Promise.all([
         refreshWorkspaceFiles(nextHost),
-        refreshAttachmentHistory(nextHost),
-        refreshSessions(nextHost),
-        restoreConversation(nextHost),
-        refreshAgentDebug(nextHost),
+        refreshAttachmentHistory(nextHost, isCurrentInitialization),
+        refreshSessions(nextHost, isCurrentInitialization),
+        restoreConversation(nextHost, isCurrentInitialization),
+        refreshAgentDebug(nextHost, undefined, undefined, isCurrentInitialization),
       ]);
+      if (!isCurrentInitialization()) return;
       void autoHydrateDefaultDatabaseContext(nextHost, projectId);
     })().catch((error) => {
       if (!disposed) {
@@ -1037,6 +1085,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     projectId,
     runSavedTestCasesThroughTestCenter,
     runtimePreferencesReady,
+    running,
     sessionTarget,
     workspace,
     workspaceReady,
@@ -1418,14 +1467,16 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     streamingDocumentsRef.current.clear();
   }
 
-  async function refreshAttachmentHistory(nextHost = hostRef.current) {
+  async function refreshAttachmentHistory(nextHost = hostRef.current, canApply = () => true) {
     if (!nextHost) return;
-    setAttachmentHistory(await listRuntimeAttachmentHistory(nextHost));
+    const history = await listRuntimeAttachmentHistory(nextHost);
+    if (canApply()) setAttachmentHistory(history);
   }
 
-  async function refreshSessions(nextHost = hostRef.current) {
+  async function refreshSessions(nextHost = hostRef.current, canApply = () => true) {
     if (!nextHost) return;
     const records = await nextHost.db.sessions.toArray();
+    if (!canApply()) return;
     setSessions(
       records
         .filter(
@@ -1551,24 +1602,29 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     nextHost = hostRef.current,
     requestedTraceId?: string,
     requestedRunId?: string,
+    canApply = () => true,
   ): Promise<void> {
     if (!nextHost) return;
     setAgentDebugLoading(true);
     try {
       await nextHost.traceRecorder.flush();
+      if (!canApply()) return;
       const records = await nextHost.traceRecorder.listRuns({
         projectId: nextHost.projectId,
         limit: 200,
         newestFirst: true,
       });
+      if (!canApply()) return;
       const requestRecords = await nextHost.db.aiRequestLogs
         .where('projectId')
         .equals(nextHost.projectId)
         .toArray();
+      if (!canApply()) return;
       const subagentRecords = await nextHost.subagentStore.list({
         projectId: nextHost.projectId,
         limit: 500,
       });
+      if (!canApply()) return;
       const subagentsByRunId = new Map(subagentRecords.map((record) => [record.runId, record]));
       const requestSummaries = aggregateTraceRequestRecords(requestRecords);
       const runs = records.map((record) =>
@@ -1617,6 +1673,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
           nextHost.db.agentTraceEvents.where('traceId').equals(traceId).count(),
         ]);
       }
+      if (!canApply()) return;
       setAgentDebugRuns(runs);
       setAgentDebugSelectedTraceId(traceId);
       setAgentDebugSelectedRunId(selectedRun?.runId);
@@ -1643,14 +1700,15 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
           : undefined,
       );
     } catch (error) {
-      setAgentDebugWarning(`Trace 读取失败：${errorToMessage(error)}`);
+      if (canApply()) setAgentDebugWarning(`Trace 读取失败：${errorToMessage(error)}`);
     } finally {
-      setAgentDebugLoading(false);
+      if (canApply()) setAgentDebugLoading(false);
     }
   }
 
-  async function restoreConversation(nextHost: LocodeRuntimeHost) {
+  async function restoreConversation(nextHost: LocodeRuntimeHost, canApply = () => true) {
     const messages = await nextHost.session.getMessages();
+    if (!canApply()) return;
     setTimelineItems(transcriptToTimelineItems(messages));
     setRawEvents([]);
     clearPendingPermissions();
@@ -2245,12 +2303,57 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     await submitToRuntime('继续', { autoTitle: false, attachments: [] });
   }
 
+  function reportRuntimeCleanupError(error: unknown): void {
+    console.error('[locode-agent] runtime cleanup failed', error);
+  }
+
+  function traceRuntimeDisposal(
+    nextHost: LocodeRuntimeHost,
+    origin: LocodeRuntimeDisposalOrigin,
+    changedKeys: string[] = [],
+  ): void {
+    const context = activeTraceContextRef.current;
+    if (!context || context.hostInstanceId !== nextHost.runtimeIdentity.hostInstanceId) return;
+    emitAgentTrace(nextHost.traceRecorder, {
+      source: 'locode.bridge',
+      level: 'info',
+      category: 'run',
+      name: 'locode.runtime.disposing',
+      context,
+      data: { origin, changedKeys, hostInstanceId: nextHost.runtimeIdentity.hostInstanceId },
+    });
+  }
+
+  function disposeRuntimeHost(nextHost: LocodeRuntimeHost, origin: LocodeRuntimeDisposalOrigin) {
+    return runtimeLifecycleRef.current.disposeHost(nextHost, () =>
+      traceRuntimeDisposal(nextHost, origin),
+    );
+  }
+
   async function submitToRuntime(
     text: string,
     options: { autoTitle: boolean; attachments?: RuntimeAttachment[] },
   ) {
     const nextHost = hostRef.current;
     if (!nextHost || running) return;
+    const finishConsumer = runtimeLifecycleRef.current.beginConsumer(nextHost);
+    if (!finishConsumer) return;
+    setRunning(true);
+    try {
+      await consumeRuntimeSubmission(nextHost, text, options);
+    } finally {
+      finishConsumer();
+      setRunning(false);
+      clearRunTimer();
+      stopRequestedRef.current = false;
+    }
+  }
+
+  async function consumeRuntimeSubmission(
+    nextHost: LocodeRuntimeHost,
+    text: string,
+    options: { autoTitle: boolean; attachments?: RuntimeAttachment[] },
+  ) {
     const structuredTask = composeTaskRef.current;
     if (structuredTask) lastStructuredTaskRef.current = structuredTask;
     composeTaskRef.current = undefined;
@@ -2279,7 +2382,6 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     setTimelineItems((current) =>
       appendUserTimelineItem(current, text, inputAttachments, messageCreatedAt),
     );
-    setRunning(true);
     startRunTimer();
     stopRequestedRef.current = false;
     const trace = createAgentTraceContext({
@@ -2422,9 +2524,6 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         addRuntimeError('Run failed', error);
       }
     } finally {
-      setRunning(false);
-      clearRunTimer();
-      stopRequestedRef.current = false;
       await resetStreamingDocuments();
       await refreshAttachmentHistory(nextHost);
       await refreshSessions(nextHost);
@@ -2825,6 +2924,17 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     const nextHost = hostRef.current;
     if (!nextHost || !running) return;
     stopRequestedRef.current = true;
+    const context = activeTraceContextRef.current;
+    if (context && context.hostInstanceId === nextHost.runtimeIdentity.hostInstanceId) {
+      emitAgentTrace(nextHost.traceRecorder, {
+        source: 'locode.bridge',
+        level: 'info',
+        category: 'run',
+        name: 'locode.run.stop.requested',
+        context,
+        data: { origin: 'user-stop' },
+      });
+    }
     nextHost.session.interrupt('Stopped by user.');
   }
 

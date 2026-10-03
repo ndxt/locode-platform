@@ -46,6 +46,11 @@ export class ClaudeCodeRuntime implements ClaudeCodeAgentRuntime {
   };
   private readonly adapters: RuntimeAdapters;
   private readonly sessions = new Map<string, ClaudeCodeSession>();
+  private readonly ownedSessions = new Set<ClaudeCodeSession>();
+  private readonly pendingCreations = new Set<Promise<ClaudeCodeAgentSession>>();
+  private readonly sessionCreationTails = new Map<string, Promise<void>>();
+  private disposed = false;
+  private disposePromise?: Promise<void>;
   private readonly defaultMaxTurns: number;
   private readonly includePartialMessages: boolean;
   private readonly defaultModel?: string;
@@ -86,8 +91,55 @@ export class ClaudeCodeRuntime implements ClaudeCodeAgentRuntime {
     this.toolRegistry = options.toolRegistry ?? { createTools: createToolPool };
   }
 
-  async createSession(options: CreateSessionOptions): Promise<ClaudeCodeAgentSession> {
+  createSession(options: CreateSessionOptions): Promise<ClaudeCodeAgentSession> {
+    if (this.disposed) return Promise.reject(new Error('Runtime has been disposed.'));
+    const creation = this.allocateSession(options);
+    this.pendingCreations.add(creation);
+    void creation.then(
+      () => this.pendingCreations.delete(creation),
+      () => this.pendingCreations.delete(creation),
+    );
+    return creation;
+  }
+
+  private async allocateSession(options: CreateSessionOptions): Promise<ClaudeCodeAgentSession> {
     let sessionId = options.sessionId;
+    const currentDirectory = options.currentDirectory ?? options.cwd;
+    if (options.resume && !sessionId) {
+      sessionId = (await this.adapters.storage?.getLatestSession?.({ cwd: currentDirectory }))
+        ?.sessionId;
+    }
+    sessionId ??= `session_${randomUUID()}`;
+    const id = sessionId;
+    const previousCreation = this.sessionCreationTails.get(id) ?? Promise.resolve();
+    const creation = previousCreation.then(async () => {
+      this.assertActive();
+      const previous = this.sessions.get(id);
+      if (previous) {
+        await previous.dispose();
+        this.ownedSessions.delete(previous);
+        if (this.sessions.get(id) === previous) this.sessions.delete(id);
+      }
+      this.assertActive();
+      return this.buildSession({ ...options, sessionId: id });
+    });
+    // A rejected allocation must release its identity queue without hiding the
+    // rejection from its caller or blocking a subsequent same-identity request.
+    const tail = creation.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.sessionCreationTails.set(id, tail);
+    void tail.then(() => {
+      if (this.sessionCreationTails.get(id) === tail) this.sessionCreationTails.delete(id);
+    });
+    return creation;
+  }
+
+  private async buildSession(
+    options: CreateSessionOptions & { sessionId: string },
+  ): Promise<ClaudeCodeAgentSession> {
+    const { sessionId } = options;
     const currentDirectory = options.currentDirectory ?? options.cwd;
     const permissionMode = options.permissionMode ?? this.defaultPermissionMode;
     const agents =
@@ -100,16 +152,11 @@ export class ClaudeCodeRuntime implements ClaudeCodeAgentRuntime {
       | undefined;
 
     if (options.resume && this.adapters.storage) {
-      if (!sessionId) {
-        sessionId = (await this.adapters.storage.getLatestSession?.({ cwd: currentDirectory }))
-          ?.sessionId;
-      }
-      if (sessionId) {
-        initialMessages = await this.adapters.storage.readTranscript(sessionId);
-      }
+      // The previous owner has finished its transcript and trace flush before
+      // a resumed replacement reads any persisted state for this identity.
+      initialMessages = await this.adapters.storage.readTranscript(sessionId);
     }
 
-    sessionId ??= `session_${randomUUID()}`;
     const planMode = await resolvePlanModeOptions({
       currentDirectory,
       workspace: this.adapters.workspace,
@@ -191,6 +238,12 @@ export class ClaudeCodeRuntime implements ClaudeCodeAgentRuntime {
       includePartialMessages: this.includePartialMessages,
       initialMessages,
     });
+    this.ownedSessions.add(session);
+    if (this.disposed) {
+      await session.dispose();
+      this.ownedSessions.delete(session);
+      throw new Error('Runtime has been disposed.');
+    }
     this.sessions.set(sessionId, session);
     return session;
   }
@@ -237,11 +290,30 @@ export class ClaudeCodeRuntime implements ClaudeCodeAgentRuntime {
       : new Error(`No pending permission request: ${requestId}`);
   }
 
-  async dispose(): Promise<void> {
-    for (const session of this.sessions.values()) {
-      await session.dispose();
-    }
-    this.sessions.clear();
+  dispose(): Promise<void> {
+    if (this.disposePromise) return this.disposePromise;
+    this.disposed = true;
+    this.disposePromise = Promise.resolve().then(async () => {
+      // No new allocation can enter after disposed is set. Await all admitted
+      // builders before closing the sessions or their host's trace recorder.
+      await Promise.allSettled([...this.pendingCreations]);
+      const owned = [...this.ownedSessions];
+      const results = await Promise.allSettled(owned.map((session) => session.dispose()));
+      for (let index = 0; index < results.length; index++) {
+        if (results[index].status === 'fulfilled') {
+          const session = owned[index];
+          this.ownedSessions.delete(session);
+          if (this.sessions.get(session.id) === session) this.sessions.delete(session.id);
+        }
+      }
+      const failed = results.find((result) => result.status === 'rejected');
+      if (failed?.status === 'rejected') throw failed.reason;
+    });
+    return this.disposePromise;
+  }
+
+  private assertActive(): void {
+    if (this.disposed) throw new Error('Runtime has been disposed.');
   }
 
   private async loadAgents(cwd: string): Promise<AgentDefinition[]> {

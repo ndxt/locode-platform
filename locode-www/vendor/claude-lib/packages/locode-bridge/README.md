@@ -1,5 +1,11 @@
 # Locode Agent 宿主边界
 
+同项目运行中的宿主初始化延期到界面消费链的完整 finally 结束，再应用最新配置；
+相同配置、工作区和会话选择不会因 running 状态变化而重建。项目切换、运行时失效
+和面板卸载仍会取消旧运行，但先等待会话、运行时及界面消费清理，再关闭 Trace
+和数据库。旧工作区适配器同样等待正在使用它的消费链结束。初始化在每次异步等待
+后复核代次；取消诊断只记录有限原因和变更键名，不记录配置值或提示正文。
+
 `LocodeWorkspaceAdapter` 将当前项目 VFS 映射到 `/workspace`。普通 Write/Edit
 通过 `onDidChange` 刷新本地文件树；后台工具提交后通过现有
 `LocodeRuntimeHostOptions.refreshWorkspace` 等待 `workspace.refreshAfterRemoteWrite()`。

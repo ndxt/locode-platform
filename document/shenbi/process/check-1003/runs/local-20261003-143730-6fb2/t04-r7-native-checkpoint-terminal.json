@@ -1,0 +1,192 @@
+{
+  "kind": "t04_r7_actual_native_checkpoint_terminal",
+  "runId": "local-20261003-143730-6fb2",
+  "batchId": "B03-T04-R7",
+  "recordedAt": "2026-10-03T16:20:33.967Z",
+  "traceId": "trace_819362ad-8cf3-4b48-b458-c01a70dc0290",
+  "nativeRunId": "run_33c91d82-a9a2-4160-ae27-93190507717b",
+  "startedAt": "2026-10-03T16:12:55.921Z",
+  "endedAt": "2026-10-03T16:16:50.545Z",
+  "nativeTerminal": {
+    "name": "agent.run.completed",
+    "at": "2026-10-03T16:16:50.545Z",
+    "source": "core.runtime",
+    "sourceSequence": 150,
+    "stopReason": "batch_checkpoint"
+  },
+  "sourceMetadata": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T04-R7-native-metadata-20261004.jsonl",
+    "sha256": "0137fa0d9cab28c87904da722ff3130d852c55ac99b48ca67ed681f15d32c08f",
+    "bytes": 509603,
+    "rows": 399
+  },
+  "modelRequests": {
+    "started": 13,
+    "completed": 13,
+    "failed": 0,
+    "open": 0,
+    "conflictingTerminal": 0,
+    "terminalWithoutStarted": 0,
+    "repeatedStateEvents": 0,
+    "completionUsageConflicts": 0,
+    "missingIdentityEvents": {
+      "started": 0,
+      "completed": 0,
+      "failed": 0
+    },
+    "completedEventsWithoutUsage": 0
+  },
+  "hostTools": {
+    "executionAttempts": 13,
+    "terminalExecutedTrue": 13,
+    "terminalExecutedFalse": 0,
+    "rejectedOrDeferred": 0,
+    "deferred": 0,
+    "unavailable": 0,
+    "succeeded": 13,
+    "failed": 0,
+    "open": 0,
+    "terminalExecutionUnknown": 0,
+    "terminalWithoutAttempt": 0,
+    "repeatedStateEvents": 0,
+    "requestCountsFrom": "agent.turn.completed.data.toolCallCount",
+    "observedRequestedToolCalls": 12,
+    "coveredRequestTurns": 12,
+    "missingRequestTurns": 1,
+    "requestTurnsWithoutStarted": 0,
+    "requestEventsWithoutTurnId": 0,
+    "executionEventsWithoutToolUseId": 0,
+    "permissionDenied": 0,
+    "backendRoundTrips": null
+  },
+  "permissions": {
+    "requestedEvents": 1,
+    "resolvedEvents": 1,
+    "identifiedRequests": 1,
+    "identifiedResolutions": 1,
+    "matchedRequestResolutionPairs": 1,
+    "outstandingIdentifiedRequests": 0,
+    "resolutionsWithoutRequest": 0,
+    "plaintextDecisionValues": 0,
+    "redactedOrMissingDecisionValues": 1,
+    "metadataAllowCount": null,
+    "metadataDenyCount": null,
+    "metadataAlwaysGrantCount": null,
+    "decisionCoverage": "Native toolUseId pairs; opaque behavior is not decoded into allow/always/manual or extra human intervention."
+  },
+  "writers": {
+    "acquiredEvents": 0,
+    "releasedEvents": 0,
+    "identifiedAcquisitions": 0,
+    "identifiedReleases": 0,
+    "open": 0,
+    "releaseWithoutAcquisition": 0
+  },
+  "toolNames": {
+    "ToolSearch": {
+      "started": 1,
+      "completed": 1,
+      "failed": 0,
+      "executedTrue": 1,
+      "executedFalse": 0,
+      "isErrorTrue": 0
+    },
+    "TodoWrite": {
+      "started": 3,
+      "completed": 3,
+      "failed": 0,
+      "executedTrue": 3,
+      "executedFalse": 0,
+      "isErrorTrue": 0
+    },
+    "mcp__locode_artifact__validate": {
+      "started": 2,
+      "completed": 2,
+      "failed": 0,
+      "executedTrue": 2,
+      "executedFalse": 0,
+      "isErrorTrue": 0
+    },
+    "Skill": {
+      "started": 2,
+      "completed": 2,
+      "failed": 0,
+      "executedTrue": 2,
+      "executedFalse": 0,
+      "isErrorTrue": 0
+    },
+    "mcp__locode_test__validate_api_static": {
+      "started": 1,
+      "completed": 1,
+      "failed": 0,
+      "executedTrue": 1,
+      "executedFalse": 0,
+      "isErrorTrue": 0
+    },
+    "mcp__locode_artifact__diff": {
+      "started": 1,
+      "completed": 1,
+      "failed": 0,
+      "executedTrue": 1,
+      "executedFalse": 0,
+      "isErrorTrue": 0
+    },
+    "mcp__locode_artifact__stage": {
+      "started": 1,
+      "completed": 1,
+      "failed": 0,
+      "executedTrue": 1,
+      "executedFalse": 0,
+      "isErrorTrue": 0
+    },
+    "mcp__locode_artifact__commit": {
+      "started": 1,
+      "completed": 1,
+      "failed": 0,
+      "executedTrue": 1,
+      "executedFalse": 0,
+      "isErrorTrue": 0
+    },
+    "mcp__locode_file__read": {
+      "started": 1,
+      "completed": 1,
+      "failed": 0,
+      "executedTrue": 1,
+      "executedFalse": 0,
+      "isErrorTrue": 0
+    }
+  },
+  "checkpoint": {
+    "reason": "T04收束：rev93新鲜提交回读一致；validate/static通过；账本修订1条过时指针至source itemName并追加3条id/source守卫，原生checksPassed=true，共26检查。SQL/业务HTTP筛选仍unverified。",
+    "requestedAt": 1791044210447
+  },
+  "observerStopRequested": false,
+  "stopInitiator": "native-batch-checkpoint",
+  "requestBudgetResult": "passed",
+  "wallBudgetResult": "passed",
+  "maxCompletedModelRequests": 14,
+  "maxWallMinutes": 8,
+  "commit": {
+    "stageId": "locode-stage-muslgjcg-8cf98be1d40ea8",
+    "status": "completed",
+    "replayed": false,
+    "revision": "93",
+    "published": false
+  },
+  "nativeToolResponses": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t04-r7-native-tool-responses-1791044256822.json",
+    "sha256": "c55ea63ec13a515d31100b3194715418aad450fd6e4606c9062a93a87ab87131"
+  },
+  "semanticValidationFailures": [
+    {
+      "toolCallId": "call_dc3e996030ab435fb2ef4dfb",
+      "code": "LOCODE_SKILL_REQUIRED",
+      "result": "failed",
+      "recovery": "Agent loaded actual locode/locode-api Skill then same target validate ok:true; failure retained independently of successful host terminal"
+    }
+  ],
+  "independentSavedSourceReadback": "unverified",
+  "independentLedgerReview": "unverified",
+  "businessRuntime": "unverified",
+  "historicalR6TerminalStillUnavailable": true
+}

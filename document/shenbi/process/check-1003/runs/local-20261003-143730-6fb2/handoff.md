@@ -1,5 +1,31 @@
 # 当前接续点（2026-10-04，本机验收未完成）
 
+I68 通用会话归属与 UI consumer/host 关闭修复已完成：七源码/独立审阅、core10/UI8隔离测试、fresh Max14/Pi14恢复28例、完整重建/冻结依赖恢复、16项 readiness 和原tab5实际加载三源码通过。final review generic-session-ownership-repair-final-review.json SHA 8668621699dff92643c944021fbeb0b080203a354da0b0ef85f462d0f8229867；当前38源 digest 7e5d8398f23fd2db00e8475770b49bacc539967f57183dddf34df89bd552aec6。原SID已恢复且idle；加载观察不是mounted React live recovery或真实provider恢复证明。新I68源码仍未提交推送，保留原HEAD a6d7166e8afcf27d5e2fb31542a654e543b7c089 的历史publication，root完成精确扫描/提交/推送后另登记。
+
+历史R8实际取消发起人仍未知，上层model/run终态和usage保持unavailable；旧R6/model open和R4/host orphan不关闭，不补历史。cost31 SHA e84d0d47c4799fa9723f98056486b517ba898647e2e68c9ddb864678db5ebc89 保持冻结67干预，当前登记68含I68在快照外；完整任务成本/节省仍未知。固定15目标/12需求/41子项，当前业务验收结果全部保持原状。root确认新source publication与新批次恢复门后再派发，禁止盲重放原request或旧stage。
+
+以下原历史接续记录完整保留。
+
+# 当前接续点（2026-10-04，本机验收未完成）
+
+I68 通用会话归属与 UI 取消来源修复进行中，registration SHA a89318844b5c0c07fcd5dae17f8b8318cf2e01d026171cebce6336ea08ec559f。隔离实际 core/proxy fixture 复现同 SID createSession 覆盖 Map 后旧活动 session 脱离 Runtime.dispose 归属；若宿主先关闭 trace，可复现 lower abort/upper terminal 缺失，但仍未证明是实际 R8 发起原因。当前无新 native 派发。core ownership 与 Panel 初始化/consumer/host 关闭顺序按窄范围修复和定向测试；之后完整重建/依赖恢复/登录代理与实际源加载确认，再精确提交推送和注册新 T03 批次。历史 R8/成本31不可用记录保留，不补造终态。
+
+用户要求先提交并推送相关变更已执行：原 origin/master 为 a6d7166e8afcf27d5e2fb31542a654e543b7c089；10相关源码/测试/README加32当前run证据严格扫描并提交，原两个无关task-histories未读正文/未stage。未pull/切分支。I65“不指定”名称和页面参数说明已源码/typecheck/格式/真实UI通过，NO与空请选择页面区分；真实待办路由仍未验。I64 source/41定向测试/28隔离恢复例/重建/安装/13readiness已通过，32源digest仍2b32184fd1c202371707928252a5fe1bce438379ad70b19e922eca641e935ff4。全部HTTP/browser使用localhost。
+
+T04 R7/I66真实trace819362ad-8cf3-4b48-b458-c01a70dc0290正常batch_checkpoint终止（16:12:55.921Z→16:16:50.545Z，13普通完成、13host成功/0在途，无root Stop）。新fresh stage locode-stage-muslgjcg-8cf98be1d40ea8首次commit，同原42ea534dc7d8c9fd44225a1817e0dd47 revision93/project105/gen0/未发布。独立8GET均成功、五层双稳定；22保留+1指针修订+3新增=26、四flags绿、history5/expected不变；covered0/unresolved12。public b03-t04-r7-independent-review.json SHA c152be81419ef404dfd343e5643cd36326ac4cca0316807543e1710c6e61ea28。初次SKILL_REQUIRED语义失败保留，后加载Skills恢复。strictwholegraph失败保留：说明变name、6缺坐标→0；当前pureconverter能精确重现整个后台图，不证明排他payload原因/毁坏原良好布局/UI通过。6callParams/5edges/6src完全同R6仅source对应通过；旧4输入/8pure历史通过保留，当前新JAR缺旧perclassprovenance，runtime继承未验。不要重8凑结果。
+
+T03 R8/I67同原SID真实trace_af149f5a-86ed-437e-a47a-cd4830dfb08e/run_3f0ae62f-7c0e-432e-b617-ec9a2ee3ce6a于16:28:04.832Z启动，第一请求16:28:17.173Z client_abort，scheduler16:28:17.174Z释放。没有host/权限/writer或业务写；缺上层model/run终态及usage，ordinary1started/0complete/0fail/open1必须保留，root无Stop/reload/switch。UI已idle，debug历史running不是lower在途。public t03-r8-unclosed-native-transport-and-ui-observation.json SHA03a07ba35c4e36d4cf2cc47ecffdc35542cf34704c1cfe133eb022ff50b8414d；完整25row/33078byte metadata持久T03-R8-native-metadata-20261004.jsonl SHAbe6f3d32f0ec74dcbb93bcfb81c57be1bacb3dc34029bc01a65efb6ada8080e2。实际loaded5script sourceMap与当前源严格一致（private r8-loaded-lifecycle-source-comparison-20261004-01.json SHA4ee903c17cdf18b466d621210541aa0fc5ee97345d939485d8f943dc8035fa6a）；R7新host与R8同host，不把此观察直接归因旧bundle/I64无效/用户Stop。当前暂停新业务dispatch，继续有界通用UI取消/consumer/host lifecycle隔离诊断；不得盲重试或补历史terminal。临时Debugger/Log已disable，调试视图已关闭。
+
+cost31已登记SHAe84d0d47c4799fa9723f98056486b517ba898647e2e68c9ddb864678db5ebc89：31trace/28真实终态/3上层不可用，ordinary499started/477completed/20failed/open2，host469attempt/468executed/438success/30fail/open1，input15326823/output249486/cacheRead46024192，39compaction usage未知，cachecreation/write/null及全任务金额/时间/节省未知。旧30逐值不变/正文零读；67干预=60Codex7human，I68已登记但在该成本快照之外；旧R6/openhost orphan也保留，快照不可相加。
+
+修复/必要部署通过后先同SID恢复T03：原db031ed8887b4fbe08b7d6b6d2611739 rev66未改，node_validate raw字符串type/max128/1024（Unicodecodepoints、非trimlength）问题仍失败；历史82pure不重计，新fresh affected frontier需稳定save后独立验证。实际原42检查/7历史修订；branch-purpose三条先移到create/update再canonical去重1，随后rows保守覆盖四路线并12id/source/targetguards，条件55由实际inspect决定，不镜像expected/删purpose/硬凑count。R8实际prompt SHA4ab82c0f3e95a7d53fc48b0859300f1bf43f9a157aa9852b4cba8ca950ad6517、v02private审阅SHA605a90b4f62299914f78f6bd7da792ae5d183cd96c43e9d3ed87ad0181943150；新恢复另register实际批次/预算，不重放原request。
+
+随后T10 fresh完整图/引用/全部含archived实例/候选碰撞/回收权限/无在途门，固定已分配44490d9c741ab45b046911（不再生成），原占位TBD-ALLOCATED-ON-FIRST-SAVE只能原生可恢复Delete→独立tombstone/recycle/fullgraph保留确认→同路径新Write/layout/validate/freshstage/首次commit/readback，禁止purge。T06–T09/T07/T11–T15、7API/4page发布和C01–C05真实完整验收仍未完成。T10交互页面可NO“不指定”，最终真实todo类别/参数逻辑确认后才首次2A页面submit与B真实UIagree/reject；未知POST只回读原行/instance/node/receipt，不重复提交/新增第三个实例。固定15目标/12R/41子项/20原生例/11fields不变，globalComplete观察null/derivedfalse。
+
+以下完整保留历史接续记录，与上述当前登记冲突时以新鲜证据为准。
+
+# 当前接续点（2026-10-04，本机验收未完成）
+
 I64 通用生命周期修复已经 source/独立审阅/41定向测试/28隔离恢复例通过，后台重建与前端冻结依赖恢复成功，13登录/模型/代理/模块检查通过。新鲜证据 generic-native-lifecycle-repair-final-review.json；源码与新运行包在 source-version.json（32源码，digest 2b32184fd1c202371707928252a5fe1bce438379ad70b19e922eca641e935ff4）。当前原 tab5/localhost 已安全重载原 SID，临时 tab6 已清理。真实旧R6 trace/最后usage仍 unavailable；修复不补历史终态。
 
 I65 用户明确“无操作”应名为“不指定”：交互节点页面仅作为参数传给待办，最终打开页面由待办类别或自身逻辑确定。三源码已改、typecheck/格式通过，实际 UI 已观察并持久截图，workflow-interactive-page-label-ui-review.json；NO 表示不指定，空串请选择页面仍不同。未改路由或发布校验，也未编辑业务流程。不得把 NO 当业务能力通过；真实待办页面与业务参数仍待验。冻结需求与完整分母不变。

@@ -1,0 +1,123 @@
+{
+  "kind": "native_terminal_unavailable_after_transport_abort",
+  "runId": "local-20261003-143730-6fb2",
+  "batchId": "B02-T03-R8",
+  "recordedAt": "2026-10-03T16:36:48.370Z",
+  "traceId": "trace_af149f5a-86ed-437e-a47a-cd4830dfb08e",
+  "nativeRunId": "run_3f0ae62f-7c0e-432e-b617-ec9a2ee3ce6a",
+  "startedAt": "2026-10-03T16:28:04.832Z",
+  "endedAt": null,
+  "nativeTerminal": null,
+  "result": "unavailable",
+  "sourceMetadata": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T03-R8-native-metadata-20261004.jsonl",
+    "sha256": "be6f3d32f0ec74dcbb93bcfb81c57be1bacb3dc34029bc01a65efb6ada8080e2",
+    "bytes": 33078,
+    "rows": 25,
+    "lastEventAt": "2026-10-03T16:28:17.174Z"
+  },
+  "modelRequests": {
+    "started": 1,
+    "completed": 0,
+    "failed": 0,
+    "open": 1,
+    "conflictingTerminal": 0,
+    "terminalWithoutStarted": 0,
+    "repeatedStateEvents": 0,
+    "completionUsageConflicts": 0,
+    "missingIdentityEvents": {
+      "started": 0,
+      "completed": 0,
+      "failed": 0
+    },
+    "completedEventsWithoutUsage": 0
+  },
+  "hostTools": {
+    "executionAttempts": 0,
+    "terminalExecutedTrue": 0,
+    "terminalExecutedFalse": 0,
+    "rejectedOrDeferred": 0,
+    "deferred": 0,
+    "unavailable": 0,
+    "succeeded": 0,
+    "failed": 0,
+    "open": 0,
+    "terminalExecutionUnknown": 0,
+    "terminalWithoutAttempt": 0,
+    "repeatedStateEvents": 0,
+    "requestCountsFrom": "agent.turn.completed.data.toolCallCount",
+    "observedRequestedToolCalls": 0,
+    "coveredRequestTurns": 0,
+    "missingRequestTurns": 1,
+    "requestTurnsWithoutStarted": 0,
+    "requestEventsWithoutTurnId": 0,
+    "executionEventsWithoutToolUseId": 0,
+    "permissionDenied": 0,
+    "backendRoundTrips": null
+  },
+  "permissions": {
+    "requestedEvents": 0,
+    "resolvedEvents": 0,
+    "identifiedRequests": 0,
+    "identifiedResolutions": 0,
+    "matchedRequestResolutionPairs": 0,
+    "outstandingIdentifiedRequests": 0,
+    "resolutionsWithoutRequest": 0,
+    "plaintextDecisionValues": 0,
+    "redactedOrMissingDecisionValues": 0,
+    "metadataAllowCount": null,
+    "metadataDenyCount": null,
+    "metadataAlwaysGrantCount": null,
+    "decisionCoverage": "Native toolUseId pairs; opaque behavior is not decoded into allow/always/manual or extra human intervention."
+  },
+  "writers": {
+    "acquiredEvents": 0,
+    "releasedEvents": 0,
+    "identifiedAcquisitions": 0,
+    "identifiedReleases": 0,
+    "open": 0,
+    "releaseWithoutAcquisition": 0
+  },
+  "transportObservation": {
+    "modelRequestId": "model_422bbaf3-a464-4902-b3af-f88e8ffa69e7",
+    "failedAt": "2026-10-03T16:28:17.173Z",
+    "transportEnd": "client_abort",
+    "protocolOutcome": "aborted",
+    "bytesReceived": 10876,
+    "transportChunks": 25,
+    "frames": 77,
+    "malformedFrames": 0,
+    "sawProtocolTerminal": false,
+    "schedulerReleasedAt": "2026-10-03T16:28:17.174Z",
+    "proxyAbortedAt": "2026-10-03T16:28:17.174Z",
+    "postTerminalException": true,
+    "abortInitiator": "unknown"
+  },
+  "uiObservation": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t03-r8-ui-idle-observation-1791045296964.json",
+    "sha256": "22c0ba971484eeedb9440a5354226f1ce162f57b1993d6e2c082b390992afeb8",
+    "observedAt": "2026-10-03T16:34:56.388Z",
+    "origin": "http://localhost:5173/?id=SC6FB2",
+    "idlePlaceholderObserved": true,
+    "stopControlObserved": false,
+    "observerStopRequested": false
+  },
+  "sourceObservation": {
+    "sourceCommit": "a6d7166e8afcf27d5e2fb31542a654e543b7c089",
+    "sourceDigest": "2b32184fd1c202371707928252a5fe1bce438379ad70b19e922eca641e935ff4",
+    "sourceFilesChecked": 32,
+    "allHashesMatched": true
+  },
+  "batchCheckpointObserved": false,
+  "businessHostWritesObserved": 0,
+  "businessAcceptance": "unverified",
+  "priorLifecycleRepair": {
+    "passedTests": 41,
+    "passedRecoveryCases": 28,
+    "postDeploymentR7ClosedNormally": true,
+    "doesNotProveThisAbortCause": true
+  },
+  "nativeOrdinaryTurnStillOpen": true,
+  "lastUsage": "unavailable",
+  "scope": "Lower client_abort and released scheduler do not fabricate upper native failure/terminal or usage. No host tools or business writes occurred. Current source/UI diagnosis is required before another business dispatch."
+}

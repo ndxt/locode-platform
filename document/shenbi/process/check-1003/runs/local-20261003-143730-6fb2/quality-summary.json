@@ -6,7 +6,7 @@
   "environmentId": "local-mysql-check1003-6fb2",
   "createdAt": "2026-10-03T06:38:58.2260027+00:00",
   "timezone": "Asia/Shanghai",
-  "phase": "native-recovery-ready-pending-current-source-publication-and-idle-gate",
+  "phase": "I68-source-isolated-recovery-deployment-and-loaded-source-passed-related-publication-pending",
   "frozen": true,
   "localResult": "unverified",
   "freshness": "current",
@@ -2102,7 +2102,7 @@
       "requiredPublication": true,
       "freshness": "current",
       "nativeId": "42ea534dc7d8c9fd44225a1817e0dd47",
-      "revision": "91",
+      "revision": "93",
       "digest": null,
       "layerResults": [
         {
@@ -2274,6 +2274,62 @@
             "t04-r6-unclosed-native-transport-and-ui-observation.json"
           ],
           "reason": "Edit autosave91 is confirmed but upper turn/run terminal missing; no native commit/checkpoint or ledger verify."
+        },
+        {
+          "id": "B03-R7-same-id-double-read-stable-draft",
+          "result": "passed",
+          "freshness": "current",
+          "reason": "Revision93/project105/gen0 same identity, exact two-round snapshot/node/fullDTO/publication stability; unpublished.",
+          "evidenceRef": "b03-t04-r7-independent-review.json"
+        },
+        {
+          "id": "B03-R7-native-ledger-purpose-and-history",
+          "result": "passed",
+          "freshness": "current",
+          "reason": "22 retained +1 revised +3 unique appended =26; four prior revisions preserved, finalfive; expected same; saved/valid/checksPassed true/readback matched.",
+          "evidenceRef": "b03-t04-r7-independent-review.json"
+        },
+        {
+          "id": "B03-R7-whole-graph-strict-inheritance",
+          "result": "failed",
+          "freshness": "current",
+          "reason": "R6 graph description/absent positions become API name/six zero positions at R7. Strict failure retained. Actual current pure MCP conversion reproduces entire R7 backend graph; no exclusive payload causality or proved destruction of prior good layout.",
+          "evidenceRef": "b03-t04-r7-independent-review.json"
+        },
+        {
+          "id": "B03-R7-execution-config-source-correspondence",
+          "result": "passed",
+          "freshness": "current",
+          "reason": "All6callParams/5edges/6relevant source fingerprints match R6; source-only scope.",
+          "evidenceRef": "b03-t04-r7-independent-review.json"
+        },
+        {
+          "id": "B03-R7-current-runtime-pure-query-inheritance",
+          "result": "unverified",
+          "freshness": "current",
+          "reason": "Historical4input/8translation passed retained; changed backend/core bytes and missing old per-class proof prevent current runtime inheritance.",
+          "evidenceRef": "b03-t04-r7-independent-review.json"
+        },
+        {
+          "id": "B03-R7-first-validate-skill-gate",
+          "result": "failed",
+          "freshness": "current",
+          "reason": "Initial semantic okfalse LOCODE_SKILL_REQUIRED; later real Skill loads/revalidate recover. Preserve failed attempt, do not derive semantic success from host transport success.",
+          "evidenceRef": "b03-t04-r7-independent-review.json"
+        },
+        {
+          "id": "B03-R7-post-skill-static-validation",
+          "result": "passed",
+          "freshness": "current",
+          "reason": "Artifact and API static validation succeed at structural scope; CONTRACT_FIELD_DESCRIPTION advisory remains. Not complete contract or business runtime.",
+          "evidenceRef": "b03-t04-r7-independent-review.json"
+        },
+        {
+          "id": "B03-R7-layout-current-UI",
+          "result": "unverified",
+          "freshness": "current",
+          "reason": "Current source implies six overlapping zero origins; actual UI has not been inspected. R6 stored/native graphs already lacked positions. No prior good layout destruction or current layout acceptance is claimed.",
+          "evidenceRef": "b03-t04-r7-independent-review.json"
         }
       ],
       "evidenceRefs": [
@@ -2285,14 +2341,24 @@
         "b03-t04-r4-independent-review.json",
         "native-stage-and-ledger-readonly-registration.json",
         "b03-t04-r5-independent-review.json",
-        "b03-t04-r6-unclosed-source-review.json"
+        "b03-t04-r6-unclosed-source-review.json",
+        "b03-t04-r7-independent-review.json"
       ],
       "repair": {
         "status": "R3-failed-independent-source-map-review-stopped-diagnose-before-new-bounded-native",
         "batchRef": "batch-03-t04-r3.json"
       },
       "backendSyncResult": "passed",
-      "moduleScopeResult": "passed"
+      "moduleScopeResult": "passed",
+      "observationHistory": [
+        {
+          "recordedAt": "2026-10-03T16:41:45.310Z",
+          "revision": "91",
+          "result": "unverified",
+          "contentResult": "unverified",
+          "runtimeResult": "unverified"
+        }
+      ]
     },
     {
       "id": "T05",
@@ -4983,7 +5049,7 @@
     "T02 same-ID native publication recovered via exact published receipt with zero new DDL; detailed comments/labels/logical enum restored. Original failed receipt, original metadata-loss review and physical probe/counter effects are retained. Full target/R03 remains unverified pending real API/server and downstream adoption evidence.",
     "Source publication is now passed/current for b96a8abc after root third push exited0; the earlier timeout observations remain historical, and this does not promote business or build results."
   ],
-  "updatedAt": "2026-10-03T16:03:35.083Z",
+  "updatedAt": "2026-10-03T17:36:35.319Z",
   "sourceIntegrityObservation": {
     "result": "passed",
     "freshness": "current",
@@ -7667,27 +7733,39 @@
       "archivedAt": "2026-10-03T10:23:01.985Z",
       "supersededBy": "source-version.json#/gitPublication",
       "historicalResultRetained": true
+    },
+    {
+      "observedAt": "2026-10-03T10:21:38.388Z",
+      "recordedAt": "2026-10-03T10:23:01.985Z",
+      "result": "passed",
+      "freshness": "current",
+      "gitHead": "b96a8abc08512cd6c02b37aafa8ca22a17446791",
+      "branch": "master",
+      "upstreamRef": "refs/remotes/origin/master",
+      "upstreamObservedHead": "b96a8abc08512cd6c02b37aafa8ca22a17446791",
+      "currentCommitPushed": true,
+      "currentCommitPushResult": "passed",
+      "earlierSourceCommitsPushed": true,
+      "earlierPushedThrough": "e49eb559736e38f5058fc7e3379cf3f1c6507cdf",
+      "evidenceRef": "source-version.json#/gitPublication",
+      "evidenceSha256": "e981e8eae8e6b3f4324cd77f5192a3e76fbade6d976f8c0ea2414c69f523d6ac",
+      "observationBasis": "Root actual third push exited 0; preserved source-version publication and manifest registration independently read and agree on b96a8abc. This update issued no push/fetch/remote network query.",
+      "priorPushFailuresRetained": true,
+      "provesBusinessAcceptance": false,
+      "provesRuntimeBuild": false
     }
   ],
   "sourceVersionObservation": {
-    "observedAt": "2026-10-03T10:21:38.388Z",
-    "recordedAt": "2026-10-03T10:23:01.985Z",
     "result": "passed",
     "freshness": "current",
-    "gitHead": "b96a8abc08512cd6c02b37aafa8ca22a17446791",
-    "branch": "master",
-    "upstreamRef": "refs/remotes/origin/master",
-    "upstreamObservedHead": "b96a8abc08512cd6c02b37aafa8ca22a17446791",
-    "currentCommitPushed": true,
-    "currentCommitPushResult": "passed",
-    "earlierSourceCommitsPushed": true,
-    "earlierPushedThrough": "e49eb559736e38f5058fc7e3379cf3f1c6507cdf",
-    "evidenceRef": "source-version.json#/gitPublication",
-    "evidenceSha256": "e981e8eae8e6b3f4324cd77f5192a3e76fbade6d976f8c0ea2414c69f523d6ac",
-    "observationBasis": "Root actual third push exited 0; preserved source-version publication and manifest registration independently read and agree on b96a8abc. This update issued no push/fetch/remote network query.",
-    "priorPushFailuresRetained": true,
-    "provesBusinessAcceptance": false,
-    "provesRuntimeBuild": false
+    "observedAt": "2026-10-03T17:36:35.319Z",
+    "sourceVersionRef": "source-version.json",
+    "sourceDigest": "7e5d8398f23fd2db00e8475770b49bacc539967f57183dddf34df89bd552aec6",
+    "sourceCommit": "a6d7166e8afcf27d5e2fb31542a654e543b7c089",
+    "newSourcePublication": "pending",
+    "businessAcceptance": "unverified",
+    "repairRef": "generic-session-ownership-repair-final-review.json",
+    "repairSha256": "8668621699dff92643c944021fbeb0b080203a354da0b0ef85f462d0f8229867"
   },
   "c01IndependentObservationHistory": [
     {
@@ -8290,6 +8368,16 @@
       "phase": "B03-T04-R5-provider-error-staged-uncommitted-independent-review-pending",
       "updatedAt": "2026-10-03T15:01:24.401Z",
       "supersededAt": "2026-10-03T15:15:02.928Z"
+    },
+    {
+      "phase": "T04-R7-native-checkpoint-independent-review-pending",
+      "updatedAt": "2026-10-03T16:20:33.967Z",
+      "supersededAt": "2026-10-03T16:36:48.370Z"
+    },
+    {
+      "phase": "generic-session-ownership-and-UI-cancel-origin-repair-in-progress",
+      "updatedAt": "2026-10-03T16:49:47.072Z",
+      "supersededAt": "2026-10-03T17:36:35.319Z"
     }
   ],
   "t10NativeTerminalObservation": {
@@ -8335,6 +8423,34 @@
     "finalReviewRef": "generic-native-lifecycle-repair-final-review.json",
     "finalReviewSha256": "6e99a298a8c27ca2683c3b50d3f480097bd3b61e56d0b5e73cc306b6eb9fd9e4",
     "targetedTests": 41,
+    "recoveryCases": 28,
+    "deploymentResult": "passed"
+  },
+  "t04R7IndependentObservation": {
+    "evidenceRef": "b03-t04-r7-independent-review.json",
+    "sha256": "c152be81419ef404dfd343e5643cd36326ac4cca0316807543e1710c6e61ea28",
+    "nativeChecks": 26,
+    "savedRevision": "93",
+    "currentExecutionSourceCorrespondence": "passed",
+    "strictWholeGraphInheritance": "failed",
+    "currentRuntimeInheritance": "unverified",
+    "businessAcceptance": "unverified"
+  },
+  "genericSessionOwnershipRepair": {
+    "state": "passed",
+    "result": "passed",
+    "interventionId": "I68",
+    "registrationRef": "generic-session-ownership-repair-registration.json",
+    "registrationSha256": "a89318844b5c0c07fcd5dae17f8b8318cf2e01d026171cebce6336ea08ec559f",
+    "finalReviewRef": "generic-session-ownership-repair-final-review.json",
+    "finalReviewSha256": "8668621699dff92643c944021fbeb0b080203a354da0b0ef85f462d0f8229867",
+    "historicalActualAbortCause": "unknown",
+    "historicalUpperTerminalAndUsage": "unavailable-preserved",
+    "businessAcceptance": "unverified",
+    "targetedTests": {
+      "core": 10,
+      "ui": 8
+    },
     "recoveryCases": 28,
     "deploymentResult": "passed"
   }

@@ -1,0 +1,110 @@
+{
+  "runId": "local-20261003-143730-6fb2",
+  "batchId": "B03-T04-R7",
+  "actualAgentSessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+  "mainTargetIds": [
+    "T04"
+  ],
+  "allowedWriteTargets": [
+    "Original T04 current same-ID fresh stage/commit only if current contract requires it; no file content edit",
+    "Original native task ledger T04 exact previous/replacement content checks, status verify, short checkpoint"
+  ],
+  "status": "completed-native-checkpoint-scoped-review-done-business-unverified",
+  "maxCompletedModelRequests": 14,
+  "maxWallMinutes": 8,
+  "observerEarlyStopAtCompleted": 12,
+  "observerEarlyStopWallMinutes": 6,
+  "budgetIsRuntimeHardLimit": false,
+  "businessAndWorkflowRuntimeWritesAllowed": false,
+  "publicationAllowed": false,
+  "promptRef": "batch-03-t04-r7.prompt.md",
+  "promptSha256": "7851cc395b4b70a3688839b3f51ca2530d8efc42d8269dfa5d979395832920c3",
+  "promptChars": 1567,
+  "traceIds": [
+    "trace_819362ad-8cf3-4b48-b458-c01a70dc0290"
+  ],
+  "sourceCommit": "a6d7166e8afcf27d5e2fb31542a654e543b7c089",
+  "sourceDigestAtRegistration": "2b32184fd1c202371707928252a5fe1bce438379ad70b19e922eca641e935ff4",
+  "registeredAt": "2026-10-03T16:12:43.148Z",
+  "interventionId": "I66",
+  "priorNativeIdleTrace": "trace_a7427629-5cef-4414-8cbb-80374633e04a",
+  "businessAcceptance": "unverified",
+  "requiredProofs": [
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/lifecycle-repair-proof-20261003-01.json",
+      "sha256": "e7fd0310921f3dbcab6ff324f88722f8eb4f775124bd5fc25fdf19a5bd2e4665"
+    },
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/lifecycle-repair-independent-review-20261003-02.json",
+      "sha256": "271259dd838ccfac47e21dec8b66c5d0b2d1b18cf4145cdd83ea0caf78603881"
+    },
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/recovery-lifecycle-I64-20261003-01-proof.json",
+      "sha256": "eb2acc983d124e2a778b4d114e8a8e77a1a239a2ae97b75a9cac4ba891f8dfa4"
+    },
+    {
+      "path": "D:/projects/centit/locode-platform/document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/recovery-lifecycle-I64-20261003-01-results.json",
+      "sha256": "119442de4f42be17484d23d0c700fc384e181780bd008dee4291fc6d66f72fba"
+    },
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/native-lifecycle-deployment-20261003-1522/native-lifecycle-build-identity.json",
+      "sha256": "1f751202c69f88225ec7929e4b9e701e9cc85d6b118bb6f2207631ac90a45a5c"
+    },
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/native-lifecycle-deployment-20261003-1522/runtime-readiness-1791042629591.json",
+      "sha256": "a8228f9405b033ea8109066d85d41a37892f0f174dc7ea121973b79aa5bf8eee"
+    },
+    {
+      "path": "D:/projects/centit/locode-platform/document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/generic-native-lifecycle-repair-final-review.json",
+      "sha256": "6e99a298a8c27ca2683c3b50d3f480097bd3b61e56d0b5e73cc306b6eb9fd9e4"
+    },
+    {
+      "path": "D:/projects/centit/locode-platform/document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/workflow-interactive-page-label-ui-review.json",
+      "sha256": "31e4834e83687e5c9fb6d1f25975a0312e6ed4282c432417e749fbe4929a045c"
+    },
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t04-r7-pre-dispatch-readonly-review-20261004-02.json",
+      "sha256": "9f8b429d2e5d641d1a3ce5cf372f2ece6b95973761b8d14f544dc53c664d9ab7"
+    },
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t04-r7-current-ui-idle-1791043952480.json",
+      "sha256": "794668651af1fe1304cf63bd7120e7a5b4d161d022ccbabaeeb337b26caf1b95"
+    }
+  ],
+  "action": "Recover original SID with verified future lifecycle fix; repair one stale count source pointer and add three identity/list predicates preserving original purposes; fresh current save confirmation and short checkpoint; historical R6 terminal/usage remain unavailable",
+  "actualAgentRunId": "run_33c91d82-a9a2-4160-ae27-93190507717b",
+  "startedAt": "2026-10-03T16:12:55.921Z",
+  "sourceDigestAtDispatch": "2b32184fd1c202371707928252a5fe1bce438379ad70b19e922eca641e935ff4",
+  "sourceVersionRef": "source-version.json",
+  "sourceChangesFrozenBeforeDispatch": {
+    "offlineC01": "platform-c01-equivalent-date-repair.json",
+    "genericSQL": "platform-sql-query-guidance-repair-v2.json",
+    "genericSQLCommitted": true
+  },
+  "sourceOrSkillsChangesDuringNativeRunAllowed": false,
+  "endedAt": "2026-10-03T16:16:50.545Z",
+  "nativeTerminal": {
+    "name": "agent.run.completed",
+    "at": "2026-10-03T16:16:50.545Z",
+    "source": "core.runtime",
+    "sourceSequence": 150,
+    "stopReason": "batch_checkpoint"
+  },
+  "batchCheckpointObserved": true,
+  "observerStopRequested": false,
+  "stopInitiator": "native-batch-checkpoint",
+  "terminalEvidenceRef": "t04-r7-native-checkpoint-terminal.json",
+  "terminalEvidenceSha256": "7de03c333ae5a41ed73ee4d082b208d717b91e8a2d1fd1cd7f792e0c5e5375b6",
+  "stageId": "locode-stage-muslgjcg-8cf98be1d40ea8",
+  "currentSavedRevision": "93",
+  "checkpoint": {
+    "reason": "T04收束：rev93新鲜提交回读一致；validate/static通过；账本修订1条过时指针至source itemName并追加3条id/source守卫，原生checksPassed=true，共26检查。SQL/业务HTTP筛选仍unverified。",
+    "requestedAt": 1791044210447
+  },
+  "independentReviewRef": "b03-t04-r7-independent-review.json",
+  "independentReviewSha256": "c152be81419ef404dfd343e5643cd36326ac4cca0316807543e1710c6e61ea28",
+  "independentLedgerResult": "passed",
+  "independentSavedSourceResult": "passed",
+  "strictWholeGraphInheritanceResult": "failed",
+  "currentRuntimeInheritanceResult": "unverified"
+}
