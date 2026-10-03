@@ -379,11 +379,22 @@ export function createLocodeWorkspaceAdapter({
       }
       const nodePath = toNodePath(fullPath, workspaceRoot);
       const node = await findNodeByWorkspacePath(fullPath);
+      if (node?.type === 'file') {
+        const file = await readTextWithMetadata(fullPath);
+        return {
+          exists: file.exists,
+          isFile: file.exists,
+          isDirectory: false,
+          size: file.exists ? byteLength(file.content) : 0,
+          mtimeMs: file.mtimeMs,
+          version: file.version,
+        };
+      }
       if (node) {
         return {
           exists: true,
-          isFile: node.type === 'file',
-          isDirectory: node.type === 'directory',
+          isFile: false,
+          isDirectory: true,
           size: node.size ?? 0,
           mtimeMs: node.updatedAt,
           version: versionForNode(node),

@@ -171,16 +171,24 @@ function walk(schema, visit, pointer = "") {
       );
 }
 
+function instanceSchema(schema) {
+  const copy = structuredClone(schema);
+  walk(copy, (node) => {
+    // OpenAPI 3.0.3 4.8 extensions are annotations, not instance constraints.
+    // Remove them only in schema nodes; declared properties named x-* remain intact.
+    for (const key of Object.keys(node))
+      if (key.startsWith("x-")) delete node[key];
+    if (node.pattern === localDateTimePattern)
+      node.check1003LocalDateTimeCalendar = true;
+  });
+  return copy;
+}
+
 export function validatePayload(schema, payload) {
   if (!record(schema))
     return { result: "unverified", reason: "Canonical schema unavailable" };
   try {
-    const consumerSchema = structuredClone(schema);
-    walk(consumerSchema, (node) => {
-      if (node.pattern === localDateTimePattern)
-        node.check1003LocalDateTimeCalendar = true;
-    });
-    const validate = ajv.compile(consumerSchema);
+    const validate = ajv.compile(instanceSchema(schema));
     const valid = validate(payload);
     return {
       result: valid ? "passed" : "failed",
@@ -261,7 +269,7 @@ export function inspectSchema(schema) {
   });
   let compilable = true;
   try {
-    ajv.compile(structuredClone(schema));
+    ajv.compile(instanceSchema(schema));
   } catch {
     compilable = false;
   }
@@ -273,6 +281,8 @@ export function inspectSchema(schema) {
         : "unverified",
     issues,
     jsonSchemaCompileResult: compilable ? "passed" : "unverified",
+    extensionScope:
+      "OpenAPI x-* annotations are retained in source and excluded only from instance constraints; their business semantics are not validated",
     formats,
     dateDeclarations,
     oas303Subset: {

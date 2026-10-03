@@ -320,6 +320,41 @@ test("local datetime calendar validation keeps reference and union branch semant
   assert.equal(JSON.stringify(schema), before);
 });
 
+test("OpenAPI extension annotations do not disable actual payload constraints or mutate source", () => {
+  const schema = {
+    type: "object",
+    properties: {
+      quantity: { type: "integer", minimum: 1, "x-description": null },
+    },
+    required: ["quantity"],
+    "x-server-rejected-keys": {
+      keys: ["status"],
+      type: "arbitrary annotation",
+    },
+  };
+  const before = JSON.stringify(schema);
+  assert.equal(inspectSchema(schema).jsonSchemaCompileResult, "passed");
+  assert.equal(validatePayload(schema, { quantity: 2 }).result, "passed");
+  assert.equal(validatePayload(schema, { quantity: "2" }).result, "failed");
+  assert.equal(validatePayload(schema, { quantity: 0 }).result, "failed");
+  assert.equal(JSON.stringify(schema), before);
+  assert.equal(
+    validatePayload({ type: "integer", unsupportedKeyword: true }, 2).result,
+    "unverified",
+  );
+});
+
+test("data properties named x-* are still validated and required", () => {
+  const schema = {
+    type: "object",
+    properties: { "x-value": { type: "integer" } },
+    required: ["x-value"],
+  };
+  assert.equal(validatePayload(schema, { "x-value": "2" }).result, "failed");
+  assert.equal(validatePayload(schema, {}).result, "failed");
+  assert.equal(validatePayload(schema, { "x-value": 2 }).result, "passed");
+});
+
 test("empty request-body required is not hidden by a valid response", () => {
   const f = fixture("T03");
   for (const side of ["before", "after"]) {

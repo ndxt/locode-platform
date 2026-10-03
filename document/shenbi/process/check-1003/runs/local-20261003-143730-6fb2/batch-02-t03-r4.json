@@ -10,7 +10,7 @@
     "/workspace/T03_领用申请保存.api.json",
     "same-native-ledger-checks-and-checkpoint"
   ],
-  "status": "registered-not-dispatched",
+  "status": "interrupted-after-repeated-move-guard-failures-and-successful-original-path-restoration",
   "maxCompletedModelRequests": 30,
   "maxWallMinutes": 20,
   "observerEarlyStopAtCompleted": 26,
@@ -20,10 +20,12 @@
   "promptRef": "batch-02-t03-r4.prompt.md",
   "promptSha256": "569e118b2cf7e64fa77f17fe1fb519c27ea4562aef8cbe1d2a9a11be44406ed7",
   "promptChars": 1667,
-  "traceIds": [],
-  "sourceCommit": "b96a8abc08512cd6c02b37aafa8ca22a17446791",
+  "traceIds": [
+    "trace_ae66ff58-f52b-4d91-b130-20be35d665cf"
+  ],
+  "sourceCommit": "90b09c17b10b8528a519d5fd22a2ded8ae476311",
   "sourceRepairRef": "platform-null-preservation-repair.json",
-  "sourceRepairPublication": "pending",
+  "sourceRepairPublication": "passed",
   "registeredAt": "2026-10-03T11:55:16.504Z",
   "interventionId": "I46",
   "businessAcceptance": "unverified",
@@ -34,5 +36,41 @@
     "thinking": "medium",
     "nativeThinking": true,
     "subagents": false
-  }
+  },
+  "sourcePushed": true,
+  "actualAgentRunId": "run_000637c2-39ca-4c71-a075-a17c63ce25a9",
+  "startedAt": "2026-10-03T11:58:14.632Z",
+  "endedAt": "2026-10-03T12:00:56.560Z",
+  "stopReason": "interrupted",
+  "observerStopRequested": true,
+  "observerInitiator": "Codex",
+  "requestBudgetResult": "passed",
+  "wallBudgetResult": "passed",
+  "wallDurationMs": 161928,
+  "nativeCheckpointPassed": false,
+  "runtimeCounters": {
+    "modelRequestsStarted": 19,
+    "modelRequestsCompleted": 19,
+    "modelRequestsFailed": 0,
+    "modelRequestsOpen": 0,
+    "hostToolAttempts": 18,
+    "hostToolExecuted": 18,
+    "hostToolSucceeded": 14,
+    "hostToolFailed": 4,
+    "hostToolOpen": 0,
+    "permissionRequested": 5,
+    "permissionResolved": 5,
+    "workspaceWriterAcquired": 4,
+    "workspaceWriterReleased": 4
+  },
+  "traceEvidence": {
+    "absolutePath": "D:/projects/centit/locode-platform/locode-www/.agent-runtime/traces/2026-10-03/trace_ae66ff58-f52b-4d91-b130-20be35d665cf.jsonl",
+    "sha256": "305782f055c63639f1a06d7ecafd7b5309b55efce75ca0dababd211a91945f39",
+    "bytes": 761090,
+    "lineCount": 595
+  },
+  "readbackRef": "batch-02-t03-r4-api-readback-1791028881134-85cc1127.json",
+  "readbackSha256": "f25dc6db2a7021622eed54f866bd05e7545d0b2d86535fe7442b5051864da482",
+  "originalPathRestoration": "passed-native-file-operation-chain-same-ID-revision52",
+  "contentRepair": "pending-next-batch"
 }

@@ -1,0 +1,80 @@
+{
+  "kind": "generic_fake_runtime_literal_null_repair",
+  "runId": "local-20261003-143730-6fb2",
+  "interventionId": "I48",
+  "observedAt": "2026-10-03T12:24:59.703Z",
+  "sourceResult": "passed",
+  "testResult": "passed",
+  "deploymentResult": "passed",
+  "scope": "Only fake runtime protects literal JSON null before template evaluation; persistence repair and business template behavior unchanged",
+  "runtimeBusinessAcceptance": "unverified",
+  "sourceHashes": [
+    {
+      "path": "locode-platform-core/src/main/java/net/locode/platform/dde/controller/ApiFakeController.java",
+      "sha256": "b628ca373658c2d189057087b3a734fa175a6ccf65182a737370940676e367dc"
+    },
+    {
+      "path": "locode-platform-core/src/main/java/net/locode/platform/dde/utils/ApiFakeDataRenderer.java",
+      "sha256": "cf28e4a72e37c18734bb40dc32358115bcba5562a2aa106a03ebd9298abb68a7"
+    },
+    {
+      "path": "locode-platform-core/src/test/java/net/locode/platform/dde/controller/ApiFakeControllerTest.java",
+      "sha256": "6109c3e10341b468c7cb164284a145e5d8ac57c8f5d05fa4a5ac4d52301b90bc"
+    },
+    {
+      "path": "locode-platform-core/src/test/java/net/locode/platform/dde/utils/ApiFakeDataRendererTest.java",
+      "sha256": "ac7fc2222f79c0c55704051924801ccdacfd06414ffaa53072a8626dfb508a60"
+    },
+    {
+      "path": "locode-www/skills/locode-api/references/api-contract-metadata.md",
+      "sha256": "c992160d05676fc90791b3ddb3607ef7df70419d9817e094badab29131189963"
+    }
+  ],
+  "test": {
+    "jdk": "17.0.18",
+    "count": 14,
+    "passed": 14,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 0,
+    "classes": [
+      "ApiFakeDataRendererTest:5",
+      "ApiFakeControllerTest:1",
+      "JsonTransformerTemplateTest:8"
+    ],
+    "logPath": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\fake-runtime-null-regression-v1.log",
+    "logSha256": "50ff8fda285521c8294f7b44f7bb713bee8bf0ba5328b9cff121c0f13701fdeb"
+  },
+  "independentReview": {
+    "result": "passed",
+    "scope": "Private enum retains identity through actual dependency transformer; nested copies restore literals without mutating context; no material bug found"
+  },
+  "buildProof": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/fake-runtime-backend-build-proof.json",
+    "sha256": "d3c3973ffcd4bcfba4ea812a58e06955f26a2deacd10b052e11ed379e42d6a1d",
+    "backendPid": 21024,
+    "profile": "local-mysql",
+    "embeddedCoreMatches": true,
+    "skipTestsBuildIsTestEvidence": false
+  },
+  "buildLogs": [
+    "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/fake-runtime-core-install.log",
+    "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/fake-runtime-backend-package.log",
+    "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/fake-runtime-pnpm-install.log"
+  ],
+  "runtimeReadiness": {
+    "ref": "runtime-readiness-1791030008281-a5e55eef.json",
+    "sha256": "dc97a5df878e4c6a66da31483a39a481e1a7785d7da0f8dddf8f9f755dab246c",
+    "checks": 10,
+    "result": "passed"
+  },
+  "moveAffectedModule": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/move-version-vite-module-proof.json",
+    "sha256": "deb6822178cfd35520833e22531e583ccb6c41bcd8757be75c1e545cc199d431",
+    "result": "passed",
+    "liveMoveAcceptance": "unverified"
+  },
+  "noBusinessAuthoringByCodex": true,
+  "noBusinessRuntimeWrites": true,
+  "secretFilesNotHashed": true
+}

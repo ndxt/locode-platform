@@ -3,7 +3,6 @@ package net.locode.platform.dde.controller;
 
 import com.alibaba.fastjson2.JSON;
 import com.centit.support.common.ObjectException;
-import com.centit.support.json.JSONTransformer;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -11,6 +10,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import net.locode.platform.dde.engine.RouteMetadata;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.po.OptApiInfo;
+import net.locode.platform.dde.utils.ApiFakeDataRenderer;
 import net.locode.platform.dde.utils.ConstantValue;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.JsonResultUtils;
@@ -71,7 +71,7 @@ public class ApiFakeController extends DoApiController {
         if(fakeDataStr.startsWith("{") || fakeDataStr.startsWith("[")){
             fakeDataTemp = JSON.parse(fakeDataStr);
         }
-        Object fakeData = JSONTransformer.transformer(fakeDataTemp, dataOptContext.toJSONObject());
+        Object fakeData = ApiFakeDataRenderer.render(fakeDataTemp, dataOptContext.toJSONObject());
         JsonResultUtils.writeOriginalObject(fakeData, response);
     }
 

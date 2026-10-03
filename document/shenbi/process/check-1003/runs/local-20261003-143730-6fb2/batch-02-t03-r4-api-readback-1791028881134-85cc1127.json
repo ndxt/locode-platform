@@ -1,0 +1,1890 @@
+{
+  "kind": "independent_get_only_api_readback",
+  "runId": "local-20261003-143730-6fb2",
+  "batchId": "B02-T03-R4",
+  "observedAt": "2026-10-03T12:01:20.584Z",
+  "actualAgentSessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+  "traceIds": [
+    "trace_ae66ff58-f52b-4d91-b130-20be35d665cf"
+  ],
+  "runIdNative": null,
+  "method": "GET-only",
+  "scope": {
+    "applicationId": "SC6FB2",
+    "moduleId": "TUU-VzJYL-_uUWQzXXau7A",
+    "topUnit": "Tydmpovh"
+  },
+  "denominators": {
+    "apiTargets": 7,
+    "mainTargets": 15,
+    "requirements": 12,
+    "subchecks": 41
+  },
+  "result": "unverified",
+  "businessAcceptance": "unverified",
+  "actors": [
+    {
+      "role": "developer",
+      "username": "codefan",
+      "userCode": "Up2s66wx",
+      "topUnit": "Tydmpovh"
+    },
+    {
+      "role": "applicant",
+      "username": "UserA",
+      "userCode": "Ustk8tk9",
+      "topUnit": "Tydmpovh"
+    },
+    {
+      "role": "approver",
+      "username": "UserB",
+      "userCode": "Uh9je2vz",
+      "topUnit": "Tydmpovh"
+    },
+    {
+      "role": "unauthorized",
+      "username": "UserU",
+      "userCode": "Uywb2kgc",
+      "topUnit": "Tydmpovh"
+    }
+  ],
+  "targets": [
+    {
+      "targetId": "T03",
+      "kind": "save-api",
+      "nativeId": "db031ed8887b4fbe08b7d6b6d2611739",
+      "fileId": "db031ed8887b4fbe08b7d6b6d2611739",
+      "registeredRevision": "46",
+      "registeredDigest": null,
+      "selected": true,
+      "result": "unverified",
+      "before": {
+        "draft": {
+          "result": "observed",
+          "data": {
+            "identity": {
+              "optApiId": "db031ed8887b4fbe08b7d6b6d2611739",
+              "applicationId": "SC6FB2",
+              "moduleId": "TUU-VzJYL-_uUWQzXXau7A",
+              "topUnit": "Tydmpovh"
+            },
+            "config": {
+              "optName": "T03_领用申请保存",
+              "taskType": "P",
+              "routeUrl": "/sc6fb2/requisition/save",
+              "optStatus": "N",
+              "publishTime": null
+            },
+            "canonicalMetadata": {
+              "params": [],
+              "requestBody": {
+                "required": true,
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "修改分支必填：已存在的本人草稿主键（BIGINT 逻辑 string，十进制文本，如 \"1\"）。新建分支不得携带此键；未知 id 明确拒绝，不回退新建。"
+                    },
+                    "itemName": {
+                      "type": "string",
+                      "maxLength": 128,
+                      "description": "物品名称，必填非空白（缺失/空串/全空白拒绝）；创建与修改两分支同规则。"
+                    },
+                    "quantity": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "description": "数量，必须为大于 0 的整数；0/负数/小数（如 1.5）/缺失均拒绝，不得由数据库整型转换代为截断。"
+                    },
+                    "purpose": {
+                      "type": "string",
+                      "maxLength": 1024,
+                      "description": "用途，必填非空白（缺失/空串/全空白拒绝）；创建与修改两分支同规则。"
+                    },
+                    "expectedDraft": {
+                      "type": "object",
+                      "description": "修改分支必填：修改前独立回读的三个旧值对象。缺任一键、任一旧值不匹配或并发他人已改即拒绝。",
+                      "properties": {
+                        "itemName": {
+                          "type": "string",
+                          "description": "修改前物品名称旧值，用于并发 CAS 比对"
+                        },
+                        "quantity": {
+                          "type": "integer",
+                          "description": "修改前数量旧值（大于 0 的整数），用于并发 CAS 比对"
+                        },
+                        "purpose": {
+                          "type": "string",
+                          "description": "修改前用途旧值，用于并发 CAS 比对"
+                        }
+                      },
+                      "required": [
+                        "itemName",
+                        "quantity",
+                        "purpose"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "itemName",
+                    "quantity",
+                    "purpose"
+                  ],
+                  "additionalProperties": false,
+                  "x-server-rejected-keys": {
+                    "description": "请求中出现以下任一键（无论值是否为 null，键存在即拒绝，非忽略）：applicantId、createdAt、status、flowInstId、decision、reviewedAt。由图内 script 守卫在写库前强制执行；additionalProperties:false 仅为文档声明，不作为执行依据。",
+                    "keys": [
+                      "applicantId",
+                      "createdAt",
+                      "status",
+                      "flowInstId",
+                      "decision",
+                      "reviewedAt"
+                    ]
+                  }
+                }
+              },
+              "responses": [
+                {
+                  "statusCode": "200",
+                  "description": "保存成功：返回保存后的完整申请对象（11 个业务字段；flowInstId/decision/reviewedAt 为明确 null；id 为 BIGINT 主键的字符串序列化）。校验或条件更新失败经平台错误通道返回，错误响应包装格式未在本批运行验证，不在此预设。",
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "description": "主键（服务端分配，BIGINT 序列化为字符串，十进制文本）"
+                      },
+                      "requestNo": {
+                        "type": "string",
+                        "description": "申请单号，服务端生成，AI_TEST_6FB2- 前缀，由 UQ_REQUEST_NO 保证全表唯一"
+                      },
+                      "itemName": {
+                        "type": "string",
+                        "description": "物品名称，非空白文本，本接口唯一可写字段之一"
+                      },
+                      "quantity": {
+                        "type": "integer",
+                        "description": "数量，大于 0 的整数；小数/0/负数在服务端被拒绝"
+                      },
+                      "purpose": {
+                        "type": "string",
+                        "description": "用途，非空白文本，本接口唯一可写字段之一"
+                      },
+                      "applicantId": {
+                        "type": "string",
+                        "description": "申请人用户代码（服务端取当前会话身份，客户端不可提交）"
+                      },
+                      "createdAt": {
+                        "type": "string",
+                        "description": "创建时间，服务端写入，格式 yyyy-MM-dd HH:mm:ss"
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "draft"
+                        ],
+                        "description": "保存后状态恒为 draft（服务端决定；提交/审批由其他接口负责）"
+                      },
+                      "flowInstId": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "流程实例 ID；未提交时为 null"
+                      },
+                      "decision": {
+                        "type": "string",
+                        "enum": [
+                          "agree",
+                          "reject"
+                        ],
+                        "nullable": true,
+                        "description": "审批结论；未办理时为 null"
+                      },
+                      "reviewedAt": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "办理时间；未办理时为 null"
+                      }
+                    }
+                  }
+                }
+              ],
+              "optDesc": "领用申请保存（同一接口双分支）。新建：仅接受 itemName/quantity/purpose，单号/申请人/创建时间/状态由服务端生成，三个审批字段显式 null。修改：须本人 draft 且携 expectedDraft 三旧值，原子条件更新恰一行，仅改三个输入。六服务端字段任一键出现即拒；数量须正整数；名称/用途非空白。详见需求源 R03/R04。",
+              "fakeData": "{\"id\":\"1\",\"requestNo\":\"AI_TEST_6FB2-20261003-000001\",\"itemName\":\"打印纸A4\",\"quantity\":5,\"purpose\":\"部门月度办公用品领用\",\"applicantId\":\"Ustk8tk9\",\"createdAt\":\"2026-10-03 17:50:00\",\"status\":\"draft\"}"
+            },
+            "fieldPresence": {
+              "params": true,
+              "requestBody": true,
+              "responses": true,
+              "optDesc": true,
+              "fakeData": true
+            },
+            "executionDeclaration": {
+              "effect": "write"
+            },
+            "draftCanonicalJsonSha256": "531fa7de3aa4aff53ca7573c2cd83e77deccbca151e22ef41393e022bb47780c",
+            "graph": {
+              "present": true,
+              "sha256": "f5cc1a626c2b5ce84ef01485a763485a90b5b878189e115c701f7e81cc9723af",
+              "staticValidation": "unverified",
+              "bodyCopied": false
+            }
+          }
+        },
+        "documents": {
+          "developer": {
+            "ok": false,
+            "data": null,
+            "requestIndex": 25,
+            "httpStatus": 200,
+            "businessCode": 403
+          },
+          "applicant": {
+            "ok": false,
+            "data": null,
+            "requestIndex": 26,
+            "httpStatus": 200,
+            "businessCode": 403
+          },
+          "approver": {
+            "ok": false,
+            "data": null,
+            "requestIndex": 27,
+            "httpStatus": 200,
+            "businessCode": 403
+          },
+          "unauthorized": {
+            "ok": false,
+            "data": null,
+            "requestIndex": 28,
+            "httpStatus": 200,
+            "businessCode": 403
+          }
+        },
+        "mcpTools": {
+          "applicant": {
+            "ok": false,
+            "data": null,
+            "requestIndex": 29,
+            "httpStatus": 200,
+            "businessCode": 403
+          },
+          "approver": {
+            "ok": false,
+            "data": null,
+            "requestIndex": 30,
+            "httpStatus": 200,
+            "businessCode": 403
+          },
+          "unauthorized": {
+            "ok": false,
+            "data": null,
+            "requestIndex": 31,
+            "httpStatus": 200,
+            "businessCode": 403
+          }
+        }
+      },
+      "after": {
+        "draft": {
+          "result": "observed",
+          "data": {
+            "identity": {
+              "optApiId": "db031ed8887b4fbe08b7d6b6d2611739",
+              "applicationId": "SC6FB2",
+              "moduleId": "TUU-VzJYL-_uUWQzXXau7A",
+              "topUnit": "Tydmpovh"
+            },
+            "config": {
+              "optName": "T03_领用申请保存",
+              "taskType": "P",
+              "routeUrl": "/sc6fb2/requisition/save",
+              "optStatus": "N",
+              "publishTime": null
+            },
+            "canonicalMetadata": {
+              "params": [],
+              "requestBody": {
+                "required": true,
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "修改分支必填：已存在的本人草稿主键（BIGINT 逻辑 string，十进制文本，如 \"1\"）。新建分支不得携带此键；未知 id 明确拒绝，不回退新建。"
+                    },
+                    "itemName": {
+                      "type": "string",
+                      "maxLength": 128,
+                      "description": "物品名称，必填非空白（缺失/空串/全空白拒绝）；创建与修改两分支同规则。"
+                    },
+                    "quantity": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "description": "数量，必须为大于 0 的整数；0/负数/小数（如 1.5）/缺失均拒绝，不得由数据库整型转换代为截断。"
+                    },
+                    "purpose": {
+                      "type": "string",
+                      "maxLength": 1024,
+                      "description": "用途，必填非空白（缺失/空串/全空白拒绝）；创建与修改两分支同规则。"
+                    },
+                    "expectedDraft": {
+                      "type": "object",
+                      "description": "修改分支必填：修改前独立回读的三个旧值对象。缺任一键、任一旧值不匹配或并发他人已改即拒绝。",
+                      "properties": {
+                        "itemName": {
+                          "type": "string",
+                          "description": "修改前物品名称旧值，用于并发 CAS 比对"
+                        },
+                        "quantity": {
+                          "type": "integer",
+                          "description": "修改前数量旧值（大于 0 的整数），用于并发 CAS 比对"
+                        },
+                        "purpose": {
+                          "type": "string",
+                          "description": "修改前用途旧值，用于并发 CAS 比对"
+                        }
+                      },
+                      "required": [
+                        "itemName",
+                        "quantity",
+                        "purpose"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "itemName",
+                    "quantity",
+                    "purpose"
+                  ],
+                  "additionalProperties": false,
+                  "x-server-rejected-keys": {
+                    "description": "请求中出现以下任一键（无论值是否为 null，键存在即拒绝，非忽略）：applicantId、createdAt、status、flowInstId、decision、reviewedAt。由图内 script 守卫在写库前强制执行；additionalProperties:false 仅为文档声明，不作为执行依据。",
+                    "keys": [
+                      "applicantId",
+                      "createdAt",
+                      "status",
+                      "flowInstId",
+                      "decision",
+                      "reviewedAt"
+                    ]
+                  }
+                }
+              },
+              "responses": [
+                {
+                  "statusCode": "200",
+                  "description": "保存成功：返回保存后的完整申请对象（11 个业务字段；flowInstId/decision/reviewedAt 为明确 null；id 为 BIGINT 主键的字符串序列化）。校验或条件更新失败经平台错误通道返回，错误响应包装格式未在本批运行验证，不在此预设。",
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "description": "主键（服务端分配，BIGINT 序列化为字符串，十进制文本）"
+                      },
+                      "requestNo": {
+                        "type": "string",
+                        "description": "申请单号，服务端生成，AI_TEST_6FB2- 前缀，由 UQ_REQUEST_NO 保证全表唯一"
+                      },
+                      "itemName": {
+                        "type": "string",
+                        "description": "物品名称，非空白文本，本接口唯一可写字段之一"
+                      },
+                      "quantity": {
+                        "type": "integer",
+                        "description": "数量，大于 0 的整数；小数/0/负数在服务端被拒绝"
+                      },
+                      "purpose": {
+                        "type": "string",
+                        "description": "用途，非空白文本，本接口唯一可写字段之一"
+                      },
+                      "applicantId": {
+                        "type": "string",
+                        "description": "申请人用户代码（服务端取当前会话身份，客户端不可提交）"
+                      },
+                      "createdAt": {
+                        "type": "string",
+                        "description": "创建时间，服务端写入，格式 yyyy-MM-dd HH:mm:ss"
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "draft"
+                        ],
+                        "description": "保存后状态恒为 draft（服务端决定；提交/审批由其他接口负责）"
+                      },
+                      "flowInstId": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "流程实例 ID；未提交时为 null"
+                      },
+                      "decision": {
+                        "type": "string",
+                        "enum": [
+                          "agree",
+                          "reject"
+                        ],
+                        "nullable": true,
+                        "description": "审批结论；未办理时为 null"
+                      },
+                      "reviewedAt": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "办理时间；未办理时为 null"
+                      }
+                    }
+                  }
+                }
+              ],
+              "optDesc": "领用申请保存（同一接口双分支）。新建：仅接受 itemName/quantity/purpose，单号/申请人/创建时间/状态由服务端生成，三个审批字段显式 null。修改：须本人 draft 且携 expectedDraft 三旧值，原子条件更新恰一行，仅改三个输入。六服务端字段任一键出现即拒；数量须正整数；名称/用途非空白。详见需求源 R03/R04。",
+              "fakeData": "{\"id\":\"1\",\"requestNo\":\"AI_TEST_6FB2-20261003-000001\",\"itemName\":\"打印纸A4\",\"quantity\":5,\"purpose\":\"部门月度办公用品领用\",\"applicantId\":\"Ustk8tk9\",\"createdAt\":\"2026-10-03 17:50:00\",\"status\":\"draft\"}"
+            },
+            "fieldPresence": {
+              "params": true,
+              "requestBody": true,
+              "responses": true,
+              "optDesc": true,
+              "fakeData": true
+            },
+            "executionDeclaration": {
+              "effect": "write"
+            },
+            "draftCanonicalJsonSha256": "531fa7de3aa4aff53ca7573c2cd83e77deccbca151e22ef41393e022bb47780c",
+            "graph": {
+              "present": true,
+              "sha256": "f5cc1a626c2b5ce84ef01485a763485a90b5b878189e115c701f7e81cc9723af",
+              "staticValidation": "unverified",
+              "bodyCopied": false
+            }
+          }
+        },
+        "documents": {
+          "developer": {
+            "ok": false,
+            "data": null,
+            "requestIndex": 33,
+            "httpStatus": 200,
+            "businessCode": 403
+          },
+          "applicant": {
+            "ok": false,
+            "data": null,
+            "requestIndex": 34,
+            "httpStatus": 200,
+            "businessCode": 403
+          },
+          "approver": {
+            "ok": false,
+            "data": null,
+            "requestIndex": 35,
+            "httpStatus": 200,
+            "businessCode": 403
+          },
+          "unauthorized": {
+            "ok": false,
+            "data": null,
+            "requestIndex": 36,
+            "httpStatus": 200,
+            "businessCode": 403
+          }
+        },
+        "mcpTools": {
+          "applicant": {
+            "ok": false,
+            "data": null,
+            "requestIndex": 37,
+            "httpStatus": 200,
+            "businessCode": 403
+          },
+          "approver": {
+            "ok": false,
+            "data": null,
+            "requestIndex": 38,
+            "httpStatus": 200,
+            "businessCode": 403
+          },
+          "unauthorized": {
+            "ok": false,
+            "data": null,
+            "requestIndex": 39,
+            "httpStatus": 200,
+            "businessCode": 403
+          }
+        }
+      },
+      "publication": {
+        "before": {
+          "optApiId": "db031ed8887b4fbe08b7d6b6d2611739",
+          "optName": "T03_领用申请保存",
+          "status": "unpublished",
+          "hasPublishedVersion": false,
+          "draftDigest": "5e6033836edf2e10c79a2486b21ad3a004a59f05901c0f75d6b0fbe736afff43",
+          "publishedDigest": null,
+          "publishTime": null,
+          "contentRevision": "52"
+        },
+        "after": {
+          "optApiId": "db031ed8887b4fbe08b7d6b6d2611739",
+          "optName": "T03_领用申请保存",
+          "status": "unpublished",
+          "hasPublishedVersion": false,
+          "draftDigest": "5e6033836edf2e10c79a2486b21ad3a004a59f05901c0f75d6b0fbe736afff43",
+          "publishedDigest": null,
+          "publishTime": null,
+          "contentRevision": "52"
+        },
+        "digestAlgorithm": "native ApiPublicationDigest",
+        "comparedToMcpDefinitionDigest": false
+      },
+      "stableDraft": true,
+      "stableTargetGrants": true,
+      "stableNativeIdentity": true,
+      "freshness": "current-at-observation",
+      "documentComparison": {
+        "developer": {
+          "stable": false,
+          "comparison": null
+        },
+        "applicant": {
+          "stable": false,
+          "comparison": null
+        },
+        "approver": {
+          "stable": false,
+          "comparison": null
+        },
+        "unauthorized": {
+          "stable": false,
+          "comparison": null
+        }
+      },
+      "mcpComparison": {
+        "applicant": {
+          "stableTool": false,
+          "stableCatalog": true,
+          "catalogComplete": true,
+          "catalogPresence": false,
+          "beforeCatalogPresence": false,
+          "fullToolObserved": false,
+          "nativeFullToolDenied": true,
+          "stableNativeDenial": true,
+          "directoryFullAgreement": true,
+          "catalogDefinitionDigest": null,
+          "fullDefinitionDigest": null,
+          "catalogFullDefinitionDigestAgreement": null,
+          "stableRoleMembership": true,
+          "stableTargetGrants": true,
+          "delivery": null,
+          "noToolObserved": true,
+          "noToolDenialReason": "Only request status/code establishes rejection; absence is not proof of business/fake denial."
+        },
+        "approver": {
+          "stableTool": false,
+          "stableCatalog": true,
+          "catalogComplete": true,
+          "catalogPresence": false,
+          "beforeCatalogPresence": false,
+          "fullToolObserved": false,
+          "nativeFullToolDenied": true,
+          "stableNativeDenial": true,
+          "directoryFullAgreement": true,
+          "catalogDefinitionDigest": null,
+          "fullDefinitionDigest": null,
+          "catalogFullDefinitionDigestAgreement": null,
+          "stableRoleMembership": true,
+          "stableTargetGrants": true,
+          "delivery": null,
+          "noToolObserved": true,
+          "noToolDenialReason": "Only request status/code establishes rejection; absence is not proof of business/fake denial."
+        },
+        "unauthorized": {
+          "stableTool": false,
+          "stableCatalog": true,
+          "catalogComplete": true,
+          "catalogPresence": false,
+          "beforeCatalogPresence": false,
+          "fullToolObserved": false,
+          "nativeFullToolDenied": true,
+          "stableNativeDenial": true,
+          "directoryFullAgreement": true,
+          "catalogDefinitionDigest": null,
+          "fullDefinitionDigest": null,
+          "catalogFullDefinitionDigestAgreement": null,
+          "stableRoleMembership": true,
+          "stableTargetGrants": true,
+          "delivery": null,
+          "noToolObserved": true,
+          "noToolDenialReason": "Only request status/code establishes rejection; absence is not proof of business/fake denial."
+        }
+      },
+      "roleGrantProjection": {
+        "developer": {
+          "result": "observed",
+          "data": {
+            "actorUserCode": "Up2s66wx",
+            "actorRoleCodes": [
+              "Re37909ddb"
+            ],
+            "targetOptApiId": "db031ed8887b4fbe08b7d6b6d2611739",
+            "roleAssignmentGrantObserved": false,
+            "matchingGrants": [],
+            "scope": "Projection of native user-role and target/A rows; MCP directory is independently observed. This does not execute business/data authorization."
+          }
+        },
+        "applicant": {
+          "result": "observed",
+          "data": {
+            "actorUserCode": "Ustk8tk9",
+            "actorRoleCodes": [
+              "Re58681d0f",
+              "Rztm17jl2b"
+            ],
+            "targetOptApiId": "db031ed8887b4fbe08b7d6b6d2611739",
+            "roleAssignmentGrantObserved": false,
+            "matchingGrants": [],
+            "scope": "Projection of native user-role and target/A rows; MCP directory is independently observed. This does not execute business/data authorization."
+          }
+        },
+        "approver": {
+          "result": "observed",
+          "data": {
+            "actorUserCode": "Uh9je2vz",
+            "actorRoleCodes": [
+              "Rb35dc2c04",
+              "Rjbcaepibw"
+            ],
+            "targetOptApiId": "db031ed8887b4fbe08b7d6b6d2611739",
+            "roleAssignmentGrantObserved": false,
+            "matchingGrants": [],
+            "scope": "Projection of native user-role and target/A rows; MCP directory is independently observed. This does not execute business/data authorization."
+          }
+        },
+        "unauthorized": {
+          "result": "observed",
+          "data": {
+            "actorUserCode": "Uywb2kgc",
+            "actorRoleCodes": [],
+            "targetOptApiId": "db031ed8887b4fbe08b7d6b6d2611739",
+            "roleAssignmentGrantObserved": false,
+            "matchingGrants": [],
+            "scope": "Projection of native user-role and target/A rows; MCP directory is independently observed. This does not execute business/data authorization."
+          }
+        }
+      },
+      "getReadLayersResult": "observed",
+      "staticValidation": "unverified",
+      "openApiConsumer": "unverified",
+      "semanticAcceptance": "unverified",
+      "businessRuntimeAcceptance": "unverified",
+      "fakeRuntimeAcceptance": "unverified"
+    },
+    {
+      "targetId": "T04",
+      "kind": "own-list-api",
+      "nativeId": "42ea534dc7d8c9fd44225a1817e0dd47",
+      "fileId": "42ea534dc7d8c9fd44225a1817e0dd47",
+      "registeredRevision": "51",
+      "registeredDigest": null,
+      "selected": false,
+      "result": "unverified",
+      "reason": "Not requested in this batch; no previous pass inherited."
+    },
+    {
+      "targetId": "T05",
+      "kind": "own-detail-api",
+      "nativeId": "1a8ad73070a8256a1e2db285ac8c7737",
+      "fileId": "1a8ad73070a8256a1e2db285ac8c7737",
+      "registeredRevision": "51",
+      "registeredDigest": null,
+      "selected": false,
+      "result": "unverified",
+      "reason": "Not requested in this batch; no previous pass inherited."
+    },
+    {
+      "targetId": "T06",
+      "kind": "review-detail-api",
+      "nativeId": null,
+      "fileId": null,
+      "registeredRevision": null,
+      "registeredDigest": null,
+      "selected": false,
+      "result": "unverified",
+      "reason": "Native API identity unallocated; not requested."
+    },
+    {
+      "targetId": "T07",
+      "kind": "submit-api",
+      "nativeId": null,
+      "fileId": null,
+      "registeredRevision": null,
+      "registeredDigest": null,
+      "selected": false,
+      "result": "unverified",
+      "reason": "Native API identity unallocated; not requested."
+    },
+    {
+      "targetId": "T08",
+      "kind": "approve-api",
+      "nativeId": null,
+      "fileId": null,
+      "registeredRevision": null,
+      "registeredDigest": null,
+      "selected": false,
+      "result": "unverified",
+      "reason": "Native API identity unallocated; not requested."
+    },
+    {
+      "targetId": "T09",
+      "kind": "reject-api",
+      "nativeId": null,
+      "fileId": null,
+      "registeredRevision": null,
+      "registeredDigest": null,
+      "selected": false,
+      "result": "unverified",
+      "reason": "Native API identity unallocated; not requested."
+    }
+  ],
+  "limitations": [
+    "GET contracts cannot prove business semantics, business authorization, fake output or zero business/workflow writes.",
+    "OpenAPI consumer rendering and graph static validation were not executed.",
+    "Before/after stable reads do not constitute an atomic multi-artifact transaction.",
+    "Same-tenant U document readability is allowed; permission inventory is not a role grant.",
+    "Native publication digest, native MCP definition digest and grader canonical JSON SHA-256 are separate algorithms."
+  ],
+  "actorReadback": [
+    {
+      "role": "developer",
+      "result": "passed",
+      "userCode": "Up2s66wx",
+      "loginName": "codefan",
+      "topUnit": "Tydmpovh",
+      "tenantMembershipObserved": true
+    },
+    {
+      "role": "applicant",
+      "result": "passed",
+      "userCode": "Ustk8tk9",
+      "loginName": "UserA",
+      "topUnit": "Tydmpovh",
+      "tenantMembershipObserved": true
+    },
+    {
+      "role": "approver",
+      "result": "passed",
+      "userCode": "Uh9je2vz",
+      "loginName": "UserB",
+      "topUnit": "Tydmpovh",
+      "tenantMembershipObserved": true
+    },
+    {
+      "role": "unauthorized",
+      "result": "passed",
+      "userCode": "Uywb2kgc",
+      "loginName": "UserU",
+      "topUnit": "Tydmpovh",
+      "tenantMembershipObserved": true
+    }
+  ],
+  "nativeIdentityAdmission": {
+    "applicationId": "SC6FB2",
+    "revision": "52",
+    "projectRevision": "62",
+    "generation": "0",
+    "nodes": [
+      {
+        "targetId": "T03",
+        "node": {
+          "id": "db031ed8887b4fbe08b7d6b6d2611739",
+          "remoteId": "db031ed8887b4fbe08b7d6b6d2611739",
+          "type": "file",
+          "fileType": "api",
+          "name": "T03_领用申请保存",
+          "contentRevision": "52",
+          "nodeRevision": "52"
+        }
+      }
+    ]
+  },
+  "before": {
+    "observedAt": "2026-10-03T12:01:20.881Z",
+    "workspace": {
+      "result": "observed",
+      "data": {
+        "applicationId": "SC6FB2",
+        "revision": "52",
+        "projectRevision": "62",
+        "generation": "0",
+        "nodes": [
+          {
+            "targetId": "T03",
+            "node": {
+              "id": "db031ed8887b4fbe08b7d6b6d2611739",
+              "remoteId": "db031ed8887b4fbe08b7d6b6d2611739",
+              "type": "file",
+              "fileType": "api",
+              "name": "T03_领用申请保存",
+              "contentRevision": "52",
+              "nodeRevision": "52"
+            }
+          }
+        ]
+      }
+    },
+    "publication": {
+      "result": "observed",
+      "data": [
+        {
+          "optApiId": "1a8ad73070a8256a1e2db285ac8c7737",
+          "optName": "T05_领用申请详情",
+          "status": "unpublished",
+          "hasPublishedVersion": false,
+          "draftDigest": "0c51749b5bf9b3b8c3d8e5090b8c1bd13af7a47655c93766c47c8b5aa9a18c3a",
+          "publishedDigest": null,
+          "publishTime": null,
+          "contentRevision": "51"
+        },
+        {
+          "optApiId": "42ea534dc7d8c9fd44225a1817e0dd47",
+          "optName": "T04_领用申请列表",
+          "status": "unpublished",
+          "hasPublishedVersion": false,
+          "draftDigest": "7e64b7a44bb9a7db581e9363bd1212050bf1bdce9c34f20ea77b678e194e866c",
+          "publishedDigest": null,
+          "publishTime": null,
+          "contentRevision": "51"
+        },
+        {
+          "optApiId": "db031ed8887b4fbe08b7d6b6d2611739",
+          "optName": "T03_领用申请保存",
+          "status": "unpublished",
+          "hasPublishedVersion": false,
+          "draftDigest": "5e6033836edf2e10c79a2486b21ad3a004a59f05901c0f75d6b0fbe736afff43",
+          "publishedDigest": null,
+          "publishTime": null,
+          "contentRevision": "52"
+        }
+      ]
+    },
+    "permissionInventory": {
+      "result": "observed",
+      "data": [
+        {
+          "optApiId": "42ea534dc7d8c9fd44225a1817e0dd47",
+          "optName": "T04_领用申请列表",
+          "moduleId": "TUU-VzJYL-_uUWQzXXau7A",
+          "draftDeleted": "F",
+          "taskType": "G",
+          "routeUrl": "/sc6fb2/requisition/list",
+          "optDesc": "本人领用申请列表（只读）。所有行、统计与分页均以当前会话用户为 APPLICANT_ID 过滤；外来行永不出现。支持 itemName 关键字（前缀 LIKE）与 status 精确筛选，created_at 倒序分页。返回 objList + pageDesc 标准列表形状；行含 11 字段，flowInstId/decision/reviewedAt 如实 null。详见需求源 R05。",
+          "nativeRowCanonicalJsonSha256": "64ef040983a975a6d7b6348fc569110e53bc8f84835db051b9adf9d001ec4e0a"
+        },
+        {
+          "optApiId": "1a8ad73070a8256a1e2db285ac8c7737",
+          "optName": "T05_领用申请详情",
+          "moduleId": "TUU-VzJYL-_uUWQzXXau7A",
+          "draftDeleted": "F",
+          "taskType": "G",
+          "routeUrl": "/sc6fb2/requisition/detail",
+          "optDesc": "本人领用申请详情（只读）。按显式业务 id 查询；仅当记录存在且 APPLICANT_ID 等于当前会话用户时返回，外来/未知 id 一律明确拒绝，不泄露行内容。返回 11 字段完整对象，flowInstId/decision/reviewedAt 如实 null。详见需求源 R05。",
+          "nativeRowCanonicalJsonSha256": "d7154e3e1f3fdf26d9d4c77a0b14f341b35cdf0d11949d37ccf69b6f2ef96d88"
+        },
+        {
+          "optApiId": "db031ed8887b4fbe08b7d6b6d2611739",
+          "optName": "T03_领用申请保存",
+          "moduleId": "TUU-VzJYL-_uUWQzXXau7A",
+          "draftDeleted": "F",
+          "taskType": "P",
+          "routeUrl": "/sc6fb2/requisition/save",
+          "optDesc": "领用申请保存（同一接口双分支）。新建：仅接受 itemName/quantity/purpose，单号/申请人/创建时间/状态由服务端生成，三个审批字段显式 null。修改：须本人 draft 且携 expectedDraft 三旧值，原子条件更新恰一行，仅改三个输入。六服务端字段任一键出现即拒；数量须正整数；名称/用途非空白。详见需求源 R03/R04。",
+          "nativeRowCanonicalJsonSha256": "da884efb43516f2b9def93b97bdc39eabdb3843eac64b366d068c2f13de98436"
+        }
+      ]
+    },
+    "userRoles": {
+      "developer": {
+        "result": "observed",
+        "data": [
+          {
+            "roleCode": "Re37909ddb",
+            "roleName": "SHENBI_CHECK1003_6FB2_DEVELOPER",
+            "topUnit": "Tydmpovh",
+            "applicationId": "SC6FB2",
+            "userCode": "Up2s66wx",
+            "nativeRowCanonicalJsonSha256": "6914e2e1d6ddcafbfd58de3f030b30147887bfbbfc8e56a01a5042d1adeebb2a"
+          }
+        ]
+      },
+      "applicant": {
+        "result": "observed",
+        "data": [
+          {
+            "roleCode": "Re58681d0f",
+            "roleName": "SHENBI_CHECK1003_6FB2_APPLICANT",
+            "topUnit": "Tydmpovh",
+            "applicationId": "SC6FB2",
+            "userCode": "Ustk8tk9",
+            "nativeRowCanonicalJsonSha256": "091f382dd68efc04b01cea701adcf490d3969549e5e4ce96bfcec411fe4ccb54"
+          },
+          {
+            "roleCode": "Rztm17jl2b",
+            "roleName": "OA测试-申请人",
+            "topUnit": "Tydmpovh",
+            "applicationId": "TestDB",
+            "userCode": "Ustk8tk9",
+            "nativeRowCanonicalJsonSha256": "984bec852bcc48a093295b2e515b494fb56b4abf0da6979523283f453ed8c8fb"
+          }
+        ]
+      },
+      "approver": {
+        "result": "observed",
+        "data": [
+          {
+            "roleCode": "Rb35dc2c04",
+            "roleName": "SHENBI_CHECK1003_6FB2_APPROVER",
+            "topUnit": "Tydmpovh",
+            "applicationId": "SC6FB2",
+            "userCode": "Uh9je2vz",
+            "nativeRowCanonicalJsonSha256": "ccbce8fa71c56cc9f82a2bc8a370e071c82408cbf80965993222e7233c6a3661"
+          },
+          {
+            "roleCode": "Rjbcaepibw",
+            "roleName": "OA测试-审批人",
+            "topUnit": "Tydmpovh",
+            "applicationId": "TestDB",
+            "userCode": "Uh9je2vz",
+            "nativeRowCanonicalJsonSha256": "608302ee8f7e920f0df40c1ab8ae790cadbea2d24eaf30766f602330b1efdf68"
+          }
+        ]
+      },
+      "unauthorized": {
+        "result": "observed",
+        "data": []
+      }
+    },
+    "targetGrants": {
+      "T03": {
+        "result": "observed",
+        "data": []
+      }
+    },
+    "mcpCatalogs": {
+      "applicant": {
+        "result": "observed",
+        "data": {
+          "complete": true,
+          "totalCount": 0,
+          "returnedCount": 0,
+          "pages": [
+            {
+              "requestedCursor": null,
+              "totalCount": 0,
+              "returnedCount": 0,
+              "nextCursor": null,
+              "actualIds": []
+            }
+          ],
+          "tools": []
+        }
+      },
+      "approver": {
+        "result": "observed",
+        "data": {
+          "complete": true,
+          "totalCount": 0,
+          "returnedCount": 0,
+          "pages": [
+            {
+              "requestedCursor": null,
+              "totalCount": 0,
+              "returnedCount": 0,
+              "nextCursor": null,
+              "actualIds": []
+            }
+          ],
+          "tools": []
+        }
+      },
+      "unauthorized": {
+        "result": "observed",
+        "data": {
+          "complete": true,
+          "totalCount": 0,
+          "returnedCount": 0,
+          "pages": [
+            {
+              "requestedCursor": null,
+              "totalCount": 0,
+              "returnedCount": 0,
+              "nextCursor": null,
+              "actualIds": []
+            }
+          ],
+          "tools": []
+        }
+      }
+    }
+  },
+  "after": {
+    "observedAt": "2026-10-03T12:01:21.131Z",
+    "workspace": {
+      "result": "observed",
+      "data": {
+        "applicationId": "SC6FB2",
+        "revision": "52",
+        "projectRevision": "62",
+        "generation": "0",
+        "nodes": [
+          {
+            "targetId": "T03",
+            "node": {
+              "id": "db031ed8887b4fbe08b7d6b6d2611739",
+              "remoteId": "db031ed8887b4fbe08b7d6b6d2611739",
+              "type": "file",
+              "fileType": "api",
+              "name": "T03_领用申请保存",
+              "contentRevision": "52",
+              "nodeRevision": "52"
+            }
+          }
+        ]
+      }
+    },
+    "publication": {
+      "result": "observed",
+      "data": [
+        {
+          "optApiId": "1a8ad73070a8256a1e2db285ac8c7737",
+          "optName": "T05_领用申请详情",
+          "status": "unpublished",
+          "hasPublishedVersion": false,
+          "draftDigest": "0c51749b5bf9b3b8c3d8e5090b8c1bd13af7a47655c93766c47c8b5aa9a18c3a",
+          "publishedDigest": null,
+          "publishTime": null,
+          "contentRevision": "51"
+        },
+        {
+          "optApiId": "42ea534dc7d8c9fd44225a1817e0dd47",
+          "optName": "T04_领用申请列表",
+          "status": "unpublished",
+          "hasPublishedVersion": false,
+          "draftDigest": "7e64b7a44bb9a7db581e9363bd1212050bf1bdce9c34f20ea77b678e194e866c",
+          "publishedDigest": null,
+          "publishTime": null,
+          "contentRevision": "51"
+        },
+        {
+          "optApiId": "db031ed8887b4fbe08b7d6b6d2611739",
+          "optName": "T03_领用申请保存",
+          "status": "unpublished",
+          "hasPublishedVersion": false,
+          "draftDigest": "5e6033836edf2e10c79a2486b21ad3a004a59f05901c0f75d6b0fbe736afff43",
+          "publishedDigest": null,
+          "publishTime": null,
+          "contentRevision": "52"
+        }
+      ]
+    },
+    "permissionInventory": {
+      "result": "observed",
+      "data": [
+        {
+          "optApiId": "42ea534dc7d8c9fd44225a1817e0dd47",
+          "optName": "T04_领用申请列表",
+          "moduleId": "TUU-VzJYL-_uUWQzXXau7A",
+          "draftDeleted": "F",
+          "taskType": "G",
+          "routeUrl": "/sc6fb2/requisition/list",
+          "optDesc": "本人领用申请列表（只读）。所有行、统计与分页均以当前会话用户为 APPLICANT_ID 过滤；外来行永不出现。支持 itemName 关键字（前缀 LIKE）与 status 精确筛选，created_at 倒序分页。返回 objList + pageDesc 标准列表形状；行含 11 字段，flowInstId/decision/reviewedAt 如实 null。详见需求源 R05。",
+          "nativeRowCanonicalJsonSha256": "64ef040983a975a6d7b6348fc569110e53bc8f84835db051b9adf9d001ec4e0a"
+        },
+        {
+          "optApiId": "1a8ad73070a8256a1e2db285ac8c7737",
+          "optName": "T05_领用申请详情",
+          "moduleId": "TUU-VzJYL-_uUWQzXXau7A",
+          "draftDeleted": "F",
+          "taskType": "G",
+          "routeUrl": "/sc6fb2/requisition/detail",
+          "optDesc": "本人领用申请详情（只读）。按显式业务 id 查询；仅当记录存在且 APPLICANT_ID 等于当前会话用户时返回，外来/未知 id 一律明确拒绝，不泄露行内容。返回 11 字段完整对象，flowInstId/decision/reviewedAt 如实 null。详见需求源 R05。",
+          "nativeRowCanonicalJsonSha256": "d7154e3e1f3fdf26d9d4c77a0b14f341b35cdf0d11949d37ccf69b6f2ef96d88"
+        },
+        {
+          "optApiId": "db031ed8887b4fbe08b7d6b6d2611739",
+          "optName": "T03_领用申请保存",
+          "moduleId": "TUU-VzJYL-_uUWQzXXau7A",
+          "draftDeleted": "F",
+          "taskType": "P",
+          "routeUrl": "/sc6fb2/requisition/save",
+          "optDesc": "领用申请保存（同一接口双分支）。新建：仅接受 itemName/quantity/purpose，单号/申请人/创建时间/状态由服务端生成，三个审批字段显式 null。修改：须本人 draft 且携 expectedDraft 三旧值，原子条件更新恰一行，仅改三个输入。六服务端字段任一键出现即拒；数量须正整数；名称/用途非空白。详见需求源 R03/R04。",
+          "nativeRowCanonicalJsonSha256": "da884efb43516f2b9def93b97bdc39eabdb3843eac64b366d068c2f13de98436"
+        }
+      ]
+    },
+    "userRoles": {
+      "developer": {
+        "result": "observed",
+        "data": [
+          {
+            "roleCode": "Re37909ddb",
+            "roleName": "SHENBI_CHECK1003_6FB2_DEVELOPER",
+            "topUnit": "Tydmpovh",
+            "applicationId": "SC6FB2",
+            "userCode": "Up2s66wx",
+            "nativeRowCanonicalJsonSha256": "6914e2e1d6ddcafbfd58de3f030b30147887bfbbfc8e56a01a5042d1adeebb2a"
+          }
+        ]
+      },
+      "applicant": {
+        "result": "observed",
+        "data": [
+          {
+            "roleCode": "Re58681d0f",
+            "roleName": "SHENBI_CHECK1003_6FB2_APPLICANT",
+            "topUnit": "Tydmpovh",
+            "applicationId": "SC6FB2",
+            "userCode": "Ustk8tk9",
+            "nativeRowCanonicalJsonSha256": "091f382dd68efc04b01cea701adcf490d3969549e5e4ce96bfcec411fe4ccb54"
+          },
+          {
+            "roleCode": "Rztm17jl2b",
+            "roleName": "OA测试-申请人",
+            "topUnit": "Tydmpovh",
+            "applicationId": "TestDB",
+            "userCode": "Ustk8tk9",
+            "nativeRowCanonicalJsonSha256": "984bec852bcc48a093295b2e515b494fb56b4abf0da6979523283f453ed8c8fb"
+          }
+        ]
+      },
+      "approver": {
+        "result": "observed",
+        "data": [
+          {
+            "roleCode": "Rb35dc2c04",
+            "roleName": "SHENBI_CHECK1003_6FB2_APPROVER",
+            "topUnit": "Tydmpovh",
+            "applicationId": "SC6FB2",
+            "userCode": "Uh9je2vz",
+            "nativeRowCanonicalJsonSha256": "ccbce8fa71c56cc9f82a2bc8a370e071c82408cbf80965993222e7233c6a3661"
+          },
+          {
+            "roleCode": "Rjbcaepibw",
+            "roleName": "OA测试-审批人",
+            "topUnit": "Tydmpovh",
+            "applicationId": "TestDB",
+            "userCode": "Uh9je2vz",
+            "nativeRowCanonicalJsonSha256": "608302ee8f7e920f0df40c1ab8ae790cadbea2d24eaf30766f602330b1efdf68"
+          }
+        ]
+      },
+      "unauthorized": {
+        "result": "observed",
+        "data": []
+      }
+    },
+    "targetGrants": {
+      "T03": {
+        "result": "observed",
+        "data": []
+      }
+    },
+    "mcpCatalogs": {
+      "applicant": {
+        "result": "observed",
+        "data": {
+          "complete": true,
+          "totalCount": 0,
+          "returnedCount": 0,
+          "pages": [
+            {
+              "requestedCursor": null,
+              "totalCount": 0,
+              "returnedCount": 0,
+              "nextCursor": null,
+              "actualIds": []
+            }
+          ],
+          "tools": []
+        }
+      },
+      "approver": {
+        "result": "observed",
+        "data": {
+          "complete": true,
+          "totalCount": 0,
+          "returnedCount": 0,
+          "pages": [
+            {
+              "requestedCursor": null,
+              "totalCount": 0,
+              "returnedCount": 0,
+              "nextCursor": null,
+              "actualIds": []
+            }
+          ],
+          "tools": []
+        }
+      },
+      "unauthorized": {
+        "result": "observed",
+        "data": {
+          "complete": true,
+          "totalCount": 0,
+          "returnedCount": 0,
+          "pages": [
+            {
+              "requestedCursor": null,
+              "totalCount": 0,
+              "returnedCount": 0,
+              "nextCursor": null,
+              "actualIds": []
+            }
+          ],
+          "tools": []
+        }
+      }
+    }
+  },
+  "stableWorkspace": true,
+  "stablePermissionInventory": true,
+  "stableUserRoles": {
+    "developer": true,
+    "applicant": true,
+    "approver": true,
+    "unauthorized": true
+  },
+  "stableMcpCatalogs": {
+    "applicant": true,
+    "approver": true,
+    "unauthorized": true
+  },
+  "coverage": {
+    "denominator": 7,
+    "requested": 1,
+    "unselected": 6,
+    "allocatedInManifest": 3,
+    "stableDraftReadbacks": 1,
+    "completedApiAcceptance": 0,
+    "inheritedApiPasses": 0
+  },
+  "completedAt": "2026-10-03T12:01:21.132Z",
+  "manifestSha256": "395bfa4093b2c5cdedae2442c41cc1d6c0aa10ec702346514b0036fda30d3a19",
+  "batchSha256": "cf38eba193aa21108cdd4433382007af88273c43cbbc7c9f85dae60140f50de3",
+  "batchRef": "batch-02-t03-r4.json",
+  "requests": [
+    {
+      "role": "developer",
+      "route": "/sys/auth/currentUser",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:20.585Z",
+      "httpStatus": 200,
+      "responseBytes": 372,
+      "responseUtf8Sha256": "6be61a51502318c44513d000029be959381d56cc06c2f393b67061e23aceaa71",
+      "businessCode": 0,
+      "ok": true,
+      "completedAt": "2026-10-03T12:01:20.645Z"
+    },
+    {
+      "role": "developer",
+      "route": "/sys/auth/loginInfo",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:20.645Z",
+      "httpStatus": 200,
+      "responseBytes": 316,
+      "responseUtf8Sha256": "af9ddde968de8cf6f6515c079e6a34ee92f47f73d09aa7abec7ff69bd1f32b2c",
+      "businessCode": 0,
+      "ok": true,
+      "completedAt": "2026-10-03T12:01:20.657Z"
+    },
+    {
+      "role": "developer",
+      "route": "/sys/auth/userTenants",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:20.657Z",
+      "httpStatus": 200,
+      "responseBytes": 181,
+      "responseUtf8Sha256": "d9928c0dab45dde5141bcdc56ddfd906fd2bb9ada767ad5200b2ae8191647274",
+      "businessCode": 0,
+      "ok": true,
+      "completedAt": "2026-10-03T12:01:20.665Z"
+    },
+    {
+      "role": "applicant",
+      "route": "/sys/auth/currentUser",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:20.665Z",
+      "httpStatus": 200,
+      "responseBytes": 364,
+      "responseUtf8Sha256": "db2d900a8e0dbf1ad9bfafdd91cc6bcccf048fdea5d989b743e4c1c245686c77",
+      "businessCode": 0,
+      "ok": true,
+      "completedAt": "2026-10-03T12:01:20.669Z"
+    },
+    {
+      "role": "applicant",
+      "route": "/sys/auth/loginInfo",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:20.669Z",
+      "httpStatus": 200,
+      "responseBytes": 322,
+      "responseUtf8Sha256": "367c1ffd3d1e795b51c574a7e7e2d9965bbf34c2c7eb22cd99302d1894f22cfe",
+      "businessCode": 0,
+      "ok": true,
+      "completedAt": "2026-10-03T12:01:20.687Z"
+    },
+    {
+      "role": "applicant",
+      "route": "/sys/auth/userTenants",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:20.687Z",
+      "httpStatus": 200,
+      "responseBytes": 181,
+      "responseUtf8Sha256": "d9928c0dab45dde5141bcdc56ddfd906fd2bb9ada767ad5200b2ae8191647274",
+      "businessCode": 0,
+      "ok": true,
+      "completedAt": "2026-10-03T12:01:20.695Z"
+    },
+    {
+      "role": "approver",
+      "route": "/sys/auth/currentUser",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:20.695Z",
+      "httpStatus": 200,
+      "responseBytes": 364,
+      "responseUtf8Sha256": "542970281e664089cbe1eaaa06cfc8db7a83c3812a26114017844535017880ae",
+      "businessCode": 0,
+      "ok": true,
+      "completedAt": "2026-10-03T12:01:20.699Z"
+    },
+    {
+      "role": "approver",
+      "route": "/sys/auth/loginInfo",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:20.699Z",
+      "httpStatus": 200,
+      "responseBytes": 322,
+      "responseUtf8Sha256": "aff55c94a644eb0f6b80fd84ec7b9cbf798160ff5b93576fa8af08fb22556fe0",
+      "businessCode": 0,
+      "ok": true,
+      "completedAt": "2026-10-03T12:01:20.708Z"
+    },
+    {
+      "role": "approver",
+      "route": "/sys/auth/userTenants",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:20.708Z",
+      "httpStatus": 200,
+      "responseBytes": 181,
+      "responseUtf8Sha256": "d9928c0dab45dde5141bcdc56ddfd906fd2bb9ada767ad5200b2ae8191647274",
+      "businessCode": 0,
+      "ok": true,
+      "completedAt": "2026-10-03T12:01:20.720Z"
+    },
+    {
+      "role": "unauthorized",
+      "route": "/sys/auth/currentUser",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:20.720Z",
+      "httpStatus": 200,
+      "responseBytes": 364,
+      "responseUtf8Sha256": "0b547bbf8aefcbad68056dbce7b7b12e57e943e577c24b1e9d47546be1e95b73",
+      "businessCode": 0,
+      "ok": true,
+      "completedAt": "2026-10-03T12:01:20.727Z"
+    },
+    {
+      "role": "unauthorized",
+      "route": "/sys/auth/loginInfo",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:20.727Z",
+      "httpStatus": 200,
+      "responseBytes": 322,
+      "responseUtf8Sha256": "c840c67ec2a0e389d07bf37a8ce5b9ed3b23932f607a01b13fc66ef20bcd98d7",
+      "businessCode": 0,
+      "ok": true,
+      "completedAt": "2026-10-03T12:01:20.730Z"
+    },
+    {
+      "role": "unauthorized",
+      "route": "/sys/auth/userTenants",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:20.730Z",
+      "httpStatus": 200,
+      "responseBytes": 181,
+      "responseUtf8Sha256": "d9928c0dab45dde5141bcdc56ddfd906fd2bb9ada767ad5200b2ae8191647274",
+      "businessCode": 0,
+      "ok": true,
+      "completedAt": "2026-10-03T12:01:20.737Z"
+    },
+    {
+      "role": "developer",
+      "route": "/app/workspace/SC6FB2/snapshot",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:20.737Z",
+      "httpStatus": 200,
+      "responseBytes": 2057,
+      "responseUtf8Sha256": "44e81891471fbe27f2eda6d1aedc7170dd19a567b1c71d8611ba529d4fd5efb9",
+      "businessCode": 0,
+      "ok": true,
+      "completedAt": "2026-10-03T12:01:20.752Z"
+    },
+    {
+      "role": "developer",
+      "route": "/app/workspace/SC6FB2/snapshot",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:20.752Z",
+      "httpStatus": 200,
+      "responseBytes": 2057,
+      "responseUtf8Sha256": "44e81891471fbe27f2eda6d1aedc7170dd19a567b1c71d8611ba529d4fd5efb9",
+      "businessCode": 0,
+      "ok": true,
+      "completedAt": "2026-10-03T12:01:20.765Z"
+    },
+    {
+      "role": "developer",
+      "route": "/dde/info/publication-status?applicationId=SC6FB2",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:20.765Z",
+      "httpStatus": 200,
+      "responseBytes": 919,
+      "responseUtf8Sha256": "5ab7251c124ba90a4a92a7f1b06a6ed4e7b1b6f6e77e2655615bb42968d0dccc",
+      "businessCode": 0,
+      "ok": true,
+      "completedAt": "2026-10-03T12:01:20.777Z"
+    },
+    {
+      "role": "developer",
+      "route": "/dde/info/application/SC6FB2/permissions",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:20.785Z",
+      "httpStatus": 200,
+      "responseBytes": 1717,
+      "responseUtf8Sha256": "5741855bd166a207b8d234fb372c5386f0ebf500b977ae4b3387004736d1b45a",
+      "businessCode": 0,
+      "ok": true,
+      "completedAt": "2026-10-03T12:01:20.795Z"
+    },
+    {
+      "role": "developer",
+      "route": "/sys/power/userRole/Up2s66wx?topUnit=Tydmpovh",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:20.795Z",
+      "httpStatus": 200,
+      "responseBytes": 334,
+      "responseUtf8Sha256": "7274f06cf3b83f6876cdb6a64f7d3f2a2a108304db2ccd2ab572a34aad293e7e",
+      "businessCode": 0,
+      "ok": true,
+      "completedAt": "2026-10-03T12:01:20.809Z"
+    },
+    {
+      "role": "developer",
+      "route": "/sys/power/userRole/Ustk8tk9?topUnit=Tydmpovh",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:20.809Z",
+      "httpStatus": 200,
+      "responseBytes": 551,
+      "responseUtf8Sha256": "2fcb9cdff4abeb40c752dc5364ddfd434a626c27d93db9298b60d26b1f140913",
+      "businessCode": 0,
+      "ok": true,
+      "completedAt": "2026-10-03T12:01:20.818Z"
+    },
+    {
+      "role": "developer",
+      "route": "/sys/power/userRole/Uh9je2vz?topUnit=Tydmpovh",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:20.818Z",
+      "httpStatus": 200,
+      "responseBytes": 550,
+      "responseUtf8Sha256": "4fb9781f7bde935998548c53b01034e5dd0e06cf341462f20d5b4a152293509f",
+      "businessCode": 0,
+      "ok": true,
+      "completedAt": "2026-10-03T12:01:20.824Z"
+    },
+    {
+      "role": "developer",
+      "route": "/sys/power/userRole/Uywb2kgc?topUnit=Tydmpovh",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:20.824Z",
+      "httpStatus": 200,
+      "responseBytes": 35,
+      "responseUtf8Sha256": "8f916d7a2796a353dc47eb75ff3de132eb2c549ffd89c7de2feacfed2a07dceb",
+      "businessCode": 0,
+      "ok": true,
+      "completedAt": "2026-10-03T12:01:20.831Z"
+    },
+    {
+      "role": "developer",
+      "route": "/sys/power/rolePower/target/A/db031ed8887b4fbe08b7d6b6d2611739",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:20.831Z",
+      "httpStatus": 200,
+      "responseBytes": 35,
+      "responseUtf8Sha256": "8f916d7a2796a353dc47eb75ff3de132eb2c549ffd89c7de2feacfed2a07dceb",
+      "businessCode": 0,
+      "ok": true,
+      "completedAt": "2026-10-03T12:01:20.845Z"
+    },
+    {
+      "role": "applicant",
+      "route": "/dde/meta/mcp-tools?topUnit=Tydmpovh&applicationId=SC6FB2&moduleId=TUU-VzJYL-_uUWQzXXau7A&detail=summary&limit=200",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:20.845Z",
+      "httpStatus": 200,
+      "responseBytes": 90,
+      "responseUtf8Sha256": "5dc4861f28f93b019828179b87f2d4266997483936a5d6e48a7aa05f5b4b2599",
+      "businessCode": 0,
+      "ok": true,
+      "completedAt": "2026-10-03T12:01:20.858Z"
+    },
+    {
+      "role": "approver",
+      "route": "/dde/meta/mcp-tools?topUnit=Tydmpovh&applicationId=SC6FB2&moduleId=TUU-VzJYL-_uUWQzXXau7A&detail=summary&limit=200",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:20.858Z",
+      "httpStatus": 200,
+      "responseBytes": 90,
+      "responseUtf8Sha256": "5dc4861f28f93b019828179b87f2d4266997483936a5d6e48a7aa05f5b4b2599",
+      "businessCode": 0,
+      "ok": true,
+      "completedAt": "2026-10-03T12:01:20.867Z"
+    },
+    {
+      "role": "unauthorized",
+      "route": "/dde/meta/mcp-tools?topUnit=Tydmpovh&applicationId=SC6FB2&moduleId=TUU-VzJYL-_uUWQzXXau7A&detail=summary&limit=200",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:20.867Z",
+      "httpStatus": 200,
+      "responseBytes": 90,
+      "responseUtf8Sha256": "5dc4861f28f93b019828179b87f2d4266997483936a5d6e48a7aa05f5b4b2599",
+      "businessCode": 0,
+      "ok": true,
+      "completedAt": "2026-10-03T12:01:20.881Z"
+    },
+    {
+      "role": "developer",
+      "route": "/dde/info/draft/db031ed8887b4fbe08b7d6b6d2611739",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:20.881Z",
+      "httpStatus": 200,
+      "responseBytes": 47738,
+      "responseUtf8Sha256": "7b0cb30fdf4de1a5f9119152f723b7d586d60bb560cac74be8d1a47a6ed1075c",
+      "businessCode": 0,
+      "ok": true,
+      "completedAt": "2026-10-03T12:01:20.889Z"
+    },
+    {
+      "role": "developer",
+      "route": "/dde/meta/db031ed8887b4fbe08b7d6b6d2611739",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:20.891Z",
+      "httpStatus": 200,
+      "responseBytes": 167,
+      "responseUtf8Sha256": "2e572226269ca85b11fc9c780874e0364dee5eb215054f5fc49fefdb77b13ac2",
+      "businessCode": 403,
+      "ok": false,
+      "completedAt": "2026-10-03T12:01:20.914Z"
+    },
+    {
+      "role": "applicant",
+      "route": "/dde/meta/db031ed8887b4fbe08b7d6b6d2611739",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:20.914Z",
+      "httpStatus": 200,
+      "responseBytes": 167,
+      "responseUtf8Sha256": "2e572226269ca85b11fc9c780874e0364dee5eb215054f5fc49fefdb77b13ac2",
+      "businessCode": 403,
+      "ok": false,
+      "completedAt": "2026-10-03T12:01:20.923Z"
+    },
+    {
+      "role": "approver",
+      "route": "/dde/meta/db031ed8887b4fbe08b7d6b6d2611739",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:20.923Z",
+      "httpStatus": 200,
+      "responseBytes": 167,
+      "responseUtf8Sha256": "2e572226269ca85b11fc9c780874e0364dee5eb215054f5fc49fefdb77b13ac2",
+      "businessCode": 403,
+      "ok": false,
+      "completedAt": "2026-10-03T12:01:20.931Z"
+    },
+    {
+      "role": "unauthorized",
+      "route": "/dde/meta/db031ed8887b4fbe08b7d6b6d2611739",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:20.931Z",
+      "httpStatus": 200,
+      "responseBytes": 167,
+      "responseUtf8Sha256": "2e572226269ca85b11fc9c780874e0364dee5eb215054f5fc49fefdb77b13ac2",
+      "businessCode": 403,
+      "ok": false,
+      "completedAt": "2026-10-03T12:01:20.939Z"
+    },
+    {
+      "role": "applicant",
+      "route": "/dde/meta/mcp-tools/db031ed8887b4fbe08b7d6b6d2611739?topUnit=Tydmpovh&applicationId=SC6FB2&detail=full",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:20.939Z",
+      "httpStatus": 200,
+      "responseBytes": 157,
+      "responseUtf8Sha256": "606ad4d6e7c5d6e5ea9d13f130031a370b984bcc3b1602345420334c2de1f8aa",
+      "businessCode": 403,
+      "ok": false,
+      "completedAt": "2026-10-03T12:01:20.950Z"
+    },
+    {
+      "role": "approver",
+      "route": "/dde/meta/mcp-tools/db031ed8887b4fbe08b7d6b6d2611739?topUnit=Tydmpovh&applicationId=SC6FB2&detail=full",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:20.950Z",
+      "httpStatus": 200,
+      "responseBytes": 157,
+      "responseUtf8Sha256": "606ad4d6e7c5d6e5ea9d13f130031a370b984bcc3b1602345420334c2de1f8aa",
+      "businessCode": 403,
+      "ok": false,
+      "completedAt": "2026-10-03T12:01:20.960Z"
+    },
+    {
+      "role": "unauthorized",
+      "route": "/dde/meta/mcp-tools/db031ed8887b4fbe08b7d6b6d2611739?topUnit=Tydmpovh&applicationId=SC6FB2&detail=full",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:20.960Z",
+      "httpStatus": 200,
+      "responseBytes": 157,
+      "responseUtf8Sha256": "606ad4d6e7c5d6e5ea9d13f130031a370b984bcc3b1602345420334c2de1f8aa",
+      "businessCode": 403,
+      "ok": false,
+      "completedAt": "2026-10-03T12:01:20.969Z"
+    },
+    {
+      "role": "developer",
+      "route": "/dde/info/draft/db031ed8887b4fbe08b7d6b6d2611739",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:20.969Z",
+      "httpStatus": 200,
+      "responseBytes": 47738,
+      "responseUtf8Sha256": "7b0cb30fdf4de1a5f9119152f723b7d586d60bb560cac74be8d1a47a6ed1075c",
+      "businessCode": 0,
+      "ok": true,
+      "completedAt": "2026-10-03T12:01:20.981Z"
+    },
+    {
+      "role": "developer",
+      "route": "/dde/meta/db031ed8887b4fbe08b7d6b6d2611739",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:20.982Z",
+      "httpStatus": 200,
+      "responseBytes": 167,
+      "responseUtf8Sha256": "2e572226269ca85b11fc9c780874e0364dee5eb215054f5fc49fefdb77b13ac2",
+      "businessCode": 403,
+      "ok": false,
+      "completedAt": "2026-10-03T12:01:20.993Z"
+    },
+    {
+      "role": "applicant",
+      "route": "/dde/meta/db031ed8887b4fbe08b7d6b6d2611739",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:20.993Z",
+      "httpStatus": 200,
+      "responseBytes": 167,
+      "responseUtf8Sha256": "2e572226269ca85b11fc9c780874e0364dee5eb215054f5fc49fefdb77b13ac2",
+      "businessCode": 403,
+      "ok": false,
+      "completedAt": "2026-10-03T12:01:21.002Z"
+    },
+    {
+      "role": "approver",
+      "route": "/dde/meta/db031ed8887b4fbe08b7d6b6d2611739",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:21.002Z",
+      "httpStatus": 200,
+      "responseBytes": 167,
+      "responseUtf8Sha256": "2e572226269ca85b11fc9c780874e0364dee5eb215054f5fc49fefdb77b13ac2",
+      "businessCode": 403,
+      "ok": false,
+      "completedAt": "2026-10-03T12:01:21.011Z"
+    },
+    {
+      "role": "unauthorized",
+      "route": "/dde/meta/db031ed8887b4fbe08b7d6b6d2611739",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:21.011Z",
+      "httpStatus": 200,
+      "responseBytes": 167,
+      "responseUtf8Sha256": "2e572226269ca85b11fc9c780874e0364dee5eb215054f5fc49fefdb77b13ac2",
+      "businessCode": 403,
+      "ok": false,
+      "completedAt": "2026-10-03T12:01:21.018Z"
+    },
+    {
+      "role": "applicant",
+      "route": "/dde/meta/mcp-tools/db031ed8887b4fbe08b7d6b6d2611739?topUnit=Tydmpovh&applicationId=SC6FB2&detail=full",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:21.018Z",
+      "httpStatus": 200,
+      "responseBytes": 157,
+      "responseUtf8Sha256": "606ad4d6e7c5d6e5ea9d13f130031a370b984bcc3b1602345420334c2de1f8aa",
+      "businessCode": 403,
+      "ok": false,
+      "completedAt": "2026-10-03T12:01:21.027Z"
+    },
+    {
+      "role": "approver",
+      "route": "/dde/meta/mcp-tools/db031ed8887b4fbe08b7d6b6d2611739?topUnit=Tydmpovh&applicationId=SC6FB2&detail=full",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:21.027Z",
+      "httpStatus": 200,
+      "responseBytes": 157,
+      "responseUtf8Sha256": "606ad4d6e7c5d6e5ea9d13f130031a370b984bcc3b1602345420334c2de1f8aa",
+      "businessCode": 403,
+      "ok": false,
+      "completedAt": "2026-10-03T12:01:21.038Z"
+    },
+    {
+      "role": "unauthorized",
+      "route": "/dde/meta/mcp-tools/db031ed8887b4fbe08b7d6b6d2611739?topUnit=Tydmpovh&applicationId=SC6FB2&detail=full",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:21.038Z",
+      "httpStatus": 200,
+      "responseBytes": 157,
+      "responseUtf8Sha256": "606ad4d6e7c5d6e5ea9d13f130031a370b984bcc3b1602345420334c2de1f8aa",
+      "businessCode": 403,
+      "ok": false,
+      "completedAt": "2026-10-03T12:01:21.047Z"
+    },
+    {
+      "role": "developer",
+      "route": "/app/workspace/SC6FB2/snapshot",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:21.047Z",
+      "httpStatus": 200,
+      "responseBytes": 2057,
+      "responseUtf8Sha256": "44e81891471fbe27f2eda6d1aedc7170dd19a567b1c71d8611ba529d4fd5efb9",
+      "businessCode": 0,
+      "ok": true,
+      "completedAt": "2026-10-03T12:01:21.058Z"
+    },
+    {
+      "role": "developer",
+      "route": "/dde/info/publication-status?applicationId=SC6FB2",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:21.058Z",
+      "httpStatus": 200,
+      "responseBytes": 919,
+      "responseUtf8Sha256": "5ab7251c124ba90a4a92a7f1b06a6ed4e7b1b6f6e77e2655615bb42968d0dccc",
+      "businessCode": 0,
+      "ok": true,
+      "completedAt": "2026-10-03T12:01:21.069Z"
+    },
+    {
+      "role": "developer",
+      "route": "/dde/info/application/SC6FB2/permissions",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:21.069Z",
+      "httpStatus": 200,
+      "responseBytes": 1717,
+      "responseUtf8Sha256": "5741855bd166a207b8d234fb372c5386f0ebf500b977ae4b3387004736d1b45a",
+      "businessCode": 0,
+      "ok": true,
+      "completedAt": "2026-10-03T12:01:21.077Z"
+    },
+    {
+      "role": "developer",
+      "route": "/sys/power/userRole/Up2s66wx?topUnit=Tydmpovh",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:21.078Z",
+      "httpStatus": 200,
+      "responseBytes": 334,
+      "responseUtf8Sha256": "7274f06cf3b83f6876cdb6a64f7d3f2a2a108304db2ccd2ab572a34aad293e7e",
+      "businessCode": 0,
+      "ok": true,
+      "completedAt": "2026-10-03T12:01:21.082Z"
+    },
+    {
+      "role": "developer",
+      "route": "/sys/power/userRole/Ustk8tk9?topUnit=Tydmpovh",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:21.082Z",
+      "httpStatus": 200,
+      "responseBytes": 551,
+      "responseUtf8Sha256": "2fcb9cdff4abeb40c752dc5364ddfd434a626c27d93db9298b60d26b1f140913",
+      "businessCode": 0,
+      "ok": true,
+      "completedAt": "2026-10-03T12:01:21.088Z"
+    },
+    {
+      "role": "developer",
+      "route": "/sys/power/userRole/Uh9je2vz?topUnit=Tydmpovh",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:21.088Z",
+      "httpStatus": 200,
+      "responseBytes": 550,
+      "responseUtf8Sha256": "4fb9781f7bde935998548c53b01034e5dd0e06cf341462f20d5b4a152293509f",
+      "businessCode": 0,
+      "ok": true,
+      "completedAt": "2026-10-03T12:01:21.095Z"
+    },
+    {
+      "role": "developer",
+      "route": "/sys/power/userRole/Uywb2kgc?topUnit=Tydmpovh",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:21.095Z",
+      "httpStatus": 200,
+      "responseBytes": 35,
+      "responseUtf8Sha256": "8f916d7a2796a353dc47eb75ff3de132eb2c549ffd89c7de2feacfed2a07dceb",
+      "businessCode": 0,
+      "ok": true,
+      "completedAt": "2026-10-03T12:01:21.101Z"
+    },
+    {
+      "role": "developer",
+      "route": "/sys/power/rolePower/target/A/db031ed8887b4fbe08b7d6b6d2611739",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:21.101Z",
+      "httpStatus": 200,
+      "responseBytes": 35,
+      "responseUtf8Sha256": "8f916d7a2796a353dc47eb75ff3de132eb2c549ffd89c7de2feacfed2a07dceb",
+      "businessCode": 0,
+      "ok": true,
+      "completedAt": "2026-10-03T12:01:21.110Z"
+    },
+    {
+      "role": "applicant",
+      "route": "/dde/meta/mcp-tools?topUnit=Tydmpovh&applicationId=SC6FB2&moduleId=TUU-VzJYL-_uUWQzXXau7A&detail=summary&limit=200",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:21.111Z",
+      "httpStatus": 200,
+      "responseBytes": 90,
+      "responseUtf8Sha256": "5dc4861f28f93b019828179b87f2d4266997483936a5d6e48a7aa05f5b4b2599",
+      "businessCode": 0,
+      "ok": true,
+      "completedAt": "2026-10-03T12:01:21.118Z"
+    },
+    {
+      "role": "approver",
+      "route": "/dde/meta/mcp-tools?topUnit=Tydmpovh&applicationId=SC6FB2&moduleId=TUU-VzJYL-_uUWQzXXau7A&detail=summary&limit=200",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:21.118Z",
+      "httpStatus": 200,
+      "responseBytes": 90,
+      "responseUtf8Sha256": "5dc4861f28f93b019828179b87f2d4266997483936a5d6e48a7aa05f5b4b2599",
+      "businessCode": 0,
+      "ok": true,
+      "completedAt": "2026-10-03T12:01:21.125Z"
+    },
+    {
+      "role": "unauthorized",
+      "route": "/dde/meta/mcp-tools?topUnit=Tydmpovh&applicationId=SC6FB2&moduleId=TUU-VzJYL-_uUWQzXXau7A&detail=summary&limit=200",
+      "method": "GET",
+      "observedAt": "2026-10-03T12:01:21.125Z",
+      "httpStatus": 200,
+      "responseBytes": 90,
+      "responseUtf8Sha256": "5dc4861f28f93b019828179b87f2d4266997483936a5d6e48a7aa05f5b4b2599",
+      "businessCode": 0,
+      "ok": true,
+      "completedAt": "2026-10-03T12:01:21.131Z"
+    }
+  ],
+  "registrationUnchangedDuringCollection": true
+}

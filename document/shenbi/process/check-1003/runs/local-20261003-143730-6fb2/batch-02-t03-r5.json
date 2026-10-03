@@ -1,0 +1,114 @@
+{
+  "runId": "local-20261003-143730-6fb2",
+  "batchId": "B02-T03-R5",
+  "actualAgentSessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+  "mainTargetIds": [
+    "T03"
+  ],
+  "allowedWriteTargets": [
+    "/workspace/T03_领用申请保存.api.json",
+    "same-native-ledger-checkpoint-only"
+  ],
+  "status": "native-batch-checkpoint-completed-with-observer-request-budget-exceeded",
+  "maxCompletedModelRequests": 16,
+  "maxWallMinutes": 12,
+  "observerEarlyStopAtCompleted": 13,
+  "budgetIsRuntimeHardLimit": false,
+  "businessAndWorkflowRuntimeWritesAllowed": false,
+  "publicationAllowed": false,
+  "promptRef": "batch-02-t03-r5.prompt.md",
+  "promptSha256": "a3539efa38721aec90fa922004a5cf3d9fae114347a6fa1bb7af9a776a51302e",
+  "promptChars": 1145,
+  "traceIds": [
+    "trace_3bd65242-cf5d-416e-8570-2c2a4d038ad4"
+  ],
+  "sourceCommit": "90b09c17b10b8528a519d5fd22a2ded8ae476311",
+  "sourcePushed": true,
+  "businessAcceptance": "unverified",
+  "registeredAt": "2026-10-03T12:02:39.748Z",
+  "interventionId": "I47",
+  "actualAgentRunId": "run_3ed4ab03-6287-4987-b68a-5b430f1341bb",
+  "startedAt": "2026-10-03T12:03:15.825Z",
+  "endedAt": "2026-10-03T12:10:21.356Z",
+  "nativeStopReason": "batch_checkpoint",
+  "nativeCheckpointObserved": true,
+  "observerPolicy": {
+    "result": "failed",
+    "plannedCompleted": 16,
+    "actualCompleted": 24,
+    "completedOverrun": 8,
+    "earlyConsolidationAt": 13,
+    "actualWallSeconds": 425.531,
+    "plannedWallSeconds": 720,
+    "wallResult": "passed",
+    "attribution": "Codex observer and consolidation delay; not a runtime hard limit",
+    "stopAttempts": [
+      {
+        "initiator": "Codex",
+        "atApproximate": "2026-10-03T12:10:06Z",
+        "result": "CDP frame timeout; stop effect not established"
+      },
+      {
+        "initiator": "Codex",
+        "atApproximate": "2026-10-03T12:10:20Z",
+        "result": "fresh Stop clicked; authoritative terminal is native batch_checkpoint, not aborted"
+      }
+    ]
+  },
+  "counters": {
+    "modelStarted": 24,
+    "modelCompleted": 24,
+    "modelFailed": 0,
+    "modelOpen": 0,
+    "hostAttempts": 24,
+    "hostExecuted": 24,
+    "hostSuccess": 22,
+    "hostFailure": 2,
+    "hostOpen": 0,
+    "permissionsRequested": 11,
+    "permissionsResolved": 11,
+    "writersAcquired": 10,
+    "writersReleased": 10,
+    "compactionCompletions": 1,
+    "compactionUsage": null
+  },
+  "traceSource": {
+    "sha256": "3692587a1d9367e44c9536487aca0d1662a2d92068725b311aa9d4940bbdad65",
+    "bytes": 1007380,
+    "records": 791
+  },
+  "originalPathRestored": true,
+  "savedRevision": "63",
+  "independentReadbackRef": "batch-02-t03-r5-api-readback-1791029451909-253fd15a.json",
+  "independentReadbackSha256": "497a61322a81a22000472615936ca235b503738835cf678d31bd659a96feaeda",
+  "fullDraftProof": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t03-r5-terminal-draft-1791029485302.json",
+    "sha256": "06bab1b0a1333765829f4fe310e0e7e1dd989f279d8e34947ae5e3d79370c2ec",
+    "stable": true,
+    "getRequests": 2
+  },
+  "nativeLedgerProof": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t03-r5-native-terminal-ledger-observation.json",
+    "sha256": "239a4983b4ae4f010dd6514656567b3f4387af265ecf6210e14dab03bf6d45f0"
+  },
+  "dateFormatConstraint": "unverified: canonical schema has description only; no format/pattern persisted",
+  "next": "genuine same-ID date declaration and original 37-check ledger revision; no business runtime writes before all publication/binding gates",
+  "independentRuntimeBridge": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t03-r5-guard-canonical-review.json",
+    "sha256": "d86cd2f1ba9cd54beee718dc5667e897fa2bab075eb5daab75094648a5b13a16",
+    "result": "passed",
+    "scope": "82 pure Java17/Graal input/build-insert fixtures; not SQL execution/other scripts/20 native HTTP cases",
+    "fixtureCount": 82,
+    "matched": 82,
+    "failed": 0,
+    "businessAcceptance": "unverified"
+  },
+  "rawSchemaProbe": {
+    "matched": 31,
+    "total": 33,
+    "badDateAccepted": 2,
+    "formatBoundary": "unverified: createdAt/reviewedAt no pattern/format persisted",
+    "proofPath": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t03-r5-guard-canonical-review.json",
+    "proofSha256": "d86cd2f1ba9cd54beee718dc5667e897fa2bab075eb5daab75094648a5b13a16"
+  }
+}

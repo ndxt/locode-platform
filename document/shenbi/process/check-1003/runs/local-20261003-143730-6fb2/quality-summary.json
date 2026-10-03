@@ -6,7 +6,7 @@
   "environmentId": "local-mysql-check1003-6fb2",
   "createdAt": "2026-10-03T06:38:58.2260027+00:00",
   "timezone": "Asia/Shanghai",
-  "phase": "platform-null-fix-deployed-awaiting-genuine-T03-repair",
+  "phase": "T03-R5-saved-generic-Move-and-fake-runtime-fixed-ready-for-genuine-date-ledger-repair",
   "frozen": true,
   "localResult": "unverified",
   "freshness": "current",
@@ -1776,7 +1776,7 @@
       "requiredPublication": true,
       "freshness": "current",
       "nativeId": "db031ed8887b4fbe08b7d6b6d2611739",
-      "revision": "46",
+      "revision": "63",
       "digest": null,
       "layerResults": [
         {
@@ -1822,21 +1822,23 @@
         {
           "id": "same-id-revision46-backend-module",
           "result": "passed",
-          "freshness": "current",
+          "freshness": "stale",
           "evidenceRefs": [
             "batch-02-t03-r3.json",
             "batch-02-t03-r3-api-readback-1791026795016-e4894693.json"
           ],
-          "reason": "Two stable direct draft GETs plus GET-only51 observations establish actual same API identity and frozen evaluation module; actual publication still absent."
+          "reason": "Two stable direct draft GETs plus GET-only51 observations establish actual same API identity and frozen evaluation module; actual publication still absent.",
+          "supersededBy": "batch-02-t03-r5.json"
         },
         {
           "id": "native-ledger-original-path-checkpoint",
           "result": "failed",
-          "freshness": "current",
+          "freshness": "stale",
           "evidenceRefs": [
             "batch-02-t03-r3.json"
           ],
-          "reason": "Commit changed workspace file name from prefixed ledger path. TodoWrite.verify has saved/valid/checks=false and readback unknown; checkpoint schema exhausted. No fabricated completed claim."
+          "reason": "Commit changed workspace file name from prefixed ledger path. TodoWrite.verify has saved/valid/checks=false and readback unknown; checkpoint schema exhausted. No fabricated completed claim.",
+          "supersededBy": "batch-02-t03-r5.json"
         },
         {
           "id": "post-publication-doc-mcp-fake",
@@ -1850,7 +1852,7 @@
         {
           "id": "actual-java17-script-input-contract-fixtures",
           "result": "failed",
-          "freshness": "current",
+          "freshness": "stale",
           "evidenceRefs": [
             "batch-02-t03-r3.json"
           ],
@@ -1878,31 +1880,110 @@
               "scope": "Actual packaged ExpressionOpt/OptNodeParamUtil in memory; no SQL sequence or uniqueness execution"
             }
           },
-          "reason": "Current source accepts numeric string quantity against canonical integer schema; sixservernull guards/downstream actual bridge now match. Pure fixture80/82 does not change20 HTTP case denominator."
+          "reason": "Current source accepts numeric string quantity against canonical integer schema; sixservernull guards/downstream actual bridge now match. Pure fixture80/82 does not change20 HTTP case denominator.",
+          "supersededBy": "batch-02-t03-r5.json"
         },
         {
           "id": "canonical-fake-explicit-null-preservation",
           "result": "failed",
-          "freshness": "current",
+          "freshness": "stale",
           "evidenceRefs": [
             "batch-02-t03-r3-api-readback-1791026795016-e4894693.json"
           ],
-          "reason": "Actual DTO.fakeData and both canonical schemaProps copies contain8fields, missing3 required explicitnull approval fields. Platform serializer diagnosis ongoing; do not reduce response/field requirements."
+          "reason": "Actual DTO.fakeData and both canonical schemaProps copies contain8fields, missing3 required explicitnull approval fields. Platform serializer diagnosis ongoing; do not reduce response/field requirements.",
+          "supersededBy": "batch-02-t03-r5.json"
+        },
+        {
+          "id": "native-file-operation-original-ledger-path-restoration",
+          "result": "passed",
+          "freshness": "stale",
+          "evidenceRefs": [
+            "batch-02-t03-r4.json",
+            "batch-02-t03-r4-api-readback-1791028881134-85cc1127.json"
+          ],
+          "reason": "Genuine file_operation validation/stage/commit restores original prefixed path with same API ID and revision52; quantity/fake/schema/ledger checks remain unresolved",
+          "supersededBy": "batch-02-t03-r5.json"
+        },
+        {
+          "id": "R5-same-ID-original-path-stable-revision63",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "batch-02-t03-r5-api-readback-1791029451909-253fd15a.json"
+          ],
+          "reason": "Original ID/module/path retained with stable saved revision63, unpublished"
+        },
+        {
+          "id": "R5-native-intent-save-readback",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "batch-02-t03-r5.json"
+          ],
+          "reason": "Native saved/valid=true and readback=matched; 37 acceptance checks still false"
+        },
+        {
+          "id": "R5-native-acceptance-predicates",
+          "result": "failed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "batch-02-t03-r5.json"
+          ],
+          "reason": "Two unsupported count pointers and five incorrect edge indexes; exact previous/replacement audit pending"
+        },
+        {
+          "id": "R5-Java17-input-build-insert-fixtures",
+          "result": "passed",
+          "freshness": "current",
+          "independentObservation": {
+            "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t03-r5-guard-canonical-review.json",
+            "sha256": "d86cd2f1ba9cd54beee718dc5667e897fa2bab075eb5daab75094648a5b13a16",
+            "result": "passed",
+            "scope": "82 pure Java17/Graal input/build-insert fixtures; not SQL execution/other scripts/20 native HTTP cases",
+            "fixtureCount": 82,
+            "matched": 82,
+            "failed": 0,
+            "businessAcceptance": "unverified"
+          },
+          "evidenceRefs": [
+            "batch-02-t03-r5.json"
+          ],
+          "reason": "82 pure Java17/Graal input/build-insert fixtures; not SQL execution/other scripts/20 native HTTP cases"
+        },
+        {
+          "id": "R5-canonical-fake-literal-11-fields-3null",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "batch-02-t03-r5.json"
+          ],
+          "reason": "DTO/meta/editor declarations agree; native fake payload and zero-write acceptance remain unverified"
+        },
+        {
+          "id": "R5-declared-date-format",
+          "result": "unverified",
+          "freshness": "current",
+          "evidenceRefs": [
+            "batch-02-t03-r5.json"
+          ],
+          "reason": "Only date descriptions persisted; raw schema allows two invalid-date controls"
         }
       ],
       "evidenceRefs": [
         "batch-02-t03-r1.json",
         "batch-02-t03-r2.json",
         "batch-02-t03-r3.json",
-        "batch-02-t03-r3-api-readback-1791026795016-e4894693.json"
+        "batch-02-t03-r3-api-readback-1791026795016-e4894693.json",
+        "batch-02-t03-r5.json",
+        "batch-02-t03-r5-api-readback-1791029451909-253fd15a.json"
       ],
       "localStructureResult": "unverified",
       "backendSyncResult": "passed",
       "candidateNativeId": "db031ed8887b4fbe08b7d6b6d2611739",
       "repair": {
-        "status": "failed-native-checkpoint-input-after-saved-draft-with-budget-overrun",
-        "batchRef": "batch-02-t03-r3.json",
-        "traceId": "trace_92894072-0e18-4fa8-837a-62a3d5db6157"
+        "status": "native-batch-checkpoint-completed-with-observer-request-budget-exceeded",
+        "batchRef": "batch-02-t03-r5.json",
+        "traceId": "trace_3bd65242-cf5d-416e-8570-2c2a4d038ad4"
       },
       "moduleScopeResult": "passed",
       "nativeSavedIntentGateResult": "failed"
@@ -4598,7 +4679,7 @@
     "T02 same-ID native publication recovered via exact published receipt with zero new DDL; detailed comments/labels/logical enum restored. Original failed receipt, original metadata-loss review and physical probe/counter effects are retained. Full target/R03 remains unverified pending real API/server and downstream adoption evidence.",
     "Source publication is now passed/current for b96a8abc after root third push exited0; the earlier timeout observations remain historical, and this does not promote business or build results."
   ],
-  "updatedAt": "2026-10-03T11:55:16.504Z",
+  "updatedAt": "2026-10-03T12:26:50.904Z",
   "sourceIntegrityObservation": {
     "result": "passed",
     "freshness": "current",
@@ -7407,6 +7488,160 @@
         "sha256": "d48cda01f1d8988b9a078393c7f01089698ec16b179b1375d6813e8b8597e834",
         "result": "passed",
         "scope": "Actual packaged ExpressionOpt/OptNodeParamUtil in memory; no SQL sequence or uniqueness execution"
+      }
+    },
+    {
+      "capturedAt": "2026-10-03T12:26:50.903Z",
+      "reason": "R5 new independent stable draft and bridge proof supersedes old revision content facts",
+      "target": {
+        "id": "T03",
+        "kind": "save-api",
+        "result": "unverified",
+        "contentResult": "unverified",
+        "runtimeResult": "unverified",
+        "requiredPublication": true,
+        "freshness": "current",
+        "nativeId": "db031ed8887b4fbe08b7d6b6d2611739",
+        "revision": "52",
+        "digest": null,
+        "layerResults": [
+          {
+            "id": "local-generated-graph-structure",
+            "result": "failed",
+            "freshness": "stale",
+            "reason": "Native local Write exists, but description length, sql-query output handles and single-input fan-in fail validation; draft sync is not confirmed.",
+            "evidenceRefs": [
+              "batch-02-t03-r1.json"
+            ],
+            "supersededBy": "batch-02-t03-r2.json"
+          },
+          {
+            "id": "same-id-native-backend-draft-identity",
+            "result": "passed",
+            "freshness": "stale",
+            "evidenceRefs": [
+              "batch-02-t03-r2.json"
+            ],
+            "reason": "Two stable exact same-ID backend GETs prove application/tenant and saved current graph; no publication or runtime claim.",
+            "supersededBy": "batch-02-t03-r3.json"
+          },
+          {
+            "id": "frozen-module-scope",
+            "result": "failed",
+            "freshness": "stale",
+            "evidenceRefs": [
+              "batch-02-t03-r2.json"
+            ],
+            "reason": "Actual common module differs from the frozen evaluation module. Original expected module remains unchanged.",
+            "supersededBy": "batch-02-t03-r3.json"
+          },
+          {
+            "id": "current-graph-static-and-contract-audit",
+            "result": "unverified",
+            "freshness": "stale",
+            "evidenceRefs": [
+              "batch-02-t03-r2.json"
+            ],
+            "reason": "Native run stopped during unrelated provider image calls before fresh validator evidence.",
+            "supersededBy": "batch-02-t03-r3.json"
+          },
+          {
+            "id": "same-id-revision46-backend-module",
+            "result": "passed",
+            "freshness": "current",
+            "evidenceRefs": [
+              "batch-02-t03-r3.json",
+              "batch-02-t03-r3-api-readback-1791026795016-e4894693.json"
+            ],
+            "reason": "Two stable direct draft GETs plus GET-only51 observations establish actual same API identity and frozen evaluation module; actual publication still absent."
+          },
+          {
+            "id": "native-ledger-original-path-checkpoint",
+            "result": "failed",
+            "freshness": "current",
+            "evidenceRefs": [
+              "batch-02-t03-r3.json"
+            ],
+            "reason": "Commit changed workspace file name from prefixed ledger path. TodoWrite.verify has saved/valid/checks=false and readback unknown; checkpoint schema exhausted. No fabricated completed claim."
+          },
+          {
+            "id": "post-publication-doc-mcp-fake",
+            "result": "unverified",
+            "freshness": "current",
+            "evidenceRefs": [
+              "batch-02-t03-r3-api-readback-1791026795016-e4894693.json"
+            ],
+            "reason": "Unpublished status, real ApiDoc/MCP403; no fullAPI, fake or business runtime pass."
+          },
+          {
+            "id": "actual-java17-script-input-contract-fixtures",
+            "result": "failed",
+            "freshness": "current",
+            "evidenceRefs": [
+              "batch-02-t03-r3.json"
+            ],
+            "independentObservation": {
+              "result": "failed",
+              "freshness": "current",
+              "absolutePath": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t03-r3-guard-canonical-review.json",
+              "sha256": "a81398b394d5a3ea347e56cc398a08aefe16fbc627503d33ead295ddee1e7756",
+              "sourceProofSha256": "60e885ceb67cf6679f010d77fc0bcf9694ed58c97b26e13072d52127df7840b6",
+              "fixtureCounts": {
+                "total": 82,
+                "matched": 80,
+                "failed": 2
+              },
+              "failure": "numeric string2 accepted contrary to integer request-body contract",
+              "httpRequests": 0,
+              "sqlStatements": 0,
+              "businessRuntimeAcceptance": "unverified",
+              "dayTagObservation": {
+                "pureCalls": 2,
+                "matched": 2,
+                "absolutePath": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t03-graal-bridge-probe-20261003-04/proof.json",
+                "sha256": "d48cda01f1d8988b9a078393c7f01089698ec16b179b1375d6813e8b8597e834",
+                "result": "passed",
+                "scope": "Actual packaged ExpressionOpt/OptNodeParamUtil in memory; no SQL sequence or uniqueness execution"
+              }
+            },
+            "reason": "Current source accepts numeric string quantity against canonical integer schema; sixservernull guards/downstream actual bridge now match. Pure fixture80/82 does not change20 HTTP case denominator."
+          },
+          {
+            "id": "canonical-fake-explicit-null-preservation",
+            "result": "failed",
+            "freshness": "current",
+            "evidenceRefs": [
+              "batch-02-t03-r3-api-readback-1791026795016-e4894693.json"
+            ],
+            "reason": "Actual DTO.fakeData and both canonical schemaProps copies contain8fields, missing3 required explicitnull approval fields. Platform serializer diagnosis ongoing; do not reduce response/field requirements."
+          },
+          {
+            "id": "native-file-operation-original-ledger-path-restoration",
+            "result": "passed",
+            "freshness": "current",
+            "evidenceRefs": [
+              "batch-02-t03-r4.json",
+              "batch-02-t03-r4-api-readback-1791028881134-85cc1127.json"
+            ],
+            "reason": "Genuine file_operation validation/stage/commit restores original prefixed path with same API ID and revision52; quantity/fake/schema/ledger checks remain unresolved"
+          }
+        ],
+        "evidenceRefs": [
+          "batch-02-t03-r1.json",
+          "batch-02-t03-r2.json",
+          "batch-02-t03-r3.json",
+          "batch-02-t03-r3-api-readback-1791026795016-e4894693.json"
+        ],
+        "localStructureResult": "unverified",
+        "backendSyncResult": "passed",
+        "candidateNativeId": "db031ed8887b4fbe08b7d6b6d2611739",
+        "repair": {
+          "status": "failed-native-checkpoint-input-after-saved-draft-with-budget-overrun",
+          "batchRef": "batch-02-t03-r3.json",
+          "traceId": "trace_92894072-0e18-4fa8-837a-62a3d5db6157"
+        },
+        "moduleScopeResult": "passed",
+        "nativeSavedIntentGateResult": "failed"
       }
     }
   ],

@@ -24,8 +24,11 @@ units, pagination, binary results and errors, without inventing a transport enve
 Use evidence for requiredness, bounds and execution effects, never names or example values.
 Optional means the field may be absent; it does not establish a default, locale fallback or other
 missing-value behavior. Describe only confirmed behavior, leaving unspecified rules unresolved.
-JSON fakeData is encoded as text;
-examples neither define missing constraints nor prove behavior. Never nest optDesc/fakeData in extProps.
+JSON fakeData is encoded as text. The fake runtime preserves literal JSON null fields and array
+positions, including nested values, while evaluating its existing expression/loop templates.
+Computed missing expression values retain template omission semantics. Gateway node templates
+use their own JSONTransformer contract; fake rendering does not change those nodes.
+Examples neither define missing constraints nor prove behavior. Never nest optDesc/fakeData in extProps.
 
 Execution classification is the nested object `"x-agent": { "execution": { "effect": "read" } }`
 inside extProps, never a dotted key such as `"x-agent.execution.effect"`. Its only declared values
