@@ -1,5 +1,29 @@
 # 项目版本与发布实施进度
 
+## 当前暂停检查点与阶段入口（2026-10-03）
+
+用户已要求暂停研发；本次仅收束证据、五份文档及提交推送。浏览器和现有Java/Vite服务保留，没有pull/sync/切分支或重启。本段覆盖下方旧“研发持续”时态；此前R7及5084记录按原字节保留。
+
+权威S0～S15状态、一期必须/二期建议及严格证据见[精简检查点报告](s0-s15-checkpoint-20261003.md)；完整可复制内容见[新会话首提示词](next-session-start-20261003.md)。仅用户在新会话继续授权才解除暂停，不自动创建新会话；下一会话先读短报告和最新顶段，按需查旧历史。
+
+最新夹具Uif90ce2为rev8/gen1/ws5/config1/dev9f773…；整项目Restore原ib8一次回执成功，但Page/API草稿publish_time源null未应用，严格目标验核FAIL，S08/S15仍PARTIAL。首工作为后续最窄语义修复及独立新意图验核，不能重放success或改变单文件导入元数据合同。
+
+暂停文档提交前代码HEAD为3da8（外部tab样式）；本功能a30及此前017d/高度1d均已推送，本次最终文档提交另核实际Git。两份task-histories及全部其他工作区内容保持，绝不回滚/暂存/提交histories；本轮没有新增代码修复、测试或业务写。
+
+## 最新进度：R7 正式版本发布已验，S15 仍部分完成（2026-10-03）
+
+本段优先于下方旧记录。前一三文档提交 `5084ca6e6ff6122fe7a70022c9e2bd627a76725d` 已推送，新读远端master与当时本地HEAD一致，私有 repository-docs-push-5084ca6e.succeeded.json SHA `697b901dbd0535195e963e0b6c742ee11fbd8783a906c6a75c91fb69703fef9f`。该提交的原标题及全部旧suffix按字节保留；后续代码/文档提交的同步状态另核实际Git。两份task-histories保持原样且排除提交。
+
+下载验收继续分列：用户系统浏览器的单页/单JSON及导出ZIP为用户报告PASS，本机尚未独立核路径/字节；工具IAB原6064字节canceled/0Bytes、无complete/path及原因未知保持独立NOT_VERIFIED，不能认定安全拦截。普通设置已确认完成；新TNMo预检已关闭，Download.click从未派发，不再继续下载代码调查或重试旧下载。
+
+独立R7 release实际UI预检9对象/7payload/8依赖，只包含正式Page/API；Flow仍version0及其fileNode明确排除，不等于Flow发布。新意图明确确认一次，operation `VlQHqOiOQkG8-oOKmwG8rw` 为SUCCEEDED/COMPLETED，remoteVerified=true、dbApplied=false；version `fEOXX9hnSFevkGrg6Gxzaw`，固定发布commit `c547437b604390ff41a3aa2994d93a8ad0151357`。tag `s15-new-ui-f90ce2b9d638-S15-UI-FIRST-20261003-R7-b1cfc24f` 的object为 `884f2856b3f16d14f51c60ac3a181adab9541fce`。不得重放此次成功发布。
+
+完整后审 `s15-ui-first-release-20261003-rev7-review-state/release-independent-proof.json` proofDigest `9beb5dd07220e363dd8a1b055b9bee6e6f2ab3108cef929896a926cfa6d8a6f6` 为PASS：完整85仅该operation/version各新增1行，旧typed rows/schema全等；operation24列及version22物理列（5原既有非active列null）逐项核齐。7payload+manifest的固定c547 Git8blobs与release.zip逐字节相等，formal BODY/PublicationDigest/8依赖及tag headers/footer SHA1核齐，原9refs保持，只增加release/tag/peeled3refs。Uif90ce2的author/counter仍revision7/gen0/ws4/config1，开发head仍319；该版本发布不等于业务部署或引擎执行，后端JAR未改。
+
+原真实界面缺陷保留：发布成功并Done后列表出现NoData，手动Refresh GET/releases才读到新“已发布”行；没有重放release。Done及手刷窗口9a51→0ce6完整85零变化。自动刷新窄修 `a30e527b7e03488425865940fb310ca28b77e05e` 已root复核、提交推送，并新读master与当时本地HEAD一致，仅View及workbench测试两文件。success/recover/Done/失败/跨app迟到保护由本次定向12/12（原7+新增5）及两处typecheck验证，目标格式/限定diff通过；旧100/100窗口独立保留，不声称旧93又重跑，也不合成当前全仓105。实际stdout未存原raw日志，私有execution-report SHA `d08f0977878fbdd5666817fdf5afee33c8a3a6b689ae040045b2ffedf0b8ea69` 记录实际命令/exits/source SHA，不补造日志。HMR后只读切回发布页实际GET已显示原已发布行；未重复发布验自动刷新。0ce6→cc73完整85零差异 proof `2ba83475b44f7cca89fe373b6f35de29710968371c4677b3534b8c1e30ac3762`。该自动刷新行为的回归验证与HMR只读观察分别记述；后端JAR/core/Java17部署指纹保持，无新重包。
+
+S15仍部分完成。已验的319全量采集、单文件恢复、旧6/5与新6/6部分导出及本次正式Page/API版本发布分别保留；typed更新/导入写、整项目Restore clean replacement/recovery、当前draftModel与A/B运行角色UI仍未新验。旧UNKNOWN、FlowV2/V3失败、原公司stage未知回执保持，不初始化、不重建、不重跑OA、不重放旧成功/unknown。Source77/B8/C6及源产品head028与仓库代码HEAD继续区分，后续新工作先核实际baseline。
+
 ## 最新进度：单文件版本管理与正式预览高度修复（2026-10-03）
 
 用户手工验收补充：用户明确报告“我在系统的浏览器中测试是可以下载的，测试了单页下载和这个导出包下载，都可以，没有问题”。因此系统浏览器的单页/单JSON下载与导出ZIP记为用户报告PASS；尚未在本机独立核路径/字节，不能作为工具IAB那次6064字节下载的落盘证据。普通下载设置已由用户确认配置完成；工具IAB原canceled/0Bytes、无complete/path记录仍NOT_VERIFIED，二者分别记录，不能将全部下载笼统标成未验证。
