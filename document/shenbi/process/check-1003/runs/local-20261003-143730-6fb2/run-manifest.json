@@ -198,7 +198,8 @@
       "trace_52815679-0ed0-4026-89da-6a484560c2e6",
       "trace_f284c2f2-eda0-42b6-9434-666a88c2132c",
       "trace_edf51283-d0da-47cf-bad2-5ee2a4f7823a",
-      "trace_ad6c58b1-6347-4aee-9f3c-10d7829d45eb"
+      "trace_ad6c58b1-6347-4aee-9f3c-10d7829d45eb",
+      "trace_86cb6e2b-71f7-40c0-a2b8-9382bc8959b7"
     ],
     "liveOptionsEvidenceRef": "model-options.json",
     "actualSessionEvidenceRef": "batch-01.json",
@@ -5536,6 +5537,16 @@
       "evidenceRefs": [
         "bp-t05-t06-description-drift-native-correction-review.json"
       ]
+    },
+    {
+      "batchId": "B-P08-EXISTING-THREE",
+      "ref": "batch-12-p08-existing-three-publish.json",
+      "status": "root-released-awaiting-original-UI-dispatch",
+      "targetIds": [
+        "T03",
+        "T04",
+        "T07"
+      ]
     }
   ],
   "interventions": [
@@ -6631,6 +6642,13 @@
       "initiator": "Codex",
       "type": "current_published_two_negative_normal_get_acceptance",
       "scope": "Eight normal GET guards/permission children for published142/143 with current identity and complete business/flow before/after snapshots; no writer/instance/whole pass"
+    },
+    {
+      "id": "I122",
+      "at": "2026-10-04T14:03:46.937Z",
+      "initiator": "Codex",
+      "type": "existing_three_semantic_admission_and_native_pure_publication",
+      "scope": "Current historical-author codec residuals fully reviewed; fresh146/145/149 native preview/exact confirmation once, 15/10 bound, original18 intent/checks/history preserved, no business submit or failed generation replay"
     }
   ],
   "scopeEvents": [
@@ -17880,7 +17898,7 @@
       "sha256": "59202251f3deb48306625a2dde4c1f2b4c1ec3e4cf853b27e8ce7e309253da95"
     }
   },
-  "updatedAt": "2026-10-04T14:01:13.696Z",
+  "updatedAt": "2026-10-04T14:03:46.937Z",
   "a01T06MinimumApiRolePreparationObservation": {
     "path": "a01-t06-b-d-minimal-api-role-preparation-review.json",
     "sha256": "59202251f3deb48306625a2dde4c1f2b4c1ec3e4cf853b27e8ce7e309253da95",
@@ -18166,5 +18184,19 @@
     "normalBusinessGETs": 8,
     "newWholePasses": 0,
     "newWholeSubcheckPasses": 0
+  },
+  "p08ExistingThreePublicationObservation": {
+    "status": "unfinished-publication-skill-gate-rejection",
+    "evidence": {
+      "path": "p08-existing-three-publication-review.json",
+      "sha256": "efa8b66554f0e580825b634bc67705c03f38d1964453c39fecf45d4990764137"
+    },
+    "nativeTraceId": "trace_86cb6e2b-71f7-40c0-a2b8-9382bc8959b7",
+    "newPublications": 0,
+    "wholeAcceptance": "unverified"
+  },
+  "costIncrement59": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-increment59-p08-independent-publish-trace_86cb6e2b-71f7-40c0-a2b8-9382bc8959b7.json",
+    "sha256": "8859b5bd3a1ef964e279c77289e057e8b9172f021e7e3b2ea00745feb4c929bb"
   }
 }

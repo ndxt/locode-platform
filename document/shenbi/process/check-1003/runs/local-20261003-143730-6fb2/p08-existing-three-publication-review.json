@@ -1,0 +1,430 @@
+{
+  "kind": "p08-existing-author-artifact-publication-actual-observation",
+  "preparedOnly": false,
+  "registeredAsFinalReport": true,
+  "runId": "local-20261003-143730-6fb2",
+  "sessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+  "at": "2026-10-04T14:24:14.216Z",
+  "traceId": "trace_86cb6e2b-71f7-40c0-a2b8-9382bc8959b7",
+  "batchId": "B-P08-EXISTING-THREE",
+  "interventionId": "I122",
+  "result": "unfinished-publication-skill-gate-rejection",
+  "wholeAcceptance": "unfinished-unverified",
+  "frozenDenominators": {
+    "targets": 15,
+    "requirements": 12,
+    "subchecks": 41,
+    "nativeCases": 20,
+    "apis": 7,
+    "pages": 4,
+    "fields": 11,
+    "expectedInstances": 2,
+    "ledger": 18
+  },
+  "unchangedPriorAcceptance": {
+    "parentRequirementsPassed": 0,
+    "totalParents": 12,
+    "passedSubchecks": 6,
+    "totalSubchecks": 41,
+    "fieldStorageDimensionsPassed": 11,
+    "fieldStorageOnly": true,
+    "notWholeFieldOrParentAcceptance": true
+  },
+  "publication": {
+    "selected": [
+      "T03",
+      "T04",
+      "T07"
+    ],
+    "newPublications": 0,
+    "T03": {
+      "revision": 146,
+      "digest": "08c4825ae99103763d93583eb0218deb188631f4e6d9986338bae9eac6e29163",
+      "preview": true,
+      "validationOk": true,
+      "previewWriteAttempted": false,
+      "confirmInputExactlyFreshNextAction": true,
+      "confirmOnce": true,
+      "writeGateRejected": true,
+      "requiredSkill": "locode",
+      "authorToolsAfterRejection": 0,
+      "currentState": "unpublished"
+    },
+    "T04": {
+      "revision": 145,
+      "digest": "8dca4b8194c0fc385ccd0868c13964364ccefde7491dc06bec7c45d6c765dcdd",
+      "previewCalls": 0,
+      "confirmCalls": 0,
+      "currentState": "unpublished"
+    },
+    "T07": {
+      "revision": 149,
+      "digest": "cab14518ee7a2d5dd368602416e2c9162b8ab4ed39d4a3cb6481720de6e590bc",
+      "previewCalls": 0,
+      "confirmCalls": 0,
+      "currentState": "unpublished",
+      "businessSubmitCalls": 0
+    },
+    "currentReadback": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p08-post-rejection-three-current-readback.actual-20261004-01.json",
+      "sha256": "ebbb4368e18e9f3145b9c6feb818d6802fc1e04785e997c0ca0f8a1122b9ec8e"
+    },
+    "sourceSemanticAdmission": "Pure publication admission retained; no actual publish/fake/runtime/definition-version binding pass inferred."
+  },
+  "protocol": {
+    "terminal": {
+      "name": "agent.run.failed",
+      "at": "2026-10-04T14:07:40.552Z",
+      "source": "core.runtime",
+      "sourceSequence": 90,
+      "stopReason": "error"
+    },
+    "ROOTStopRequested": true,
+    "batchCheckpointPassed": false,
+    "nativeCheckpointCalls": 0,
+    "currentCheckpointMissing": true,
+    "inspectCalls": 0,
+    "beforeAndAfterNativeInspectMissing": true,
+    "threeUnchangedSkillCalls": 3,
+    "earlyStopAtThirdUnchangedSkillNotSatisfied": true,
+    "compactionCompleted": 1,
+    "messageSelection": {
+      "baseline347InvalidAfterCompaction": true,
+      "selection": "createdAt>=actual latest batch start; index347 invalid after compaction",
+      "cutoffCreatedAt": 1791122635000,
+      "newMessages": 15,
+      "nativeCompactionCompletions": 1,
+      "withinThisCapturedNewMessageScopeOnly": true
+    },
+    "oldIndex347FileFailureRetained": true,
+    "fullLedgerCount": 18,
+    "frozenIntentChecksHistoriesPreserved": true,
+    "requirementsExact": true,
+    "allocationsScopesExact": true,
+    "wholeItemsExact": false,
+    "automaticVerificationMetadataChangedItems": 14,
+    "statusChanges": 0,
+    "ledgerMetadataDifferences": [
+      {
+        "path": "/workspace/SHENBI_CHECK1003_6FB2_REQUIREMENTS.md",
+        "frozenExact": true,
+        "statusBefore": "completed",
+        "statusAfter": "completed",
+        "changedTopKeys": [
+          "lastSuccessfulVerification",
+          "verification"
+        ]
+      },
+      {
+        "path": "/workspace/T01_领用申请本体.ontology.json",
+        "frozenExact": true,
+        "statusBefore": "completed",
+        "statusAfter": "completed",
+        "changedTopKeys": [
+          "lastSuccessfulVerification",
+          "verification"
+        ]
+      },
+      {
+        "path": "/workspace/T03_领用申请保存.api.json",
+        "frozenExact": true,
+        "statusBefore": "in_progress",
+        "statusAfter": "in_progress",
+        "changedTopKeys": [
+          "verification"
+        ]
+      },
+      {
+        "path": "/workspace/T04_领用申请列表.api.json",
+        "frozenExact": true,
+        "statusBefore": "in_progress",
+        "statusAfter": "in_progress",
+        "changedTopKeys": [
+          "verification"
+        ]
+      },
+      {
+        "path": "/workspace/T05_领用申请详情.api.json",
+        "frozenExact": true,
+        "statusBefore": "in_progress",
+        "statusAfter": "in_progress",
+        "changedTopKeys": [
+          "verification"
+        ]
+      },
+      {
+        "path": "/workspace/T06_领用审批详情.api.json",
+        "frozenExact": true,
+        "statusBefore": "in_progress",
+        "statusAfter": "in_progress",
+        "changedTopKeys": [
+          "verification"
+        ]
+      },
+      {
+        "path": "/workspace/T07_领用申请提交.api.json",
+        "frozenExact": true,
+        "statusBefore": "in_progress",
+        "statusAfter": "in_progress",
+        "changedTopKeys": [
+          "verification"
+        ]
+      },
+      {
+        "path": "/workspace/T08_领用审批同意.api.json",
+        "frozenExact": true,
+        "statusBefore": "in_progress",
+        "statusAfter": "in_progress",
+        "changedTopKeys": [
+          "verification"
+        ]
+      },
+      {
+        "path": "/workspace/T09_领用审批驳回.api.json",
+        "frozenExact": true,
+        "statusBefore": "in_progress",
+        "statusAfter": "in_progress",
+        "changedTopKeys": [
+          "verification",
+          "verificationRetry"
+        ]
+      },
+      {
+        "path": "/workspace/T10_领用审批流程.flow.json",
+        "frozenExact": true,
+        "statusBefore": "completed",
+        "statusAfter": "completed",
+        "changedTopKeys": [
+          "lastSuccessfulVerification",
+          "verification"
+        ]
+      },
+      {
+        "path": "/workspace/T11_领用申请表单.page.json",
+        "frozenExact": true,
+        "statusBefore": "in_progress",
+        "statusAfter": "in_progress",
+        "changedTopKeys": [
+          "verification"
+        ]
+      },
+      {
+        "path": "locode-db://draft/KIjh8CsqOwq93LPR6eux4w/phEzC2vUTk-TluX6Usk1hw",
+        "frozenExact": true,
+        "statusBefore": "completed",
+        "statusAfter": "completed",
+        "changedTopKeys": [
+          "lastSuccessfulVerification",
+          "verification"
+        ]
+      },
+      {
+        "path": "locode-db://metadata/KIjh8CsqOwq93LPR6eux4w/nFBkvPl5a-IX3XphcsNHXA",
+        "frozenExact": true,
+        "statusBefore": "completed",
+        "statusAfter": "completed",
+        "changedTopKeys": [
+          "lastSuccessfulVerification",
+          "verification"
+        ]
+      },
+      {
+        "path": "locode-db://physical/KIjh8CsqOwq93LPR6eux4w/nFBkvPl5a-IX3XphcsNHXA",
+        "frozenExact": true,
+        "statusBefore": "completed",
+        "statusAfter": "completed",
+        "changedTopKeys": [
+          "lastSuccessfulVerification",
+          "verification"
+        ]
+      }
+    ]
+  },
+  "cost": {
+    "currentDelta": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-increment59-p08-independent-publish-trace_86cb6e2b-71f7-40c0-a2b8-9382bc8959b7.json",
+      "sha256": "8859b5bd3a1ef964e279c77289e057e8b9172f021e7e3b2ea00745feb4c929bb"
+    },
+    "incrementOrdinal": 59,
+    "aggregateRecomputed": false,
+    "historical57Reference": {
+      "path": "D:/projects/centit/locode-platform/document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/cost-summary.json",
+      "sha256": "c9111542108a31bf9ae0267c1a9fc986808bc027450eb941a6ad220ee20ac8ef",
+      "frozenTraceCount": 57,
+      "referenceOnly": true,
+      "parsedByCollector": false
+    },
+    "prior58Reference": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-increment58-p04-independent-publish-trace_ad6c58b1-6347-4aee-9f3c-10d7829d45eb.json",
+      "sha256": "8882c089350f894f081590177216d489b3799c84ac449190e32cb76e7f6e670d",
+      "referenceOnly": true,
+      "parsedByCollector": false,
+      "repackaged": false
+    },
+    "ordinaryRequests": {
+      "started": 8,
+      "completed": 6,
+      "failed": 2,
+      "open": 0,
+      "conflictingTerminal": 0,
+      "terminalWithoutStarted": 0,
+      "repeatedStateEvents": 0,
+      "completionUsageConflicts": 0,
+      "missingIdentityEvents": {
+        "started": 0,
+        "completed": 0,
+        "failed": 0
+      },
+      "completedEventsWithoutUsage": 0
+    },
+    "nativeWallTimeMs": 223820,
+    "budget": {
+      "maxCompletedOrdinary": 15,
+      "maxWallMinutes": 10,
+      "requestResult": "passed",
+      "wallResult": "passed",
+      "failedRequestsCountedAsCompleted": false
+    },
+    "hostTools": {
+      "executionAttempts": 6,
+      "terminalExecutedTrue": 6,
+      "terminalExecutedFalse": 0,
+      "rejectedOrDeferred": 0,
+      "deferred": 0,
+      "unavailable": 0,
+      "succeeded": 5,
+      "failed": 1,
+      "open": 0,
+      "terminalExecutionUnknown": 0,
+      "terminalWithoutAttempt": 0,
+      "repeatedStateEvents": 0,
+      "requestCountsFrom": "agent.turn.completed.data.toolCallCount",
+      "observedRequestedToolCalls": 6,
+      "coveredRequestTurns": 6,
+      "missingRequestTurns": 2,
+      "requestTurnsWithoutStarted": 0,
+      "requestEventsWithoutTurnId": 0,
+      "executionEventsWithoutToolUseId": 0,
+      "permissionDenied": 0,
+      "backendRoundTrips": null
+    },
+    "compaction": {
+      "completed": 1,
+      "eventReferences": [
+        {
+          "at": "2026-10-04T14:07:40.537Z",
+          "source": "core.runtime",
+          "sourceSequence": 86,
+          "modelRequestId": "model_fb95b494-cc77-4c0a-ab24-7f4d61c33543"
+        }
+      ],
+      "attributableUsage": null,
+      "usageFieldCoverage": null,
+      "countingScope": "Maintenance events separate from ordinary model.turn identity counts; no attributable compaction usage inferred."
+    },
+    "usageFieldCoverage": [
+      {
+        "field": "input_tokens",
+        "observedSubtotal": 458432,
+        "coveredCompletedEvents": 6,
+        "missingCompletedEvents": 0,
+        "providerFieldUnavailable": null,
+        "completeTotal": 458432
+      },
+      {
+        "field": "output_tokens",
+        "observedSubtotal": 414,
+        "coveredCompletedEvents": 6,
+        "missingCompletedEvents": 0,
+        "providerFieldUnavailable": null,
+        "completeTotal": 414
+      },
+      {
+        "field": "cache_read_input_tokens",
+        "observedSubtotal": 614208,
+        "coveredCompletedEvents": 6,
+        "missingCompletedEvents": 0,
+        "providerFieldUnavailable": null,
+        "completeTotal": 614208
+      },
+      {
+        "field": "cache_creation_input_tokens",
+        "observedSubtotal": 0,
+        "coveredCompletedEvents": 0,
+        "missingCompletedEvents": 6,
+        "providerFieldUnavailable": null,
+        "completeTotal": null
+      }
+    ],
+    "completeCompletedOrdinaryUsage": {
+      "input_tokens": 458432,
+      "output_tokens": 414,
+      "cache_read_input_tokens": 614208,
+      "cache_creation_input_tokens": null
+    },
+    "failedAndOpenUsage": null,
+    "fullRunUsage": null,
+    "savingsPercent": null,
+    "backendRoundTrips": null,
+    "requestedToolCalls": null
+  },
+  "narrowFollowup": {
+    "publicFaultEvidence": "Current API publication confirm rejects missing base locode readiness while 3 locode-api Skill calls returned already-in-context; exact required gate is reproduced.",
+    "fixNotPerformedByThisAuditor": true,
+    "writerDriftCauseStillUnknown": true,
+    "noUnchangedModelRedispatch": true,
+    "dependentAuthorGeneration": "Do not redispatch old T09/T11/T12/T13/T14/T15 without relevant channel improvement.",
+    "independentExistingPublication": "Can resume with same identities only after relevant readiness/host channel improvement and new fresh idle + exact current preview; keep frozen old intent and reviewed semantic admission.",
+    "postPublicationDContract": {
+      "script": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p08-published-existing-three-D-contract.prepared-20261004-01.mjs",
+        "sha256": "6800e18318d8290e2a2692ee18389251fb2f37f2a177c876e7b0febad6c74419"
+      },
+      "config": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p08-published-existing-three-D-contract.config-prepared-20261004-01.json",
+        "sha256": "2314234e6fe0f23b8cfc504e8e36b106c5f07e67558fc2adbe3a305cfd706230"
+      },
+      "currentExecutionDeferred": true,
+      "reason": "Three current artifacts unpublished.",
+      "plannedGetCount": 20,
+      "reusesC01": true,
+      "fullRoleOrFakeMatrix": false,
+      "T07BusinessRunForbidden": true
+    },
+    "firstSubmitGate": "Still requires actually published T14 and resolvable actual task/page/context plus actual published T10 definition/version binding; node unspecified remains legal. No instance actions admitted."
+  },
+  "evidence": {
+    "nativeProtocol": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p08-native-publication-independent-review.actual-20261004-01.json",
+      "sha256": "90d719c2fc496647fba49354bef43e9aa3871f02710d996004632f5d1280b85b"
+    },
+    "sourceSupplement": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p08-independent-publication-review.source-supplement.actual-20261004-01.json",
+      "sha256": "06ebb47e38df37b10d3af9ee34728a62d3c92adcd9fbdea9241c6ccb4390a882"
+    },
+    "rawNewMessages": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p08-persistent-native-terminal.actual-20261004-02.json",
+      "sha256": "1f9b35f856c1602183c58eb4d4ab48a4f4b99739fe1cde2d62badd5b29728156"
+    },
+    "freshIdle": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p08-post-rejection-fresh-idle.actual-20261004-01.json",
+      "sha256": "93b202402a377d1a23bd6f75835335e93e5fb267023c7f70a7ddec33af801698"
+    },
+    "cost59": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-increment59-p08-independent-publish-trace_86cb6e2b-71f7-40c0-a2b8-9382bc8959b7.json",
+      "sha256": "8859b5bd3a1ef964e279c77289e057e8b9172f021e7e3b2ea00745feb4c929bb"
+    }
+  },
+  "operations": {
+    "HTTP": 0,
+    "UI": 0,
+    "model": 0,
+    "businessAuthorWrites": 0,
+    "SQL": 0,
+    "publicRecordChanges": "ROOT registration of verified actual observation; author actions are in nativeTrace",
+    "repositorySourceChanges": 0,
+    "old57TraceBodiesRead": 0,
+    "delta58Repackaged": false
+  },
+  "registeredAt": "2026-10-04T14:26:32.657Z"
+}
