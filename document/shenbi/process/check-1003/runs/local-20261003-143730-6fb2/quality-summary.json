@@ -6,7 +6,7 @@
   "environmentId": "local-mysql-check1003-6fb2",
   "createdAt": "2026-10-03T06:38:58.2260027+00:00",
   "timezone": "Asia/Shanghai",
-  "phase": "P01 actual Gateway deployment complete; P02 current contract capture next",
+  "phase": "P01 actual deployment and P02 current two-API contract sublayers complete; P03 bounded public authoring diagnosis next",
   "frozen": true,
   "localResult": "unverified",
   "freshness": "current",
@@ -3582,6 +3582,58 @@
             "bp-t05-t06-description-drift-native-correction-review.json"
           ],
           "scope": "two status deltas, no final inspect18,260-charreason; actualcalls no explicitstatuswrite; causeunknown"
+        },
+        {
+          "id": "P02-current-canonical-fullDTO-and-publication",
+          "result": "passed",
+          "freshness": "current",
+          "revision": "142",
+          "publishedDigest": "28d802144046b7bfcb1a6c65057615d9ebbfa09bc34364dcd74a00a17c60db81",
+          "scope": "Current double-read complete canonical DTO/publication, top-level extProps authority and protected graph/defaultParams/fakeData preservation; whole API runtime unverified.",
+          "evidenceRefs": [
+            "p02-current-contract-review.json"
+          ]
+        },
+        {
+          "id": "P02-current-four-role-ApiDocView-OpenAPI-media-route",
+          "result": "passed",
+          "freshness": "current",
+          "revision": "142",
+          "scope": "Four-role actual same-tenant document double read, exact canonical fields/schema, optional example presence, GET body null, official OpenAPI metaschema and complete route/application gateway URL; no business permission inference.",
+          "evidenceRefs": [
+            "p02-current-contract-review.json"
+          ]
+        },
+        {
+          "id": "P02-current-four-role-MCP-full-and-complete-catalog",
+          "result": "passed",
+          "freshness": "current",
+          "revision": "142",
+          "scope": "Four-role full tool/catalog/grant double-read; input/output/bindings/digest/URLs and role-specific delivery/denial match observed current target grants plus reused sealed memberships; no business invocation.",
+          "evidenceRefs": [
+            "p02-current-contract-review.json"
+          ]
+        },
+        {
+          "id": "P02-collector-extra-mandatory-example-gate",
+          "result": "failed",
+          "freshness": "historical-corrected",
+          "correctedBy": "p02-current-contract-review.json",
+          "scope": "Original sealed collector false finding retained: canonical response declares no example; mandatory example gate unsupported. Offline predicate correction, not platform/business repair.",
+          "evidenceRefs": [
+            "p02-current-contract-review.json"
+          ]
+        },
+        {
+          "id": "P02-historical-fake-behavior-applicability",
+          "result": "unverified",
+          "freshness": "historical-reused-current-inputs-unchanged",
+          "historicalApplicabilityObserved": true,
+          "currentRevisionExecution": "not-executed",
+          "scope": "Source graph/defaultParams/fakeData/schema and example presence preserved versus genuine historical pre-media DTO; prior payload/fake/zero-scoped-write behavior retained, no new current fake/business pass.",
+          "evidenceRefs": [
+            "p02-current-contract-review.json"
+          ]
         }
       ],
       "evidenceRefs": [
@@ -3591,7 +3643,8 @@
         "c01-published-t05-t06-native-fake-review.json",
         "bp-t05-t06-media-native-correction-review.json",
         "c01-after-media-canonical-readonly-review.json",
-        "bp-t05-t06-description-drift-native-correction-review.json"
+        "bp-t05-t06-description-drift-native-correction-review.json",
+        "p02-current-contract-review.json"
       ]
     },
     {
@@ -3744,6 +3797,58 @@
             "bp-t05-t06-description-drift-native-correction-review.json"
           ],
           "scope": "two status deltas, no final inspect18,260-charreason; actualcalls no explicitstatuswrite; causeunknown"
+        },
+        {
+          "id": "P02-current-canonical-fullDTO-and-publication",
+          "result": "passed",
+          "freshness": "current",
+          "revision": "143",
+          "publishedDigest": "fba7097f99046495cf6b0e28bd6508d33f03bb2c455213b543a7bc0c43d61898",
+          "scope": "Current double-read complete canonical DTO/publication, top-level extProps authority and protected graph/defaultParams/fakeData preservation; whole API runtime unverified.",
+          "evidenceRefs": [
+            "p02-current-contract-review.json"
+          ]
+        },
+        {
+          "id": "P02-current-four-role-ApiDocView-OpenAPI-media-route",
+          "result": "passed",
+          "freshness": "current",
+          "revision": "143",
+          "scope": "Four-role actual same-tenant document double read, exact canonical fields/schema, optional example presence, GET body null, official OpenAPI metaschema and complete route/application gateway URL; no business permission inference.",
+          "evidenceRefs": [
+            "p02-current-contract-review.json"
+          ]
+        },
+        {
+          "id": "P02-current-four-role-MCP-full-and-complete-catalog",
+          "result": "passed",
+          "freshness": "current",
+          "revision": "143",
+          "scope": "Four-role full tool/catalog/grant double-read; input/output/bindings/digest/URLs and role-specific delivery/denial match observed current target grants plus reused sealed memberships; no business invocation.",
+          "evidenceRefs": [
+            "p02-current-contract-review.json"
+          ]
+        },
+        {
+          "id": "P02-collector-extra-mandatory-example-gate",
+          "result": "failed",
+          "freshness": "historical-corrected",
+          "correctedBy": "p02-current-contract-review.json",
+          "scope": "Original sealed collector false finding retained: canonical response declares no example; mandatory example gate unsupported. Offline predicate correction, not platform/business repair.",
+          "evidenceRefs": [
+            "p02-current-contract-review.json"
+          ]
+        },
+        {
+          "id": "P02-historical-fake-behavior-applicability",
+          "result": "unverified",
+          "freshness": "historical-reused-current-inputs-unchanged",
+          "historicalApplicabilityObserved": true,
+          "currentRevisionExecution": "not-executed",
+          "scope": "Source graph/defaultParams/fakeData/schema and example presence preserved versus genuine historical pre-media DTO; prior payload/fake/zero-scoped-write behavior retained, no new current fake/business pass.",
+          "evidenceRefs": [
+            "p02-current-contract-review.json"
+          ]
         }
       ],
       "evidenceRefs": [
@@ -3754,7 +3859,8 @@
         "c01-published-t05-t06-native-fake-review.json",
         "bp-t05-t06-media-native-correction-review.json",
         "c01-after-media-canonical-readonly-review.json",
-        "bp-t05-t06-description-drift-native-correction-review.json"
+        "bp-t05-t06-description-drift-native-correction-review.json",
+        "p02-current-contract-review.json"
       ]
     },
     {
@@ -6770,23 +6876,23 @@
       "path": "acceptance-progress-checkpoint-20261004.json",
       "sha256": "fd10759f3f9b6aafa78a3d0dfff0f50cbc12e02f3b7b336b3f8f75cd90a09351"
     },
-    "nextIndependentBatch": "P02",
+    "nextIndependentBatch": "P03",
     "latestProgressReport": {
-      "path": "p01-gateway-deployment-progress.md",
-      "sha256": "e65c808296c65760c72352a2cd63ed045896393a406d8c2234cf163308e8456e"
+      "path": "p02-current-contract-progress.md",
+      "sha256": "88bdc50c93bc5c2fb2d93cc20109b951144d67120562db729cd40ce9fced6b2c"
     },
     "latestNativePublicationEvidence": {
       "path": "bp-t05-t06-description-drift-native-correction-review.json",
       "sha256": "a17e8a4b0e13235ab0ca20a4aa89668fe23398009e9342f16bf694197804be96"
     },
-    "checkpointReason": "Gateway repair actually deployed and bounded readiness passed; P02 current canonical/ApiDoc/OpenAPI/MCP next. Original full acceptance remains unverified.",
+    "checkpointReason": "P01 deployed and pushed; P02 current two-API contract sublayers passed after offline optional-example predicate correction. P03 bounded general authoring diagnosis next; all original whole acceptance and historical runtime gaps remain unverified.",
     "priorityExecutionPlan": {
       "path": "../../acceptance-priority-plan-20261004.md",
       "sha256": "807a89532a9c94392e04495fc4db61367a2842caea18bbdc8a91945c38e52eb2"
     },
     "priorityCheckpoint": {
       "path": "priority-plan-checkpoint-20261004.json",
-      "sha256": "43fac37f8e30b05d558c883b7c6eb49fd518806f63c108bfecce05333eee83c9"
+      "sha256": "d5ee29e9ae739a83930b3d04b6b99481ace3e4cd02916945538fe7a4bf84d712"
     }
   },
   "notes": [
@@ -6809,7 +6915,7 @@
     "T02 same-ID native publication recovered via exact published receipt with zero new DDL; detailed comments/labels/logical enum restored. Original failed receipt, original metadata-loss review and physical probe/counter effects are retained. Full target/R03 remains unverified pending real API/server and downstream adoption evidence.",
     "Source publication is now passed/current for b96a8abc after root third push exited0; the earlier timeout observations remain historical, and this does not promote business or build results."
   ],
-  "updatedAt": "2026-10-04T12:12:25.173Z",
+  "updatedAt": "2026-10-04T12:31:14.233Z",
   "sourceIntegrityObservation": {
     "result": "passed",
     "freshness": "current",
@@ -11272,10 +11378,10 @@
     },
     "checkpoint": {
       "path": "priority-plan-checkpoint-20261004.json",
-      "sha256": "43fac37f8e30b05d558c883b7c6eb49fd518806f63c108bfecce05333eee83c9"
+      "sha256": "d5ee29e9ae739a83930b3d04b6b99481ace3e4cd02916945538fe7a4bf84d712"
     },
-    "nextSegment": "P02",
-    "nextIndependentSegment": "P02",
+    "nextSegment": "P03",
+    "nextIndependentSegment": "P03",
     "originalMatrixDenominatorsPreserved": true,
     "dependentAuthoringConditional": true,
     "alreadyMatureArtifactsMayProceedIndependently": true,
@@ -11288,7 +11394,11 @@
     },
     "wholeAcceptance": "unverified",
     "newNativeTraceCount": 0,
-    "servicesMutated": 2
+    "servicesMutated": 2,
+    "completedSegments": [
+      "P01",
+      "P02"
+    ]
   },
   "closureHistory": [
     {
@@ -11334,6 +11444,36 @@
     },
     "actualBuildHead": "346a7106c4da07d75e45e17b4303d21f8cd80b2b",
     "actualPID": 34504,
-    "wholeAcceptance": "unverified"
+    "wholeAcceptance": "unverified",
+    "publication": {
+      "commit": "656b4baf9459a7d7eb937ee23d547d6508d7b988",
+      "segment": "P01",
+      "result": "passed-original-origin-push",
+      "remote": "origin",
+      "branch": "master",
+      "observedRemoteTrackingHead": "656b4baf9459a7d7eb937ee23d547d6508d7b988",
+      "provenance": "ROOT observed P01 commit and successful original-origin push; local origin/master matches, no new network verification."
+    }
+  },
+  "p02CurrentContractObservation": {
+    "status": "done",
+    "result": "passed-current-two-api-contract-sublayers-only",
+    "interventionId": "I113",
+    "evidence": {
+      "path": "p02-current-contract-review.json",
+      "sha256": "7984374224968f916a514e91c64c4578e34c970f1c2a07f436906d5823fc886f"
+    },
+    "actualGetCount": 50,
+    "offlineRegradeGetCount": 0,
+    "currentRevisions": {
+      "T05": "142",
+      "T06": "143"
+    },
+    "sourceVersion": {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p01-source-version.actual-20261004-02.json",
+      "sha256": "ddbe5cf886f92a3636a7f9a1d207cb871009416ec5813834c596f98f4faaffad"
+    },
+    "wholeAcceptance": "unverified",
+    "currentFakeExecution": false
   }
 }

@@ -2,7 +2,7 @@
   "kind": "necessary_and_high_return_acceptance_plan_checkpoint",
   "runId": "local-20261003-143730-6fb2",
   "createdAt": "2026-10-04T11:43:21.163Z",
-  "executionStatus": "ready_for_new_codex_conversation",
+  "executionStatus": "executing-priority-plan-after-P02",
   "plan": {
     "path": "../../acceptance-priority-plan-20261004.md",
     "sha256": "807a89532a9c94392e04495fc4db61367a2842caea18bbdc8a91945c38e52eb2"
@@ -187,7 +187,7 @@
       "normalGatewayUrl": "/dde/gateway/SC6FB2/sc6fb2/approval/detail"
     }
   ],
-  "firstExecutableSegment": "P02",
+  "firstExecutableSegment": "P03",
   "nextSegment": "P03",
   "preparedRefs": {
     "sourceUnion": {
@@ -305,7 +305,36 @@
       "path": "p01-gateway-deployment-review.json",
       "sha256": "331cd52283357c670b73a3540be6ae26f7c6d7c48d03490467f9c5afce1ba638"
     },
-    "backendPid": 34504
+    "backendPid": 34504,
+    "publication": {
+      "commit": "656b4baf9459a7d7eb937ee23d547d6508d7b988",
+      "segment": "P01",
+      "result": "passed-original-origin-push",
+      "remote": "origin",
+      "branch": "master",
+      "observedRemoteTrackingHead": "656b4baf9459a7d7eb937ee23d547d6508d7b988",
+      "provenance": "ROOT observed P01 commit and successful original-origin push; local origin/master matches, no new network verification."
+    }
   },
-  "updatedAt": "2026-10-04T12:12:25.173Z"
+  "updatedAt": "2026-10-04T12:31:14.233Z",
+  "completedSegments": [
+    "P01",
+    "P02"
+  ],
+  "p02": {
+    "status": "done",
+    "result": "passed-current-two-api-contract-sublayers-only",
+    "interventionId": "I113",
+    "evidence": {
+      "path": "p02-current-contract-review.json",
+      "sha256": "7984374224968f916a514e91c64c4578e34c970f1c2a07f436906d5823fc886f"
+    },
+    "actualGetCount": 50,
+    "offlineAdditionalHttp": 0,
+    "currentRevisions": {
+      "T05": "142",
+      "T06": "143"
+    },
+    "wholeAcceptance": "unverified"
+  }
 }
