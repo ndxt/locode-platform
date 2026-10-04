@@ -394,18 +394,18 @@ describe('applications App', () => {
       raw: {},
     });
     mocks.locodeRequest.mockImplementation(async (path: string) => {
-      if (path === '/app/module/tableDesign/app-from-page_files') {
-        return { locodeIde: { fileTree: createEmptyFileTree('app-from-page') } };
+      if (path === '/app/workspace/app-from-page/fileTree') {
+        return createEmptyFileTree('app-from-page');
       }
-      if (path === '/dde/info/draft/module/app-from-page_files') {
-        return { list: [], totalRows: 0 };
+      if (path === '/dde/meta/applications/app-from-page/doc') {
+        return { application: { applicationId: 'app-from-page' }, modules: [] };
       }
       throw new Error(`unexpected request: ${path}`);
     });
 
     renderHashApp();
 
-    expect(await screen.findByText('暂无 Swagger 文档')).toBeInTheDocument();
+    expect(await screen.findByText('暂无可展示的接口文档')).toBeInTheDocument();
     expect(screen.getByText('应用一 Swagger')).toBeInTheDocument();
     expect(screen.getByText('User')).toBeInTheDocument();
     expect(document.querySelector('.admin-sider')).not.toBeInTheDocument();
@@ -429,18 +429,18 @@ describe('applications App', () => {
       raw: {},
     });
     mocks.locodeRequest.mockImplementation(async (path: string) => {
-      if (path === '/app/module/tableDesign/app-from-page_files') {
-        return { locodeIde: { fileTree: createEmptyFileTree('app-from-page') } };
+      if (path === '/app/workspace/app-from-page/fileTree') {
+        return createEmptyFileTree('app-from-page');
       }
-      if (path === '/dde/info/draft/module/app-from-page_files') {
-        return { list: [], totalRows: 0 };
+      if (path === '/dde/meta/applications/app-from-page/doc') {
+        return { application: { applicationId: 'app-from-page' }, modules: [] };
       }
       throw new Error(`unexpected request: ${path}`);
     });
 
     renderHashApp();
 
-    expect(await screen.findByText('暂无 Swagger 文档')).toBeInTheDocument();
+    expect(await screen.findByText('暂无可展示的接口文档')).toBeInTheDocument();
     expect(setLocodeBootstrapAuth).toHaveBeenCalledWith({
       accessToken: 'swagger-token',
       topUnit: 'swagger-unit',

@@ -20,7 +20,7 @@ function loaded(fields: Record<string, unknown> = {}): ApplicationSwaggerLoadRes
     taskType: 'G',
     httpMethod: 'GET',
     routeUrl: '/customers/detail',
-    gatewayUrl: '/dde/gateway/customers/detail',
+    gatewayUrl: '/dde/gateway/app-1/customers/detail',
     runUrl: '/dde/run/api-1',
     parameters: [],
     responses: [],
@@ -89,7 +89,7 @@ describe('ApplicationSwaggerPage', () => {
     expect(screen.getByText('接口 api-2 正式元数据读取失败：403 forbidden')).toBeInTheDocument();
     const summary = document.querySelector('.runtime-swagger-operation-summary') as HTMLElement;
     expect(within(summary).getByText('api-1')).toBeInTheDocument();
-    expect(screen.getByText('/dde/gateway/customers/detail')).toBeInTheDocument();
+    expect(screen.getByText('/dde/gateway/app-1/customers/detail')).toBeInTheDocument();
     expect(screen.getByText('/customers/detail')).toBeInTheDocument();
     expect(screen.getByText('按客户编号读取资料')).toBeInTheDocument();
     expect(screen.getAllByText('后台合同告警')).toHaveLength(1);

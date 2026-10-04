@@ -122,7 +122,7 @@ describe('current API metadata documentation', () => {
     };
     const original = view('api-1', {
       routeUrl: '/customers/{code}',
-      gatewayUrl: '/dde/gateway/customers/{code}',
+      gatewayUrl: '/dde/gateway/app-1/customers/{code}',
       parameters: [
         {
           paramName: 'code',
@@ -182,7 +182,7 @@ describe('current API metadata documentation', () => {
     });
     const before = structuredClone(original);
     const { spec, warnings } = presentApiDocView(original);
-    const operation = spec.paths['/dde/gateway/customers/{code}']!.get!;
+    const operation = spec.paths['/dde/gateway/app-1/customers/{code}']!.get!;
     expect(spec.paths).not.toHaveProperty('/dde/run/api-1');
     expect(operation).toMatchObject({
       operationId: 'api-1',
@@ -329,6 +329,25 @@ describe('current API metadata documentation', () => {
       warnings: [],
     });
     expect(f.request).toHaveBeenCalledTimes(2);
+  });
+
+  it('uses the complete application-scoped backend gateway URL without composing another prefix', () => {
+    const gatewayUrl = '/dde/gateway/AppCase/appcase/customers/detail';
+    const original = view('api-1', {
+      applicationId: 'AppCase',
+      routeUrl: '/appcase/customers/detail',
+      gatewayUrl,
+    });
+    const before = structuredClone(original);
+    const { spec } = presentApiDocView(original);
+
+    expect(Object.keys(spec.paths)).toEqual([gatewayUrl]);
+    expect(spec.paths[gatewayUrl]!.get).toMatchObject({
+      operationId: 'api-1',
+      'x-locode-route-url': '/appcase/customers/detail',
+      'x-locode-gateway-url': gatewayUrl,
+    });
+    expect(original).toEqual(before);
   });
 
   it('exports current formal contracts with folder tags', async () => {

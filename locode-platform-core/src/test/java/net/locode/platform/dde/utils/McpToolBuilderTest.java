@@ -133,4 +133,23 @@ class McpToolBuilderTest {
              "requestBody":{"required":true,"schema":{"type":"object"}}}
             """));
     }
+
+    @Test
+    void scopedGatewayAliasPreservesTheCompleteRouteAndStableRunEndpoint() {
+        JSONObject row = JSONObject.of("optApiId", "orders-api", "applicationId", "AppCase",
+            "taskType", "G", "routeUrl", "/appcase/orders");
+        JSONObject full = McpToolBuilder.buildFull(row);
+        Assertions.assertEquals("/dde/gateway/AppCase/appcase/orders",
+            full.getJSONObject("_meta").getString("gatewayUrl"));
+        Assertions.assertEquals("/dde/run/orders-api", full.getJSONObject("_meta").getString("runUrl"));
+        Assertions.assertTrue(full.getString("description").contains("/dde/gateway/AppCase/appcase/orders"));
+        Assertions.assertTrue(McpToolBuilder.buildSummary(row).getString("description")
+            .contains("/dde/gateway/AppCase/appcase/orders"));
+
+        row.remove("applicationId");
+        JSONObject withoutApplication = McpToolBuilder.buildFull(row);
+        Assertions.assertNull(withoutApplication.getJSONObject("_meta").getString("gatewayUrl"));
+        Assertions.assertFalse(withoutApplication.getString("description").contains("/dde/gateway/"));
+    }
+
 }

@@ -79,7 +79,7 @@ DDE 中设计的业务 API（`OptApiInfo` / `OptApiDraft`）的参数与返回�
 |------|------|----------|------|
 | D1 | 工具命名策略 | **已定**：语义slug + `_` + optApiId前12位（如 `hr_user_getById_f8a3c2d9e1b7`） | `03` §3 |
 | D2 | 工具名持久化位置 | **已定**：`extProps.mcpToolName`（首次生成后不变） | `03` §3.4 |
-| D3 | 展示路径基准 | **已定**：MCP 用 `/dde/run/{optApiId}`；文档展示/试调 routeUrl 非空时用 `/dde/gateway{routeUrl}`（描述附 optApiId），否则用 run | `02` §3.2 |
+| D3 | 展示路径基准 | **已定**：MCP 用 `/dde/run/{optApiId}`；文档展示/试调 routeUrl 非空时用 `/dde/gateway/{applicationId}{routeUrl}`（描述附 optApiId），否则用 run | `02` §3.2 |
 | D4 | 文档展示组件 | **已定**：自研（消费 `ApiDocView`，便于扩展如 Postman 导出、复制 cURL） | `02` §6 |
 | D5 | `paramType=B` 是否改动运行时 `getApiDefaultParams` | **已定（v1.3）**：`paramType` 废弃，改用扁平 `type`+`format` | `01` §4/§13 |
 | D6 | 请求头是否并入 `params` | **已定（v1.3）**：并入 `params`，`paramIn=header` | `01` §4 |
@@ -95,7 +95,7 @@ P1 后端已实施后的现状（以下为**当前代码事实**，各规范文�
 - `extProps.params` 已是 v1.3 扁平字段（`paramName`/`paramIn`/`type`/`format` 等），请求体、响应结构齐备。
 - `McpToolBuilder` 输出 `inputSchema` + `outputSchema`（full 形态含 `_meta`）；工具名经 `ToolNameResolver`：优先 `extProps.mcpToolName`（持久化），否则派生语义 slug（D1/D2 已落地）。
 - `ApiMetaController` 端点：`GET /dde/meta/mcp-tools`、`/mcp-tools/{optApiId}`、`/mcp-tools/applications`、`GET /dde/meta/{optApiId}`（返回 `ApiDocView`）、`/applications/{applicationId}/doc`、`/modules/{moduleId}/doc`、`GET /dde/meta/{optApiId}/postman`（`PostmanCollectionExporter`）、`PUT /dde/meta/{optApiId}`。
-- 业务 API 运行时入口：`/apis/dde/gateway{routeUrl}`（按路径）、`/apis/dde/run/{optApiId}`（按 ID）。
+- 业务 API 运行时入口：`/apis/dde/gateway/{applicationId}{routeUrl}`（按路径）、`/apis/dde/run/{optApiId}`（按 ID）。
 - 前端 `ApiDocView` 展示页（P2）未实施，前端暂无消费方。
 
 ---

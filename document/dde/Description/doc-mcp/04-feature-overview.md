@@ -41,7 +41,7 @@
 - **怎么用**：
   - 浏览器访问"应用接口文档"页，加载 `/dde/meta/applications/{applicationId}/openapi.json`。
   - 接口展示页每个接口可点"导出 Postman"（`/dde/meta/{optApiId}/postman`）下载单接口 Collection v2.1。
-- **关键点**：与平台 springdoc 文档隔离，不合并；业务路径基于 `/dde/gateway{routeUrl}`。
+- **关键点**：与平台 springdoc 文档隔离，不合并；业务路径基于 `/dde/gateway/{applicationId}{routeUrl}`。
 
 ### 能力三：MCP 工具描述生成（AI 层）
 

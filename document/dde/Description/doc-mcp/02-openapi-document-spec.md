@@ -85,19 +85,19 @@
 
 | 入口 | Controller | 完整 URL |
 |------|-----------|----------|
-| gateway（按路径） | `ApiRouteController` `/dde/gateway` | `/apis/dde/gateway{routeUrl}` |
+| gateway（按路径） | `ApiRouteController` `/dde/gateway` | `/apis/dde/gateway/{applicationId}{routeUrl}` |
 | run（按 ID） | `RunApiController` `/dde/run` | `/apis/dde/run/{optApiId}` |
 
 **展示规则（各司其职）**：
 
 | 场景 | 用哪个 |
 |------|--------|
-| 文档展示 / 试调（给人） | `routeUrl` 非空 → gateway（`/dde/gateway{routeUrl}`）；为空 → run |
+| 文档展示 / 试调（给人） | `routeUrl` 非空 → gateway（`/dde/gateway/{applicationId}{routeUrl}`）；为空 → run |
 | MCP 调用（给 AI） | 始终用 run（`/dde/run/{optApiId}`），按 ID 稳定 |
 
 > 当文档展示用 gateway 时，**在描述信息中附上 `optApiId`**（gateway 路径本身不含 ID，附 ID 便于追溯/调试/与 run 入口对照）。MCP 给 AI 调用一律用 run——按 ID 最稳，不依赖 routeUrl。
 
-`normalizeRouteUrl`：统一以 `/` 开头、去重复 `/`、去尾部 `/`（生成 gateway 路径用）。
+applicationId 使用接口所属应用 ID，保留大小写并编码为单个路径段；normalizeRouteUrl 统一以 / 开头、去重复 /、去尾部 /。拼装时保留完整 routeUrl，即使它首段与应用 ID 相似也不移除。缺少应用 ID 时不生成 gateway 地址；客户端直接使用返回的 gatewayUrl，不再次添加应用前缀。
 
 ### 3.3 path 参数校验
 
@@ -118,7 +118,7 @@
   "moduleId": "...", "moduleName": "...",
   "taskType": "G", "httpMethod": "GET",
   "routeUrl": "/user/list",
-  "gatewayUrl": "/dde/gateway/user/list",
+  "gatewayUrl": "/dde/gateway/{applicationId}/user/list",
   "runUrl": "/dde/run/{optApiId}",
   "apiTag": "...",
 

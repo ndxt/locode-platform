@@ -2,6 +2,9 @@ package net.locode.platform.dde.dao;
 
 import com.alibaba.fastjson2.JSONArray;
 import net.locode.platform.dde.engine.impl.RouteMetadataImpl;
+import net.locode.platform.dde.po.OptApiInfo;
+import net.locode.platform.dde.utils.ApiDocAssembler;
+import net.locode.platform.dde.vo.ApiDocView;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
@@ -59,4 +62,47 @@ class OptApiRouteQueryTest {
         Assertions.assertNull(routes.mapUrlToApiId("/apis/dde/fake/gateway/app-a/deleted", "GET"));
         Assertions.assertNull(routes.mapUrlToApiId("/apis/dde/fake/gateway/app-a/query", "POST"));
     }
+
+    @Test
+    void assembledNormalGatewayUrlsRoundTripThroughPublishedApplicationMethodAndDeletedBoundaries() {
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        jdbc.update("insert into F_OPT_API_INFO values (?, ?, ?, ?, ?)",
+            "scoped-get", "/app-a/query", "G", "app-a", "F");
+        jdbc.update("insert into F_OPT_API_INFO values (?, ?, ?, ?, ?)",
+            "scoped-post", "/app-a/query", "P", "app-a", "F");
+        jdbc.update("insert into F_OPT_API_INFO values (?, ?, ?, ?, ?)",
+            "scoped-other", "/app-a/query", "G", "app-b", "F");
+        jdbc.update("insert into F_OPT_API_INFO values (?, ?, ?, ?, ?)",
+            "scoped-deleted", "/app-a/deleted", "G", "app-a", "T");
+        jdbc.update("insert into F_OPT_API_INFO values (?, ?, ?, ?, ?)",
+            "encoded-application", "/app-a/query", "G", "App+Case", "F");
+        RouteMetadataImpl routes = new RouteMetadataImpl();
+        ReflectionTestUtils.setField(routes, "optApiInfoDao", dao);
+
+        Assertions.assertEquals("scoped-get", resolveDocument(routes, "app-a", "/app-a/query", "G"));
+        Assertions.assertEquals("scoped-post", resolveDocument(routes, "app-a", "/app-a/query", "P"));
+        Assertions.assertEquals("scoped-other", resolveDocument(routes, "app-b", "/app-a/query", "G"));
+        Assertions.assertEquals("encoded-application", resolveDocument(routes, "App+Case", "/app-a/query", "G"));
+        Assertions.assertNull(mapDocument(routes, "app-a", "/app-a/query", "D"));
+        Assertions.assertNull(mapDocument(routes, "app-a", "/app-a/deleted", "G"));
+        Assertions.assertNull(mapDocument(routes, "missing-app", "/app-a/query", "G"));
+    }
+
+    private String resolveDocument(RouteMetadataImpl routes, String applicationId, String routeUrl, String taskType) {
+        Pair<String, List<String>> resolved = mapDocument(routes, applicationId, routeUrl, taskType);
+        Assertions.assertNotNull(resolved);
+        return resolved.getLeft();
+    }
+
+    private Pair<String, List<String>> mapDocument(RouteMetadataImpl routes, String applicationId,
+                                                   String routeUrl, String taskType) {
+        OptApiInfo api = new OptApiInfo();
+        api.setOptApiId("document-fixture");
+        api.setApplicationId(applicationId);
+        api.setRouteUrl(routeUrl);
+        api.setTaskType(taskType);
+        ApiDocView view = ApiDocAssembler.buildApiDoc(api, null, null);
+        return routes.mapUrlToApiId("/apis" + view.getGatewayUrl(), view.getHttpMethod());
+    }
+
 }

@@ -62,7 +62,7 @@
     "moduleName": "用户管理",
     "taskType": "G",
     "httpMethod": "GET",
-    "gatewayUrl": "/dde/gateway/user/{userId}",
+    "gatewayUrl": "/dde/gateway/AppHR/user/{userId}",
     "runUrl": "/dde/run/abc123",
     "apiTag": "用户"
   }
@@ -378,7 +378,7 @@ slug 的语义部分可能因应用/模块/路径改名而变化。为保证 `na
 {
   "name": "hr_user_getById",
   "title": "查询用户详情",
-  "description": "按用户ID查询用户详细信息。\n- 用途：查询用户详情\n- 归属：人力资源系统 / 用户管理\n- 调用：HTTP GET /dde/run/abc123\n- 路径别名：/dde/gateway/user/{userId}\n- 入参：1 个（1 必填）\n- 返回：{code,message,data{userId,userName,...}}",
+  "description": "按用户ID查询用户详细信息。\n- 用途：查询用户详情\n- 归属：人力资源系统 / 用户管理\n- 调用：HTTP GET /dde/run/abc123\n- 路径别名：/dde/gateway/AppHR/user/{userId}\n- 入参：1 个（1 必填）\n- 返回：{code,message,data{userId,userName,...}}",
   "annotations": { "title": "查询用户详情", "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false }
 }
 ```
@@ -415,7 +415,7 @@ slug 的语义部分可能因应用/模块/路径改名而变化。为保证 `na
     "moduleName": "用户管理",
     "taskType": "G",
     "httpMethod": "GET",
-    "gatewayUrl": "/dde/gateway/user/{userId}",
+    "gatewayUrl": "/dde/gateway/AppHR/user/{userId}",
     "runUrl": "/dde/run/abc123",
     "apiTag": "用户"
   }

@@ -1,0 +1,230 @@
+{
+  "kind": "normal-gateway-application-scope-source-repair-review",
+  "observedAt": "2026-10-04T11:22:14.229Z",
+  "result": "passed",
+  "resultScope": "generic_source_and_regression_checks",
+  "problem": "Normal Gateway URLs omitted the application identity although the existing resolver requires it.",
+  "currentContract": {
+    "gatewayUrl": "/dde/gateway/{encodedApplicationId}{completeNormalizedRouteUrl}",
+    "applicationIdentityEncodedAsSinglePathSegment": true,
+    "completeRoutePreservedIncludingAppLikePrefix": true,
+    "blankApplicationOrRouteReturnsNoGatewayAlias": true,
+    "stableRunUrl": "/dde/run/{apiId}",
+    "resolverAuthorizationBusinessRouteUnchanged": true
+  },
+  "sourceFiles": [
+    {
+      "repositoryPath": "locode-platform-core/src/main/java/net/locode/platform/dde/utils/ApiDocAssembler.java",
+      "path": "D:\\projects\\centit\\locode-platform\\locode-platform-core\\src\\main\\java\\net\\locode\\platform\\dde\\utils\\ApiDocAssembler.java",
+      "sha256": "141edfe8db9695312d1508ce07a51e068f8b4ad7bccc294936912cff9e5f9688",
+      "normalizedSha256": "68d968d77f405cba76dea17e12fcfb79c8269fa43d5d7f5dfa042be16ec530a4",
+      "originalReviewedNormalizedContentExact": true,
+      "rawBytesEqualInitialApply": true
+    },
+    {
+      "repositoryPath": "locode-platform-core/src/main/java/net/locode/platform/dde/utils/McpToolBuilder.java",
+      "path": "D:\\projects\\centit\\locode-platform\\locode-platform-core\\src\\main\\java\\net\\locode\\platform\\dde\\utils\\McpToolBuilder.java",
+      "sha256": "c7bd3a955412a1f9baa1b31a34b29c9e40aa4c60ee22224211abd6b229f70881",
+      "normalizedSha256": "1e3499a1b1627c6246a223c9416be99db216686e23b47d7d424011d7bc3f09ce",
+      "originalReviewedNormalizedContentExact": true,
+      "rawBytesEqualInitialApply": true
+    },
+    {
+      "repositoryPath": "locode-platform-core/src/main/java/net/locode/platform/dde/vo/ApiDocView.java",
+      "path": "D:\\projects\\centit\\locode-platform\\locode-platform-core\\src\\main\\java\\net\\locode\\platform\\dde\\vo\\ApiDocView.java",
+      "sha256": "b773a170d40a8677d629f36f66742a4a8deb5702be3ca23499bf85c7d5733574",
+      "normalizedSha256": "d7ee2e524b18566d123fb7af1de1fcd0d994a811fd798ca8b0d3844d96dbff72",
+      "originalReviewedNormalizedContentExact": true,
+      "rawBytesEqualInitialApply": true
+    },
+    {
+      "repositoryPath": "locode-platform-core/src/test/java/net/locode/platform/dde/utils/ApiDocAssemblerTest.java",
+      "path": "D:\\projects\\centit\\locode-platform\\locode-platform-core\\src\\test\\java\\net\\locode\\platform\\dde\\utils\\ApiDocAssemblerTest.java",
+      "sha256": "5412129142b3cb8982b58c90d08e4237205675330f2de6f8d0c1bdff8b621f73",
+      "normalizedSha256": "648d0fab65d662e7078406c804f1aa4a68113573b4a61bd2fecd23b2a93dcf11",
+      "originalReviewedNormalizedContentExact": true,
+      "rawBytesEqualInitialApply": true
+    },
+    {
+      "repositoryPath": "locode-platform-core/src/test/java/net/locode/platform/dde/utils/McpToolBuilderTest.java",
+      "path": "D:\\projects\\centit\\locode-platform\\locode-platform-core\\src\\test\\java\\net\\locode\\platform\\dde\\utils\\McpToolBuilderTest.java",
+      "sha256": "6af6ba8665c5442d52e67e9f9114ef53489067a12a318497917d7cc140d5cc96",
+      "normalizedSha256": "1096e33468258d1dd79312889a3fe22da7f691102521c50ef95b7292e3f6ab30",
+      "originalReviewedNormalizedContentExact": true,
+      "rawBytesEqualInitialApply": true
+    },
+    {
+      "repositoryPath": "locode-platform-core/src/test/java/net/locode/platform/dde/dao/OptApiRouteQueryTest.java",
+      "path": "D:\\projects\\centit\\locode-platform\\locode-platform-core\\src\\test\\java\\net\\locode\\platform\\dde\\dao\\OptApiRouteQueryTest.java",
+      "sha256": "36da6788f8abfbe4a4f7560c07cf77a4c7daef497bc070e50e07c475564193a4",
+      "normalizedSha256": "2d8c19715925dbf5cdbabb4d01a030070e22b56300f6b40ccfebbaecfa812a80",
+      "originalReviewedNormalizedContentExact": true,
+      "rawBytesEqualInitialApply": true
+    },
+    {
+      "repositoryPath": "locode-platform-core/src/test/java/net/locode/platform/dde/utils/PostmanCollectionExporterTest.java",
+      "path": "D:\\projects\\centit\\locode-platform\\locode-platform-core\\src\\test\\java\\net\\locode\\platform\\dde\\utils\\PostmanCollectionExporterTest.java",
+      "sha256": "9261f48016a5164ba0544b7c18a39c3a22e05aeb4dae370341ea61b4cb9c4335",
+      "normalizedSha256": "b5a072c6529795be5474e8b6819f0d8d4e26e7e6a1867448b8682515f5238413",
+      "originalReviewedNormalizedContentExact": true,
+      "rawBytesEqualInitialApply": true
+    },
+    {
+      "repositoryPath": "locode-platform-core/src/test/java/net/locode/platform/framework/filter/JwtAuthenticationFilterTest.java",
+      "path": "D:\\projects\\centit\\locode-platform\\locode-platform-core\\src\\test\\java\\net\\locode\\platform\\framework\\filter\\JwtAuthenticationFilterTest.java",
+      "sha256": "716d734ee589fcacdafc3e103ddd1026c183dfa09bb04c858e58d0fd5ad80b2d",
+      "normalizedSha256": "91e394f9376ac542f0b9eaea28839516fdd82a5bcfd12191ef51b619744430f8",
+      "originalReviewedNormalizedContentExact": true,
+      "rawBytesEqualInitialApply": true
+    },
+    {
+      "repositoryPath": "locode-www/apps/applications/src/swagger/ApplicationSwaggerPage.test.tsx",
+      "path": "D:\\projects\\centit\\locode-platform\\locode-www\\apps\\applications\\src\\swagger\\ApplicationSwaggerPage.test.tsx",
+      "sha256": "a41dd601f9c808637f79f9aa8ed941f8e95d77e519a70115e90e2c0285433b73",
+      "normalizedSha256": "a41dd601f9c808637f79f9aa8ed941f8e95d77e519a70115e90e2c0285433b73",
+      "originalReviewedNormalizedContentExact": true,
+      "rawBytesEqualInitialApply": false
+    },
+    {
+      "repositoryPath": "locode-www/apps/applications/src/swagger/application-swagger.test.ts",
+      "path": "D:\\projects\\centit\\locode-platform\\locode-www\\apps\\applications\\src\\swagger\\application-swagger.test.ts",
+      "sha256": "8954ff5853d545b3befd71b8db8d37428b6bfb35400cd91f71f201329f072813",
+      "normalizedSha256": "8954ff5853d545b3befd71b8db8d37428b6bfb35400cd91f71f201329f072813",
+      "originalReviewedNormalizedContentExact": true,
+      "rawBytesEqualInitialApply": false
+    },
+    {
+      "repositoryPath": "document/dde/Description/doc-mcp/README.md",
+      "path": "D:\\projects\\centit\\locode-platform\\document\\dde\\Description\\doc-mcp\\README.md",
+      "sha256": "883ff405915d0f33d776e31cc2ea9e731133dc8ddd185faf4fdaaf353c8e231e",
+      "normalizedSha256": "ffd6ac65121c741f5b8ccf27951f3586b4233fdc4d7b46a542e657a447920511",
+      "originalReviewedNormalizedContentExact": true,
+      "rawBytesEqualInitialApply": true
+    },
+    {
+      "repositoryPath": "document/dde/Description/doc-mcp/02-openapi-document-spec.md",
+      "path": "D:\\projects\\centit\\locode-platform\\document\\dde\\Description\\doc-mcp\\02-openapi-document-spec.md",
+      "sha256": "9b3583f82dab38504a0f6a01fc208167746b3d6ef8bcfc99b4f730bd98dfc327",
+      "normalizedSha256": "ad574aea5fbf9c5281af6b11f24c80971b9b68b25482e413f80ea09a5a2fb734",
+      "originalReviewedNormalizedContentExact": true,
+      "rawBytesEqualInitialApply": true
+    },
+    {
+      "repositoryPath": "document/dde/Description/doc-mcp/04-feature-overview.md",
+      "path": "D:\\projects\\centit\\locode-platform\\document\\dde\\Description\\doc-mcp\\04-feature-overview.md",
+      "sha256": "af6a0a07e40d7241af05660a74bbb8e60d197b0264413454aa7f1bb0a7f6fdff",
+      "normalizedSha256": "1da6eec81587542058a1711fcf1466e3449e409f20b64d467ecc10f08002e5e7",
+      "originalReviewedNormalizedContentExact": true,
+      "rawBytesEqualInitialApply": true
+    },
+    {
+      "repositoryPath": "document/dde/Description/doc-mcp/03-mcp-tools-spec.md",
+      "path": "D:\\projects\\centit\\locode-platform\\document\\dde\\Description\\doc-mcp\\03-mcp-tools-spec.md",
+      "sha256": "ad704c140b92bdcc38dedb6927c24a31094f67b6d79c6235a97ce743c5236eb9",
+      "normalizedSha256": "749c4014ab99ee0260411f4bafd9fec4207be594eca7cfea58a7aa194aec13f1",
+      "originalReviewedNormalizedContentExact": true,
+      "rawBytesEqualInitialApply": true
+    },
+    {
+      "repositoryPath": "locode-www/apps/applications/src/App.test.tsx",
+      "path": "D:\\projects\\centit\\locode-platform\\locode-www\\apps\\applications\\src\\App.test.tsx",
+      "sha256": "11b8c651a7389660853bdc5f6248bc7979bfe7307c40f7214b44d91e9a557ea7",
+      "normalizedSha256": "11b8c651a7389660853bdc5f6248bc7979bfe7307c40f7214b44d91e9a557ea7",
+      "reviewedPrivateProposalExact": true
+    }
+  ],
+  "sourceScope": {
+    "files": 15,
+    "productionBackend": 3,
+    "backendTests": 5,
+    "frontendTests": 3,
+    "docs": 4,
+    "frontendProduction": 0
+  },
+  "sourceAssertions": {
+    "builderAndThreeActiveCallSitesPassed": true,
+    "McpPostmanSwaggerUrlProjectionCovered": true,
+    "applicationMethodDeletedBoundariesCoveredByIsolatedH2": true,
+    "AppTestFixturesMatchCurrentFormalDocAndWorkspaceContract": true
+  },
+  "targetedTests": {
+    "backend": {
+      "result": "passed",
+      "classes": 5,
+      "tests": 24,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "proof": {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\normal-gateway-backend-targeted-tests.actual-20261004-01.json",
+        "sha256": "5738c54027e0cb7052fd64943c851e194a0a96e8f461d8220e406ea85c9f001b"
+      }
+    },
+    "frontend": {
+      "result": "passed",
+      "files": 26,
+      "tests": 236,
+      "failed": 0,
+      "proof": {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\normal-gateway-frontend-final15-validation-20261004-01.json",
+        "sha256": "b1fde49d40d244e49e38e2d5b63a4840da0876fbaf672a10fd3fa2100b4a81ee"
+      }
+    },
+    "caseCounting": "Do not add the prior 20 Swagger subset to the final 236 applications cases."
+  },
+  "independentReview": {
+    "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\normal-gateway-final15-source-independent-review-20261004-01.json",
+    "sha256": "de07af7a9acc8ecbe98afd69b2be372eadf644371823c8b51205d235af52a350"
+  },
+  "historicalFailures": {
+    "firstUnintendedFullSuite": {
+      "files": 26,
+      "tests": 236,
+      "passed": 234,
+      "failed": 2,
+      "diagnosis": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/normal-gateway-unexpected-app-suite-failures-independent-diagnosis-20261004-01.json",
+        "sha256": "6a5c646e30b2883ce6725d20cb087e964c262d58e8764889d4d40e4eecbe5ce3"
+      }
+    },
+    "firstFormattingFailurePreserved": true,
+    "privatePatchGenerationLFWarningFailurePreserved": true
+  },
+  "gitPublication": {
+    "result": "unverified",
+    "newSourceCommit": null,
+    "reviewHead": "4575da1b60799d9ffbc161fee0c86f3aa5d972f4"
+  },
+  "deployment": {
+    "result": "unverified",
+    "required": "Verify and stop owned backend; force core reactor install and API package; frozen frontend dependency install; start only after success and independently verify identity/login/proxies/current affected source."
+  },
+  "businessAcceptance": {
+    "result": "unverified",
+    "wholeApiOrRequirementPassed": false,
+    "denominatorsChanged": false,
+    "nativeModelOrBusinessResourcesWrittenByThisReview": false
+  },
+  "limitations": [
+    "Actual code-level source/regression evidence; no live servlet or browser deployment conclusion.",
+    "Original failed broad suite and formatting/preparation failures retained; successful fresh executions are separate evidence."
+  ],
+  "runId": "local-20261003-143730-6fb2",
+  "interventionId": "I109",
+  "rootSealedAt": "2026-10-04T11:34:36.482Z",
+  "sourceVersion": {
+    "reviewedParentHead": "4575da1b60799d9ffbc161fee0c86f3aa5d972f4",
+    "relatedSourceCount": 89,
+    "sourceDigest": "64acbe1a0018f5dddd1c77a0ac8d6f6816f63064397f0fdeb00b744027206a84",
+    "wrapper": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/normal-gateway-source-final-union-before-commit-20261004-01.json",
+      "sha256": "967c35168c8b7b00450936a6bb15ddee29a227636fe381372e3314ab7b44cefd"
+    },
+    "currentBackendStillHistorical": true,
+    "newSourceLoaded": false
+  },
+  "archivedBackendTestXml": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/normal-gateway-backend-test-xml-archive-20261004-01.json",
+    "sha256": "70da3ee887871d6bab0299e3b506fa66cfd23657ee0bb70bf75a5e3d3edb3a4c"
+  }
+}

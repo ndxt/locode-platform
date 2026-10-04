@@ -9,6 +9,8 @@ import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.dde.vo.ApiDocView;
 import org.apache.commons.lang3.StringUtils;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,7 +39,7 @@ public final class ApiDocAssembler {
         view.setHttpMethod(mapTaskTypeToHttp(api.getTaskType()));
         view.setRouteUrl(api.getRouteUrl());
         view.setApiTag(api.getApiTag());
-        view.setGatewayUrl(buildGatewayUrl(api.getRouteUrl()));
+        view.setGatewayUrl(buildGatewayUrl(api.getApplicationId(), api.getRouteUrl()));
         view.setRunUrl("/dde/run/" + api.getOptApiId());
         if (app != null) {
             view.setApplicationName(app.getAppName());
@@ -123,10 +125,10 @@ public final class ApiDocAssembler {
     }
 
     /**
-     * /dde/gateway{routeUrl}（routeUrl 非空时；normalizeRouteUrl）。
+     * /dde/gateway/{applicationId}{routeUrl}；应用 ID 编码为单个路径段，保留完整 routeUrl。
      */
-    public static String buildGatewayUrl(String routeUrl) {
-        if (StringUtils.isBlank(routeUrl)) {
+    public static String buildGatewayUrl(String applicationId, String routeUrl) {
+        if (StringUtils.isBlank(applicationId) || StringUtils.isBlank(routeUrl)) {
             return null;
         }
         String normalized = routeUrl.startsWith("/") ? routeUrl : "/" + routeUrl;
@@ -134,7 +136,8 @@ public final class ApiDocAssembler {
         if (normalized.length() > 1 && normalized.endsWith("/")) {
             normalized = normalized.substring(0, normalized.length() - 1);
         }
-        return "/dde/gateway" + normalized;
+        return "/dde/gateway/" + URLEncoder.encode(applicationId, StandardCharsets.UTF_8)
+                .replace("+", "%20") + normalized;
     }
 
     /**

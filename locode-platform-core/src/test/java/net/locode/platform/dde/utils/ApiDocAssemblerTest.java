@@ -25,18 +25,25 @@ class ApiDocAssemblerTest {
 
     @Test
     void buildGatewayUrl() {
-        assertEquals("/dde/gateway/user/{userId}", ApiDocAssembler.buildGatewayUrl("/user/{userId}"));
-        assertEquals("/dde/gateway/user", ApiDocAssembler.buildGatewayUrl("user")); // 补 /
-        assertEquals("/dde/gateway/a/b", ApiDocAssembler.buildGatewayUrl("/a//b")); // 去重复 /
-        assertEquals("/dde/gateway/user", ApiDocAssembler.buildGatewayUrl("/user/")); // 去尾 /
-        assertNull(ApiDocAssembler.buildGatewayUrl(null));
-        assertNull(ApiDocAssembler.buildGatewayUrl(""));
+        assertEquals("/dde/gateway/AppHR/user/{userId}", ApiDocAssembler.buildGatewayUrl("AppHR", "/user/{userId}"));
+        assertEquals("/dde/gateway/AppHR/user", ApiDocAssembler.buildGatewayUrl("AppHR", "user")); // 补 /
+        assertEquals("/dde/gateway/AppHR/a/b", ApiDocAssembler.buildGatewayUrl("AppHR", "/a//b")); // 去重复 /
+        assertEquals("/dde/gateway/AppHR/user", ApiDocAssembler.buildGatewayUrl("AppHR", "/user/")); // 去尾 /
+        assertEquals("/dde/gateway/AppHR/apphr/user", ApiDocAssembler.buildGatewayUrl("AppHR", "/apphr/user"));
+        assertEquals("/dde/gateway/App%2BCase/orders", ApiDocAssembler.buildGatewayUrl("App+Case", "/orders"));
+        assertEquals("/dde/gateway/App%20Case/orders", ApiDocAssembler.buildGatewayUrl("App Case", "/orders"));
+        assertEquals("/dde/gateway/App%2FCase/orders", ApiDocAssembler.buildGatewayUrl("App/Case", "/orders"));
+        assertNull(ApiDocAssembler.buildGatewayUrl("AppHR", null));
+        assertNull(ApiDocAssembler.buildGatewayUrl("AppHR", ""));
+        assertNull(ApiDocAssembler.buildGatewayUrl(null, "/user"));
+        assertNull(ApiDocAssembler.buildGatewayUrl(" ", "/user"));
     }
 
     @Test
     void buildApiDoc_basics() {
         OptApiInfo api = new OptApiInfo();
         api.setOptApiId("abc123");
+        api.setApplicationId("AppHR");
         api.setOptName("查询用户");
         api.setTaskType("G");
         api.setRouteUrl("/user/{userId}");
@@ -53,7 +60,8 @@ class ApiDocAssemblerTest {
         ApiDocView view = ApiDocAssembler.buildApiDoc(api, null, null);
         assertEquals("查询用户", view.getOptName());
         assertEquals("GET", view.getHttpMethod());
-        assertEquals("/dde/gateway/user/{userId}", view.getGatewayUrl());
+        assertEquals("/dde/gateway/AppHR/user/{userId}", view.getGatewayUrl());
+        assertEquals("/user/{userId}", view.getRouteUrl());
         assertEquals("/dde/run/abc123", view.getRunUrl());
         assertNotNull(view.getParameters());
         assertEquals(1, view.getParameters().size());

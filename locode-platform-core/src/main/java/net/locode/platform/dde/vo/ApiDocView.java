@@ -47,7 +47,7 @@ public class ApiDocView {
     @Schema(title = "路由 URL")
     private String routeUrl;
 
-    @Schema(title = "gateway 调用路径 /dde/gateway{routeUrl}（routeUrl 非空时；文档展示/试调用此，描述附 optApiId）")
+    @Schema(title = "gateway 调用路径 /dde/gateway/{applicationId}{routeUrl}（保留应用 ID 大小写和完整 routeUrl；文档展示/试调用此，描述附 optApiId）")
     private String gatewayUrl;
 
     @Schema(title = "run 调用路径 /dde/run/{optApiId}（routeUrl 为空时展示/试调用此；MCP 调用始终用此）")

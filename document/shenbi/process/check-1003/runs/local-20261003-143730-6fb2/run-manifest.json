@@ -6420,6 +6420,21 @@
         "T06"
       ],
       "scope": "Only two original canonical requestNo description ASCII hyphens restored, preserveJSONmedia/graph/schema/example/allotherfields, maxone save/API plus exact fresh preview/confirm/API; no SQL/business/flow/page/grant."
+    },
+    {
+      "id": "I109",
+      "at": "2026-10-04T11:06:13.411Z",
+      "initiator": "Codex",
+      "type": "generic_application_scoped_gateway_documentation_url_source_repair",
+      "targetIds": [],
+      "scope": "Plan9 actual source inconsistency: canonical docs/MCP URL assembler must include actual applicationId; threeproductionJavafiles, allactivecallers/tests/docs updated exact14whitelist; noauthresolver/normalbusinessroute/fake/runtimebusiness mutation; genuineauthors and frozenbusinessdenominators unchanged.",
+      "scopeCorrection": {
+        "at": "2026-10-04T11:34:36.482Z",
+        "priorFiles": 14,
+        "currentFiles": 15,
+        "reason": "Final applications suite exposed two pre-existing stale App Swagger mocks; necessary active fixture repair adds only App.test.tsx, independently reviewed and 236 full-suite cases passed",
+        "businessDenominatorsChanged": false
+      }
     }
   ],
   "scopeEvents": [
@@ -6880,12 +6895,12 @@
     },
     "currentManifestInterventionsAfterSnapshotScope": "cost57 frozenI108 exact; outside instructions not included; historical gaps retained",
     "currentInterventionsAfterCostSnapshot": {
-      "through": "I108",
-      "total": 108,
-      "codex": 100,
+      "through": "I109",
+      "total": 109,
+      "codex": 101,
       "human": 8,
       "frozenCostThrough": "I108",
-      "notBackfilledIntoFrozenCost": false
+      "notBackfilledIntoFrozenCost": true
     },
     "pendingCoverageTraceIds": [],
     "latestNativeObservationStatus": "completed-description-drift-with-procedure-gaps"
@@ -17039,17 +17054,21 @@
     "remotePublished": true
   },
   "currentSourceWorktree": {
-    "gitHead": "0f02b875296d9da774870c2ebdfc7b87bf503f29",
-    "sourceDigest": "8233dec9990ef9e0587ce4edee7d4d638c70915c27adc72b87ea6212788b86ec",
-    "sourceChangesCommitted": true,
-    "sourcePublicationResult": "failed",
-    "sourcePublicationPassed": false,
-    "localAcceptanceContinuationAuthorized": true,
-    "userContinuationAuthorization": {
-      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\user-segment-commit-and-push-policy-20261004-01.json",
-      "sha256": "cc6ad6436bdb97ae8fd217acd33b2b807956c359185967e3633419ab92bcae6c"
+    "gitHead": "4575da1b60799d9ffbc161fee0c86f3aa5d972f4",
+    "sourceDigest": "64acbe1a0018f5dddd1c77a0ac8d6f6816f63064397f0fdeb00b744027206a84",
+    "sourceFiles": 89,
+    "sourceChangesCommitted": false,
+    "sourceRelease": {
+      "path": "normal-gateway-source-repair-review.json",
+      "sha256": "6640ca5098b577a4e4795ad23e34fe8cb036b861765d9bae66833c3d6f6d3aaf"
     },
-    "finalReviewRef": "generic-flow-projection-repair-final-review.json"
+    "sourceWrapper": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/normal-gateway-source-final-union-before-commit-20261004-01.json",
+      "sha256": "967c35168c8b7b00450936a6bb15ddee29a227636fe381372e3314ab7b44cefd"
+    },
+    "newSourceLoaded": false,
+    "historicalRuntimeHead": "08b3dffef067a5e0f6640bd5e1085a097232a90e",
+    "historicalRuntimeSourceCount": 74
   },
   "genericFlowProjectionRepair": {
     "interventionId": "I77",
@@ -17220,13 +17239,15 @@
     "wholeAcceptance": "unverified"
   },
   "currentRecordPublication": {
-    "previousRecordCommit": "46e32967c09b9aca997353edd6b14d70be98de4a",
-    "previousPush": "failed_SSH_connection_timeout",
-    "previousPushProof": {
-      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/generic-flow-projection-git-push-proof-1791102843383.json",
-      "sha256": "444ed6c5ecae45af745fc0f5f014abdcddc2a0e06ec43e612f680c7c41a69131"
+    "commit": "4575da1b60799d9ffbc161fee0c86f3aa5d972f4",
+    "kind": "description-correction-and-cost57-records",
+    "push": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/generic-flow-projection-git-push-proof-1791111872415.json",
+      "sha256": "f9645e9406fa8f17689b5813b1b0ac236ae12194f7d446abd241d4ea548794d2",
+      "result": "failed",
+      "exitCode": 128
     },
-    "thisSegment": "B-P actual twoAPIs nativepublication/cost55;commit+onepush pending failedcontinue"
+    "userPolicy": "Commit and attempt push each segment; failed push does not block progress"
   },
   "t06T07ClosingObservation": {
     "result": "passed",
@@ -17620,7 +17641,7 @@
       "sha256": "59202251f3deb48306625a2dde4c1f2b4c1ec3e4cf853b27e8ce7e309253da95"
     }
   },
-  "updatedAt": "2026-10-04T11:03:54.377Z",
+  "updatedAt": "2026-10-04T11:34:36.482Z",
   "a01T06MinimumApiRolePreparationObservation": {
     "path": "a01-t06-b-d-minimal-api-role-preparation-review.json",
     "sha256": "59202251f3deb48306625a2dde4c1f2b4c1ec3e4cf853b27e8ce7e309253da95",
@@ -17701,5 +17722,24 @@
     "checkpointReasonLimit": "failed",
     "wholeApiAcceptance": "unverified",
     "costTraceCount": 57
+  },
+  "normalGatewaySourceRepairObservation": {
+    "interventionId": "I109",
+    "observedAt": "2026-10-04T11:34:36.482Z",
+    "result": "passed",
+    "resultScope": "generic-source-and-regression-only",
+    "report": {
+      "path": "normal-gateway-source-repair-review.json",
+      "sha256": "6640ca5098b577a4e4795ad23e34fe8cb036b861765d9bae66833c3d6f6d3aaf"
+    },
+    "progress": {
+      "path": "normal-gateway-source-repair-progress.md",
+      "sha256": "cf60ec7f313ea044783c0330a531fbfd8ed157f28a9a4e7ec6439ebab9a5250a"
+    },
+    "sourceFiles": 15,
+    "backendTests": 24,
+    "frontendTests": 236,
+    "deployment": "unverified",
+    "businessAcceptance": "unverified"
   }
 }

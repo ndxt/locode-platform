@@ -107,7 +107,7 @@ public final class McpToolBuilder {
         String taskType = apiRow.getString("taskType");
         String method = ApiDocAssembler.mapTaskTypeToHttp(taskType);
         String runUrl = StringUtils.isNotBlank(optApiId) ? "/dde/run/" + optApiId : null;
-        String gatewayUrl = ApiDocAssembler.buildGatewayUrl(apiRow.getString("routeUrl"));
+        String gatewayUrl = ApiDocAssembler.buildGatewayUrl(apiRow.getString("applicationId"), apiRow.getString("routeUrl"));
 
         StringBuilder sb = new StringBuilder();
         if (StringUtils.isNotBlank(optDesc)) {
@@ -308,7 +308,7 @@ public final class McpToolBuilder {
         meta.put("taskType", apiRow.getString("taskType"));
         meta.put("asyncRun", BooleanBaseOpt.castObjectToBoolean(apiRow.get("asyncRun"), false));
         meta.put("httpMethod", ApiDocAssembler.mapTaskTypeToHttp(apiRow.getString("taskType")));
-        meta.put("gatewayUrl", ApiDocAssembler.buildGatewayUrl(apiRow.getString("routeUrl")));
+        meta.put("gatewayUrl", ApiDocAssembler.buildGatewayUrl(apiRow.getString("applicationId"), apiRow.getString("routeUrl")));
         meta.put("runUrl", "/dde/run/" + apiRow.getString("optApiId"));
         meta.put("definitionDigest", apiRow.getString("definitionDigest"));
         JSONObject extProps = apiRow.getJSONObject("extProps");

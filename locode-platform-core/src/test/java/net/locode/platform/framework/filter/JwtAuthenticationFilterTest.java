@@ -19,7 +19,7 @@ class JwtAuthenticationFilterTest {
         JwtTokenService service = JwtTokenServiceTest.createService("locode-test");
         String token = service.issueToken(JwtTokenServiceTest.principal());
         JwtAuthenticationFilter filter = new JwtAuthenticationFilter(service, "/dde/gateway");
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/apis/dde/gateway/orders");
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/apis/dde/gateway/app-1/orders");
         request.setContextPath("/apis");
         request.addHeader("Authorization", "Bearer " + token);
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -53,7 +53,7 @@ class JwtAuthenticationFilterTest {
         JwtAuthenticationFilter filter = new JwtAuthenticationFilter(
                 JwtTokenServiceTest.createService("locode-test"), "/dde/gateway");
         MockHttpServletRequest request = new MockHttpServletRequest(
-                "GET", "/apis/dde/gateway/orders");
+                "GET", "/apis/dde/gateway/app-1/orders");
         request.setContextPath("/apis");
         request.addHeader("Authorization", "Bearer invalid-token");
         MockHttpServletResponse response = new MockHttpServletResponse();
