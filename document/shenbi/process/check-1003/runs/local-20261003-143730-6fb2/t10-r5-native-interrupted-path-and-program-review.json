@@ -1,0 +1,292 @@
+{
+  "kind": "T10_R5_actual_path_restoration_and_interrupted_program_review",
+  "runId": "local-20261003-143730-6fb2",
+  "batchId": "B02-T10-R5",
+  "interventionId": "I81",
+  "observedAt": "2026-10-04T02:14:50.764Z",
+  "result": "unverified",
+  "nativeProcedureResult": "failed_incomplete",
+  "identity": {
+    "nativeId": "44490d9c741ab45b046911",
+    "path": "/workspace/T10_领用审批流程.flow.json",
+    "registeredLedgerPath": "/workspace/T10_领用审批流程.flow.json",
+    "contentRevision": "123",
+    "workspaceRevision": "123",
+    "projectRevision": "135",
+    "generation": "0"
+  },
+  "digests": {
+    "platformDraftDigest": "54d050f5105be94445e0737ba277258bcf836557aa3e5581eafd06f4ae11b396",
+    "fullDTOCanonicalSHA256": "e1aab9753cf86cc8e833b0858a64afcce5f477e3d04d7db5afd4001d19767a09",
+    "nativeJSONCanonicalSHA256": "3f3dfd0ef4f2d817e3c58473d56ea63ac2f10a0e6bf73265cac03d41785f4145"
+  },
+  "actualNative": {
+    "traceId": "trace_b4b006eb-bf5e-4914-b9ca-b08fac300552",
+    "nativeRunId": "run_aecfb822-dbf9-48b2-a865-50adcaf040fc",
+    "startedAt": "2026-10-04T02:00:35.418Z",
+    "endedAt": "2026-10-04T02:03:36.945Z",
+    "terminal": "agent.run.failed",
+    "stopReason": "interrupted",
+    "rootStop": false,
+    "rootReload": false,
+    "completedOrdinary": 15,
+    "startedOrdinary": 15,
+    "hostStarted": 14,
+    "hostTerminal": 14,
+    "currentOpenModels": 0,
+    "currentOpenHosts": 0,
+    "compactionCompleted": 1,
+    "checkpointObserved": false
+  },
+  "cancellationOrigin": {
+    "event": "locode.runtime.disposing",
+    "observedAt": "2026-10-04T02:03:36.863Z",
+    "persistedOrigin": {
+      "kind": "string",
+      "chars": 13,
+      "sha256": "5aeb770751228bb3448268a6a1db9f7df44b90c1898477eef51d543d9746c8d2"
+    },
+    "exactClosedEnumMatch": "panel-unmount",
+    "source": "D:/projects/centit/locode-platform/locode-www/vendor/claude-lib/packages/locode-bridge/src/LocodeAgentPanel.tsx",
+    "sourceSha256": "309d4e26df4b32850b08436f4378589e4ad5850caeb6a0011e78e2c16f2afc4d",
+    "uniqueCallLine": 457,
+    "emitLines": [
+      2312,
+      2321,
+      2327
+    ],
+    "conclusion": "The recorded finite enum hash proves the panel-unmount cleanup path requested disposal before interrupted upper terminal. The underlying reason the parent Panel unmounted remains unknown; no attribution to user Stop, provider failure, source edit, reload or generic implementation defect."
+  },
+  "operations": {
+    "moveCount": 1,
+    "writeCount": 0,
+    "editCount": 0,
+    "sourcePath": "/workspace/领用审批流程.flow.json",
+    "destinationPath": "/workspace/T10_领用审批流程.flow.json",
+    "moveToolCallId": "call_c241ed8f02764961a8653d0f",
+    "actualMoveResult": {
+      "destinationPath": "/workspace/T10_领用审批流程.flow.json",
+      "mode": "rename",
+      "sourceIsDirectory": false,
+      "sourcePath": "/workspace/领用审批流程.flow.json"
+    },
+    "initialNativeReadEqualsFrozenExpected": true,
+    "frozenExpectedCanonicalSha256": "0157fb30dabdb2e197b0a1375256998c11d7b005a4f43fed2346f1bd7cdc1648",
+    "preMoveWorkspaceReadFullLines": 201,
+    "preMoveRead10LineBoundary": "The first Read requested limit10, numLines10/totalLines201 despite truncated=false in metadata; only the second actual Read was full201.",
+    "stagedDiffChanged": false,
+    "stagedBaseDigest": "0157fb30dabdb2e197b0a1375256998c11d7b005a4f43fed2346f1bd7cdc1648",
+    "stagedProposedDigest": "0157fb30dabdb2e197b0a1375256998c11d7b005a4f43fed2346f1bd7cdc1648",
+    "postCommitFullNativeReadObserved": false,
+    "postCommitReadRequestedCallId": "call_9e3ed17ce16d46f798b37b9b",
+    "postCommitReadRequestedButNotExecuted": true
+  },
+  "skillOrdering": {
+    "result": "failed_move_before_required_skill_load",
+    "moveCompletedAt": "2026-10-04T02:02:34.756Z",
+    "locodeSkillAfterMove": {
+      "at": "2026-10-04T02:02:46.949Z",
+      "alreadyInContext": true
+    },
+    "locodeFlowSkillAfterMove": {
+      "at": "2026-10-04T02:03:01.142Z",
+      "alreadyInContext": false
+    },
+    "locodeFlowFullContextMessage": {
+      "id": "skill_29daf60c-ce4e-457d-8d23-c230089c6846",
+      "sourceToolUseId": "call_9f8131073d7a46c489e5af81"
+    },
+    "firstValidate": {
+      "callId": "call_8bd8f680c48c47dfb73bd3d3",
+      "ok": false,
+      "code": "LOCODE_SKILL_REQUIRED",
+      "hostExecutionSuccessful": true
+    },
+    "secondValidate": {
+      "callId": "call_a0a7b559adf043008f0381f9",
+      "ok": true,
+      "issues": 0,
+      "contractAudit": 0
+    },
+    "independentFlowStaticToolObserved": false,
+    "staticScope": "Only actual artifact_validate structure/contract check; no invented standalone flow_static or runtime business validation."
+  },
+  "saveReceipt": {
+    "stageId": "locode-stage-mut6filx-bd4e98d3c445c",
+    "stageObserved": true,
+    "firstCommitCallId": "call_6192d09a9245422c926ed463",
+    "actualFirstCommit": true,
+    "replayed": false,
+    "nativeId": "44490d9c741ab45b046911",
+    "moduleId": "TUU-VzJYL-_uUWQzXXau7A",
+    "applicationId": "SC6FB2",
+    "path": "/workspace/T10_领用审批流程.flow.json",
+    "contentRevision": 123,
+    "nodeRevision": 123,
+    "projectRevision": 135,
+    "generation": 0,
+    "published": false,
+    "oldStageReplayForbidden": true,
+    "actualReceipt": {
+      "committed": [
+        {
+          "fileId": "44490d9c741ab45b046911",
+          "fileType": "flow",
+          "moduleId": "TUU-VzJYL-_uUWQzXXau7A",
+          "name": "领用审批流程",
+          "operation": "update",
+          "path": "T10_领用审批流程.flow.json",
+          "publishResult": null,
+          "published": false,
+          "result": {
+            "applicationId": "SC6FB2",
+            "artifacts": [
+              {
+                "fileType": "flow",
+                "moduleId": "TUU-VzJYL-_uUWQzXXau7A",
+                "nodeId": "44490d9c741ab45b046911",
+                "remoteId": "44490d9c741ab45b046911"
+              }
+            ],
+            "deletedNodeIds": [],
+            "generation": "0",
+            "nodes": [
+              {
+                "contentRevision": "123",
+                "createdAt": 1791054317487,
+                "fileType": "flow",
+                "id": "44490d9c741ab45b046911",
+                "name": "T10_领用审批流程",
+                "nodeRevision": "123",
+                "remoteId": "44490d9c741ab45b046911",
+                "type": "file",
+                "updatedAt": 1791079400964
+              }
+            ],
+            "operationId": "locode-stage-mut6filx-bd4e98d3c445c",
+            "projectRevision": "135",
+            "revision": "123",
+            "status": "committed",
+            "transactionId": "locode-stage-mut6filx-bd4e98d3c445c"
+          }
+        }
+      ],
+      "expiresAt": "2026-10-05T02:03:20.949Z",
+      "replayed": false,
+      "revision": "123",
+      "stageId": "locode-stage-mut6filx-bd4e98d3c445c",
+      "status": "completed"
+    },
+    "boundary": "First-commit identity/version receipt and unchanged staged semantic digest are proved. A fresh postcommit full DTO/native file_read was requested but did not execute; its readback gate remains unverified in this batch."
+  },
+  "independentPostReadback": {
+    "result": "passed_bounded",
+    "GETs": 10,
+    "stable": true,
+    "nativeJSONExactlyPreserved": true,
+    "fullDraftNonAuditExactlyPreserved": true,
+    "permittedAuditChanges": [
+      {
+        "field": "lastUpdateTime",
+        "before": "2026-10-04 08:21:12",
+        "after": "2026-10-04 10:03:28",
+        "changed": true
+      },
+      {
+        "field": "lastUpdator",
+        "before": "Up2s66wx",
+        "after": "Up2s66wx",
+        "changed": false
+      }
+    ],
+    "proof": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t10-r5-postmove-readback-preparation-20261004-01/execution-20261004-01/proof.json",
+      "sha256": "72a5013130e4ecad8a64ea50839584c57cbea554dfae21cf1f148d0e230a1bbd"
+    }
+  },
+  "frozenLedger": {
+    "items": 18,
+    "T10checks": 28,
+    "old21AndAdded7Preserved": true,
+    "allFrozenPayloadsExact": true,
+    "other17FrozenExact": true,
+    "cacheChangedPaths": [
+      "/workspace/SHENBI_CHECK1003_6FB2_REQUIREMENTS.md",
+      "/workspace/T01_领用申请本体.ontology.json",
+      "/workspace/T03_领用申请保存.api.json",
+      "/workspace/T04_领用申请列表.api.json",
+      "/workspace/T05_领用申请详情.api.json",
+      "/workspace/T06_领用审批详情.api.json",
+      "/workspace/T07_领用申请提交.api.json",
+      "/workspace/T10_领用审批流程.flow.json",
+      "locode-db://draft/KIjh8CsqOwq93LPR6eux4w/phEzC2vUTk-TluX6Usk1hw",
+      "locode-db://metadata/KIjh8CsqOwq93LPR6eux4w/nFBkvPl5a-IX3XphcsNHXA",
+      "locode-db://physical/KIjh8CsqOwq93LPR6eux4w/nFBkvPl5a-IX3XphcsNHXA"
+    ],
+    "cacheRefreshIsNotBusinessPass": true
+  },
+  "nativeCachedState": {
+    "status": "completed",
+    "reviewed": true,
+    "saved": true,
+    "valid": true,
+    "checksPassed": true,
+    "readback": "matched",
+    "boundary": "Automatic cache only; explicit postcommit native fullRead/verify/finalinspect/Todo checkpoint not executed"
+  },
+  "programGates": {
+    "moveAndFirstCommit": "passed",
+    "frozenIntentAndChecksPreserved": "passed",
+    "moveBeforeSkill": "failed",
+    "nativePostCommitFullRead": "unverified",
+    "explicitTodoVerify": "unverified",
+    "finalPostVerifyInspect": "unverified",
+    "batchCheckpointLessThan200": "unverified_no_Todo_checkpoint_executed",
+    "fullProgramClosure": "failed",
+    "businessAcceptance": "unverified",
+    "publication": "not_performed"
+  },
+  "evidenceRefs": {
+    "preDispatch": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t10-r5-predispatch-readback-preparation-20261004-01/execution-20261004-03/proof.json",
+      "sha256": "9d71e2de575d4f3dcc67895f650583ffd042e7bf23e5e8d254619a8628e6c1b7"
+    },
+    "persistentCapture": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t10-r5-persistent-native-terminal-20261004-01.json",
+      "sha256": "dcf05c3be04abce9e543d4c2073ce60e8072b74ab2eeb793fc5670cbd01f6efa"
+    },
+    "terminal": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t10-r5-root-true-failed-terminal-idle-closure-20261004-01.json",
+      "sha256": "465034cc3827c9fd2e78c50cb102ed1dfd70d0378af7f914653231ef8acd20c1"
+    },
+    "traceSnapshot": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t10-r5-raw-trace-terminal-observed-20261004-01.jsonl",
+      "sha256": "92801eba50401beda245ac2799410714ea59c6ff7877a8d585b07b83a9087a9f"
+    },
+    "independentNativeReview": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t10-r5-native-source-intent-program-independent-review-20261004-01.json",
+      "sha256": "8893a512a425543f66af0261b61608a07949b44d89be86283a50de18a43e8de2"
+    }
+  },
+  "historicalFailuresRetained": true,
+  "businessAcceptance": "unverified",
+  "publication": "unpublished",
+  "runtime": "unverified",
+  "unknownBusinessWritesFromThisBatch": 0,
+  "denominatorsChanged": false,
+  "nextStep": "Genuine same-ID read-only native file_read/Read → Todo verify → final inspect → short checkpoint. No Move/stage/commit/Write/Edit replay.",
+  "collectorAttemptHistory": [
+    {
+      "actualCommandResult": "98250c",
+      "exitCode": 1,
+      "reason": "v01 command with v02 helper SHA in Go rejected before output directory/HTTP",
+      "HTTP": 0
+    },
+    {
+      "actualCommandResult": "65f738",
+      "exitCode": 0,
+      "GETs": 10,
+      "helperSHA": "0523553891e3d50026097fcc8bcf5f7d2893b59e2c1963727fc1170ac87cbcd5"
+    }
+  ]
+}

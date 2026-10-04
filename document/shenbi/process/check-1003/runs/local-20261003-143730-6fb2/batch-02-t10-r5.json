@@ -1,0 +1,58 @@
+{
+  "kind": "genuine_native_bounded_batch",
+  "batchId": "B02-T10-R5",
+  "runId": "local-20261003-143730-6fb2",
+  "sessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+  "interventionId": "I81",
+  "registeredAt": "2026-10-04T02:00:27.381Z",
+  "status": "native_failed_interrupted_path_restored_first_commit_confirmed_program_unfinished",
+  "targetIds": [
+    "T10"
+  ],
+  "promptRef": "batch-02-t10-r5.prompt.md",
+  "promptSHA256": "e498c198f4ed501e3774f0d8da2c60bce4eae118c80d4c3762a2ea00bb543f79",
+  "preDispatchProof": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t10-r5-predispatch-readback-preparation-20261004-01/execution-20261004-03/proof.json",
+    "sha256": "9d71e2de575d4f3dcc67895f650583ffd042e7bf23e5e8d254619a8628e6c1b7"
+  },
+  "sourceHead": "08b3dffef067a5e0f6640bd5e1085a097232a90e",
+  "sourceDigest": "0378a68d025232630144c8c0dae1fdd8ac881c3aaf05725d7ccdb6fd414066ea",
+  "budget": {
+    "maxCompletedOrdinary": 30,
+    "maxWallMinutes": 20,
+    "earlyCompleted": 25,
+    "earlyWallMinutes": 15
+  },
+  "writeScope": "Genuine ShenBi explicit Move of same existing T10 to original ledger path and fresh save/verify/finalinspect only; no business content revision",
+  "nativeTraceId": "trace_b4b006eb-bf5e-4914-b9ca-b08fac300552",
+  "actualStartedAt": "2026-10-04T02:00:35.418Z",
+  "endedAt": "2026-10-04T02:03:36.945Z",
+  "businessAcceptance": "unverified",
+  "denominatorsChanged": false,
+  "nativeRunId": "run_aecfb822-dbf9-48b2-a865-50adcaf040fc",
+  "dispatchScreenshot": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t10-r5-native-dispatch-20261004-01.png",
+    "sha256": "0bd4e1b6c163897a403f9b709b1caf4082ac09872d9f5c8fe2eb1e7b1f31071b"
+  },
+  "terminalEvidenceRef": "t10-r5-native-interrupted-path-and-program-review.json",
+  "terminalEvidenceSHA256": "ed8cb174fb58f5a079fe1b2a8921fdea12c656f94d7957ef479774fb61d5e969",
+  "postReadback": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t10-r5-postmove-readback-preparation-20261004-01/execution-20261004-01/proof.json",
+    "sha256": "72a5013130e4ecad8a64ea50839584c57cbea554dfae21cf1f148d0e230a1bbd",
+    "result": "passed_bounded"
+  },
+  "costSnapshot": {
+    "includedTraces": 41,
+    "frozenInterventions": 81,
+    "summaryRef": "cost-summary.json",
+    "summarySHA256": "bb663b874db3b8e6e54e45f4f4f24b78e9cfcc3ddd8f30dc6645d4ae1fe352b6",
+    "proof": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T10-R5-private-cost41-proof-20261004.json",
+      "sha256": "7ed3eca111efe7d4efea7708357387fafd39b2216b7e7e74347c460282ae6566"
+    },
+    "latestOrdinaryCompleted": 15,
+    "latestHostExecuted": 14,
+    "nativeDurationMs": 181527,
+    "businessAcceptance": "unverified"
+  }
+}

@@ -1,3 +1,15 @@
+## 当前检查点：T10 R5 路径恢复后程序中断，2026-10-04T02:14:50.764Z
+
+通用文件名/业务标题分离修复已提交并普通推送源码08b3dff；164针对性测试、5项实际构建/安装、29 readiness与4项实际加载/served源码核对均通过，独立部署审查df5e通过。包装skipTests不作为测试证据，4加载不代表74源码全部执行。
+
+真正ShenBi仅一次Move、无Write/Edit，原44490d9c741ab45b046911首次提交新stage locode-stage-mut6filx-bd4e98d3c445c成功123/project135/generation0、replayed=false、未发布。独立双轮10GET确认原账本路径 /workspace/T10_领用审批流程.flow.json 持久化、nativeJSON及非审计DTO字段完整保留，业务title仍领用审批流程，draftDigest54d050f5未变；18项冻结意图/28checks/其他17约束全部保持。该stage不得再次commit。
+
+原traceb4b006eb-bf5e-4914-b9ca-b08fac300552于02:03:36.945Z failed/interrupted；真实panel-unmount触发清理，父卸载原因未知。Root没有Stop/reload/源码编辑。15普通模型和14host真实终结、当前无在途，历史缺上层终态/2模型open/1hostopen不补造。Move先于locode-flow加载、首validate语义LOCODE_SKILL_REQUIRED随后成功的顺序失败保留。
+
+自动cache显示completed/fourflags真，但最后file_read仅提出未执行，显式verify/最终inspect/业务Todo checkpoint均缺失，保存程序仍未收束，全业务仍未验。下一步仅真正ShenBi同ID fullRead→verify→finalinspect→reason<200 checkpoint，不再Move/stage/commit/Write/Edit；之后推进既有T06/T07程序closing及T08/T09/四页面/实际发布/两实例。15/12/41/20/7/4/11/2分母及整体通过数不改。详见 [本轮审查](t10-r5-native-interrupted-path-and-program-review.json)。
+
+I81已登记；cost41已真实采集，冻结81=73Codex+8human。原40 perTrace/source逐值完整保留，本轮15普通/14host/181527ms；合计645started/620completed/23failed/2历史open、609工具/608terminal/31failed/1历史open，44次压缩usage未知不估算。全运行usage、完整请求工具总数和后台往返仍null。本段记录将commit并attempt push；I78授权推送失败继续验收。以下历史原文保留。
+
 ## 当前检查点：T10 R4，2026-10-04T00:38:40.897Z
 
 原流程44490d9c741ab45b046911已真实FIRSTcommit并由10GET双轮确认：revision121/project133/generation0，draftDigest54d050f5…，未发布。原21检查保留，另7声明检查；其他17项冻结意图/历史未变。当前文件为 /workspace/领用审批流程.flow.json，旧账本 /workspace/T10_领用审批流程.flow.json 验证not-found，saved/valid/checks=false、readback=unknown；不得报业务通过。t10-r4-native-checkpoint-draft-and-path-review.json是最新分层判定。新stage locode-stage-mut2s1m4-839ca66b8c8ad8已FIRSTcommit，禁止重放。

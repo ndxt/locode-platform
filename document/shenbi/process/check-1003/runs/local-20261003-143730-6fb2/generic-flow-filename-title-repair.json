@@ -45,11 +45,12 @@
   "validation": {
     "sourceApplied": true,
     "targetedTests": "passed",
-    "productionBuild": "unverified",
-    "deployment": "unverified",
-    "actualLoadedSource": "unverified",
+    "productionBuild": "passed",
+    "deployment": "passed",
+    "actualLoadedSource": "passed",
     "genuineAgentRestoration": "unverified",
-    "businessAcceptance": "unverified"
+    "businessAcceptance": "unverified",
+    "loaded": "passed"
   },
   "denominatorsChanged": false,
   "businessResourceWritesByCodex": false,
@@ -487,5 +488,144 @@
     "currentModuleRepair": "existing verified ownership/common module behavior preserved; no new aliases or compatibility source",
     "existingAlreadyRenamedBusinessResource": "not repaired by this source/test task; genuine future explicit Move and saved readback remain necessary"
   },
-  "note": "Bounded generic source regression passed; original T10 native path verification remains failed until genuine same-ID restoration and new verification. No business/requirement pass is added."
+  "note": "Bounded generic source regression passed; original T10 native path verification remains failed until genuine same-ID restoration and new verification. No business/requirement pass is added.",
+  "deploymentCompletedAt": "2026-10-04T01:49:12.067Z",
+  "deploymentResult": "passed",
+  "deploymentEvidence": {
+    "sourceRelease": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/flow-filename-contract-apply-tests-20261004-01/final-source-tests-release.json",
+      "sha256": "95f45ecbfac9e66580b355ae6ba9a0fd5025c321db8b9f9230606db101c27c20"
+    },
+    "rootSourceUnion": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/flow-filename-title-root-final-source-union-20261004-01.json",
+      "sha256": "55eb4011cfba950ad054f2b9d8ea8132eab5b949badaf1a19e72abc2b3340792"
+    },
+    "independentSourceReview": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/flow-filename-contract-private-independent-review-20261004-02.json",
+      "sha256": "e0bbee0969be31e1b9736d594dbcc59daac41b37c4159d361e227986a3e63c9b"
+    },
+    "build": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/flow-filename-contract-deployment-20261004-01/build-execution.json",
+      "sha256": "38d1c332a89a3de46d280c0d6244a54f42885752143c85d2e92bb61b031abd09"
+    },
+    "identity": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/flow-filename-contract-deployment-20261004-01/runtime-build-and-service-identity.actual.json",
+      "sha256": "bac3d9e0b7fd90bb171b763586ccf3f0ace1eb09b04521ccad544453873596cd"
+    },
+    "readiness": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/flow-filename-contract-deployment-20261004-01/runtime-readiness-1791077977790.json",
+      "sha256": "75d0c961e753effaef5a78c25bbe17e887541bc54c8b6b0d7fc295ba32334636",
+      "assertions": [
+        {
+          "pointer": "/result",
+          "equals": "passed"
+        },
+        {
+          "pointer": "/gitHead",
+          "equals": "08b3dffef067a5e0f6640bd5e1085a097232a90e"
+        }
+      ]
+    },
+    "loaded": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/flow-filename-loaded-source-collector-20261004-01/execution-20261004-02/proof.json",
+      "sha256": "ed686333771f08ded5a645ffb143f95988e9b41734d051ec5532c16ed3586716",
+      "assertions": [
+        {
+          "pointer": "/actualLoaded",
+          "equals": true
+        },
+        {
+          "pointer": "/allLoadedMatchCurrentServedSource",
+          "equals": true
+        }
+      ],
+      "sourcePins": [
+        {
+          "repositoryPath": "locode-www/vendor/claude-lib/packages/locode-mcp/src/artifactService.ts",
+          "sourceSHA256Pointer": "/immutableRefs/63/sha256"
+        },
+        {
+          "repositoryPath": "locode-www/apps/locode-shell/src/locode/synced-vfs.ts",
+          "sourceSHA256Pointer": "/immutableRefs/46/sha256"
+        },
+        {
+          "repositoryPath": "locode-www/packages/editor-plugins/workflow/src/flow/FlowEditor.tsx",
+          "sourceSHA256Pointer": "/immutableRefs/74/sha256"
+        },
+        {
+          "repositoryPath": "locode-www/packages/editor-plugins/workflow/src/flow-document.ts",
+          "sourceSHA256Pointer": "/immutableRefs/48/sha256"
+        }
+      ]
+    },
+    "frontendLinks": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/flow-filename-contract-deployment-20261004-01/frontend-links.actual.json",
+      "sha256": "423b41c9dae27f9d4763fbb922cd441df3c506059709dc765dd697f77e7f835d"
+    },
+    "expiredTestSessionRefresh": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/filename-deployment-test-session-refresh-1791077970791.json",
+      "sha256": "6df4ab006f69a5939279886792491af84c6966123bd050795878324e49706610"
+    },
+    "preR5": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t10-r5-predispatch-readback-preparation-20261004-01/execution-20261004-01/proof.json",
+      "sha256": "c35c908c3d12f6fa6c9f03efdf54cbd4d9b504bdcdc14063a786b9ebb15aa14f"
+    },
+    "gitPush": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/generic-flow-projection-git-push-proof-1791076852111.json",
+      "sha256": "ed43d2c48870f93c0709d246ccd02e27c1b276e4ae37dabfc4b8cbc3099db794"
+    }
+  },
+  "deploymentFailureHistory": [
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/flow-filename-title-build-guard-failure.actual-20261004-02.json",
+      "sha256": "9d6548cd2fd282ecd41cc60c0c13ba945613d4186e586abf080b419ffe52598a"
+    },
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/flow-filename-title-backend-stop-release.actual-20261004-01.json",
+      "sha256": "56d0f37708e8a02091819ed9e740c52afebbde1b3903535393d1572e4fab05d9"
+    },
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/flow-filename-contract-deployment-20261004-01/runtime-readiness-1791077626639.json",
+      "sha256": "3d7c43c5a88677ae6c8a6b66299e3043f129575c4ef19b537eb8c52b065d3a1e"
+    }
+  ],
+  "boundary": "Source fix/deployment passed with 164 targeted tests, 29 readiness checks and four actual loaded/served matches. Same-ID real ShenBi Move/stage/commit/verify/finalinspect remains required; no business resources written by Codex and no whole-target pass.",
+  "actualDeploymentIndependentReview": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/flow-filename-contract-deployment-loaded-independent-review-20261004-01.json",
+    "sha256": "df5e9d7c0012c92700a0a752d393f7ff21675aaccbe385d47e7fb9486b89db13",
+    "result": "passed_bounded"
+  },
+  "nativeRestorationObservation": {
+    "batchRef": "batch-02-t10-r5.json",
+    "result": "unverified",
+    "actualMove": "one_native_success_receipt",
+    "actualFreshStageId": "locode-stage-mut6filx-bd4e98d3c445c",
+    "actualCommit": {
+      "status": "completed",
+      "replayed": false,
+      "revision": "123",
+      "projectRevision": "135",
+      "generation": "0",
+      "published": false
+    },
+    "nativeTerminal": "failed_interrupted",
+    "nativeFinalRead": "requested_but_not_executed",
+    "verify": "not_executed",
+    "finalInspect": "not_executed",
+    "checkpoint": "not_executed",
+    "rootStop": false,
+    "rootNativeBusinessWrites": false,
+    "postReadback": {
+      "result": "passed_bounded",
+      "evidenceRef": "t10-r5-native-interrupted-path-and-program-review.json",
+      "proof": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t10-r5-postmove-readback-preparation-20261004-01/execution-20261004-01/proof.json",
+        "sha256": "72a5013130e4ecad8a64ea50839584c57cbea554dfae21cf1f148d0e230a1bbd"
+      }
+    }
+  },
+  "freshPredispatchEvidence": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t10-r5-predispatch-readback-preparation-20261004-01/execution-20261004-03/proof.json",
+    "sha256": "9d71e2de575d4f3dcc67895f650583ffd042e7bf23e5e8d254619a8628e6c1b7"
+  }
 }
