@@ -2470,8 +2470,8 @@
       "requiredPublication": true,
       "freshness": "current",
       "nativeId": "1a8ad73070a8256a1e2db285ac8c7737",
-      "revision": "78",
-      "digest": null,
+      "revision": "142",
+      "digest": "28d802144046b7bfcb1a6c65057615d9ebbfa09bc34364dcd74a00a17c60db81",
       "layerResults": [
         {
           "id": "same-id-stable-saved-draft-scope",
@@ -2498,43 +2498,47 @@
         {
           "id": "B03-R2-same-id-full-DTO-stable",
           "result": "passed",
-          "freshness": "current",
+          "freshness": "stale",
           "evidenceRefs": [
             "b03-r2-independent-native-review.json"
           ],
-          "reason": "Two full reads agree in original module/ID/revision78; saved draft is unpublished."
+          "reason": "Two full reads agree in original module/ID/revision78; saved draft is unpublished.",
+          "supersededBy": "bp-t05-t06-description-drift-native-correction-review.json"
         },
         {
           "id": "B03-R2-canonical-schema-fake-memory",
           "result": "passed",
-          "freshness": "current",
+          "freshness": "stale",
           "evidenceRefs": [
             "b03-r2-independent-native-review.json"
           ],
-          "reason": "11 keys/required11/nullable3/decision null enum/minimum1/calendar declarations and exact three-layer fakeData strings;10 per-target memory fixtures match; not runtime fake payload."
+          "reason": "11 keys/required11/nullable3/decision null enum/minimum1/calendar declarations and exact three-layer fakeData strings;10 per-target memory fixtures match; not runtime fake payload.",
+          "supersededBy": "bp-t05-t06-description-drift-native-correction-review.json"
         },
         {
           "id": "B03-R2-native-saved-intent-gate",
           "result": "passed",
-          "freshness": "current",
+          "freshness": "stale",
           "evidenceRefs": [
             "batch-03-t04-t05-r2.json"
           ],
-          "reason": "Native saved/valid/checksPassed true/readback matched; genuine terminal has no checkpoint and native stopReason remains error."
+          "reason": "Native saved/valid/checksPassed true/readback matched; genuine terminal has no checkpoint and native stopReason remains error.",
+          "supersededBy": "bp-t05-t06-description-drift-native-correction-review.json"
         },
         {
           "id": "C01-RO1-independent-current-canonical-static",
           "result": "passed",
-          "freshness": "current",
+          "freshness": "stale",
           "evidenceRefs": [
             "c01-first-three-native-readonly-contract-review.json"
           ],
-          "scope": "canonical/static only; full API/target still unverified"
+          "scope": "canonical/static only; full API/target still unverified",
+          "supersededBy": "bp-t05-t06-description-drift-native-correction-review.json"
         },
         {
           "id": "B-P-native-publication",
           "result": "passed",
-          "freshness": "current",
+          "freshness": "stale",
           "evidenceRefs": [
             "bp-t05-t06-native-publication-review.json"
           ],
@@ -2542,7 +2546,28 @@
           "status": "published",
           "draftDigest": "c61cce6065fc723fd9b534015ca9fb28482ea0a9f755b819ef89d1d5c5d84c8e",
           "publishedDigest": "c61cce6065fc723fd9b534015ca9fb28482ea0a9f755b819ef89d1d5c5d84c8e",
-          "scope": "native publicationonly;wholeAPI/businessruntime remainsunverified"
+          "scope": "native publicationonly;wholeAPI/businessruntime remainsunverified",
+          "supersededBy": "bp-t05-t06-description-drift-native-correction-review.json"
+        },
+        {
+          "id": "B-P-DESCRIPTION-native-one-leaf-save-publication",
+          "result": "passed",
+          "freshness": "current",
+          "revision": "142",
+          "publishedDigest": "28d802144046b7bfcb1a6c65057615d9ebbfa09bc34364dcd74a00a17c60db81",
+          "evidenceRefs": [
+            "bp-t05-t06-description-drift-native-correction-review.json"
+          ],
+          "scope": "Actual native canonical description delta and preview/confirm/digest receipt only; no wholeAPI/business/finalLedger pass"
+        },
+        {
+          "id": "B-P-DESCRIPTION-ledger-and-checkpoint-procedure",
+          "result": "failed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "bp-t05-t06-description-drift-native-correction-review.json"
+          ],
+          "scope": "two status deltas, no final inspect18,260-charreason; actualcalls no explicitstatuswrite; causeunknown"
         }
       ],
       "evidenceRefs": [
@@ -2553,7 +2578,8 @@
         "b03-t04-r3-independent-native-review.json",
         "native-stage-and-ledger-readonly-registration.json",
         "c01-first-three-native-readonly-contract-review.json",
-        "bp-t05-t06-native-publication-review.json"
+        "bp-t05-t06-native-publication-review.json",
+        "bp-t05-t06-description-drift-native-correction-review.json"
       ],
       "repair": {
         "status": "R2-metadata-and-native-content-gates-passed-runtime-pending",
@@ -2571,8 +2597,8 @@
       "requiredPublication": true,
       "freshness": "current",
       "nativeId": "94b84e417d5f",
-      "revision": "113",
-      "digest": "73a19c0928dfbb5ac274067c3b9bc853fc19d19eadbe0e8b600a8806c1f74c53",
+      "revision": "143",
+      "digest": "fba7097f99046495cf6b0e28bd6508d33f03bb2c455213b543a7bc0c43d61898",
       "layerResults": [
         {
           "id": "T06-native-saved-draft-readback",
@@ -2626,43 +2652,47 @@
         {
           "id": "T06-B03-autosave-readback",
           "result": "passed",
-          "freshness": "current",
+          "freshness": "stale",
           "evidenceRefs": [
             "t07-t06meta-native-checkpoint-autosave-and-intent-review.json"
           ],
-          "scope": "Backend saved-only independent GET readback, no explicit stage/commit"
+          "scope": "Backend saved-only independent GET readback, no explicit stage/commit",
+          "supersededBy": "bp-t05-t06-description-drift-native-correction-review.json"
         },
         {
           "id": "T06-B03-static-source",
           "result": "passed",
-          "freshness": "current",
+          "freshness": "stale",
           "evidenceRefs": [
             "t07-t06meta-native-checkpoint-autosave-and-intent-review.json"
           ],
-          "scope": "Only affected metadata transport String/N; whole runtime unverified"
+          "scope": "Only affected metadata transport String/N; whole runtime unverified",
+          "supersededBy": "bp-t05-t06-description-drift-native-correction-review.json"
         },
         {
           "id": "T06-B03-explicit-saveclosure",
           "result": "unverified",
-          "freshness": "current",
+          "freshness": "stale",
           "evidenceRefs": [
             "t07-t06meta-native-checkpoint-autosave-and-intent-review.json"
           ],
-          "scope": "No explicit validate/static/diff/stage/commit/native-file_read/verify/final inspect"
+          "scope": "No explicit validate/static/diff/stage/commit/native-file_read/verify/final inspect",
+          "supersededBy": "bp-t05-t06-description-drift-native-correction-review.json"
         },
         {
           "id": "C01-RO2-independent-current-canonical-static",
           "result": "passed",
-          "freshness": "current",
+          "freshness": "stale",
           "evidenceRefs": [
             "c01-second-three-native-readonly-contract-review.json"
           ],
-          "scope": "canonical/static only;fullAPI/targetunverified"
+          "scope": "canonical/static only;fullAPI/targetunverified",
+          "supersededBy": "bp-t05-t06-description-drift-native-correction-review.json"
         },
         {
           "id": "B-P-native-publication",
           "result": "passed",
-          "freshness": "current",
+          "freshness": "stale",
           "evidenceRefs": [
             "bp-t05-t06-native-publication-review.json"
           ],
@@ -2670,7 +2700,28 @@
           "status": "published",
           "draftDigest": "db7df0303dd2fb65e01f461e78c3d707cc9a3c0d7bb7057bdbe0b66605299c68",
           "publishedDigest": "db7df0303dd2fb65e01f461e78c3d707cc9a3c0d7bb7057bdbe0b66605299c68",
-          "scope": "native publicationonly;wholeAPI/businessruntime remainsunverified"
+          "scope": "native publicationonly;wholeAPI/businessruntime remainsunverified",
+          "supersededBy": "bp-t05-t06-description-drift-native-correction-review.json"
+        },
+        {
+          "id": "B-P-DESCRIPTION-native-one-leaf-save-publication",
+          "result": "passed",
+          "freshness": "current",
+          "revision": "143",
+          "publishedDigest": "fba7097f99046495cf6b0e28bd6508d33f03bb2c455213b543a7bc0c43d61898",
+          "evidenceRefs": [
+            "bp-t05-t06-description-drift-native-correction-review.json"
+          ],
+          "scope": "Actual native canonical description delta and preview/confirm/digest receipt only; no wholeAPI/business/finalLedger pass"
+        },
+        {
+          "id": "B-P-DESCRIPTION-ledger-and-checkpoint-procedure",
+          "result": "failed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "bp-t05-t06-description-drift-native-correction-review.json"
+          ],
+          "scope": "two status deltas, no final inspect18,260-charreason; actualcalls no explicitstatuswrite; causeunknown"
         }
       ],
       "evidenceRefs": [
@@ -2678,7 +2729,8 @@
         "t06-r2-native-checkpoint-draft-and-intent-review.json",
         "t07-t06meta-native-checkpoint-autosave-and-intent-review.json",
         "c01-second-three-native-readonly-contract-review.json",
-        "bp-t05-t06-native-publication-review.json"
+        "bp-t05-t06-native-publication-review.json",
+        "bp-t05-t06-description-drift-native-correction-review.json"
       ],
       "nativeSavedIntentGateResult": "unverified",
       "observationHistory": [
@@ -3469,43 +3521,67 @@
         {
           "id": "B-P-MEDIA-native-metadata-save-publication",
           "result": "passed",
-          "freshness": "current",
+          "freshness": "stale",
           "revision": "140",
           "draftDigest": "f9a60ef83d4b12e9b87c6d6473f754c7de7033e375830031bbab42605a60743d",
           "publishedDigest": "f9a60ef83d4b12e9b87c6d6473f754c7de7033e375830031bbab42605a60743d",
           "evidenceRefs": [
             "bp-t05-t06-media-native-correction-review.json"
           ],
-          "scope": "Native canonical metadata save/readback and exact preview/confirm publication only; complete graph and whole API unverified."
+          "scope": "Native canonical metadata save/readback and exact preview/confirm publication only; complete graph and whole API unverified.",
+          "supersededBy": "bp-t05-t06-description-drift-native-correction-review.json"
         },
         {
           "id": "B-P-MEDIA-strict-author-preservation",
           "result": "failed",
-          "freshness": "current",
+          "freshness": "stale",
           "evidenceRefs": [
             "bp-t05-t06-media-native-correction-review.json"
           ],
           "unintendedPointer": "/responses/0/schema/properties/requestNo/description",
-          "scope": "Author save input additionally removed ASCII hyphen outside the only-media instruction."
+          "scope": "Author save input additionally removed ASCII hyphen outside the only-media instruction.",
+          "supersededBy": "bp-t05-t06-description-drift-native-correction-review.json"
         },
         {
           "id": "C01-AFTER-MEDIA-canonical-fullDTO-media-and-protected-graph",
           "result": "passed",
-          "freshness": "current",
+          "freshness": "stale",
           "evidenceRefs": [
             "c01-after-media-canonical-readonly-review.json"
           ],
           "nativeFullDTOCanonicalSHA256": "72bb3beda670fe569c74fdbccf86d1723c2795a060a320c8869d9496c94b2fbc",
-          "scope": "Actual fourGET double read and fullDTO diff; canonical response media/effective converter and graph/defaultParams/fakeData/schemaProps preserved; description drift remains failed; whole API/DOC/MCP unverified."
+          "scope": "Actual fourGET double read and fullDTO diff; canonical response media/effective converter and graph/defaultParams/fakeData/schemaProps preserved; description drift remains failed; whole API/DOC/MCP unverified.",
+          "supersededBy": "bp-t05-t06-description-drift-native-correction-review.json"
         },
         {
           "id": "C01-AFTER-MEDIA-full-collector-extra-shadow-gate",
           "result": "failed",
-          "freshness": "current",
+          "freshness": "stale",
           "evidenceRefs": [
             "c01-after-media-canonical-readonly-review.json"
           ],
-          "scope": "Collector-only unsupported raw-shadow media synchronization gate; actual failures retained; not a proven platform save defect."
+          "scope": "Collector-only unsupported raw-shadow media synchronization gate; actual failures retained; not a proven platform save defect.",
+          "supersededBy": "bp-t05-t06-description-drift-native-correction-review.json"
+        },
+        {
+          "id": "B-P-DESCRIPTION-native-one-leaf-save-publication",
+          "result": "passed",
+          "freshness": "current",
+          "revision": "142",
+          "publishedDigest": "28d802144046b7bfcb1a6c65057615d9ebbfa09bc34364dcd74a00a17c60db81",
+          "evidenceRefs": [
+            "bp-t05-t06-description-drift-native-correction-review.json"
+          ],
+          "scope": "Actual native canonical description delta and preview/confirm/digest receipt only; no wholeAPI/business/finalLedger pass"
+        },
+        {
+          "id": "B-P-DESCRIPTION-ledger-and-checkpoint-procedure",
+          "result": "failed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "bp-t05-t06-description-drift-native-correction-review.json"
+          ],
+          "scope": "two status deltas, no final inspect18,260-charreason; actualcalls no explicitstatuswrite; causeunknown"
         }
       ],
       "evidenceRefs": [
@@ -3514,7 +3590,8 @@
         "c01-published-t05-t06-native-readonly-contract-review.json",
         "c01-published-t05-t06-native-fake-review.json",
         "bp-t05-t06-media-native-correction-review.json",
-        "c01-after-media-canonical-readonly-review.json"
+        "c01-after-media-canonical-readonly-review.json",
+        "bp-t05-t06-description-drift-native-correction-review.json"
       ]
     },
     {
@@ -3586,11 +3663,12 @@
         {
           "id": "A01-T06-B-D-minimal-fixture-API-grant",
           "result": "passed",
-          "freshness": "current",
+          "freshness": "stale",
           "evidenceRefs": [
             "a01-t06-b-d-minimal-api-role-preparation-review.json"
           ],
-          "scope": "A01 fixture preparation only; exact current B/D grant, no business/Agent/fake/MCP pass inferred"
+          "scope": "A01 fixture preparation only; exact current B/D grant, no business/Agent/fake/MCP pass inferred",
+          "supersededBy": "bp-t05-t06-description-drift-native-correction-review.json"
         },
         {
           "id": "C01-NATIVE-FAKE2-payload-null-date-pattern-U-denial-zero-scoped-state",
@@ -3605,43 +3683,67 @@
         {
           "id": "B-P-MEDIA-native-metadata-save-publication",
           "result": "passed",
-          "freshness": "current",
+          "freshness": "stale",
           "revision": "141",
           "draftDigest": "6aba7ea59096460dfcb1f814e84620745e7156be6fe84cf1b0153dd4cfdf81f0",
           "publishedDigest": "6aba7ea59096460dfcb1f814e84620745e7156be6fe84cf1b0153dd4cfdf81f0",
           "evidenceRefs": [
             "bp-t05-t06-media-native-correction-review.json"
           ],
-          "scope": "Native canonical metadata save/readback and exact preview/confirm publication only; complete graph and whole API unverified."
+          "scope": "Native canonical metadata save/readback and exact preview/confirm publication only; complete graph and whole API unverified.",
+          "supersededBy": "bp-t05-t06-description-drift-native-correction-review.json"
         },
         {
           "id": "B-P-MEDIA-strict-author-preservation",
           "result": "failed",
-          "freshness": "current",
+          "freshness": "stale",
           "evidenceRefs": [
             "bp-t05-t06-media-native-correction-review.json"
           ],
           "unintendedPointer": "/responses/0/schema/properties/requestNo/description",
-          "scope": "Author save input additionally removed ASCII hyphen outside the only-media instruction."
+          "scope": "Author save input additionally removed ASCII hyphen outside the only-media instruction.",
+          "supersededBy": "bp-t05-t06-description-drift-native-correction-review.json"
         },
         {
           "id": "C01-AFTER-MEDIA-canonical-fullDTO-media-and-protected-graph",
           "result": "passed",
-          "freshness": "current",
+          "freshness": "stale",
           "evidenceRefs": [
             "c01-after-media-canonical-readonly-review.json"
           ],
           "nativeFullDTOCanonicalSHA256": "c9e011753ca01cac2ca853af413a3fc986b049ba769d65036d58616ff3df56f5",
-          "scope": "Actual fourGET double read and fullDTO diff; canonical response media/effective converter and graph/defaultParams/fakeData/schemaProps preserved; description drift remains failed; whole API/DOC/MCP unverified."
+          "scope": "Actual fourGET double read and fullDTO diff; canonical response media/effective converter and graph/defaultParams/fakeData/schemaProps preserved; description drift remains failed; whole API/DOC/MCP unverified.",
+          "supersededBy": "bp-t05-t06-description-drift-native-correction-review.json"
         },
         {
           "id": "C01-AFTER-MEDIA-full-collector-extra-shadow-gate",
           "result": "failed",
-          "freshness": "current",
+          "freshness": "stale",
           "evidenceRefs": [
             "c01-after-media-canonical-readonly-review.json"
           ],
-          "scope": "Collector-only unsupported raw-shadow media synchronization gate; actual failures retained; not a proven platform save defect."
+          "scope": "Collector-only unsupported raw-shadow media synchronization gate; actual failures retained; not a proven platform save defect.",
+          "supersededBy": "bp-t05-t06-description-drift-native-correction-review.json"
+        },
+        {
+          "id": "B-P-DESCRIPTION-native-one-leaf-save-publication",
+          "result": "passed",
+          "freshness": "current",
+          "revision": "143",
+          "publishedDigest": "fba7097f99046495cf6b0e28bd6508d33f03bb2c455213b543a7bc0c43d61898",
+          "evidenceRefs": [
+            "bp-t05-t06-description-drift-native-correction-review.json"
+          ],
+          "scope": "Actual native canonical description delta and preview/confirm/digest receipt only; no wholeAPI/business/finalLedger pass"
+        },
+        {
+          "id": "B-P-DESCRIPTION-ledger-and-checkpoint-procedure",
+          "result": "failed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "bp-t05-t06-description-drift-native-correction-review.json"
+          ],
+          "scope": "two status deltas, no final inspect18,260-charreason; actualcalls no explicitstatuswrite; causeunknown"
         }
       ],
       "evidenceRefs": [
@@ -3651,7 +3753,8 @@
         "a01-t06-b-d-minimal-api-role-preparation-review.json",
         "c01-published-t05-t06-native-fake-review.json",
         "bp-t05-t06-media-native-correction-review.json",
-        "c01-after-media-canonical-readonly-review.json"
+        "c01-after-media-canonical-readonly-review.json",
+        "bp-t05-t06-description-drift-native-correction-review.json"
       ]
     },
     {
@@ -6698,7 +6801,7 @@
     "T02 same-ID native publication recovered via exact published receipt with zero new DDL; detailed comments/labels/logical enum restored. Original failed receipt, original metadata-loss review and physical probe/counter effects are retained. Full target/R03 remains unverified pending real API/server and downstream adoption evidence.",
     "Source publication is now passed/current for b96a8abc after root third push exited0; the earlier timeout observations remain historical, and this does not promote business or build results."
   ],
-  "updatedAt": "2026-10-04T10:39:40.169Z",
+  "updatedAt": "2026-10-04T11:03:54.377Z",
   "sourceIntegrityObservation": {
     "result": "passed",
     "freshness": "current",
@@ -11105,5 +11208,26 @@
     "authorStrictMediaScope": "failed",
     "DOC_MCP": "unverified-current-full-bodies-lost",
     "wholeAPI": "unverified"
+  },
+  "t05T06DescriptionDriftCorrectionObservation": {
+    "batchId": "B-P-T05-T06-DESCRIPTION-DRIFT",
+    "interventionId": "I108",
+    "report": {
+      "path": "bp-t05-t06-description-drift-native-correction-review.json",
+      "sha256": "a17e8a4b0e13235ab0ca20a4aa89668fe23398009e9342f16bf694197804be96"
+    },
+    "progress": {
+      "path": "bp-t05-t06-description-drift-native-correction-progress.md",
+      "sha256": "c9d5ed4110e21bb6f2c288e00f888a820114f323347c7e512ab772d1ccd4df34"
+    },
+    "traceId": "trace_edf51283-d0da-47cf-bad2-5ee2a4f7823a",
+    "restoredDescriptionLeaves": 2,
+    "nativePublications": 2,
+    "strictOnlyDescriptionDelta": "passed",
+    "frozenLedgerExact": "failed",
+    "nativeFinalInspect": "unverified",
+    "checkpointReasonLimit": "failed",
+    "wholeApiAcceptance": "unverified",
+    "costTraceCount": 57
   }
 }
