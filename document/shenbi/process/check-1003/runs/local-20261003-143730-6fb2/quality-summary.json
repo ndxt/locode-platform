@@ -6916,7 +6916,7 @@
     "T02 same-ID native publication recovered via exact published receipt with zero new DDL; detailed comments/labels/logical enum restored. Original failed receipt, original metadata-loss review and physical probe/counter effects are retained. Full target/R03 remains unverified pending real API/server and downstream adoption evidence.",
     "Source publication is now passed/current for b96a8abc after root third push exited0; the earlier timeout observations remain historical, and this does not promote business or build results."
   ],
-  "updatedAt": "2026-10-04T13:09:39.914Z",
+  "updatedAt": "2026-10-04T14:01:13.696Z",
   "sourceIntegrityObservation": {
     "result": "passed",
     "freshness": "current",
@@ -11550,5 +11550,15 @@
       "sha256": "4056b1653814d33905ba8a063f3fd56bd1488cbe2ad72d01380eed51c141cef7"
     },
     "originalAcceptanceCompleted": false
+  },
+  "p08LocalNegativeGetObservation": {
+    "result": "eight-current-published-api-negative-GET-child-observations-only",
+    "evidence": {
+      "path": "p08-published-two-negative-get-review.json",
+      "sha256": "a56cbc558178cbc7da71f35f9c73b28ea758ee7196d1d95a24aacd7998d43b8c"
+    },
+    "normalBusinessGETs": 8,
+    "newWholePasses": 0,
+    "newWholeSubcheckPasses": 0
   }
 }

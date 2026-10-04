@@ -2,7 +2,7 @@
   "kind": "necessary_and_high_return_acceptance_plan_checkpoint",
   "runId": "local-20261003-143730-6fb2",
   "createdAt": "2026-10-04T11:43:21.163Z",
-  "executionStatus": "executing-priority-plan-after-P02",
+  "executionStatus": "executing-local-existing-release-and-acceptance",
   "plan": {
     "path": "../../acceptance-priority-plan-20261004.md",
     "sha256": "807a89532a9c94392e04495fc4db61367a2842caea18bbdc8a91945c38e52eb2"
@@ -188,7 +188,7 @@
     }
   ],
   "firstExecutableSegment": null,
-  "nextSegment": "future-related-channel-or-drift-evidence-only",
+  "nextSegment": "Fresh true same-session existing-api publication after independent semantic admission, then narrow necessary runtime acceptance; company original-unknown recovery after local",
   "preparedRefs": {
     "sourceUnion": {
       "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/normal-gateway-source-final-union-before-commit-20261004-01.json",
@@ -316,7 +316,7 @@
       "provenance": "ROOT observed P01 commit and successful original-origin push; local origin/master matches, no new network verification."
     }
   },
-  "updatedAt": "2026-10-04T13:09:39.914Z",
+  "updatedAt": "2026-10-04T14:01:13.696Z",
   "completedSegments": [
     "P01",
     "P02"
@@ -367,5 +367,19 @@
       "sha256": "697c6774f3c0667914146c367bbe8c40dba2e4738ede4aec8bf80c7534df8766"
     },
     "originalAcceptanceComplete": false
+  },
+  "p08": {
+    "localNegativeGet": {
+      "result": "eight-current-published-api-negative-GET-child-observations-only",
+      "evidence": {
+        "path": "p08-published-two-negative-get-review.json",
+        "sha256": "a56cbc558178cbc7da71f35f9c73b28ea758ee7196d1d95a24aacd7998d43b8c"
+      },
+      "normalBusinessGETs": 8,
+      "newWholePasses": 0,
+      "newWholeSubcheckPasses": 0
+    },
+    "localRelease": "current-semantic-admission-review-in-progress",
+    "company": "authorized-after-local-necessary-work-only-read-original-unknown-first"
   }
 }

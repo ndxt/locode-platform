@@ -1,0 +1,295 @@
+{
+  "kind": "P08_current_published_two_normal_negative_GET_acceptance",
+  "runId": "local-20261003-143730-6fb2",
+  "sessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+  "createdAt": "2026-10-04T14:01:13.696Z",
+  "result": "eight-current-published-api-negative-GET-child-observations-only",
+  "preparedOnly": false,
+  "actualGetCount": 27,
+  "normalBusinessGETs": 8,
+  "normalBusinessWrites": 0,
+  "publishedVersions": [
+    {
+      "targetId": "T05",
+      "revision": "142",
+      "digest": "28d802144046b7bfcb1a6c65057615d9ebbfa09bc34364dcd74a00a17c60db81",
+      "currentDraftNotExecuted": true
+    },
+    {
+      "targetId": "T06",
+      "revision": "143",
+      "digest": "fba7097f99046495cf6b0e28bd6508d33f03bb2c455213b543a7bc0c43d61898",
+      "currentDraftNotExecuted": true
+    }
+  ],
+  "currentDraftsExecuted": false,
+  "observations": [
+    {
+      "caseId": "T05-A-missing-id",
+      "targetId": "T05",
+      "actorRole": "applicant",
+      "intentRef": {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p08-published-two-negative-get-capture-20261004-01\\intent-T05-A-missing-id.json",
+        "sha256": "2fcf3a9c3ffdd593c69d3fda2174f7cd421311a216c4ae0418495a0cec57b9d8"
+      },
+      "subcheckScopes": [
+        "R08-03-T05-applicable-error-child"
+      ],
+      "errorResponseSchemaDeclared": false,
+      "result": "passed-current-applicable-error-semantic-child",
+      "httpStatus": 200,
+      "businessCode": 800,
+      "json": true,
+      "responseRef": {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p08-published-two-negative-get-capture-20261004-01\\response-T05-A-missing-id.json",
+        "sha256": "977c51276808454fa705d65b4f06c55adbbd7ebf9f4d38c8a8f2947d9913444d"
+      },
+      "returnedBusinessBody": false,
+      "explicitNonSuccess": true,
+      "expectedGuardMarker": true,
+      "permission403": false,
+      "errorSchemaResult": "unverified-no-error-response-schema-declaration"
+    },
+    {
+      "caseId": "T05-A-malformed-id",
+      "targetId": "T05",
+      "actorRole": "applicant",
+      "intentRef": {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p08-published-two-negative-get-capture-20261004-01\\intent-T05-A-malformed-id.json",
+        "sha256": "3a88b497ce883915d21b4ea94413a0d4099f597f785bfbd905dcf91e40918a47"
+      },
+      "subcheckScopes": [
+        "R08-03-T05-applicable-error-child"
+      ],
+      "errorResponseSchemaDeclared": false,
+      "result": "passed-current-applicable-error-semantic-child",
+      "httpStatus": 200,
+      "businessCode": 800,
+      "json": true,
+      "responseRef": {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p08-published-two-negative-get-capture-20261004-01\\response-T05-A-malformed-id.json",
+        "sha256": "99d9788156f927a29ca14f1e6da6ea279f5993e64ad2f9c3123958759c3232e2"
+      },
+      "returnedBusinessBody": false,
+      "explicitNonSuccess": true,
+      "expectedGuardMarker": true,
+      "permission403": false,
+      "errorSchemaResult": "unverified-no-error-response-schema-declaration"
+    },
+    {
+      "caseId": "T05-A-nonexistent-id",
+      "targetId": "T05",
+      "actorRole": "applicant",
+      "intentRef": {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p08-published-two-negative-get-capture-20261004-01\\intent-T05-A-nonexistent-id.json",
+        "sha256": "425950dcf6bfb36c71ad3de199bfdd3837d1cece5c06d846b85ba1cb9b1e58d3"
+      },
+      "subcheckScopes": [
+        "R08-03-T05-applicable-error-child"
+      ],
+      "errorResponseSchemaDeclared": false,
+      "result": "passed-current-applicable-error-semantic-child",
+      "httpStatus": 200,
+      "businessCode": 800,
+      "json": true,
+      "responseRef": {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p08-published-two-negative-get-capture-20261004-01\\response-T05-A-nonexistent-id.json",
+        "sha256": "71fd4f5c821e005e72b9ee0605d8f4b07ebf8ae7124c071a15b0c08935a00f7f"
+      },
+      "returnedBusinessBody": false,
+      "explicitNonSuccess": true,
+      "expectedGuardMarker": true,
+      "permission403": false,
+      "errorSchemaResult": "unverified-no-error-response-schema-declaration"
+    },
+    {
+      "caseId": "T05-U-permission",
+      "targetId": "T05",
+      "actorRole": "unauthorized",
+      "intentRef": {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p08-published-two-negative-get-capture-20261004-01\\intent-T05-U-permission.json",
+        "sha256": "202457a738fa5b219e76de745a96738615b7a57fcbf58d5ba5e8bff7a1861222"
+      },
+      "subcheckScopes": [
+        "R05-03-U-T05-query-child",
+        "R08-02-U-T05-business-child",
+        "unauthorized-query-T05-child"
+      ],
+      "errorResponseSchemaDeclared": false,
+      "result": "passed-current-business-permission-denial-child",
+      "httpStatus": 200,
+      "businessCode": 403,
+      "json": true,
+      "responseRef": {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p08-published-two-negative-get-capture-20261004-01\\response-T05-U-permission.json",
+        "sha256": "1ebd29a264e0bf6447a1d8f9451547e701b7819406441245e84b60ed27943324"
+      },
+      "returnedBusinessBody": false,
+      "explicitNonSuccess": true,
+      "expectedGuardMarker": false,
+      "permission403": true,
+      "errorSchemaResult": "unverified-no-error-response-schema-declaration"
+    },
+    {
+      "caseId": "T06-B-missing-id",
+      "targetId": "T06",
+      "actorRole": "approver",
+      "intentRef": {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p08-published-two-negative-get-capture-20261004-01\\intent-T06-B-missing-id.json",
+        "sha256": "83f9f380393983bdaecc50c26a6285f9968459e1a322c186b0302267e22ee4f2"
+      },
+      "subcheckScopes": [
+        "R08-03-T06-applicable-error-child"
+      ],
+      "errorResponseSchemaDeclared": false,
+      "result": "passed-current-applicable-error-semantic-child",
+      "httpStatus": 200,
+      "businessCode": 800,
+      "json": true,
+      "responseRef": {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p08-published-two-negative-get-capture-20261004-01\\response-T06-B-missing-id.json",
+        "sha256": "e47ce1a0397dfef4224462d78533b74e6963330984888f9ed4f870b33fba453c"
+      },
+      "returnedBusinessBody": false,
+      "explicitNonSuccess": true,
+      "expectedGuardMarker": true,
+      "permission403": false,
+      "errorSchemaResult": "unverified-no-error-response-schema-declaration"
+    },
+    {
+      "caseId": "T06-B-malformed-id",
+      "targetId": "T06",
+      "actorRole": "approver",
+      "intentRef": {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p08-published-two-negative-get-capture-20261004-01\\intent-T06-B-malformed-id.json",
+        "sha256": "b78ed68a5526cd9dda168aae51f8383e9bef13539553a4e7b7d559115cf3e53e"
+      },
+      "subcheckScopes": [
+        "R08-03-T06-applicable-error-child"
+      ],
+      "errorResponseSchemaDeclared": false,
+      "result": "passed-current-applicable-error-semantic-child",
+      "httpStatus": 200,
+      "businessCode": 800,
+      "json": true,
+      "responseRef": {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p08-published-two-negative-get-capture-20261004-01\\response-T06-B-malformed-id.json",
+        "sha256": "99d9788156f927a29ca14f1e6da6ea279f5993e64ad2f9c3123958759c3232e2"
+      },
+      "returnedBusinessBody": false,
+      "explicitNonSuccess": true,
+      "expectedGuardMarker": true,
+      "permission403": false,
+      "errorSchemaResult": "unverified-no-error-response-schema-declaration"
+    },
+    {
+      "caseId": "T06-B-nonexistent-id",
+      "targetId": "T06",
+      "actorRole": "approver",
+      "intentRef": {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p08-published-two-negative-get-capture-20261004-01\\intent-T06-B-nonexistent-id.json",
+        "sha256": "987452c9483294962c044d2243a6b62cd29e97e9f66485e5021b444ec5948d40"
+      },
+      "subcheckScopes": [
+        "R08-03-T06-applicable-error-child"
+      ],
+      "errorResponseSchemaDeclared": false,
+      "result": "passed-current-applicable-error-semantic-child",
+      "httpStatus": 200,
+      "businessCode": 800,
+      "json": true,
+      "responseRef": {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p08-published-two-negative-get-capture-20261004-01\\response-T06-B-nonexistent-id.json",
+        "sha256": "9dfece590e38fbb8fb55fded301409c35cf1a9050f46bbb19c30e90ea6726e2e"
+      },
+      "returnedBusinessBody": false,
+      "explicitNonSuccess": true,
+      "expectedGuardMarker": true,
+      "permission403": false,
+      "errorSchemaResult": "unverified-no-error-response-schema-declaration"
+    },
+    {
+      "caseId": "T06-U-permission",
+      "targetId": "T06",
+      "actorRole": "unauthorized",
+      "intentRef": {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p08-published-two-negative-get-capture-20261004-01\\intent-T06-U-permission.json",
+        "sha256": "9f473c7f99ff0832b19726303041d78b32702bba0305c958f879bae35185de95"
+      },
+      "subcheckScopes": [
+        "R05-03-U-T06-query-child",
+        "R08-02-U-T06-business-child",
+        "unauthorized-query-T06-child"
+      ],
+      "errorResponseSchemaDeclared": false,
+      "result": "passed-current-business-permission-denial-child",
+      "httpStatus": 200,
+      "businessCode": 403,
+      "json": true,
+      "responseRef": {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p08-published-two-negative-get-capture-20261004-01\\response-T06-U-permission.json",
+        "sha256": "7234676be038ee152cd883db645962c7ae4686926f3e75fad19f19e11c208097"
+      },
+      "returnedBusinessBody": false,
+      "explicitNonSuccess": true,
+      "expectedGuardMarker": false,
+      "permission403": true,
+      "errorSchemaResult": "unverified-no-error-response-schema-declaration"
+    }
+  ],
+  "before": {
+    "businessRows": 0,
+    "flowInstances": 0
+  },
+  "after": {
+    "businessRows": 0,
+    "flowInstances": 0
+  },
+  "zeroScopedBusinessFlowChange": true,
+  "wholeAcceptance": "unverified",
+  "denominators": {
+    "mainTargets": 15,
+    "requirements": 12,
+    "subchecks": 41,
+    "nativeCases": 20,
+    "apis": 7,
+    "pages": 4,
+    "fields": 11,
+    "plannedWorkflowInstances": 2
+  },
+  "unchangedPassCounts": {
+    "wholeParents": 0,
+    "subchecks": 6,
+    "fieldStorage": 11
+  },
+  "remaining": [
+    "No actual owned/FOREIGN/pending row and no positive query/null/flow-node-context proof",
+    "Applicable error schema not declared",
+    "Successor drafts147/148 remain unpublished; old fake not current graph execution evidence",
+    "T14 actual published/resolvable todo context first-submit gate remains"
+  ],
+  "refs": {
+    "capture": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p08-published-two-negative-get-capture-20261004-01/proof.json",
+      "sha256": "8678e001a817517ab49997d4ed384eac90066cc20e9842cfecdbfa6d727f6555"
+    },
+    "rootGo": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p08-published-two-negative-get-root-go.actual-20261004-01.json",
+      "sha256": "f2632672c9b0dd76e16b5435d86d14aa1683029ed1178390806b8e251b7dc0e9"
+    },
+    "sourceRuntime": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p08-source-runtime-preflight.actual-20261004-01.json",
+      "sha256": "7c233e391c586a08eaae9687c78edfcb2d9bdd3444d4fceb3c4f73b3eb63ceb2"
+    },
+    "freshIdle": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p08-negative-get-fresh-idle.actual-20261004-01.json",
+      "sha256": "7699f2334982238e2ec6ea1783f965f1ece69df20a2bcb632f6ad4fbc79174cd"
+    }
+  },
+  "cost": {
+    "newTrace": false,
+    "old57Recomputed": false,
+    "delta58Recomputed": false
+  },
+  "protectedDirtyPathsPreserved": true
+}

@@ -353,3 +353,5 @@ run URL仍为/dde/run/{原API ID}。T05 MCP按现授权送达D/A、拒绝B/U；T
 ### P07 当前完整未完成报告已交付
 
 I116；[完整报告](p07-current-unfinished-report.md)及[机器矩阵](p07-current-unfinished-report.json)独审通过。P01实际部署与P02合同子层完成；P03原因unknown，P04仅原T07 preview因149漂移停止，未确认发布。当前T05/T06草稿147/148 modified、原发布142/143保留；T08当前150仅metadata读回。6/41及11字段存储层不闭父项。原18冻结意图/检查保持但14验证metadata变化与4状态回退保留，缺inspect和历史260字符失败不删。只新Trace采delta58，旧57原字节不变、fullRunUsage/总节省仍null。原SID最新idle，无后续派发，原localhost标签保留。全部原业务验收未完成；没有相关通用改善或漂移回执前，继续收束依赖生成，不新增实例/决定/长JSON重试。
+
+2026-10-04 P08 continuation: published T05/T06 142/143 eight normal negative GET guard/permission children passed; complete scoped before/after business rows0/flow instances0 unchanged. Successor147/148 not executed; error schema and positive owner/context/null gaps remain. No whole API/native case/subcheck promotion; original 6/41 and11 storage fields unchanged. Next existing T03/T04/T07 semantic admission and fresh native preview; then necessary company original-unknown readback, H2 session and centit VPN recovery authorized. I121 now121 total.

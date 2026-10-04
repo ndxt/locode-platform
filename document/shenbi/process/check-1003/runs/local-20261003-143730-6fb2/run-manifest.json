@@ -6596,6 +6596,41 @@
       "initiator": "Codex",
       "type": "current_complete_unfinished_report_delivery",
       "scope": "Full 15/12/41/20/7/4/11/2 report, independent review, current draft and native ledger drift, cost58 delta and historical unknowns; no business generation, new dispatch or instance."
+    },
+    {
+      "id": "I117",
+      "at": "2026-10-04T14:01:13.696Z",
+      "initiator": "human",
+      "type": "continue_necessary_remaining_work",
+      "scope": "Continue local existing artifacts and necessary acceptance with original frozen identity and guards"
+    },
+    {
+      "id": "I118",
+      "at": "2026-10-04T14:01:13.696Z",
+      "initiator": "human",
+      "type": "company_connection_provided",
+      "scope": "Company development and dedicated test database endpoints/credentials supplied directly; credentials not copied to public records"
+    },
+    {
+      "id": "I119",
+      "at": "2026-10-04T14:01:13.696Z",
+      "initiator": "human",
+      "type": "session_storage_clarification",
+      "scope": "Continue H2 sessions; Redis access is not a prerequisite"
+    },
+    {
+      "id": "I120",
+      "at": "2026-10-04T14:01:13.696Z",
+      "initiator": "human",
+      "type": "local_then_company_and_vpn_recovery_authorization",
+      "scope": "Prioritize local existing release/acceptance then necessary company acceptance; on timeout authorized centit VPN redial; no blind replay of historical unknowns"
+    },
+    {
+      "id": "I121",
+      "at": "2026-10-04T14:01:13.696Z",
+      "initiator": "Codex",
+      "type": "current_published_two_negative_normal_get_acceptance",
+      "scope": "Eight normal GET guards/permission children for published142/143 with current identity and complete business/flow before/after snapshots; no writer/instance/whole pass"
     }
   ],
   "scopeEvents": [
@@ -17845,7 +17880,7 @@
       "sha256": "59202251f3deb48306625a2dde4c1f2b4c1ec3e4cf853b27e8ce7e309253da95"
     }
   },
-  "updatedAt": "2026-10-04T13:09:39.914Z",
+  "updatedAt": "2026-10-04T14:01:13.696Z",
   "a01T06MinimumApiRolePreparationObservation": {
     "path": "a01-t06-b-d-minimal-api-role-preparation-review.json",
     "sha256": "59202251f3deb48306625a2dde4c1f2b4c1ec3e4cf853b27e8ce7e309253da95",
@@ -17950,7 +17985,7 @@
     "kind": "necessary_and_high_return_execution_plan",
     "authorizedAt": "2026-10-04T11:47:58.027Z",
     "interventionId": "I110",
-    "status": "current-bounded-priority-execution-closed-with-unfinished-business-acceptance",
+    "status": "continued-authorized-local-existing-release-acceptance-then-company",
     "plan": {
       "path": "../../acceptance-priority-plan-20261004.md",
       "sha256": "807a89532a9c94392e04495fc4db61367a2842caea18bbdc8a91945c38e52eb2"
@@ -18121,5 +18156,15 @@
       "sha256": "4056b1653814d33905ba8a063f3fd56bd1488cbe2ad72d01380eed51c141cef7"
     },
     "originalAcceptanceCompleted": false
+  },
+  "p08LocalNegativeGetObservation": {
+    "result": "eight-current-published-api-negative-GET-child-observations-only",
+    "evidence": {
+      "path": "p08-published-two-negative-get-review.json",
+      "sha256": "a56cbc558178cbc7da71f35f9c73b28ea758ee7196d1d95a24aacd7998d43b8c"
+    },
+    "normalBusinessGETs": 8,
+    "newWholePasses": 0,
+    "newWholeSubcheckPasses": 0
   }
 }
