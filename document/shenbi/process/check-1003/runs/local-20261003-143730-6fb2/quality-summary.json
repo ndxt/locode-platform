@@ -6770,16 +6770,24 @@
       "path": "acceptance-progress-checkpoint-20261004.json",
       "sha256": "fd10759f3f9b6aafa78a3d0dfff0f50cbc12e02f3b7b336b3f8f75cd90a09351"
     },
-    "nextIndependentBatch": "B-P-T05-T06-DESCRIPTION-DRIFT",
+    "nextIndependentBatch": "P01",
     "latestProgressReport": {
-      "path": "c01-after-media-canonical-readonly-progress.md",
-      "sha256": "526158867e111b9eab0a5e8d31d38d50b7fa750bee97941252e2bd90e466376c"
+      "path": "normal-gateway-source-repair-progress.md",
+      "sha256": "cf60ec7f313ea044783c0330a531fbfd8ed157f28a9a4e7ec6439ebab9a5250a"
     },
     "latestNativePublicationEvidence": {
-      "path": "bp-t05-t06-media-native-correction-review.json",
-      "sha256": "b3e52e5d744aa7f37f75d567b0fea3feea3a6eb3644580bf7aa3956a5dc35bfe"
+      "path": "bp-t05-t06-description-drift-native-correction-review.json",
+      "sha256": "a17e8a4b0e13235ab0ca20a4aa89668fe23398009e9342f16bf694197804be96"
     },
-    "checkpointReason": "Canonical JSON media and full graph preservation observed; collector shadow gate invalid; author description drift remains; bounded real-author correction next."
+    "checkpointReason": "Native T05/T06 description correction published; ledger/final-inspect/checkpoint gaps retained. Gateway source repair tested and pushed, not deployed. Continue P01 then P02; failed-authoring dependents conditional on relevant improvement.",
+    "priorityExecutionPlan": {
+      "path": "../../acceptance-priority-plan-20261004.md",
+      "sha256": "807a89532a9c94392e04495fc4db61367a2842caea18bbdc8a91945c38e52eb2"
+    },
+    "priorityCheckpoint": {
+      "path": "priority-plan-checkpoint-20261004.json",
+      "sha256": "43fac37f8e30b05d558c883b7c6eb49fd518806f63c108bfecce05333eee83c9"
+    }
   },
   "notes": [
     "R5 completed at a native batch_checkpoint; its auxiliary source completeness and native binding gate passed/current.",
@@ -6801,7 +6809,7 @@
     "T02 same-ID native publication recovered via exact published receipt with zero new DDL; detailed comments/labels/logical enum restored. Original failed receipt, original metadata-loss review and physical probe/counter effects are retained. Full target/R03 remains unverified pending real API/server and downstream adoption evidence.",
     "Source publication is now passed/current for b96a8abc after root third push exited0; the earlier timeout observations remain historical, and this does not promote business or build results."
   ],
-  "updatedAt": "2026-10-04T11:34:36.482Z",
+  "updatedAt": "2026-10-04T11:47:58.027Z",
   "sourceIntegrityObservation": {
     "result": "passed",
     "freshness": "current",
@@ -11248,5 +11256,69 @@
     "frontendTests": 236,
     "deployment": "unverified",
     "businessAcceptance": "unverified"
-  }
+  },
+  "executionPlan": {
+    "kind": "necessary_and_high_return_execution_plan",
+    "authorizedAt": "2026-10-04T11:47:58.027Z",
+    "interventionId": "I110",
+    "status": "ready",
+    "plan": {
+      "path": "../../acceptance-priority-plan-20261004.md",
+      "sha256": "807a89532a9c94392e04495fc4db61367a2842caea18bbdc8a91945c38e52eb2"
+    },
+    "newSessionPrompt": {
+      "path": "../../new-session-priority-prompt-20261004.md",
+      "sha256": "7d82d602cbefeeeb436d808416e360478dbdf0678805cb41901a4f541b835c24"
+    },
+    "checkpoint": {
+      "path": "priority-plan-checkpoint-20261004.json",
+      "sha256": "43fac37f8e30b05d558c883b7c6eb49fd518806f63c108bfecce05333eee83c9"
+    },
+    "nextSegment": "P01",
+    "nextIndependentSegment": "P02",
+    "originalMatrixDenominatorsPreserved": true,
+    "dependentAuthoringConditional": true,
+    "alreadyMatureArtifactsMayProceedIndependently": true,
+    "routingAmendment": {
+      "authorization": "User clarification in this conversation: 不指定 means node does not specify an interaction page; todo category/list logic chooses the page, business operation page is an input parameter",
+      "previousGate": "Mandatory node.optCode directly names T14",
+      "currentGate": "Published T14 and supported actual todo routing/context resolution; node page selection or 不指定 with todo category selection both allowed",
+      "denominatorsChanged": false,
+      "businessParameterIntegrityStillRequired": true
+    },
+    "wholeAcceptance": "unverified",
+    "newNativeTraceCount": 0,
+    "servicesMutated": 0
+  },
+  "closureHistory": [
+    {
+      "at": "2026-10-04T11:47:58.027Z",
+      "reason": "Latest priority plan; old closure preserved as historical",
+      "prior": {
+        "closedAt": null,
+        "companyOriginalStillUnclosed": true,
+        "companyEvidenceImportedAsLocalPass": false,
+        "fullLongTaskCostReductionProven": false,
+        "localResult": "unverified",
+        "executionReport": {
+          "path": "execution-checkpoint-20261004-progress.md",
+          "sha256": "6e4ad6609cf683f2928e97508d65afe9bd14c6a2769e2095f4f3f12ab64cb072"
+        },
+        "progressMatrix": {
+          "path": "acceptance-progress-checkpoint-20261004.json",
+          "sha256": "fd10759f3f9b6aafa78a3d0dfff0f50cbc12e02f3b7b336b3f8f75cd90a09351"
+        },
+        "nextIndependentBatch": "B-P-T05-T06-DESCRIPTION-DRIFT",
+        "latestProgressReport": {
+          "path": "c01-after-media-canonical-readonly-progress.md",
+          "sha256": "526158867e111b9eab0a5e8d31d38d50b7fa750bee97941252e2bd90e466376c"
+        },
+        "latestNativePublicationEvidence": {
+          "path": "bp-t05-t06-media-native-correction-review.json",
+          "sha256": "b3e52e5d744aa7f37f75d567b0fea3feea3a6eb3644580bf7aa3956a5dc35bfe"
+        },
+        "checkpointReason": "Canonical JSON media and full graph preservation observed; collector shadow gate invalid; author description drift remains; bounded real-author correction next."
+      }
+    }
+  ]
 }

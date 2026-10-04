@@ -1,3 +1,13 @@
+# 当前接续 必要与高收益执行计划
+
+2026-10-04T11:47:58.027Z：下一会话先执行 P01 部署，再执行 P02 两个已发布 API 当前合同缺层。完整分类、条件与停止规则见 [新执行计划](../../acceptance-priority-plan-20261004.md)，首条消息见 [新会话提示词](../../new-session-priority-prompt-20261004.md)，脚本/原身份/版本/分母见 [恢复检查点](priority-plan-checkpoint-20261004.json)。
+
+Gateway 源码修复已提交并推送 `2ebdd5edbd5e93ee5398789bc05d47f02ec403d2`，24 后端、236 前端用例及类型/格式通过；89 项源码尚未部署，历史 08b/74 项仍仅为旧运行证据。当前计划编制没有新 Trace、服务动作或业务写入。准备 Go 不可直接执行，部署必须取新鲜原 session idle、正确 PID、Stop 和成功构建回执。
+
+保留原 15/12/41/20/7/4/11/2 分母；whole 均未验，6 子检查及11字段存储维度通过不扩为父项通过。T09/T12 调整仍失败、T13/T14/T15 无变化循环，没有相关技术改善不重派；已有成熟成果可独立推进。节点“不指定”允许由实际待办类别路由选页，首次实例前仍需真实发布办理页及上下文门。成本57/I108冻结不改，后续指令计数另列。
+
+下文保留以前的接续历史；其中旧下一批和旧版本不得直接作为当前派发依据。
+
 # 当前接续：C01 第二组只读层封存，继续 C05 来源清点与可达 C02子层
 
 2026-10-04T07:32:30.365Z：T06/T07/T08真实90GET(D39/A17/B17/U17)48code0/42code403，workspace139/project151/gen0稳定，原ID/module正确、版本124/124/135。3canonical/static通过，T06 audit0；T07/T08 requestBody.schema各1description finding，无severity。全部unpub/ApiDoc403/OpenAPI未转换/MCP空目录full403，fake/运行授权保持未验；T08原必要守卫缺口不被static覆盖。详见 [c01-second-three-native-readonly-contract-review.json](c01-second-three-native-readonly-contract-review.json)。

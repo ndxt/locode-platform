@@ -6435,6 +6435,14 @@
         "reason": "Final applications suite exposed two pre-existing stale App Swagger mocks; necessary active fixture repair adds only App.test.tsx, independently reviewed and 236 full-suite cases passed",
         "businessDenominatorsChanged": false
       }
+    },
+    {
+      "id": "I110",
+      "at": "2026-10-04T11:47:58.027Z",
+      "initiator": "human",
+      "type": "necessary_and_high_return_execution_priority_instruction",
+      "authorization": "Latest user request to classify all unfinished work, execute only necessary/high-return work, create a new plan and a first prompt for a new conversation",
+      "scope": "Reprioritize execution without deleting original business denominators; audited user todo routing clarification; next P01 deployment, P02 minimal current contract evidence, bounded common-fault diagnosis and conditional dependent authoring; no new ShenBi trace or service/business mutation"
     }
   ],
   "scopeEvents": [
@@ -6895,12 +6903,13 @@
     },
     "currentManifestInterventionsAfterSnapshotScope": "cost57 frozenI108 exact; outside instructions not included; historical gaps retained",
     "currentInterventionsAfterCostSnapshot": {
-      "through": "I109",
-      "total": 109,
+      "through": "I110",
+      "total": 110,
       "codex": 101,
-      "human": 8,
+      "human": 9,
       "frozenCostThrough": "I108",
-      "notBackfilledIntoFrozenCost": true
+      "notBackfilledIntoFrozenCost": true,
+      "classification": "Use initiator, then historical actor; I68/I77 actor=Codex preserved"
     },
     "pendingCoverageTraceIds": [],
     "latestNativeObservationStatus": "completed-description-drift-with-procedure-gaps"
@@ -6914,20 +6923,28 @@
     "companyOriginalStageMayBeReplayed": false,
     "fullLongTaskCostReductionProven": false,
     "closedAt": null,
-    "checkpointReason": "Canonical JSON media and full graph preservation observed; collector shadow gate invalid; author description drift remains; bounded real-author correction next.",
+    "checkpointReason": "Native T05/T06 description correction published; ledger/final-inspect/checkpoint gaps retained. Gateway source repair tested and pushed, not deployed. Continue P01 then P02; failed-authoring dependents conditional on relevant improvement.",
     "executionReportRef": "execution-checkpoint-20261004-progress.md",
     "executionReportSha256": "6e4ad6609cf683f2928e97508d65afe9bd14c6a2769e2095f4f3f12ab64cb072",
     "progressMatrixRef": "acceptance-progress-checkpoint-20261004.json",
     "progressMatrixSha256": "fd10759f3f9b6aafa78a3d0dfff0f50cbc12e02f3b7b336b3f8f75cd90a09351",
     "latestProgressReport": {
-      "path": "c01-after-media-canonical-readonly-progress.md",
-      "sha256": "526158867e111b9eab0a5e8d31d38d50b7fa750bee97941252e2bd90e466376c"
+      "path": "normal-gateway-source-repair-progress.md",
+      "sha256": "cf60ec7f313ea044783c0330a531fbfd8ed157f28a9a4e7ec6439ebab9a5250a"
     },
     "latestNativePublicationEvidence": {
-      "path": "bp-t05-t06-media-native-correction-review.json",
-      "sha256": "b3e52e5d744aa7f37f75d567b0fea3feea3a6eb3644580bf7aa3956a5dc35bfe"
+      "path": "bp-t05-t06-description-drift-native-correction-review.json",
+      "sha256": "a17e8a4b0e13235ab0ca20a4aa89668fe23398009e9342f16bf694197804be96"
     },
-    "nextIndependentBatch": "B-P-T05-T06-DESCRIPTION-DRIFT"
+    "nextIndependentBatch": "P01",
+    "priorityExecutionPlan": {
+      "path": "../../acceptance-priority-plan-20261004.md",
+      "sha256": "807a89532a9c94392e04495fc4db61367a2842caea18bbdc8a91945c38e52eb2"
+    },
+    "priorityCheckpoint": {
+      "path": "priority-plan-checkpoint-20261004.json",
+      "sha256": "43fac37f8e30b05d558c883b7c6eb49fd518806f63c108bfecce05333eee83c9"
+    }
   },
   "preparationCheckpointAt": "2026-10-03T07:00:16.891595+00:00",
   "gitPublication": {
@@ -7026,6 +7043,34 @@
         "executionReportSha256": "5fe2d14290eae52f1d932051e99a2436b50c21eb08358a811cb1185ac36a92ee"
       },
       "supersededReason": "T09oneadjustmentactuallyexhausted;laternativeandC01/C05/C02actualevidence sealed"
+    },
+    {
+      "at": "2026-10-04T11:47:58.027Z",
+      "reason": "Priority plan supersedes stale next-batch/closure text; old field-level state retained",
+      "prior": {
+        "localResult": "unverified",
+        "freshness": "current",
+        "qualitySummaryRef": "quality-summary.json",
+        "handoffRef": "handoff.md",
+        "companyOriginalStillUnclosed": true,
+        "companyOriginalStageMayBeReplayed": false,
+        "fullLongTaskCostReductionProven": false,
+        "closedAt": null,
+        "checkpointReason": "Canonical JSON media and full graph preservation observed; collector shadow gate invalid; author description drift remains; bounded real-author correction next.",
+        "executionReportRef": "execution-checkpoint-20261004-progress.md",
+        "executionReportSha256": "6e4ad6609cf683f2928e97508d65afe9bd14c6a2769e2095f4f3f12ab64cb072",
+        "progressMatrixRef": "acceptance-progress-checkpoint-20261004.json",
+        "progressMatrixSha256": "fd10759f3f9b6aafa78a3d0dfff0f50cbc12e02f3b7b336b3f8f75cd90a09351",
+        "latestProgressReport": {
+          "path": "c01-after-media-canonical-readonly-progress.md",
+          "sha256": "526158867e111b9eab0a5e8d31d38d50b7fa750bee97941252e2bd90e466376c"
+        },
+        "latestNativePublicationEvidence": {
+          "path": "bp-t05-t06-media-native-correction-review.json",
+          "sha256": "b3e52e5d744aa7f37f75d567b0fea3feea3a6eb3644580bf7aa3956a5dc35bfe"
+        },
+        "nextIndependentBatch": "B-P-T05-T06-DESCRIPTION-DRIFT"
+      }
     }
   ],
   "costSnapshotHistory": [
@@ -17054,10 +17099,10 @@
     "remotePublished": true
   },
   "currentSourceWorktree": {
-    "gitHead": "4575da1b60799d9ffbc161fee0c86f3aa5d972f4",
+    "gitHead": "2ebdd5edbd5e93ee5398789bc05d47f02ec403d2",
     "sourceDigest": "64acbe1a0018f5dddd1c77a0ac8d6f6816f63064397f0fdeb00b744027206a84",
     "sourceFiles": 89,
-    "sourceChangesCommitted": false,
+    "sourceChangesCommitted": true,
     "sourceRelease": {
       "path": "normal-gateway-source-repair-review.json",
       "sha256": "6640ca5098b577a4e4795ad23e34fe8cb036b861765d9bae66833c3d6f6d3aaf"
@@ -17068,7 +17113,10 @@
     },
     "newSourceLoaded": false,
     "historicalRuntimeHead": "08b3dffef067a5e0f6640bd5e1085a097232a90e",
-    "historicalRuntimeSourceCount": 74
+    "historicalRuntimeSourceCount": 74,
+    "sourceCommit": "2ebdd5edbd5e93ee5398789bc05d47f02ec403d2",
+    "sourcePublicationResult": "passed",
+    "actualBuildHeadPolicy": "Fresh current HEAD at deployment; planning-only commits may follow"
   },
   "genericFlowProjectionRepair": {
     "interventionId": "I77",
@@ -17239,15 +17287,16 @@
     "wholeAcceptance": "unverified"
   },
   "currentRecordPublication": {
-    "commit": "4575da1b60799d9ffbc161fee0c86f3aa5d972f4",
-    "kind": "description-correction-and-cost57-records",
+    "commit": "2ebdd5edbd5e93ee5398789bc05d47f02ec403d2",
+    "kind": "normal-gateway-source-and-regression-records",
     "push": {
-      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/generic-flow-projection-git-push-proof-1791111872415.json",
-      "sha256": "f9645e9406fa8f17689b5813b1b0ac236ae12194f7d446abd241d4ea548794d2",
-      "result": "failed",
-      "exitCode": 128
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/generic-flow-projection-git-push-proof-1791113712516.json",
+      "sha256": "7644ca8a692421656dbbbe6e6ae64db8a559242b59c44176fb9f1e60def24b8a",
+      "result": "passed",
+      "exitCode": 0
     },
-    "userPolicy": "Commit and attempt push each segment; failed push does not block progress"
+    "userPolicy": "Commit and attempt push each segment; failed push does not block progress",
+    "scope": "Source publication, not deployment; later planning-only commit resolved from actual Git HEAD"
   },
   "t06T07ClosingObservation": {
     "result": "passed",
@@ -17641,7 +17690,7 @@
       "sha256": "59202251f3deb48306625a2dde4c1f2b4c1ec3e4cf853b27e8ce7e309253da95"
     }
   },
-  "updatedAt": "2026-10-04T11:34:36.482Z",
+  "updatedAt": "2026-10-04T11:47:58.027Z",
   "a01T06MinimumApiRolePreparationObservation": {
     "path": "a01-t06-b-d-minimal-api-role-preparation-review.json",
     "sha256": "59202251f3deb48306625a2dde4c1f2b4c1ec3e4cf853b27e8ce7e309253da95",
@@ -17741,5 +17790,38 @@
     "frontendTests": 236,
     "deployment": "unverified",
     "businessAcceptance": "unverified"
+  },
+  "executionPlan": {
+    "kind": "necessary_and_high_return_execution_plan",
+    "authorizedAt": "2026-10-04T11:47:58.027Z",
+    "interventionId": "I110",
+    "status": "ready",
+    "plan": {
+      "path": "../../acceptance-priority-plan-20261004.md",
+      "sha256": "807a89532a9c94392e04495fc4db61367a2842caea18bbdc8a91945c38e52eb2"
+    },
+    "newSessionPrompt": {
+      "path": "../../new-session-priority-prompt-20261004.md",
+      "sha256": "7d82d602cbefeeeb436d808416e360478dbdf0678805cb41901a4f541b835c24"
+    },
+    "checkpoint": {
+      "path": "priority-plan-checkpoint-20261004.json",
+      "sha256": "43fac37f8e30b05d558c883b7c6eb49fd518806f63c108bfecce05333eee83c9"
+    },
+    "nextSegment": "P01",
+    "nextIndependentSegment": "P02",
+    "originalMatrixDenominatorsPreserved": true,
+    "dependentAuthoringConditional": true,
+    "alreadyMatureArtifactsMayProceedIndependently": true,
+    "routingAmendment": {
+      "authorization": "User clarification in this conversation: 不指定 means node does not specify an interaction page; todo category/list logic chooses the page, business operation page is an input parameter",
+      "previousGate": "Mandatory node.optCode directly names T14",
+      "currentGate": "Published T14 and supported actual todo routing/context resolution; node page selection or 不指定 with todo category selection both allowed",
+      "denominatorsChanged": false,
+      "businessParameterIntegrityStillRequired": true
+    },
+    "wholeAcceptance": "unverified",
+    "newNativeTraceCount": 0,
+    "servicesMutated": 0
   }
 }
