@@ -3048,8 +3048,20 @@
       "nativeId": null,
       "revision": null,
       "digest": null,
-      "layerResults": [],
-      "evidenceRefs": []
+      "layerResults": [
+        {
+          "id": "T15-first-native-Mardown-authoring",
+          "result": "unverified",
+          "freshness": "current",
+          "evidenceRefs": [
+            "t15-skill-loop-no-author-early-stop-review.json"
+          ],
+          "reason": "Actual10Skill-only0sourceRead/Write/ID,2model failures;ROOT nochangeearlyStop/noCheckpoint"
+        }
+      ],
+      "evidenceRefs": [
+        "t15-skill-loop-no-author-early-stop-review.json"
+      ]
     }
   ],
   "nativeCaseResults": [
@@ -5614,7 +5626,7 @@
     "T02 same-ID native publication recovered via exact published receipt with zero new DDL; detailed comments/labels/logical enum restored. Original failed receipt, original metadata-loss review and physical probe/counter effects are retained. Full target/R03 remains unverified pending real API/server and downstream adoption evidence.",
     "Source publication is now passed/current for b96a8abc after root third push exited0; the earlier timeout observations remain historical, and this does not promote business or build results."
   ],
-  "updatedAt": "2026-10-04T07:11:39.140Z",
+  "updatedAt": "2026-10-04T07:23:57.453Z",
   "sourceIntegrityObservation": {
     "result": "passed",
     "freshness": "current",
@@ -9873,5 +9885,18 @@
     "requestBudgetResult": "passed",
     "rootStopReason": "Skill-onlynochange",
     "next": "Plan11 preserve no-author blocker/no identicalSkill-only T14 rerun.Continue genuine first T15 Markdown and independent C01;T10binding/pub/C03C04 deferred."
+  },
+  "t15FirstAttemptObservation": {
+    "at": "2026-10-04T07:23:57.453Z",
+    "targetId": "T15",
+    "reviewRef": "t15-skill-loop-no-author-early-stop-review.json",
+    "reviewSHA256": "53edd973251830aebf937eff482bf37de3185656bce1e4efca4f689cc249d814",
+    "result": "unverified",
+    "nativeId": null,
+    "authored": false,
+    "completed": 10,
+    "requestBudgetResult": "passed",
+    "rootStopReason": "Skill-onlynochange",
+    "next": "Plan11 preserve no-author blocker/no identicalSkill-only T15 rerun.Continue independent remaining C01 and C05 ontology inventory;C02/C03/C04 genuine missing sources/binding/pub gates preserved."
   }
 }

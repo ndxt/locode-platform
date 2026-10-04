@@ -1,0 +1,177 @@
+{
+  "kind": "native_first_Markdown_mapping_Skill_loop_early_stop_no_author_review",
+  "runId": "local-20261003-143730-6fb2",
+  "batchId": "B06-T15",
+  "targetId": "T15",
+  "path": "/workspace/T15_五域映射文档.md",
+  "nativeId": null,
+  "result": "unverified",
+  "businessAcceptance": "unverified",
+  "wholeAcceptance": "unverified",
+  "denominatorsChanged": false,
+  "lifecycle": {
+    "traceId": "trace_a63fb5e9-3774-4e3e-b4e3-3c7c54e3e4bd",
+    "nativeRunId": "run_bbb55eef-e852-4277-82f9-4e66184c4337",
+    "startedAt": "2026-10-04T07:14:06.638Z",
+    "terminal": {
+      "name": "agent.run.failed",
+      "source": "core.runtime",
+      "at": "2026-10-04T07:18:13.975Z",
+      "stopReason": "error"
+    },
+    "durationMs": 247337,
+    "rootStop": true,
+    "rootStopAt": "2026-10-04T07:18:13.872Z",
+    "stopInitiator": "Codex",
+    "requestBudgetResult": "passed",
+    "wallBudgetResult": "passed",
+    "checkpointObserved": false
+  },
+  "actualNativeProgress": {
+    "ordinary": {
+      "started": 12,
+      "completed": 10,
+      "failed": 2,
+      "open": 0
+    },
+    "hostTools": {
+      "attempts": 10,
+      "succeeded": 10,
+      "failed": 0,
+      "open": 0
+    },
+    "Skill": {
+      "locode": 10
+    },
+    "businessSourceReads": 0,
+    "allocators": 0,
+    "authorWrites": 0,
+    "authorEdits": 0,
+    "nativeReadbacks": 0,
+    "ledgerVerifies": 0,
+    "compactionCompletions": 0,
+    "compactionUsage": null
+  },
+  "ledger": {
+    "frozenProjectionExact": true,
+    "frozenItemCount": 18,
+    "frozenFields": [
+      "path",
+      "expected",
+      "checks",
+      "checkRevisions",
+      "requirements",
+      "requirementSource",
+      "dependsOn",
+      "dependencies",
+      "status",
+      "reviewed"
+    ],
+    "verificationMetadataChangedItems": 14,
+    "targetExpectedAbsent": true,
+    "targetChecks": 0,
+    "targetNativeIdAbsent": true,
+    "fullItemExactClaim": false
+  },
+  "providerObservation": {
+    "firstFailure": {
+      "at": "2026-10-04T07:16:33.078Z",
+      "code": "MODEL_MALFORMED_TOOL_CALL",
+      "transportEnd": "terminal",
+      "protocolOutcome": "malformed_tool_json",
+      "candidateCount": 2,
+      "outputLimit": false,
+      "droppedHostCalls": 2,
+      "candidates": [
+        {
+          "name": "TodoWrite",
+          "index": 8,
+          "argumentChars": 38
+        },
+        {
+          "name": "Skill",
+          "index": 25,
+          "argumentChars": 2
+        }
+      ],
+      "notHostExecutions": true
+    },
+    "finalAbort": {
+      "at": "2026-10-04T07:18:13.962Z",
+      "transportEnd": "client_abort",
+      "protocolOutcome": "aborted"
+    },
+    "imageTextDoesNotProveRegisteredTool": true,
+    "typedProviderServerCalls": null,
+    "upstreamCause": "unknown"
+  },
+  "evidence": {
+    "dispatchPrompt": {
+      "ref": "batch-06-t15.prompt.md",
+      "sha256": "93640f5c2247d9161d5d8f8412a164f3286df4df8c13021714ef54f2dbcfe32f"
+    },
+    "currentSource": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t15-current-source-version.actual-20261004-01.json",
+      "sha256": "bc1bc776d6f6bf98951eeec0044e1ac0e5d6771fa62529668f2b8ca6c9dae445"
+    },
+    "freshIdle": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t15-predispatch-fresh-native-idle-ledger-20261004-01.json",
+      "sha256": "3aad59a484c71bda057dc9d45abb693a0666ce170f8ef82222711ab8ca43ea97"
+    },
+    "persistentNative": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t15-persistent-native-terminal-20261004-01.json",
+      "sha256": "e424cc4cd613f657f502fa71a0eab7742cc40963a40b69a1128c6c56d9fec170"
+    },
+    "rawMetadata": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t15-raw-trace-terminal-observed-20261004-01.jsonl",
+      "sha256": "c08313805fc7ccb3d9e8dbe332407580b778e91e5ca224ff247db548d041a50a",
+      "rows": 362,
+      "bytes": 468475
+    },
+    "closure": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t15-root-native-Skill-loop-early-stop-error-idle-closure-20261004-01.json",
+      "sha256": "49d2c1c7e4c9f204f99bf09366cc859b6698deaeb758c7e9d032f3f74d27e2d7"
+    },
+    "screenshot": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t15-native-Skill-loop-terminal-idle-20261004-01.png",
+      "sha256": "b4beb539cf7136abe94c5fa66bea914b49207ba34a90a2fbe6d5e695988bbbb8"
+    },
+    "cost54": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary54-T15-private-20261004.json",
+      "sha256": "7881b4826ed3423a847078a966cfd32b561f104efed1d84c5c341bf78261a248"
+    },
+    "costProof": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T15-private-cost54-proof-20261004.json",
+      "sha256": "d13c55946ae66deb4e945a5ae0bde2e9ae1403ada59fe0500c17d1c6cba30800"
+    },
+    "independentTerminal": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t15-terminal-independent-readonly-audit-20261004-01.json",
+      "sha256": "14bd0c8741b055454318c917ffaab89d3eeea651c823d94be67649099ba5f9ca"
+    },
+    "independentCost": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T15-cost54-independent-actual-review-20261004-01.json",
+      "sha256": "e0f0ab20b0c93521cd7d1499c13e057c37552324efd7d680c55aa4dc43141d0a"
+    }
+  },
+  "costCoverageConcern": {
+    "pointer": "/compactionUsageCoverage/completedEvents",
+    "actualField": 39,
+    "actualCompactionTotal": 50,
+    "usageCompleteTotal": null,
+    "result": "unverified-coverage-label-not-total",
+    "historicalValuePreserved": true
+  },
+  "operations": {
+    "metadataGET": 0,
+    "businessHTTP": 0,
+    "SQL": 0,
+    "publish": 0,
+    "instances": 0,
+    "flowBinding": 0,
+    "permissionWrites": 0,
+    "sourceChanges": 0,
+    "noNativeIdThusConditionalReadbackUnexecuted": true
+  },
+  "next": "Plan11 preserve no-author blocker/no identicalSkill-only T15 rerun.Continue independent remaining C01 and C05 ontology inventory;C02/C03/C04 genuine missing sources/binding/pub gates preserved.",
+  "observedAt": "2026-10-04T07:21:57.944Z"
+}

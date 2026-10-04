@@ -1,0 +1,83 @@
+{
+  "kind": "genuine_native_single_first_five_domain_Markdown_mapping_authoring",
+  "batchId": "B06-T15",
+  "runId": "local-20261003-143730-6fb2",
+  "sessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+  "interventionId": "I95",
+  "registeredAt": "2026-10-04T07:13:56.713Z",
+  "status": "error_after_ROOT_Skill_only_early_Stop_no_author",
+  "targetIds": [
+    "T15"
+  ],
+  "nativeAllocatedId": null,
+  "promptRef": "batch-06-t15.prompt.md",
+  "promptSHA256": "93640f5c2247d9161d5d8f8412a164f3286df4df8c13021714ef54f2dbcfe32f",
+  "sourceHead": "d618289f942a95403ccacd431e19fdb0a70ea8b2",
+  "testedRuntimeSourceHead": "08b3dffef067a5e0f6640bd5e1085a097232a90e",
+  "sourceDigest": "0378a68d025232630144c8c0dae1fdd8ac881c3aaf05725d7ccdb6fd414066ea",
+  "budget": {
+    "maxCompletedOrdinary": 30,
+    "maxWallMinutes": 20,
+    "earlyCompleted": 20,
+    "stopExpansionCompleted": 25,
+    "earlyWallMinutes": 15,
+    "rootSafeStopCompleted": 27
+  },
+  "preDispatchProofs": {
+    "source": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t15-current-source-version.actual-20261004-01.json",
+      "sha256": "bc1bc776d6f6bf98951eeec0044e1ac0e5d6771fa62529668f2b8ca6c9dae445"
+    },
+    "freshNative": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t15-predispatch-fresh-native-idle-ledger-20261004-01.json",
+      "sha256": "3aad59a484c71bda057dc9d45abb693a0666ce170f8ef82222711ab8ca43ea97"
+    }
+  },
+  "writeScope": "Only genuine first T15 Markdown;embeddedWrite allocatesID/defaultrequirement,other17frozen,no pub/runtime/HTTP/SQL/instances/permissions/sourcechange;missingartifacts explicitunresolved.",
+  "businessAcceptance": "unverified",
+  "wholeAcceptance": "unverified",
+  "denominatorsChanged": false,
+  "nativeTraceId": "trace_a63fb5e9-3774-4e3e-b4e3-3c7c54e3e4bd",
+  "nativeRunId": "run_bbb55eef-e852-4277-82f9-4e66184c4337",
+  "actualStartedAt": "2026-10-04T07:14:06.638Z",
+  "dispatchScreenshot": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t15-native-dispatch-20261004-01.png",
+    "sha256": "f9085a3579bc1abf582d4447471e651a54956edab1d5c33a83733c87db7069e0",
+    "visualFreshness": "initialframe_duplicate_of_T14_stop_screenshot;DOM_and_nativeStart_authoritative"
+  },
+  "dispatchScreenshotObserved": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t15-native-dispatch-visible-tail-20261004-03.png",
+    "sha256": "79f1ab8a4281230942c274184a9502ae0ce84a8d0bb500c51e4995883da87659"
+  },
+  "endedAt": "2026-10-04T07:18:13.975Z",
+  "nativeTerminal": {
+    "name": "agent.run.failed",
+    "source": "core.runtime",
+    "at": "2026-10-04T07:18:13.975Z",
+    "stopReason": "error"
+  },
+  "nativeModelRequests": {
+    "started": 12,
+    "completed": 10,
+    "failed": 2,
+    "open": 0
+  },
+  "nativeHostTools": {
+    "attempts": 10,
+    "succeeded": 10,
+    "failed": 0,
+    "open": 0
+  },
+  "rootStop": true,
+  "rootStopAt": "2026-10-04T07:18:13.872Z",
+  "stopInitiator": "Codex",
+  "requestBudgetResult": "passed",
+  "wallBudgetResult": "passed",
+  "authorWrites": 0,
+  "authorEdits": 0,
+  "nativeSaved": "unverified_not_authored",
+  "checkpointObserved": false,
+  "reviewRef": "t15-skill-loop-no-author-early-stop-review.json",
+  "reviewSHA256": "53edd973251830aebf937eff482bf37de3185656bce1e4efca4f689cc249d814",
+  "nextStep": "Plan11 preserve no-author blocker/no identicalSkill-only T15 rerun.Continue independent remaining C01 and C05 ontology inventory;C02/C03/C04 genuine missing sources/binding/pub gates preserved."
+}

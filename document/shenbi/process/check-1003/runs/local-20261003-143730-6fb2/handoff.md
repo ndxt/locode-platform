@@ -1,3 +1,11 @@
+# 当前接续：T15 无作者早停，继续独立 C01/C05 与可达 C02子层
+
+2026-10-04T07:23:57.453Z：T15实际12started/10completed/2failed/0open，10host全部Skill(locode)成功、无源Read/Write/ID/expected/checks，247337ms预算通过。第一lower07:16:33.078真实MODEL_MALFORMED_TOOL_CALL/候选TodoWrite+Skill2/outputLimitfalse/dropped2不算host；第二lowerclient_abort，ROOT07:18:13.872正常Stop→nativeerror07:18:13.975，无checkpoint。18冻结投影exact、14验证meta变化分开。没有真正映射，不以模型思考/图像故事推作者或servertool。详见 [t15-skill-loop-no-author-early-stop-review.json](t15-skill-loop-no-author-early-stop-review.json)。
+
+cost54 exact7881b482/I95=87Codex8human、旧53逐值保留：累计886/844completed/40failed/2旧open；834host/833executed/800success/33failed/1旧open；input29633575/output440657/cache84256448；50comp/proxy934，cachecreation/failed/fullRunUsage仍null，旧39覆盖label不说50usage全覆盖。全部15/12R/41/20/7API/4页/11字段/2实例/18账本及wholepassed0保持。
+
+上段d618289f9推送SSH22timeout失败，本段commit+一次push失败继续。下一新idle窗口真正C01第二三API(T06/T07/T08)，ROOT已读最小diff，T09无written保持deferred；再C05 current ontology inventory逐元素只读清点，不代T15正文。C02当前D draft-preview负例若真实loader/scope可达可独立观测0save，不标A端到端通过；T11unpub/module归属/closing缺、T03未pub。C03/C04缺T14与T10绑定发布/T09及T08guard，不耗两实例。T12/T13/T14/T15不原样无限重跑，HTTP仅localhost。以下历史保持。
+
 # 当前接续：T14 无作者早停，继续 T15 与其余 C01
 
 2026-10-04T07:11:39.140Z：T14 5次真实Skill(locode-page)全部成功，但无业务Read/allocator/Write/ID/expected/checks。ROOT07:06:10.393Z正常Stop，真实error07:06:10.481Z；6started/5completed/1failed/0open，host5/0open，161410ms，预算passed/无checkpoint。1真实compaction用量unknown；18冻结目的/expected/history投影exact、14验证meta变化保持。DOM图片故事无registeredservertool因果，源Skill三exactmarker0match，原因仍unknown。详见 [t14-skill-loop-no-author-early-stop-review.json](t14-skill-loop-no-author-early-stop-review.json)。
