@@ -1,0 +1,85 @@
+{
+  "kind": "genuine_native_one_bounded_same_page_content_and_check_correction",
+  "batchId": "B05-T11-R2",
+  "runId": "local-20261003-143730-6fb2",
+  "sessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+  "interventionId": "I89",
+  "registeredAt": "2026-10-04T05:22:12.264Z",
+  "status": "aborted_after_two_edits_before_native_validation_closing",
+  "targetIds": [
+    "T11"
+  ],
+  "nativeAllocatedId": "76f952016774f7347f9a25",
+  "promptRef": "batch-05-t11-r2.prompt.md",
+  "promptSHA256": "144bc31b25d3b939de6c07007ddb6683d031d62dcf651305c5050a8d58155f09",
+  "sourceHead": "1f6e81fde00a22d855c86ebe6fb833e53afd366b",
+  "testedRuntimeSourceHead": "08b3dffef067a5e0f6640bd5e1085a097232a90e",
+  "sourceDigest": "0378a68d025232630144c8c0dae1fdd8ac881c3aaf05725d7ccdb6fd414066ea",
+  "budget": {
+    "maxCompletedOrdinary": 30,
+    "maxWallMinutes": 20,
+    "earlyCompleted": 20,
+    "stopExpansionCompleted": 25,
+    "earlyWallMinutes": 15,
+    "rootSafeStopCompleted": 27
+  },
+  "preDispatchProofs": {
+    "source": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t11-r2-current-source-version.actual-20261004-01.json",
+      "sha256": "46af06f7ab822c2d6d7f17bea3cb4558cdf8d80a30351804f297f6f5d452bea4"
+    },
+    "freshNative": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t11-r2-predispatch-fresh-native-idle-ledger-20261004-01.json",
+      "sha256": "3c5bdb25993c97a00a51bda94ad0c8e5c3ca38bfbdca1ff01b80a33137ee7f8c"
+    },
+    "independentPriorIntent": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t11-source-intent-semantic-saved-projection-independent-review-20261004-01.json",
+      "sha256": "f79ac0f84b1201c86ca4728d3ef277554cb463b1037cd10a3453ee0ac5ac7a57"
+    }
+  },
+  "writeScope": "Genuine same T11 only minimal author Edit and purpose-preserving original30 checks revisions/fresh new FIRSTcommit/fullread/verify/inspect/checkpoint;other17 frozen;no newID/oldcommitreplay/pub/HTTP/SQL/runtime/flow/permissions/source edits.",
+  "businessAcceptance": "unverified",
+  "wholeAcceptance": "unverified",
+  "denominatorsChanged": false,
+  "nativeTraceId": "trace_8df38ed9-0342-4aef-9e5b-01edc9aa68bb",
+  "nativeRunId": "run_2e712b5e-28fa-4634-92cd-b1ba6f0b30b9",
+  "actualStartedAt": "2026-10-04T05:22:20.611Z",
+  "dispatchScreenshot": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t11-r2-native-dispatch-20261004-01.png",
+    "sha256": "16858b63c0d2b4d2db91fc996fd1acff7e8542217e4dae1fc3e26e83857f6659"
+  },
+  "endedAt": "2026-10-04T05:25:55.734Z",
+  "nativeTerminal": {
+    "name": "agent.run.failed",
+    "source": "core.runtime",
+    "at": "2026-10-04T05:25:55.734Z",
+    "stopReason": "aborted"
+  },
+  "nativeModelRequests": {
+    "started": 6,
+    "completed": 5,
+    "failed": 1,
+    "open": 0
+  },
+  "nativeHostTools": {
+    "attempts": 5,
+    "succeeded": 5,
+    "failed": 0,
+    "open": 0
+  },
+  "rootStop": true,
+  "stopInitiator": "Codex",
+  "requestBudgetResult": "passed",
+  "wallBudgetResult": "passed",
+  "authorWrites": 0,
+  "authorEdits": 2,
+  "nativeSaved": "confirmed_auto_save139_by_independent_intent_projection_readback",
+  "checkpointObserved": false,
+  "stageId": null,
+  "firstCommitObserved": false,
+  "nextStep": "One same-ID correction exhausted;retain T11 closing blocker and continue independentT12",
+  "reviewRef": "t11-r2-edit-save-and-unfinished-closing-review.json",
+  "reviewSHA256": "5673bf7e9477abb32a135f530533d021039c0ea084930f04cd3446ea51700407",
+  "contentResult": "unverified",
+  "nativeLedgerResult": "unverified_missing_current_closing"
+}

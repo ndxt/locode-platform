@@ -2835,47 +2835,87 @@
     {
       "id": "T11",
       "kind": "form-page",
-      "result": "failed",
-      "contentResult": "failed",
+      "result": "unverified",
+      "contentResult": "unverified",
       "runtimeResult": "unverified",
       "requiredPublication": true,
       "freshness": "current",
       "nativeId": "76f952016774f7347f9a25",
-      "revision": "137",
-      "digest": "50bd981be516e454ac131b73e8f935f3a2997db8009eb865725c84893e703070",
+      "revision": "139",
+      "digest": "1f25e0d885d0aaae5100d8358275300fcc120d4136b84bb4335462d68cf63cb3",
       "layerResults": [
         {
-          "id": "T11-native-saved-readback",
+          "id": "T11-independent-author-intent-storage-projection",
           "result": "passed",
           "freshness": "current",
-          "scope": "Author/expected/nativeRead and rawstoredDTO projectiononly",
+          "scope": "Original genuineWrite+freshRead+two literalEdit==currentexpected;bothstoredfields exact;no postEditnativeRead",
           "evidenceRefs": [
-            "t11-native-save-and-edit-loading-gap-review.json"
+            "t11-r2-edit-save-and-unfinished-closing-review.json"
           ]
         },
         {
-          "id": "T11-edit-id-static-defect",
-          "result": "failed",
+          "id": "T11-edited-id-and-quantity-UI",
+          "result": "unverified",
           "freshness": "current",
-          "scope": "initPage/loadDetail state id logic",
+          "scope": "setStatepreload and precisionremoved observed;actualUI/async notverified",
           "evidenceRefs": [
-            "t11-native-save-and-edit-loading-gap-review.json"
+            "t11-r2-edit-save-and-unfinished-closing-review.json"
           ]
         },
         {
-          "id": "T11-native-checks-and-request-budget",
-          "result": "failed",
+          "id": "T11-native-closing-checks",
+          "result": "unverified",
           "freshness": "current",
-          "scope": "20failed/19uniquecheckpointers;32>30 requests;noCheckpoint",
+          "scope": "Original30unchanged;no newverify/checkpoint;historicfailed20entries/19unique retained",
           "evidenceRefs": [
-            "t11-native-save-and-edit-loading-gap-review.json"
+            "t11-r2-edit-save-and-unfinished-closing-review.json"
           ]
         }
       ],
       "evidenceRefs": [
-        "t11-native-save-and-edit-loading-gap-review.json"
+        "t11-r2-edit-save-and-unfinished-closing-review.json"
       ],
-      "identityStatus": "genuine_authored_saved_unpublished"
+      "identityStatus": "genuine_same_ID_Edited_auto_saved_unpublished",
+      "observationHistory": [
+        {
+          "at": "2026-10-04T05:35:01.938Z",
+          "revision": "137",
+          "result": "failed",
+          "contentResult": "failed",
+          "layerResults": [
+            {
+              "id": "T11-native-saved-readback",
+              "result": "passed",
+              "freshness": "current",
+              "scope": "Author/expected/nativeRead and rawstoredDTO projectiononly",
+              "evidenceRefs": [
+                "t11-native-save-and-edit-loading-gap-review.json"
+              ]
+            },
+            {
+              "id": "T11-edit-id-static-defect",
+              "result": "failed",
+              "freshness": "current",
+              "scope": "initPage/loadDetail state id logic",
+              "evidenceRefs": [
+                "t11-native-save-and-edit-loading-gap-review.json"
+              ]
+            },
+            {
+              "id": "T11-native-checks-and-request-budget",
+              "result": "failed",
+              "freshness": "current",
+              "scope": "20failed/19uniquecheckpointers;32>30 requests;noCheckpoint",
+              "evidenceRefs": [
+                "t11-native-save-and-edit-loading-gap-review.json"
+              ]
+            }
+          ],
+          "evidenceRefs": [
+            "t11-native-save-and-edit-loading-gap-review.json"
+          ]
+        }
+      ]
     },
     {
       "id": "T12",
@@ -5391,7 +5431,7 @@
     "T02 same-ID native publication recovered via exact published receipt with zero new DDL; detailed comments/labels/logical enum restored. Original failed receipt, original metadata-loss review and physical probe/counter effects are retained. Full target/R03 remains unverified pending real API/server and downstream adoption evidence.",
     "Source publication is now passed/current for b96a8abc after root third push exited0; the earlier timeout observations remain historical, and this does not promote business or build results."
   ],
-  "updatedAt": "2026-10-04T05:11:53.567Z",
+  "updatedAt": "2026-10-04T05:35:01.938Z",
   "sourceIntegrityObservation": {
     "result": "passed",
     "freshness": "current",
@@ -9403,5 +9443,175 @@
     "scope": "Saved genuine page137 with explicit edit-ID defect;whole/UI notpassed",
     "evidenceRef": "t11-native-save-and-edit-loading-gap-review.json",
     "evidenceSHA256": "bb7e3cad4ebc8cf928c9639b65c22f80039f2d23e45b32fe483ed26c88f3868c"
+  },
+  "t11R2Observation": {
+    "kind": "T11_same_ID_bounded_Edit_save_and_unfinished_native_closing_review",
+    "runId": "local-20261003-143730-6fb2",
+    "batchId": "B05-T11-R2",
+    "observedAt": "2026-10-04T05:35:01.938Z",
+    "targetId": "T11",
+    "nativeId": "76f952016774f7347f9a25",
+    "path": "/workspace/T11_领用申请表单.page.json",
+    "result": "unverified",
+    "contentResult": "unverified",
+    "businessRuntime": "unverified",
+    "wholeAcceptance": "unverified",
+    "denominatorsChanged": false,
+    "source": {
+      "head": "1f6e81fde00a22d855c86ebe6fb833e53afd366b",
+      "runtimeHead": "08b3dffef067a5e0f6640bd5e1085a097232a90e",
+      "sourceDigest": "0378a68d025232630144c8c0dae1fdd8ac881c3aaf05725d7ccdb6fd414066ea",
+      "wrapper": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t11-r2-current-source-version.actual-20261004-01.json",
+        "sha256": "46af06f7ab822c2d6d7f17bea3cb4558cdf8d80a30351804f297f6f5d452bea4"
+      }
+    },
+    "previousEvidence": {
+      "ref": "t11-native-save-and-edit-loading-gap-review.json",
+      "sha256": "bb7e3cad4ebc8cf928c9639b65c22f80039f2d23e45b32fe483ed26c88f3868c",
+      "failuresRetained": true
+    },
+    "nativeLifecycle": {
+      "terminal": {
+        "name": "agent.run.failed",
+        "source": "core.runtime",
+        "at": "2026-10-04T05:25:55.734Z",
+        "stopReason": "aborted"
+      },
+      "ordinary": {
+        "started": 6,
+        "completed": 5,
+        "failed": 1,
+        "open": 0
+      },
+      "hosts": {
+        "attempts": 5,
+        "succeeded": 5,
+        "failed": 0,
+        "open": 0
+      },
+      "durationMs": 215123,
+      "rootStopAt": "2026-10-04T05:25:55.050Z",
+      "stopInitiator": "Codex",
+      "budget": {
+        "requests": "passed",
+        "wall": "passed"
+      },
+      "checkpointObserved": false,
+      "reason": "Repeated unrelated provider-side image 400 UI output and no formal native validation progress;same ordinary model request remained open;early Stop safely after writer/host closed",
+      "providerActualCallCount": null,
+      "providerUsage": null
+    },
+    "authoring": {
+      "firstOriginalWritePreserved": true,
+      "freshFullRead": "call_cceef5876def424486f993b5",
+      "edits": [
+        {
+          "toolCallId": "call_3a7da2a4554b47089d0029d1",
+          "occurrences": 1,
+          "replaceAll": false,
+          "inputAndReceiptRetained": true,
+          "prospectiveCanonicalSHA256": "9841fc61e50e695f0dea59732883b75ab9febb615bd5e365c61edbd975e3b05e"
+        },
+        {
+          "toolCallId": "call_f2b7ad0cf1c84afb8e002c03",
+          "occurrences": 1,
+          "replaceAll": false,
+          "inputAndReceiptRetained": true,
+          "prospectiveCanonicalSHA256": "52c43571ef581e011cb27a92cf2cbc41678ba2f33b16b6398b6f48e0dd979391"
+        }
+      ],
+      "expectedCanonicalSHA256": "52c43571ef581e011cb27a92cf2cbc41678ba2f33b16b6398b6f48e0dd979391",
+      "literalReconstructionEqualsCurrentExpected": true,
+      "backendActualUsedForExpected": false
+    },
+    "saved": {
+      "identities": {
+        "nativeId": "76f952016774f7347f9a25",
+        "fileId": "76f952016774f7347f9a25",
+        "path": "/workspace/T11_领用申请表单.page.json",
+        "nodeRevision": "139",
+        "contentRevision": "139",
+        "workspaceRevision": "139",
+        "projectRevision": "151",
+        "generation": "0",
+        "moduleId": null
+      },
+      "draftDigest": "1f25e0d885d0aaae5100d8358275300fcc120d4136b84bb4335462d68cf63cb3",
+      "GETs": 8,
+      "stableTwoRoundsSevenLayers": true,
+      "pageDefinitionProjectionExact": true,
+      "dataStructureProjectionExact": true,
+      "conversionSource": {
+        "path": "locode-www/vendor/claude-lib/packages/locode-mcp/src/pageDraft.ts",
+        "sha256": "973817c7929ba0e7d8b23beb58f2d1d33c70430f8cdf2383b202f4d8fa4247bd",
+        "method": "Independent existing17–38 projection of authorintent,then actualcompare;noactualmirror"
+      },
+      "publication": "unpublished",
+      "moduleId": null,
+      "moduleScope": "unverified"
+    },
+    "semantic": {
+      "editId": "setState recordId from String(params.id).trim now precedes loadDetail;actual execution/async/route behavior not verified",
+      "quantity": "precision0 removed;positive integer rule retained;UI fractional/string/missing cases not executed",
+      "checks": "Original30 and revisionhistory exactunchanged;20historic failedentries/19unique pointers remain,not new verified results",
+      "other17FrozenProjectionExact": true,
+      "nativeClosing": "unverified",
+      "missingNativeGates": [
+        "post-Edit nativeRead",
+        "validate",
+        "stage",
+        "FIRSTcommit",
+        "verify",
+        "batchCheckpoint"
+      ],
+      "oldSavedValidMatchedFlags": "Retained stale verification metadata doesnot prove postEdit closing",
+      "runtimeCases": "C02 not executed in this segment"
+    },
+    "evidence": {
+      "native": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t11-r2-persistent-native-terminal-20261004-01.json",
+        "sha256": "5f6e425bfdbc654ca26cf801aca7edf18a73daeaacb2613bb4d675d795809710"
+      },
+      "closure": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t11-r2-root-native-provider-drift-abort-idle-closure-20261004-01.json",
+        "sha256": "2f7ab9fb41c507407eba39b19d75fe3665088753e6a406e95d841e8ed1cc5aad"
+      },
+      "metadata": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t11-r2-raw-trace-terminal-observed-20261004-01.jsonl",
+        "sha256": "12595fffc3837dbbb114a6e6ff8d66ca11ed15748d31f48e907c5ea0396ace62",
+        "rows": 193,
+        "bytes": 246561
+      },
+      "storage": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t11-r2-single-page-readback-preparation-20261004-01/execution-20261004-01/proof.json",
+        "sha256": "734878350defcf005565fb76afb283f9e529a27972591ba140b147d70f5ffd44"
+      },
+      "cost": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary49-T11-R2-private-20261004.json",
+        "sha256": "d84d151b230a7b9e363d696951cb1173b516629a86b827caf1f9e4aec05177d7"
+      },
+      "costReview": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T11-R2-cost49-independent-actual-review-20261004-01.json",
+        "sha256": "d7091e71b15c3d26ce1a4f9a4d5b817da64404379df2cca4fda830208de763ed"
+      },
+      "dispatchScreenshot": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t11-r2-native-dispatch-20261004-01.png",
+        "sha256": "16858b63c0d2b4d2db91fc996fd1acff7e8542217e4dae1fc3e26e83857f6659"
+      },
+      "stopScreenshot": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t11-r2-native-provider-drift-abort-20261004-01.png",
+        "sha256": "8b0814be31b9659ec7b44504d6981ca00c9d780446bbe94c3f34b535fd38facf"
+      }
+    },
+    "rootCollectorAttempt": {
+      "initial": "59fc3c assertion rejected beforeHTTP due root mistaken rawMEM pointer",
+      "corrected": "sealedfresh /batchProgress restored in actualGo02;2b9ac8 exit0;only8GET performed",
+      "helperChanged": false
+    },
+    "next": "One bounded same-ID correction exhausted;noT11R3/oldcommitreplay;continue independentT12/T13/T14/T15;remaining nativeclosing/runtime/publication blockers retained",
+    "savedReadback": "passed",
+    "reviewRef": "t11-r2-edit-save-and-unfinished-closing-review.json",
+    "reviewSHA256": "5673bf7e9477abb32a135f530533d021039c0ea084930f04cd3446ea51700407"
   }
 }
