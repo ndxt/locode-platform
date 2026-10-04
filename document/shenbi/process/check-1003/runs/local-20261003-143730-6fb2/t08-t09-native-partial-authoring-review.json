@@ -1,0 +1,279 @@
+{
+  "kind": "genuine_native_partial_approval_API_authoring_and_budget_stop_review",
+  "runId": "local-20261003-143730-6fb2",
+  "batchId": "B04-T08-T09",
+  "interventionId": "I84",
+  "observedAt": "2026-10-04T03:20:27.991Z",
+  "result": "partial_unfinished",
+  "resultScope": "Actual T08 authored/save/verify observations and allocated-only T09; not whole business acceptance",
+  "identity": {
+    "sessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+    "traceId": "trace_ec0db970-4795-4416-9db7-6d416683c247",
+    "nativeRunId": "run_7e823d95-bc8b-4cbd-b6a4-dd827c282fa4",
+    "sourceHead": "4cdc93f436c69bdd374dcca868a9fdec97e20704",
+    "deployedCodeHead": "08b3dffef067a5e0f6640bd5e1085a097232a90e",
+    "sourceDigest": "0378a68d025232630144c8c0dae1fdd8ac881c3aaf05725d7ccdb6fd414066ea"
+  },
+  "nativeTerminal": {
+    "name": "agent.run.failed",
+    "at": "2026-10-04T03:20:13.437Z",
+    "stopReason": "error",
+    "source": "core.runtime",
+    "UIErrorCode": "CLIENT_ABORTED",
+    "rootStop": true,
+    "ordinaryStarted": 37,
+    "ordinaryCompleted": 36,
+    "ordinaryFailed": 1,
+    "hostExecuted": 35,
+    "hostSuccess": 33,
+    "hostFailed": 2,
+    "currentAllOpen": 0,
+    "durationMs": 495324,
+    "compactionCompletions": 1,
+    "batchCheckpointObserved": false
+  },
+  "budget": {
+    "completedLimit": 30,
+    "actualCompleted": 36,
+    "overrun": 6,
+    "requestBudgetResult": "failed",
+    "wallLimitMinutes": 20,
+    "wallBudgetResult": "passed",
+    "monitoringGap": {
+      "lastObservedAt": "2026-10-04T03:13:55.084Z",
+      "nextObservedAt": "2026-10-04T03:20:00.861Z",
+      "cause": "Root context compaction observation gap; stop after hosts/writers closed",
+      "notBackfilled": true
+    }
+  },
+  "targets": {
+    "T08": {
+      "nativeId": "b806da53de4d",
+      "path": "/workspace/T08_领用审批同意.api.json",
+      "allocatedOnce": true,
+      "authored": true,
+      "save": {
+        "stageId": "locode-stage-mut94btn-cf273e59a10b98",
+        "firstCommit": true,
+        "replayed": false,
+        "published": false,
+        "contentRevision": "126",
+        "projectRevision": "138",
+        "generation": "0"
+      },
+      "ledger": {
+        "status": "completed",
+        "reviewed": true,
+        "checks": 22,
+        "checkRevisions": 2,
+        "verification": {
+          "checkedAt": 1791083978207,
+          "checksPassed": true,
+          "details": [],
+          "fingerprint": "9681151cdd65b7b31dcf1f0a8f825428e3e06ff24f8a0444d0e38ee7be22f0de",
+          "identity": {
+            "fileId": "b806da53de4d",
+            "fileType": "api",
+            "moduleId": "TUU-VzJYL-_uUWQzXXau7A"
+          },
+          "readback": "matched",
+          "requirements": {},
+          "saved": true,
+          "valid": true
+        }
+      },
+      "postRevisionFinalInspectObserved": false,
+      "programClosure": "unverified_missing_final_inspect_after_revised_verify_and_checkpoint",
+      "businessRuntime": "unverified",
+      "fileId": "b806da53de4d",
+      "nodeRevision": "126",
+      "contentRevision": "126",
+      "workspaceRevision": "126",
+      "projectRevision": "138",
+      "generation": "0",
+      "moduleId": "TUU-VzJYL-_uUWQzXXau7A",
+      "draftDigest": "e22b4675e111f6054696f67748d9ac7b1135ab4c7b30e92e67588cf7fc326623",
+      "draftDigestSource": "actual platform targetPublication.draftDigest",
+      "fullDTOCanonicalSHA256": "7e349e61d814771b7172224e63346cc19dc0f75772a6ff2f1e39d0fd6e1712c7",
+      "nativeJSONCanonicalSHA256": "281a29f5210637fca3c6f12d06042111043d34b6d7c61533f2f12bf081658360",
+      "publicationStatus": "unpublished",
+      "independentSavedReadbackPassed": true,
+      "independentSevenLayerStabilityPassed": true,
+      "authorExpectedCanonicalSHA256": "0745459faa0ebe0b6c231371d3a66b478189a2f9edfc29781006c35e0adddd3d",
+      "authorExpectedAndStoredGatewayDocumentExact": true,
+      "semanticFindings": [
+        {
+          "id": "S01",
+          "requirement": "R07-02",
+          "result": "passed_static_present_runtime_unverified",
+          "pointers": [
+            "/nodes/1/config/scriptText",
+            "/nodes/3/config/scriptText",
+            "/nodes/6/config/scriptText",
+            "/nodes/7/config/userCode"
+          ],
+          "evidence": "Real session UserInfo userCode resolved and restricted to B; row.applicantId compared to trusted session; pending/no prior decision/id checked; flowCode+flowInstId+applicationId+FlowInstance.flowOptId cross-check; actual same-flow task selected for trusted user; SubmitFlow userCode derived, agree fixed and no client optParams passed. Does not prove real authorization or self test outcome."
+        },
+        {
+          "id": "S02",
+          "requirement": "R07-02",
+          "result": "explicit_node_code_binding_missing_static_concern_runtime_unverified",
+          "pointer": "/nodes/6/config/scriptText",
+          "evidence": "Selects first task matching flowCode/flowInstId/userCode and non-F/E instState; actual nodeInstId comes from trusted task, but no current task.nodeCode comparison against intended approval node/actual node definition/version is implemented. No claim of actual wrong-node advancement. DAO all uses N node/N flow, so this source does not prove completed-task leakage.",
+          "sourceRefs": [
+            {
+              "path": "D:/projects/centit/locode-platform/locode-platform-core/src/main/java/net/locode/platform/workflow/dao/UserTaskListDao.java",
+              "lines": "163-191,413-432"
+            }
+          ]
+        },
+        {
+          "id": "S03",
+          "requirement": "R07-03",
+          "result": "failed_static_terminal_consistency_enforcement_coverage_runtime_unverified",
+          "pointers": [
+            "/nodes/8/config/scriptText",
+            "/nodes/8/config/description",
+            "/nodes/9/config/runSql",
+            "/nodes/12/config/scriptText"
+          ],
+          "evidence": "node_submit_check accepts nonnull next-node dataset and returns flowEnded=arr.length===0, but downstream update never checks flowEnded. No post-submit actual Flow C, Node C/agree/B or once-only handling-receipt query/verification exists; node_shape checks only business approved/agree. Thus returned success is not source-enforced double-terminal consistency. Empty Java List itself is legitimate success, not an error. No actual HTTP or flow failure observed."
+        },
+        {
+          "id": "S04",
+          "requirement": "R07-03/R07-04",
+          "result": "cross_resource_ordering_concern_not_proven_atomic_runtime_unverified",
+          "pointers": [
+            "/edges/8",
+            "/nodes/9/config/runSql",
+            "/nodes/10/config/scriptText",
+            "/nodes/10/config/description",
+            "/meta/transactionErrorPolicy"
+          ],
+          "evidence": "Workflow submission precedes business conditional UPDATE; zero/failed later UPDATE causes error only after workflow may have advanced. rollbackOnError and affectedRows==1 do not prove rollback of workflow storage. Model description acknowledges independent workflow rollback concern, so no cross-resource pass and no asserted actual inconsistency. UPDATE conditions ID/pending/decision-null, without preserving prior flow binding in same condition, leave additional concurrent-binding stability unknown."
+        },
+        {
+          "id": "S05",
+          "requirement": "R08-01/R08-03",
+          "result": "static_schema_guard_correspondence_gap_runtime_unverified",
+          "pointers": [
+            "/nodes/1/config/scriptText",
+            "/extProps/requestBody/schema/properties/id",
+            "/extProps/requestBody/schema/properties/approvalOpinion",
+            "/extProps/requestBody/schema/additionalProperties"
+          ],
+          "evidence": "Schema id is string/description positive decimal, but guard uses String(body.id) and digits regex (accepts zero text and number-to-string at this local code path). Opinion coerced to string with a 500 UTF16-unit limit absent from canonical schema. additionalProperties=false declared while unknown keys outside 17 rejected names are not rejected by this script. Full HTTP/schema enforcement was not executed; these are source-local discrepancies, not reported HTTP case failures."
+        },
+        {
+          "id": "S06",
+          "requirement": "R08-01",
+          "result": "failed_static_applicable_error_response_metadata_missing_runtime_unverified",
+          "pointer": "/extProps/responses",
+          "evidence": "Only 200 success object documented; no explicit applicable failure response schema is present. Description says platform error packaging not verified. Typed11-field approved/agree fake/example and dates are present, but actual fake/HTTP/OpenAPI/MCP consumption untested."
+        },
+        {
+          "id": "S07",
+          "requirement": "R02/R10",
+          "result": "unverified_fresh_ontology_and_dependency_adoption",
+          "evidence": "Current batch has only Skill/api reference resource reads and postcommit T08 file_read; no actual T01/T06/T07/T10/DB definition full-read call observed. R-number descriptions and frozen prompt tuples do not establish model-read actual ontology element IDs/version/adoption reasons. Prior reviews retained as historical sources, not fresh adopted proof."
+        }
+      ],
+      "programGaps": {
+        "sharedFreshLocodeSkillCallObserved": false,
+        "locodeApiSkillCallObserved": true,
+        "freshOntologyAndT06T07T10DBFullReadsObserved": false,
+        "workspaceReadOnlyFailedENOENT10Lines": true,
+        "successfulWriteMayEstablishHostOwnIntentReadBoundaryButPromptFullReadNotObserved": true,
+        "firstAndSecondArtifactValidationDescriptionTooLongFailuresRetained": true,
+        "thirdValidateAndStaticPassed": true,
+        "secondFailedValidationContinuedInsteadOfPromptCheckpoint": true,
+        "postRevisionFinalInspectMissing": true,
+        "batchCheckpointMissing": true
+      },
+      "failureHistory": {
+        "firstWriteMalformedJSONNotSaved": true,
+        "descriptionTooLongTwoFailedValidationsThenThirdPassed": true,
+        "secondSameFailureContinuedAgainstPrompt": true,
+        "firstVerifyFailedTwoPredicatesThenTwoSamePurposeRevisionsPreserved": true
+      }
+    },
+    "T09": {
+      "nativeId": "057a729cede9",
+      "path": "/workspace/T09_领用审批驳回.api.json",
+      "allocatedOnce": true,
+      "authored": false,
+      "ledger": {
+        "status": "in_progress",
+        "checks": 23,
+        "expectedDefined": false
+      },
+      "save": "not_started",
+      "businessRuntime": "unverified"
+    }
+  },
+  "businessAcceptance": "unverified",
+  "wholeAcceptance": "unverified",
+  "denominators": {
+    "targets": 15,
+    "requirements": 12,
+    "subchecks": 41,
+    "nativeCases": 20,
+    "APIs": 7,
+    "pages": 4,
+    "fields": 11,
+    "instances": 2,
+    "ledgerItems": 18
+  },
+  "nativeCasesPassed": 0,
+  "references": {
+    "persistentCapture": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t08-t09-persistent-native-terminal-20261004-01.json",
+      "sha256": "a5e90c203c0ab173cb35e70e29fd5c499d715bac12f50f84fd5285c3f23ea3b1"
+    },
+    "metadata": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t08-t09-raw-trace-terminal-observed-20261004-01.jsonl",
+      "sha256": "a7fee76c49e2cbcb345043d62b5528b56a92e259de41a56cdd8bb9b775f9e528"
+    },
+    "rootClosure": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t08-t09-root-budget-stop-idle-closure-20261004-01.json",
+      "sha256": "cc98ecfd01f095ddedc0fe5214efc186cc56cb13f945655b195b20530c4560b8"
+    },
+    "screenshot": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/b04-t08-t09-budget-stop-20261004-01.png",
+      "sha256": "47ce4e66e16c53ae6700dbe26d40ce20bde4dad389248b25c48c4495028f22be"
+    },
+    "cost": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary44-T08-T09-private-20261004.json",
+      "sha256": "a9354da7506bdb77d4f805e8ca4de3ab4fdc5d4a2a29df5f610e8372bdd13345"
+    },
+    "costProof": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T08-T09-private-cost44-proof-20261004.json",
+      "sha256": "999b3412292759d7fe0b1ea5e5886b4bde2ac347e20606fbad54ab7e63a91b59"
+    },
+    "costIndependentReview": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T08-T09-cost44-independent-actual-review-20261004-01.json",
+      "sha256": "2fecdd25bacee10bb1cdbed612b13fe22020ad62f46b1ebf3a7b57a61be1fa2c"
+    },
+    "fullReadback": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t08-full-native-get-preparation-20261004-01/execution-20261004-01/proof.json",
+      "sha256": "f2a1a5bb34f1a159ac99c81bf84f2b4d7a1f120384d6eb1ea72c9b57563d613b",
+      "actualExecChunk": "8198b3",
+      "exitCode": 0,
+      "GETs": 8
+    },
+    "nativeSemanticReview": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/b04-t08-t09-native-source-intent-ledger-semantic-independent-review-20261004-01.json",
+      "sha256": "940813806a16f9f93c970ac7fae26f645f7f5f7d3767faabaa732478b56ede70",
+      "rootFullReadExecChunk": "558bfb"
+    }
+  },
+  "nextAction": "Independent actual T08 source/fullDTO review then commit/push segment; bounded genuine original T09 authoring and only T08 read-only inspect; no stage replay/ID allocation/publish/runtime",
+  "ledger": {
+    "itemCount": 18,
+    "other16ExpectedChecksHistoryPreserved": true,
+    "T08CheckPurposesPreserved": true,
+    "T08HistoryCount": 2,
+    "T09AllocatedNoSource": true
+  },
+  "wholePromptCompliance": "failed_budget_and_disclosed_validation_retry_skill_source_read_finalinspect_checkpoint_gaps"
+}

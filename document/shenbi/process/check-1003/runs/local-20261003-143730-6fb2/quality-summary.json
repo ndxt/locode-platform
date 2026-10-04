@@ -6,7 +6,7 @@
   "environmentId": "local-mysql-check1003-6fb2",
   "createdAt": "2026-10-03T06:38:58.2260027+00:00",
   "timezone": "Asia/Shanghai",
-  "phase": "B02-T10-R4 same-ID draft saved; old-path verification failed; generic filename/title repair and independent targets remain",
+  "phase": "B04 T08 saved/readback stable with source gaps; T09 allocated-only; bounded original T08 correction next",
   "frozen": true,
   "localResult": "unverified",
   "freshness": "current",
@@ -5317,7 +5317,7 @@
     "T02 same-ID native publication recovered via exact published receipt with zero new DDL; detailed comments/labels/logical enum restored. Original failed receipt, original metadata-loss review and physical probe/counter effects are retained. Full target/R03 remains unverified pending real API/server and downstream adoption evidence.",
     "Source publication is now passed/current for b96a8abc after root third push exited0; the earlier timeout observations remain historical, and this does not promote business or build results."
   ],
-  "updatedAt": "2026-10-04T03:03:10.669Z",
+  "updatedAt": "2026-10-04T03:33:59.359Z",
   "sourceIntegrityObservation": {
     "result": "passed",
     "freshness": "current",
@@ -9011,6 +9011,11 @@
       "recordedAt": "2026-10-04T00:38:40.897Z",
       "phase": "T07-R2-committed-native-intent-source-order-repaired-business-unverified",
       "evidenceRef": "t10-r4-native-checkpoint-draft-and-path-review.json"
+    },
+    {
+      "at": "2026-10-04T03:33:59.359Z",
+      "phase": "B02-T10-R4 same-ID draft saved; old-path verification failed; generic filename/title repair and independent targets remain",
+      "localResult": "unverified"
     }
   ],
   "t10NativeTerminalObservation": {
@@ -9263,6 +9268,17 @@
     },
     "sourceRef": "t06-t07-native-program-closing-review.json",
     "wholePromptCompliance": "unverified_with_disclosed_initial_inspect_and_serial_order_gaps",
+    "wholeAcceptance": "unverified"
+  },
+  "t08T09PartialObservation": {
+    "result": "partial_unfinished",
+    "evidenceRef": "t08-t09-native-partial-authoring-review.json",
+    "reportSHA256": "8cb0ec4fb706e108889006464e29fafb23def672dc76a0974aa13c7ae570e395",
+    "T08SavedReadback": "passed",
+    "T08Semantic": "failed_static_coverage_runtime_unverified",
+    "T09": "allocated_only_no_Write",
+    "budget": "failed36of30",
+    "businessAcceptance": "unverified",
     "wholeAcceptance": "unverified"
   }
 }

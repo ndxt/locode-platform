@@ -1,3 +1,15 @@
+# 当前接续：T08真实保存，语义缺口待单目标修正；T09已分配未写
+
+2026-10-04：B04原trace真实failed/error，Root UI Stop CLIENT_ABORTED；36完成超过30预算6次（观察跨root压缩中断），35工具/33成功/2失败/1压缩、495324ms，当前全部在途关闭，真实checkpoint不存在。原失败及预算违规保留。
+
+T08 b806da53de4d原路径FIRSTcommit mut94btn一次/replayedfalse，真实8GET两轮7层stable：126/workspace126/project138/gen0、未发布，draftDigest e22b4675e111f6054696f67748d9ac7b1135ab4c7b30e92e67588cf7fc326623；完整作者expected与后台schemaProps.gatewayEditorDocument exact，22目的/2修订history保留，但修订后finalinspect缺。静态审查终态/节点绑定、流程先推进后SQL、输入/schema/错误响应和fresh本体采用缺口；不声称实际运行失败或跨资源原子。T09 057a729cede9真实只分配一次，23checks登记，无Write/expected；后续必须沿此ID。其他16冻结expected/checks/history exact，全15/12/41/20/7/4/11/2与通过分母不改。
+
+成本44 a935已独立复核并逐值追加旧43：累计708started/682completed/24failed/2历史open，宿主670attempts/669executed/636success/33failed/1历史open；input25207581/output336186/cache65049856，压缩46 usage未知、fullRunUsage未知，84=76Codex+8human。记录 t08-t09-native-partial-authoring-review.json。
+
+先提交并一次普通push，失败继续；随后仅原T08一次有界真实作者语义/程序修正（准备02 e1c09），最多30/20，20开始收束、25停止扩展，配只读副观察；保原22目的及2history，不重放mut94btn/不新ID/不publish/不运行办理。不支持的必要合同保阻碍转独立页面，不无限重复。T09、四页面、T14绑定/发布、映射与真实20案例仍未验。
+
+---
+
 # 当前接续：双接口程序闭环完成，继续生成 T08 / T09
 
 2026-10-04：原SID内 T06 94b84e417d5f 与 T07 50c657d3c412 经真实 validate/static/diff/newstage FIRSTcommit/fullRead/verify/各finalinspect/checkpoint；两者 current124/workspace124/project136/gen0 未发布。45原目的、15修订及全部18冻结意图保留。一次stage mut83eec复合提交两API，初始inspect未执行、首次 LOCODE_SKILL_REQUIRED后恢复，保留提示顺序缺项；227字checkpoint本批没有显式200上限。T06后端description/9positions/schemaProps表示变化，完整作者源/所有执行参数及连线保持，不称完整backend graph无差异或业务通过。报告 t06-t07-native-program-closing-review.json。

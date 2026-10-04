@@ -1,0 +1,93 @@
+{
+  "kind": "genuine_native_bounded_business_authoring_batch",
+  "batchId": "B04-T08-T09",
+  "runId": "local-20261003-143730-6fb2",
+  "sessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+  "interventionId": "I84",
+  "registeredAt": "2026-10-04T03:10:58.740Z",
+  "status": "genuine_native_failed_budget_stop_partial_T08_T09_unwritten",
+  "targetIds": [
+    "T08",
+    "T09"
+  ],
+  "promptRef": "batch-04-t08-t09.prompt.md",
+  "promptSHA256": "b98f0404eef7623b8f80d5b20c0ca7f1184c58f55fd0ac1fa29502fe5246775b",
+  "sourceHead": "4cdc93f436c69bdd374dcca868a9fdec97e20704",
+  "testedRuntimeSourceHead": "08b3dffef067a5e0f6640bd5e1085a097232a90e",
+  "sourceDigest": "0378a68d025232630144c8c0dae1fdd8ac881c3aaf05725d7ccdb6fd414066ea",
+  "budget": {
+    "maxCompletedOrdinary": 30,
+    "maxWallMinutes": 20,
+    "earlyCompleted": 25,
+    "earlyWallMinutes": 15
+  },
+  "preDispatchProofs": {
+    "flow": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/b04-dependency-current-flow-readback-20261004-01/proof.json",
+      "sha256": "9a77850fcb37e36fccabb77eb1a50dd4a685d7dd26e024cf41ab580c69a22e3a"
+    },
+    "flowBodyMatch": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/b04-current-full-T10-body-match.actual-20261004-01.json",
+      "sha256": "6cc32d2a9044b7778a7369c062c7b36167122bb436bbf6eef1ec5749960c041a"
+    },
+    "currentAPIs": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t06-t07-predispatch-full-native-get-preparation-20261004-01/execution-20261004-02/proof.json",
+      "sha256": "7febb4b9883ad5810d74d23fb56198920d8d302ee89ba93acb76f4bfd94f65e1"
+    },
+    "priorNativeClosure": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t06-t07-closing-root-true-checkpoint-idle-closure-20261004-01.json",
+      "sha256": "7ae2bc0d18495c6b30e3f351e6531a7d56e876ad18b122866b609825a8dcc852"
+    },
+    "freshLedger": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/b04-predispatch-fresh-original-ledger.actual-20261004-01.json",
+      "sha256": "1d7f7329dc5c2b129f789263e91723dfdfc6effb5b905b6d597c3c4e4f4caf18"
+    },
+    "sourceWrapper": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/b04-current-source-version.actual-20261004-01.json",
+      "sha256": "5b6018713da94a8537362c9f68e016bdcb19f78925bba18b307d1546a7bd4b7f"
+    }
+  },
+  "nativeTraceId": "trace_ec0db970-4795-4416-9db7-6d416683c247",
+  "nativeRunId": "run_7e823d95-bc8b-4cbd-b6a4-dd827c282fa4",
+  "actualStartedAt": "2026-10-04T03:11:58.113Z",
+  "endedAt": "2026-10-04T03:20:13.437Z",
+  "writeScope": "True ShenBi only T08/T09 authored native API JSON, frozen business checks, fresh stage/FIRSTcommit/readback/verify/finalinspect/checkpoint; no other target author edits, no publish/fake/business SQL/runtime/instance/decision/permissions",
+  "businessAcceptance": "unverified",
+  "wholeAcceptance": "unverified",
+  "denominatorsChanged": false,
+  "preparationFailureHistory": [
+    {
+      "execChunk": "33cbd9",
+      "HTTP": 0,
+      "reason": "Private read helper newline syntax; corrected solely string construction v02"
+    },
+    {
+      "scope": "CUA pure import",
+      "HTTP": 0,
+      "reason": "Private module CLI references process unavailable in CUA; used direct same canonical JSON comparison instead"
+    }
+  ],
+  "dispatchScreenshot": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/b04-t08-t09-native-dispatch-20261004-01.png",
+    "sha256": "c210d31cd4c7450555e42aa6e8e6d59cd41528901a7cea4ac86da065902f525a"
+  },
+  "stopReason": "error",
+  "uiErrorCode": "CLIENT_ABORTED",
+  "ordinaryStarted": 37,
+  "ordinaryCompleted": 36,
+  "ordinaryFailed": 1,
+  "hostExecutions": 35,
+  "hostFailed": 2,
+  "compactionCompletions": 1,
+  "durationMs": 495324,
+  "observerStopRequested": true,
+  "requestBudgetResult": "failed",
+  "wallBudgetResult": "passed",
+  "nativeBatchCheckpointObserved": false,
+  "evidenceRef": "t08-t09-native-partial-authoring-review.json",
+  "allocatedNativeIds": {
+    "T08": "b806da53de4d",
+    "T09": "057a729cede9"
+  },
+  "costSummarySHA256": "a9354da7506bdb77d4f805e8ca4de3ab4fdc5d4a2a29df5f610e8372bdd13345"
+}
