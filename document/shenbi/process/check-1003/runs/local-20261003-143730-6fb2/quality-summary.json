@@ -2928,8 +2928,21 @@
       "nativeId": null,
       "revision": null,
       "digest": null,
-      "layerResults": [],
-      "evidenceRefs": []
+      "layerResults": [
+        {
+          "id": "T12-native-first-attempt",
+          "result": "unverified",
+          "scope": "4actualreadonlyhost/noauthor/noSave/noCheckpoint/errorROOTStop;recent3resourcespreserved",
+          "freshness": "current",
+          "evidenceRefs": [
+            "t12-first-attempt-provider-drift-and-readonly-progress-review.json"
+          ]
+        }
+      ],
+      "evidenceRefs": [
+        "t12-first-attempt-provider-drift-and-readonly-progress-review.json"
+      ],
+      "identityStatus": "unallocated_not_authored"
     },
     {
       "id": "T13",
@@ -5431,7 +5444,7 @@
     "T02 same-ID native publication recovered via exact published receipt with zero new DDL; detailed comments/labels/logical enum restored. Original failed receipt, original metadata-loss review and physical probe/counter effects are retained. Full target/R03 remains unverified pending real API/server and downstream adoption evidence.",
     "Source publication is now passed/current for b96a8abc after root third push exited0; the earlier timeout observations remain historical, and this does not promote business or build results."
   ],
-  "updatedAt": "2026-10-04T05:35:01.938Z",
+  "updatedAt": "2026-10-04T05:50:01.354Z",
   "sourceIntegrityObservation": {
     "result": "passed",
     "freshness": "current",
@@ -9613,5 +9626,24 @@
     "savedReadback": "passed",
     "reviewRef": "t11-r2-edit-save-and-unfinished-closing-review.json",
     "reviewSHA256": "5673bf7e9477abb32a135f530533d021039c0ea084930f04cd3446ea51700407"
+  },
+  "t12FirstAttemptObservation": {
+    "batchId": "B05-T12",
+    "targetId": "T12",
+    "result": "unverified",
+    "authorWrites": 0,
+    "nativeId": null,
+    "nativeTerminal": {
+      "name": "agent.run.failed",
+      "source": "core.runtime",
+      "at": "2026-10-04T05:43:12.074Z",
+      "stopReason": "error"
+    },
+    "formalReadOnlyProgress": 4,
+    "other18Frozen": true,
+    "wholeAcceptance": "unverified",
+    "reviewRef": "t12-first-attempt-provider-drift-and-readonly-progress-review.json",
+    "reviewSHA256": "4d388d22c5634d26a6354cd12ea0c70424834d512d2e809f9ce1111fc28c254b",
+    "next": "Once bounded originalT12 adjusted continuation:singletool shortarguments + safe requesttoolsnames/SSEblockcount developer observation;no identicalreplay/newsession/modelchange/businesshandauthor. Stillfailed→retainblocker continueT13/T14/T15."
   }
 }
