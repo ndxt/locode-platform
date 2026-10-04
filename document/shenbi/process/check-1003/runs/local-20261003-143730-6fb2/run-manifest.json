@@ -6764,6 +6764,20 @@
       "initiator": "Codex",
       "type": "current_published_artifact_and_required_contract_readonly_successor",
       "scope": "Necessary current publication/canonical/contracts readonly recovery after real revision change; counts and failures sealed per proof; zero business/model/new-instance calls. Original login/captcha requires human recovery."
+    },
+    {
+      "id": "I130",
+      "at": "2026-10-04T16:33:09.947Z",
+      "initiator": "Codex",
+      "type": "original-A-auth-and-T03-first-negative-bounded-stop",
+      "scope": "Original12GET+actual20HTTP; one sameA authPOST, one zero businessPOST code800 then stop; independent scoped rows/flows0, pub146/145stable, remaining15not dispatched; no testcase/pass promotion."
+    },
+    {
+      "id": "I131",
+      "at": "2026-10-04T16:40:04.217Z",
+      "initiator": "Codex",
+      "type": "isolated-owning-serializer-source-delivery",
+      "scope": "Two owning source/test files committed e0729a967 to originalorigin codex/shenbi-tool-history;71targeted tests/core checks; original checkout/runtime/UI unaffected, no new Trace."
     }
   ],
   "scopeEvents": [
@@ -7224,9 +7238,9 @@
     },
     "currentManifestInterventionsAfterSnapshotScope": "cost57 frozenI108 exact; outside instructions not included; historical gaps retained",
     "currentInterventionsAfterCostSnapshot": {
-      "through": "I129",
-      "total": 129,
-      "codex": 113,
+      "through": "I131",
+      "total": 131,
+      "codex": 115,
       "human": 16,
       "frozenCostThrough": "I108",
       "notBackfilledIntoFrozenCost": true
@@ -18021,7 +18035,7 @@
       "sha256": "59202251f3deb48306625a2dde4c1f2b4c1ec3e4cf853b27e8ce7e309253da95"
     }
   },
-  "updatedAt": "2026-10-04T16:12:31.036Z",
+  "updatedAt": "2026-10-04T16:40:04.217Z",
   "a01T06MinimumApiRolePreparationObservation": {
     "path": "a01-t06-b-d-minimal-api-role-preparation-review.json",
     "sha256": "59202251f3deb48306625a2dde4c1f2b4c1ec3e4cf853b27e8ce7e309253da95",
@@ -18567,5 +18581,25 @@
       "sha256": "1adf97b0e46520fb891fc17fb18b707e260a8cac78491460cdee6d8a28acd979"
     },
     "actualReadonlyGET": 30
+  },
+  "p12OriginalANegativeStopObservation": {
+    "status": "author-guard-text-and-independent-zero-scope-delta-observed-code800-error-contract-not-passed",
+    "report": {
+      "path": "D:/projects/centit/locode-platform/document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/p12-original-A-negative-stop-review.json",
+      "sha256": "b39877395b6444b24a4eca164811fb7078f2f4f77b684ce2678e8c11a5dca8ab"
+    },
+    "interventionId": "I130",
+    "wholeAcceptance": "unverified",
+    "newTrace": false
+  },
+  "p13IsolatedSerializerSourceDeliveryObservation": {
+    "status": "source-committed-pushed-isolated-not-loaded-original-runtime",
+    "report": {
+      "path": "D:/projects/centit/locode-platform/document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/p13-serializer-source-delivery-review.json",
+      "sha256": "49abcf1706d75ccf9f16c07c0fd67ab944cf18125e0ff87ef9dbde297840180a"
+    },
+    "interventionId": "I131",
+    "wholeAcceptance": "unverified",
+    "newTrace": false
   }
 }
