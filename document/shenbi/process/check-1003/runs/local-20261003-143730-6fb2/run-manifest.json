@@ -933,7 +933,8 @@
         "t03-current-input-guard-frontier-review.json",
         "t03-r9-affected-guard-and-source-ledger-review.json",
         "batch-02-t03-r9.json",
-        "t03-r10-native-checkpoint-and-ledger-review.json"
+        "t03-r10-native-checkpoint-and-ledger-review.json",
+        "c01-first-three-native-readonly-contract-review.json"
       ],
       "candidateNativeId": "db031ed8887b4fbe08b7d6b6d2611739",
       "candidateFileId": "db031ed8887b4fbe08b7d6b6d2611739",
@@ -954,7 +955,9 @@
       "dateDeclarationEvidenceRef": "t03-r6-date-contract-review.json",
       "independentGuardCanonicalFrontierResult": "passed",
       "independentGuardCanonicalFrontierEvidenceRef": "t03-r9-affected-guard-and-source-ledger-review.json",
-      "businessRuntimeResult": "unverified"
+      "businessRuntimeResult": "unverified",
+      "nativeDraftDigest": "2d525ce894b9da078f109749f2a3de2e639ec9347bc16bebe032fdb89df6f584",
+      "nativeFullDTOCanonicalSHA256": "9e719616e641e9d337a9048097e08bc9fa5e63e88d81203e92b66af63036f2de"
     },
     {
       "targetId": "T04",
@@ -977,7 +980,8 @@
         "native-stage-and-ledger-readonly-registration.json",
         "b03-t04-r5-independent-review.json",
         "b03-t04-r6-unclosed-source-review.json",
-        "b03-t04-r7-independent-review.json"
+        "b03-t04-r7-independent-review.json",
+        "c01-first-three-native-readonly-contract-review.json"
       ],
       "candidateNativeId": "42ea534dc7d8c9fd44225a1817e0dd47",
       "candidateFileId": "42ea534dc7d8c9fd44225a1817e0dd47",
@@ -1088,7 +1092,9 @@
       "independentCurrentQueryTranslationScope": "Historical4inputs/8translations preserved; current source correspondence passed, changed runtime build inheritance unverified",
       "independentExecutionSourceCorrespondenceResult": "passed",
       "strictWholeGraphInheritanceResult": "failed",
-      "currentUiLayoutResult": "unverified"
+      "currentUiLayoutResult": "unverified",
+      "nativeDraftDigest": "8a3f8880c7c3d771f0ad49aaac0ebb427b1a2ba00eb8477d4c4c527839e6b7e7",
+      "nativeFullDTOCanonicalSHA256": "f79ab42fbc923ced31cfbcbed5861f105826e53f484cd8e3e74aafbb0781750d"
     },
     {
       "targetId": "T05",
@@ -1107,7 +1113,8 @@
         "batch-03-t04-t05-r2.json",
         "batch-03-t04-t05-r2-api-readback-1791032478588-6f5c7682.json",
         "b03-t04-r3-independent-native-review.json",
-        "native-stage-and-ledger-readonly-registration.json"
+        "native-stage-and-ledger-readonly-registration.json",
+        "c01-first-three-native-readonly-contract-review.json"
       ],
       "candidateNativeId": "1a8ad73070a8256a1e2db285ac8c7737",
       "candidateFileId": "1a8ad73070a8256a1e2db285ac8c7737",
@@ -1132,7 +1139,9 @@
       "nativeReadbackResult": "passed",
       "nativeLedgerResult": "passed",
       "independentSavedReviewRef": "b03-r2-independent-native-review.json",
-      "independentMetadataContractResult": "passed"
+      "independentMetadataContractResult": "passed",
+      "nativeDraftDigest": "c61cce6065fc723fd9b534015ca9fb28482ea0a9f755b819ef89d1d5c5d84c8e",
+      "nativeFullDTOCanonicalSHA256": "bad5e66af23fad1b9bb9e8c43dafe3a83d70064be2952ff4ca29c806c1e6bf22"
     },
     {
       "targetId": "T06",
@@ -1825,22 +1834,127 @@
       "id": "C-T03",
       "targetId": "T03",
       "result": "unverified",
-      "layerResults": [],
-      "evidenceRefs": []
+      "layerResults": [
+        {
+          "id": "C01-RO1-canonical-current-full-DTO",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "c01-first-three-native-readonly-contract-review.json"
+          ],
+          "revision": "95",
+          "nativeFullDTOCanonicalSHA256": "9e719616e641e9d337a9048097e08bc9fa5e63e88d81203e92b66af63036f2de",
+          "scope": "same native ID/module/double-read, not business semantics"
+        },
+        {
+          "id": "C01-RO1-static-current-draft",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "c01-first-three-native-readonly-contract-review.json"
+          ],
+          "errorCount": 0,
+          "warningCount": 0
+        },
+        {
+          "id": "C01-RO1-contract-description-diagnostic",
+          "result": "failed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "c01-first-three-native-readonly-contract-review.json"
+          ],
+          "findingCount": 1,
+          "severityDeclared": false,
+          "scope": "diagnostic only, full contract/runtime unverified"
+        }
+      ],
+      "evidenceRefs": [
+        "c01-first-three-native-readonly-contract-review.json"
+      ]
     },
     {
       "id": "C-T04",
       "targetId": "T04",
       "result": "unverified",
-      "layerResults": [],
-      "evidenceRefs": []
+      "layerResults": [
+        {
+          "id": "C01-RO1-canonical-current-full-DTO",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "c01-first-three-native-readonly-contract-review.json"
+          ],
+          "revision": "93",
+          "nativeFullDTOCanonicalSHA256": "f79ab42fbc923ced31cfbcbed5861f105826e53f484cd8e3e74aafbb0781750d",
+          "scope": "same native ID/module/double-read, not business semantics"
+        },
+        {
+          "id": "C01-RO1-static-current-draft",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "c01-first-three-native-readonly-contract-review.json"
+          ],
+          "errorCount": 0,
+          "warningCount": 0
+        },
+        {
+          "id": "C01-RO1-contract-description-diagnostic",
+          "result": "failed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "c01-first-three-native-readonly-contract-review.json"
+          ],
+          "findingCount": 1,
+          "severityDeclared": false,
+          "scope": "diagnostic only, full contract/runtime unverified"
+        }
+      ],
+      "evidenceRefs": [
+        "c01-first-three-native-readonly-contract-review.json"
+      ]
     },
     {
       "id": "C-T05",
       "targetId": "T05",
       "result": "unverified",
-      "layerResults": [],
-      "evidenceRefs": []
+      "layerResults": [
+        {
+          "id": "C01-RO1-canonical-current-full-DTO",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "c01-first-three-native-readonly-contract-review.json"
+          ],
+          "revision": "78",
+          "nativeFullDTOCanonicalSHA256": "bad5e66af23fad1b9bb9e8c43dafe3a83d70064be2952ff4ca29c806c1e6bf22",
+          "scope": "same native ID/module/double-read, not business semantics"
+        },
+        {
+          "id": "C01-RO1-static-current-draft",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "c01-first-three-native-readonly-contract-review.json"
+          ],
+          "errorCount": 0,
+          "warningCount": 0
+        },
+        {
+          "id": "C01-RO1-contract-description-diagnostic",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "c01-first-three-native-readonly-contract-review.json"
+          ],
+          "findingCount": 0,
+          "severityDeclared": false,
+          "scope": "diagnostic only, full contract/runtime unverified"
+        }
+      ],
+      "evidenceRefs": [
+        "c01-first-three-native-readonly-contract-review.json"
+      ]
     },
     {
       "id": "C-T06",
@@ -3778,6 +3892,49 @@
       "nextStep": "Plan11 no-change earlyStop preserved;do not identicalSkill-only repeat.Continue independent T14/T15 and availableC01;not newmodel/session/config orhandbusinessauthor.",
       "reviewRef": "t13-skill-loop-no-author-early-stop-review.json",
       "reviewSHA256": "57cf2b5a2084b58c1d60286272bae6e58103d9f702cbe73dd8a93d33ecfd727b"
+    },
+    {
+      "kind": "independent_GET_only_current_draft_and_static_API_layers",
+      "batchId": "C01-T03-T04-T05-RO1",
+      "runId": "local-20261003-143730-6fb2",
+      "interventionId": "I93",
+      "registeredAt": "2026-10-04T06:43:03.182Z",
+      "status": "closed_readonly_layers_observed_whole_unverified",
+      "targetIds": [
+        "T03",
+        "T04",
+        "T05"
+      ],
+      "targetNativeIds": {
+        "T03": "db031ed8887b4fbe08b7d6b6d2611739",
+        "T04": "42ea534dc7d8c9fd44225a1817e0dd47",
+        "T05": "1a8ad73070a8256a1e2db285ac8c7737"
+      },
+      "sourceHead": "87eb9605079d1e4df1bf6b6f25536e390b674331",
+      "testedRuntimeSourceHead": "08b3dffef067a5e0f6640bd5e1085a097232a90e",
+      "sourceProof": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/c01-three-api-draft-current-source-version.actual-20261004-01.json",
+        "sha256": "c845f83dff340bfee81d328e6b8fc5d7c2fa281a0f894784b9a6ecb358653ba8"
+      },
+      "nativeIdleProof": {
+        "ref": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/c01-three-api-root-fresh-native-idle-20261004-02.json",
+        "sha256": "37afb2a10d5fbda31e12117eafd8b515a7af5fe9c4851d1f0a88d6c1a825ba40"
+      },
+      "operationBoundary": "Only bounded metadataGET/draftconverter/static/ApiDoc/OpenAPI/MCP role observations,no fake/pub/business runtime/SQL/permissions/flowwrites/nativeagent",
+      "maxSelectedApis": 3,
+      "fullApiDenominator": 7,
+      "businessAcceptance": "unverified",
+      "wholeAcceptance": "unverified",
+      "denominatorsChanged": false,
+      "completedAt": "2026-10-04T06:47:55.682Z",
+      "evidenceRef": "c01-first-three-native-readonly-contract-review.json",
+      "evidenceSha256": "db757689b68adc032b99e87a50a7b6fbbdaa00881d07e46afd4b666f60b04d99",
+      "httpGetCount": 90,
+      "firstFailedAttemptPartialGetCount": null,
+      "authenticationPreparation": {
+        "GET": 17,
+        "POST": 3
+      }
     }
   ],
   "interventions": [
@@ -4581,6 +4738,19 @@
       "promptRef": "batch-05-t13.prompt.md",
       "promptSHA256": "e201e5a5474200cd73454dce964300b725b7924628ff881a24607648f870df21",
       "scope": "Only genuine T13 first detail page,currentallocator once andauthorintent/fullnativeclosing;other17frozen,no T12R3/T09/T08 correction;no pub/runtime/HTTP/SQL/instances/permissions/sourcechange."
+    },
+    {
+      "id": "I93",
+      "at": "2026-10-04T06:43:03.182Z",
+      "initiator": "Codex",
+      "type": "independent_first_three_API_GET_static_contract_observation",
+      "batchId": "C01-T03-T04-T05-RO1",
+      "targetIds": [
+        "T03",
+        "T04",
+        "T05"
+      ],
+      "scope": "Only bounded metadataGET/draftconverter/static/ApiDoc/OpenAPI/MCP role observations,no fake/pub/business runtime/SQL/permissions/flowwrites/nativeagent"
     }
   ],
   "scopeEvents": [
@@ -5022,11 +5192,11 @@
     "historicalOpenToolCount": 1,
     "historicalOutstandingPermissionRequestCount": 1,
     "currentManifestInterventionsAfterSnapshot": {
-      "total": 92,
-      "Codex": 84,
+      "total": 93,
+      "Codex": 85,
       "human": 8
     },
-    "currentManifestInterventionsAfterSnapshotScope": "All92 includedactual52;not sum snapshots"
+    "currentManifestInterventionsAfterSnapshotScope": "I93 independentGET/static outside frozen52/I92;no newnative trace ornative toolcounts inferred"
   },
   "closure": {
     "localResult": "unverified",
@@ -13415,13 +13585,13 @@
     "wholeAcceptance": "unverified"
   },
   "currentRecordPublication": {
-    "previousRecordCommit": "da72d75fc1799d1d4e50527ae5c559792ec84515",
+    "previousRecordCommit": "87eb9605079d1e4df1bf6b6f25536e390b674331",
     "previousPush": "failed_SSH_connection_timeout",
     "previousPushProof": {
-      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/generic-flow-projection-git-push-proof-1791094955975.json",
-      "sha256": "92f993812a29371f2025617b84d5bddd39acd124f633d74c74c0fb9a129b7156"
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/generic-flow-projection-git-push-proof-1791095701038.json",
+      "sha256": "9a42c22c03d2dc6ded108e7e8ed17fc684e43e62d6256c267719bc0e34fa75c4"
     },
-    "thisSegment": "T13 terminalevidence complete,commit+oneordinarypush;failedcontinue"
+    "thisSegment": "C01-T03-T04-T05 readonly layers sealed; commit+one push pending, failedcontinue"
   },
   "t06T07ClosingObservation": {
     "result": "passed",
@@ -13695,5 +13865,23 @@
     "completed": 19,
     "rootStopReason": "Skill-onlynochange",
     "next": "Plan11 no-change earlyStop preserved;do not identicalSkill-only repeat.Continue independent T14/T15 and availableC01;not newmodel/session/config orhandbusinessauthor."
+  },
+  "c01FirstThreeReadonlyObservation": {
+    "at": "2026-10-04T07:00:03.371Z",
+    "batchId": "C01-T03-T04-T05-RO1",
+    "targetIds": [
+      "T03",
+      "T04",
+      "T05"
+    ],
+    "result": "unverified",
+    "evidenceRef": "c01-first-three-native-readonly-contract-review.json",
+    "evidenceSha256": "db757689b68adc032b99e87a50a7b6fbbdaa00881d07e46afd4b666f60b04d99",
+    "canonicalPassed": 3,
+    "staticPassed": 3,
+    "contractDescriptionFindings": 2,
+    "completeApiPassed": 0,
+    "nativeTraceAdded": 0,
+    "interventions": 93
   }
 }

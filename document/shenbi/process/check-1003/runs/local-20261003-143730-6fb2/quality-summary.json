@@ -2112,6 +2112,15 @@
             "t03-r10-native-checkpoint-and-ledger-review.json"
           ],
           "reason": "Original42 purposes preserved/legally merged with complete source and history, expected/other17 checks unchanged; same-ID95 stable. Native ledger only, no business/publication pass."
+        },
+        {
+          "id": "C01-RO1-independent-current-canonical-static",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "c01-first-three-native-readonly-contract-review.json"
+          ],
+          "scope": "canonical/static only; full API/target still unverified"
         }
       ],
       "evidenceRefs": [
@@ -2129,7 +2138,8 @@
         "t03-current-input-guard-frontier-review.json",
         "t03-r9-affected-guard-and-source-ledger-review.json",
         "batch-02-t03-r9.json",
-        "t03-r10-native-checkpoint-and-ledger-review.json"
+        "t03-r10-native-checkpoint-and-ledger-review.json",
+        "c01-first-three-native-readonly-contract-review.json"
       ],
       "localStructureResult": "unverified",
       "backendSyncResult": "passed",
@@ -2381,6 +2391,15 @@
           "freshness": "current",
           "reason": "Current source implies six overlapping zero origins; actual UI has not been inspected. R6 stored/native graphs already lacked positions. No prior good layout destruction or current layout acceptance is claimed.",
           "evidenceRef": "b03-t04-r7-independent-review.json"
+        },
+        {
+          "id": "C01-RO1-independent-current-canonical-static",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "c01-first-three-native-readonly-contract-review.json"
+          ],
+          "scope": "canonical/static only; full API/target still unverified"
         }
       ],
       "evidenceRefs": [
@@ -2393,7 +2412,8 @@
         "native-stage-and-ledger-readonly-registration.json",
         "b03-t04-r5-independent-review.json",
         "b03-t04-r6-unclosed-source-review.json",
-        "b03-t04-r7-independent-review.json"
+        "b03-t04-r7-independent-review.json",
+        "c01-first-three-native-readonly-contract-review.json"
       ],
       "repair": {
         "status": "R3-failed-independent-source-map-review-stopped-diagnose-before-new-bounded-native",
@@ -2471,6 +2491,15 @@
             "batch-03-t04-t05-r2.json"
           ],
           "reason": "Native saved/valid/checksPassed true/readback matched; genuine terminal has no checkpoint and native stopReason remains error."
+        },
+        {
+          "id": "C01-RO1-independent-current-canonical-static",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "c01-first-three-native-readonly-contract-review.json"
+          ],
+          "scope": "canonical/static only; full API/target still unverified"
         }
       ],
       "evidenceRefs": [
@@ -2479,7 +2508,8 @@
         "b03-r2-independent-native-review.json",
         "batch-03-t04-t05-r2.json",
         "b03-t04-r3-independent-native-review.json",
-        "native-stage-and-ledger-readonly-registration.json"
+        "native-stage-and-ledger-readonly-registration.json",
+        "c01-first-three-native-readonly-contract-review.json"
       ],
       "repair": {
         "status": "R2-metadata-and-native-content-gates-passed-runtime-pending",
@@ -3158,24 +3188,129 @@
       "targetId": "T03",
       "result": "unverified",
       "freshness": "unknown",
-      "layerResults": [],
-      "evidenceRefs": []
+      "layerResults": [
+        {
+          "id": "C01-RO1-canonical-current-full-DTO",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "c01-first-three-native-readonly-contract-review.json"
+          ],
+          "revision": "95",
+          "nativeFullDTOCanonicalSHA256": "9e719616e641e9d337a9048097e08bc9fa5e63e88d81203e92b66af63036f2de",
+          "scope": "same native ID/module/double-read, not business semantics"
+        },
+        {
+          "id": "C01-RO1-static-current-draft",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "c01-first-three-native-readonly-contract-review.json"
+          ],
+          "errorCount": 0,
+          "warningCount": 0
+        },
+        {
+          "id": "C01-RO1-contract-description-diagnostic",
+          "result": "failed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "c01-first-three-native-readonly-contract-review.json"
+          ],
+          "findingCount": 1,
+          "severityDeclared": false,
+          "scope": "diagnostic only, full contract/runtime unverified"
+        }
+      ],
+      "evidenceRefs": [
+        "c01-first-three-native-readonly-contract-review.json"
+      ]
     },
     {
       "id": "C-T04",
       "targetId": "T04",
       "result": "unverified",
       "freshness": "unknown",
-      "layerResults": [],
-      "evidenceRefs": []
+      "layerResults": [
+        {
+          "id": "C01-RO1-canonical-current-full-DTO",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "c01-first-three-native-readonly-contract-review.json"
+          ],
+          "revision": "93",
+          "nativeFullDTOCanonicalSHA256": "f79ab42fbc923ced31cfbcbed5861f105826e53f484cd8e3e74aafbb0781750d",
+          "scope": "same native ID/module/double-read, not business semantics"
+        },
+        {
+          "id": "C01-RO1-static-current-draft",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "c01-first-three-native-readonly-contract-review.json"
+          ],
+          "errorCount": 0,
+          "warningCount": 0
+        },
+        {
+          "id": "C01-RO1-contract-description-diagnostic",
+          "result": "failed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "c01-first-three-native-readonly-contract-review.json"
+          ],
+          "findingCount": 1,
+          "severityDeclared": false,
+          "scope": "diagnostic only, full contract/runtime unverified"
+        }
+      ],
+      "evidenceRefs": [
+        "c01-first-three-native-readonly-contract-review.json"
+      ]
     },
     {
       "id": "C-T05",
       "targetId": "T05",
       "result": "unverified",
       "freshness": "unknown",
-      "layerResults": [],
-      "evidenceRefs": []
+      "layerResults": [
+        {
+          "id": "C01-RO1-canonical-current-full-DTO",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "c01-first-three-native-readonly-contract-review.json"
+          ],
+          "revision": "78",
+          "nativeFullDTOCanonicalSHA256": "bad5e66af23fad1b9bb9e8c43dafe3a83d70064be2952ff4ca29c806c1e6bf22",
+          "scope": "same native ID/module/double-read, not business semantics"
+        },
+        {
+          "id": "C01-RO1-static-current-draft",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "c01-first-three-native-readonly-contract-review.json"
+          ],
+          "errorCount": 0,
+          "warningCount": 0
+        },
+        {
+          "id": "C01-RO1-contract-description-diagnostic",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "c01-first-three-native-readonly-contract-review.json"
+          ],
+          "findingCount": 0,
+          "severityDeclared": false,
+          "scope": "diagnostic only, full contract/runtime unverified"
+        }
+      ],
+      "evidenceRefs": [
+        "c01-first-three-native-readonly-contract-review.json"
+      ]
     },
     {
       "id": "C-T06",
@@ -5467,7 +5602,7 @@
     "T02 same-ID native publication recovered via exact published receipt with zero new DDL; detailed comments/labels/logical enum restored. Original failed receipt, original metadata-loss review and physical probe/counter effects are retained. Full target/R03 remains unverified pending real API/server and downstream adoption evidence.",
     "Source publication is now passed/current for b96a8abc after root third push exited0; the earlier timeout observations remain historical, and this does not promote business or build results."
   ],
-  "updatedAt": "2026-10-04T06:32:37.940Z",
+  "updatedAt": "2026-10-04T07:00:03.371Z",
   "sourceIntegrityObservation": {
     "result": "passed",
     "freshness": "current",
@@ -9695,5 +9830,23 @@
     "completed": 19,
     "rootStopReason": "Skill-onlynochange",
     "next": "Plan11 no-change earlyStop preserved;do not identicalSkill-only repeat.Continue independent T14/T15 and availableC01;not newmodel/session/config orhandbusinessauthor."
+  },
+  "c01FirstThreeReadonlyObservation": {
+    "at": "2026-10-04T07:00:03.371Z",
+    "batchId": "C01-T03-T04-T05-RO1",
+    "targetIds": [
+      "T03",
+      "T04",
+      "T05"
+    ],
+    "result": "unverified",
+    "evidenceRef": "c01-first-three-native-readonly-contract-review.json",
+    "evidenceSha256": "db757689b68adc032b99e87a50a7b6fbbdaa00881d07e46afd4b666f60b04d99",
+    "canonicalPassed": 3,
+    "staticPassed": 3,
+    "contractDescriptionFindings": 2,
+    "completeApiPassed": 0,
+    "nativeTraceAdded": 0,
+    "interventions": 93
   }
 }

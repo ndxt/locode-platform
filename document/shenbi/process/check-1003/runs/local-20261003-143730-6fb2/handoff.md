@@ -1,3 +1,11 @@
+# 当前接续：C01 前三 API 只读层已封，继续 T14/T15
+
+2026-10-04T07:00:03.371Z：90 GET(D39/A17/B17/U17)，48code0/42code403，workspace139/project151/gen0稳定，T03/04/05完整DTO module正确、版本95/93/78；三canonical/static通过，T03request schema和T04objList item各1个真实description finding，无severity；T05无finding。全部unpublished，ApiDoc无文档、OpenAPI未运行、MCP目录空/full403，运行授权/fake业务仍未验。完整C01/API通过0/7。详见 [c01-first-three-native-readonly-contract-review.json](c01-first-three-native-readonly-contract-review.json)。
+
+首次collect458d08失败/output空，局部GET计数unknown；D有效/A-B-U过期，独立认证准备17GET+3authPOST，仅刷新原用户会话/D保持，无grant。新idle/window后028d0a收集成功。cost52 byte3c1ab2e9/I92=84+8保持，当前I93=85+8在快照外；GET不加模型host成本，全部冻结分母/wholepassed0保持。上段87eb960推送SSH22timeout失败，本段commit+一次push后继续。
+
+下一段原SID真实T14首次审批页，v04当前事实+单Skill+ROOT27早停；T15是Markdown首次作者。T11保存139但closing未完/T12-T13无页面/T09未written/T08守卫余缺均保留，T10NO不指定合法，optCode仅给Todo参数/待办逻辑决定页面，C03/C04真实绑定/发布门尚缺。继续其余C01及可达C02，HTTP仅localhost。以下历史保持。
+
 # 当前接续：T13 空转早停，继续独立目标与 C01
 
 2026-10-04：T13原SID真实19个成功Skill，全locode-page；无业务源Read/allocator/Write/expected/ID。ROOT06:28:43.751Z按无变化空转正常Stop，真实agent.run.failed/error06:28:43.853Z，20started/19completed/1failed/当前在途0，225227ms，预算通过，无batch_checkpoint。本trace无MODEL_MALFORMED_TOOL_CALL；唯一CLIENT_ABORTED为停止运输边界，DOM旧故事不推故障根因。18冻结exact/14验证meta变化分开；0GET、未代业务作者，T13业务/页面仍未验。详见 [t13-skill-loop-no-author-early-stop-review.json](t13-skill-loop-no-author-early-stop-review.json)。
