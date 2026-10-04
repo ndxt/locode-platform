@@ -1,0 +1,148 @@
+{
+  "kind": "T13_first_attempt_Skill_only_ROOT_early_stop_no_author",
+  "runId": "local-20261003-143730-6fb2",
+  "batchId": "B05-T13",
+  "targetId": "T13",
+  "path": "/workspace/T13_领用申请详情.page.json",
+  "nativeId": null,
+  "result": "unverified",
+  "businessAcceptance": "unverified",
+  "wholeAcceptance": "unverified",
+  "denominatorsChanged": false,
+  "lifecycle": {
+    "startedAt": "2026-10-04T06:24:58.626Z",
+    "terminal": {
+      "name": "agent.run.failed",
+      "source": "core.runtime",
+      "at": "2026-10-04T06:28:43.853Z",
+      "stopReason": "error"
+    },
+    "ordinary": {
+      "started": 20,
+      "completed": 19,
+      "failed": 1,
+      "open": 0
+    },
+    "hosts": {
+      "started": 19,
+      "succeeded": 19,
+      "failed": 0,
+      "open": 0
+    },
+    "rootStopAt": "2026-10-04T06:28:43.751Z",
+    "rootStop": true,
+    "durationMs": 225227,
+    "budget": {
+      "maxCompletedOrdinary": 30,
+      "request": "passed",
+      "maxWallMinutes": 20,
+      "wall": "passed"
+    },
+    "checkpoint": false,
+    "permissions": 0,
+    "writers": 0,
+    "compaction": 0,
+    "failure": {
+      "at": "2026-10-04T06:28:43.852Z",
+      "code": "CLIENT_ABORTED",
+      "source": "transport",
+      "retryable": false
+    },
+    "protocolMalformedObserved": false
+  },
+  "actualNativeProgress": {
+    "SkillCalls": 19,
+    "matchedToolReplies": 19,
+    "skillArguments": {
+      "locode-page": 19
+    },
+    "ReadMcpResource": 0,
+    "businessSourceRead": 0,
+    "allocator": 0,
+    "Write": 0,
+    "Edit": 0,
+    "validateStageCommitNativeReadVerify": 0,
+    "boundary": "Actual readonly Skill-only loop; no business source reads or authored page. DOM older image story is not this trace protocol/provider cause."
+  },
+  "ledger": {
+    "all18FrozenProjectionExact": true,
+    "fields": [
+      "path",
+      "expected",
+      "checks",
+      "checkRevisions",
+      "requirements",
+      "requirementSource",
+      "dependencies",
+      "dependsOn",
+      "status",
+      "reviewed"
+    ],
+    "verificationMetadataChangedItems": 14,
+    "fullItemExact": false,
+    "T13": {
+      "path": "/workspace/T13_领用申请详情.page.json",
+      "status": "pending",
+      "checks": 0,
+      "expectedAbsent": true,
+      "nativeId": null
+    }
+  },
+  "evidence": {
+    "native": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t13-persistent-native-terminal-20261004-01.json",
+      "sha256": "049398fc1b3a46be229b8419c7c060444c64174fada1d4b45867496a5ca1b5fe"
+    },
+    "raw": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t13-raw-trace-terminal-observed-20261004-01.jsonl",
+      "sha256": "9aa01079bfe9d5b8638f86456af0681f31fce61d427294dd663c2e94473c5663"
+    },
+    "closure": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t13-root-native-Skill-loop-early-stop-error-idle-closure-20261004-01.json",
+      "sha256": "a7839d3cbf9186e5f3c909b6e00c0843755fb52efe299398de111b01f5a589bf"
+    },
+    "independentReview": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t13-Skill-loop-early-stop-independent-review-20261004-01.json",
+      "sha256": "6103546d32ba68497b3d2db4c12f9ffb9de8d3c0b67b6103809258337b32e4b3"
+    },
+    "source": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t13-current-source-version.actual-20261004-02.json",
+      "sha256": "bbb4420f080f3d9dc64f999a3893764e81889f20dedfe91a11736611a0fb12d3"
+    },
+    "cost": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary52-T13-private-20261004.json",
+      "sha256": "3c1ab2e9ca330b89708586b898f32cbbff9b9497b34bc900f760c06ede4943b5"
+    },
+    "costProof": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T13-private-cost52-proof-20261004.json",
+      "sha256": "4f0e96a383f667ba43add5a8218002ee77b8f8e84fad5923fdfc4456204d47a6"
+    },
+    "dispatch": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t13-native-dispatch-20261004-01.png",
+      "sha256": "4725f1e5e0ca5d42dc3cb29254227f07147f03141929c9ffbec8d4a0c9cb0704"
+    },
+    "stop": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t13-native-Skill-loop-early-stop-error-20261004-01.png",
+      "sha256": "2bf71022a45439a0de289a4f436826dd9256b33fa683a6d36c2c1a0b49efbc5c"
+    },
+    "independentCostReview": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T13-cost52-independent-actual-review-20261004-01.json",
+      "sha256": "f5345ff48e6e3d997140fbf092bf72155a67e287449875cd740915762548af0f",
+      "rootFullRead": true
+    }
+  },
+  "providerObservation": "Current metadata has no malformed protocol error. Unique failed request is CLIENT_ABORTED after root safe earlyStop. Old DOM story is not evidence of current upstream server tool/type/root cause; unknown remains unknown.",
+  "operations": {
+    "rootBusinessWrites": 0,
+    "HTTPReadbackGET": 0,
+    "SQL": 0,
+    "publication": 0,
+    "flowInstances": 0,
+    "permissions": 0,
+    "sourceEdits": 0,
+    "buildRestart": 0,
+    "rootNormalUIStop": 1
+  },
+  "next": "Plan11 no-change earlyStop preserved;do not identicalSkill-only repeat.Continue independent T14/T15 and availableC01;not newmodel/session/config orhandbusinessauthor.",
+  "observedAt": "2026-10-04T06:32:37.940Z"
+}

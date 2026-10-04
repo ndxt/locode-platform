@@ -2965,8 +2965,21 @@
       "nativeId": null,
       "revision": null,
       "digest": null,
-      "layerResults": [],
-      "evidenceRefs": []
+      "layerResults": [
+        {
+          "id": "T13-native-first-attempt",
+          "result": "unverified",
+          "scope": "19Skill-only noauthor/ID;ROOTearlyStop notbudgetexhaustion;notbusinesspass",
+          "freshness": "current",
+          "evidenceRefs": [
+            "t13-skill-loop-no-author-early-stop-review.json"
+          ]
+        }
+      ],
+      "evidenceRefs": [
+        "t13-skill-loop-no-author-early-stop-review.json"
+      ],
+      "identityStatus": "unallocated_not_authored"
     },
     {
       "id": "T14",
@@ -5454,7 +5467,7 @@
     "T02 same-ID native publication recovered via exact published receipt with zero new DDL; detailed comments/labels/logical enum restored. Original failed receipt, original metadata-loss review and physical probe/counter effects are retained. Full target/R03 remains unverified pending real API/server and downstream adoption evidence.",
     "Source publication is now passed/current for b96a8abc after root third push exited0; the earlier timeout observations remain historical, and this does not promote business or build results."
   ],
-  "updatedAt": "2026-10-04T06:18:55.803Z",
+  "updatedAt": "2026-10-04T06:32:37.940Z",
   "sourceIntegrityObservation": {
     "result": "passed",
     "freshness": "current",
@@ -9669,5 +9682,18 @@
     "excess": 21,
     "rootStopDelayed": true,
     "next": "No T12-R3 under plan11;preserve noID/noauthor/efficiencyfailed and proceed genuineT13,then independentT14/T15/availableC01-C02;T09/T08 blockers and C03/C04 gates retained."
+  },
+  "t13FirstAttemptObservation": {
+    "at": "2026-10-04T06:32:37.940Z",
+    "targetId": "T13",
+    "reviewRef": "t13-skill-loop-no-author-early-stop-review.json",
+    "reviewSHA256": "57cf2b5a2084b58c1d60286272bae6e58103d9f702cbe73dd8a93d33ecfd727b",
+    "result": "unverified",
+    "nativeId": null,
+    "authored": false,
+    "requestBudgetResult": "passed",
+    "completed": 19,
+    "rootStopReason": "Skill-onlynochange",
+    "next": "Plan11 no-change earlyStop preserved;do not identicalSkill-only repeat.Continue independent T14/T15 and availableC01;not newmodel/session/config orhandbusinessauthor."
   }
 }

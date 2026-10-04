@@ -1,3 +1,11 @@
+# 当前接续：T13 空转早停，继续独立目标与 C01
+
+2026-10-04：T13原SID真实19个成功Skill，全locode-page；无业务源Read/allocator/Write/expected/ID。ROOT06:28:43.751Z按无变化空转正常Stop，真实agent.run.failed/error06:28:43.853Z，20started/19completed/1failed/当前在途0，225227ms，预算通过，无batch_checkpoint。本trace无MODEL_MALFORMED_TOOL_CALL；唯一CLIENT_ABORTED为停止运输边界，DOM旧故事不推故障根因。18冻结exact/14验证meta变化分开；0GET、未代业务作者，T13业务/页面仍未验。详见 [t13-skill-loop-no-author-early-stop-review.json](t13-skill-loop-no-author-early-stop-review.json)。
+
+cost52 exact3c1ab2e9，旧51逐值保留；92=84Codex8human，累计868/829completed/37failed/2历史open，819host/818executed/785success/33failed/1历史open；input29404507/output435241/cache82546560，49compaction usage/creation/fullRunUsage null保持。完整15/12R/41/20/7API/4page/11field/2实例/18台账和wholepassed0不变。
+
+先本段commit+一次push失败继续；不原样再跑Skill-only T13。T14审批页v03、T15Markdown映射v02已ROOT读过，原SID真实新派发并保未生成引用。前三API(T03/T04/T05)canonical/static/draft合同可独立采集，未pub则fake运行门未验，不把静态拒绝或存诊断当passed。T12无ID/noR3、T11保存139 closing缺/T09未写/T08剩余守卫/C03C04绑定发布门均保持，HTTP仅localhost。以下原历史保持。
+
 # 当前接续：T12 一次调整仍未写出，继续 T13
 
 2026-10-04：T12仍无ID/Write/expected/checks，真正51只读host（47Skill/3资源/1list）成功不计页面成果。实际 failed/error 于06:12:56.197Z，58 started/51 completed/7 failed，当前模型/host/writer/permission全关闭、compaction0。51超过30预算21次，ROOT未及时执行27/30提醒，正常Stop延迟归Codex；988706ms墙钟通过，无batch_checkpoint。18冻结目的/历史/依赖exact，14验证metadata变化保留。详见 [本段审查](t12-r2-readonly-loop-and-budget-failure-review.json)。safe浏览器只证明25声明工具与924局部NDJSON帧，图像标记为text_delta，上游工具/因果未知；0GET，无业务代写。
