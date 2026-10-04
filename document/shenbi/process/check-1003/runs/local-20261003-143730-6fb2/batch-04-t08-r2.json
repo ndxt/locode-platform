@@ -1,0 +1,95 @@
+{
+  "kind": "genuine_native_bounded_single_original_API_semantic_correction_batch",
+  "batchId": "B04-T08-R2",
+  "runId": "local-20261003-143730-6fb2",
+  "sessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+  "interventionId": "I85",
+  "registeredAt": "2026-10-04T03:37:13.900Z",
+  "status": "checkpoint_saved_readback_passed_required_source_gaps_remaining",
+  "targetIds": [
+    "T08"
+  ],
+  "promptRef": "batch-04-t08-r2.prompt.md",
+  "promptSHA256": "4c330dff414897cb9496dd4528999d621c640a964dc291c11de5fe449cdec2af",
+  "sourceHead": "242ef212d74afef82653ad334dee8283147f5eed",
+  "testedRuntimeSourceHead": "08b3dffef067a5e0f6640bd5e1085a097232a90e",
+  "sourceDigest": "0378a68d025232630144c8c0dae1fdd8ac881c3aaf05725d7ccdb6fd414066ea",
+  "budget": {
+    "maxCompletedOrdinary": 30,
+    "maxWallMinutes": 20,
+    "earlyCompleted": 20,
+    "stopExpansionCompleted": 25,
+    "earlyWallMinutes": 15
+  },
+  "preDispatchProofs": {
+    "source": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t08-r2-current-source-version.actual-20261004-01.json",
+      "sha256": "33add486cbf7e6b606397ac0cd407f8e30324581ecbe8209e768051e5477de97"
+    },
+    "freshNative": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t08-r2-predispatch-fresh-native-idle-ledger-20261004-01.json",
+      "sha256": "f46c4c63cbacad522a10decc515589d6292350f5314666a6b20db8b4a828410d"
+    },
+    "fullReadback": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t08-full-native-get-preparation-20261004-01/execution-20261004-01/proof.json",
+      "sha256": "f2a1a5bb34f1a159ac99c81bf84f2b4d7a1f120384d6eb1ea72c9b57563d613b",
+      "actualExecChunk": "8198b3",
+      "exitCode": 0,
+      "GETs": 8
+    },
+    "semanticReview": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/b04-t08-t09-native-source-intent-ledger-semantic-independent-review-20261004-01.json",
+      "sha256": "940813806a16f9f93c970ac7fae26f645f7f5f7d3767faabaa732478b56ede70",
+      "rootFullReadExecChunk": "558bfb"
+    },
+    "priorClosure": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t08-t09-root-budget-stop-idle-closure-20261004-01.json",
+      "sha256": "cc98ecfd01f095ddedc0fe5214efc186cc56cb13f945655b195b20530c4560b8"
+    }
+  },
+  "nativeTraceId": "trace_36a6aca4-801a-42f7-a096-748f63a4c96d",
+  "nativeRunId": "run_bbade9a4-d48a-458a-a932-ab6fec5067fb",
+  "actualStartedAt": "2026-10-04T03:37:27.227Z",
+  "endedAt": "2026-10-04T03:44:35.081Z",
+  "writeScope": "Only genuine original same-ID T08 targeted semantic correction and native save/verify/finalinspect/checkpoint; no T09 author write/ID reallocation, publish, fake, business HTTP/SQL, workflow runtime/instances/decisions/permissions; other17 frozen",
+  "businessAcceptance": "unverified",
+  "wholeAcceptance": "unverified",
+  "denominatorsChanged": false,
+  "dispatchScreenshot": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t08-r2-native-dispatch-20261004-01.png",
+    "sha256": "19fefb369339dcfdf23a15fc6aaa78559c4354d59c80283f9134a47e5dae2fbe"
+  },
+  "nativeTerminal": {
+    "name": "agent.run.completed",
+    "at": "2026-10-04T03:44:35.081Z",
+    "stopReason": "batch_checkpoint",
+    "source": "core.runtime"
+  },
+  "nativeBudget": {
+    "result": "passed",
+    "ordinaryCompleted": 25,
+    "hostSuccessful": 25,
+    "durationMs": 427854,
+    "rootStop": false,
+    "currentAllClosed": true
+  },
+  "nativeSavedIdentity": {
+    "nativeId": "b806da53de4d",
+    "fileId": "b806da53de4d",
+    "path": "/workspace/T08_领用审批同意.api.json",
+    "nodeRevision": "135",
+    "contentRevision": "135",
+    "workspaceRevision": "135",
+    "projectRevision": "147",
+    "generation": "0",
+    "moduleId": "TUU-VzJYL-_uUWQzXXau7A"
+  },
+  "reviewRef": "t08-r2-native-checkpoint-and-remaining-gaps-review.json",
+  "reviewSHA256": "b57f566c1d9a480f61f3ae7300f74ca4914ff1da91cd1637916d4217de806682",
+  "firstCommitStageId": "locode-stage-muta0wko-1201a430ee9688",
+  "replayAllowed": false,
+  "nativeChecks": 36,
+  "nativeCheckRevisions": 4,
+  "promptCompliance": "failed_required_source_reads_and_checkpoint_reason",
+  "nextStep": "Stop same T08 correction loop under plan11; generate original allocated T09, then independent pages"
+}

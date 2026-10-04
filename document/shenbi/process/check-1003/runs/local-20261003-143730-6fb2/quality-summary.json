@@ -6,7 +6,7 @@
   "environmentId": "local-mysql-check1003-6fb2",
   "createdAt": "2026-10-03T06:38:58.2260027+00:00",
   "timezone": "Asia/Shanghai",
-  "phase": "B04 T08 saved/readback stable with source gaps; T09 allocated-only; bounded original T08 correction next",
+  "phase": "B04 T08 directed correction saved135; required source/procedure gaps remain; original T09 first authoring next",
   "frozen": true,
   "localResult": "unverified",
   "freshness": "current",
@@ -2709,11 +2709,31 @@
       "runtimeResult": "unverified",
       "requiredPublication": true,
       "freshness": "unknown",
-      "nativeId": null,
-      "revision": null,
-      "digest": null,
-      "layerResults": [],
-      "evidenceRefs": []
+      "nativeId": "b806da53de4d",
+      "revision": "135",
+      "digest": "4e9248caaa476c34c50deb0d1d466ed896292c5c726822cae98b6c0f8bd43948",
+      "layerResults": [
+        {
+          "id": "T08-R2-original-author-save-readback",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "t08-r2-native-checkpoint-and-remaining-gaps-review.json"
+          ]
+        },
+        {
+          "id": "T08-R2-required-source-procedure-and-semantic-coverage",
+          "result": "failed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "t08-r2-native-checkpoint-and-remaining-gaps-review.json"
+          ],
+          "scope": "Source/procedure only; no observed business runtime failure"
+        }
+      ],
+      "evidenceRefs": [
+        "t08-r2-native-checkpoint-and-remaining-gaps-review.json"
+      ]
     },
     {
       "id": "T09",
@@ -5317,7 +5337,7 @@
     "T02 same-ID native publication recovered via exact published receipt with zero new DDL; detailed comments/labels/logical enum restored. Original failed receipt, original metadata-loss review and physical probe/counter effects are retained. Full target/R03 remains unverified pending real API/server and downstream adoption evidence.",
     "Source publication is now passed/current for b96a8abc after root third push exited0; the earlier timeout observations remain historical, and this does not promote business or build results."
   ],
-  "updatedAt": "2026-10-04T03:33:59.359Z",
+  "updatedAt": "2026-10-04T03:59:49.091Z",
   "sourceIntegrityObservation": {
     "result": "passed",
     "freshness": "current",
@@ -9016,6 +9036,11 @@
       "at": "2026-10-04T03:33:59.359Z",
       "phase": "B02-T10-R4 same-ID draft saved; old-path verification failed; generic filename/title repair and independent targets remain",
       "localResult": "unverified"
+    },
+    {
+      "phase": "B04 T08 saved/readback stable with source gaps; T09 allocated-only; bounded original T08 correction next",
+      "at": "2026-10-04T03:33:59.359Z",
+      "reason": "Retained prior B04 budget/source failure and T09 allocated-only history"
     }
   ],
   "t10NativeTerminalObservation": {
@@ -9280,5 +9305,13 @@
     "budget": "failed36of30",
     "businessAcceptance": "unverified",
     "wholeAcceptance": "unverified"
+  },
+  "t08R2Observation": {
+    "reviewRef": "t08-r2-native-checkpoint-and-remaining-gaps-review.json",
+    "sha256": "b57f566c1d9a480f61f3ae7300f74ca4914ff1da91cd1637916d4217de806682",
+    "sourceCoverage": "failed_remaining",
+    "businessAcceptance": "unverified",
+    "originalIDPreserved": true,
+    "nextStep": "Stop same T08 correction loop under plan11; generate original allocated T09, then independent pages"
   }
 }

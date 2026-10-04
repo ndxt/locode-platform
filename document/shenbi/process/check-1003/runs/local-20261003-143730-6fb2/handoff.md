@@ -1,3 +1,11 @@
+# 当前接续：T08-R2 收口，继续原 T09
+
+2026-10-04，原SID不变。T08 b806da53de4d 已真正8 Edit、新stage `locode-stage-muta0wko-1201a430ee9688` FIRSTcommit一次、135/workspace135/project147/gen0、未发布；完整作者意图与保存回读一致，17节点/16边执行字段匹配，17处logLevel存在差异保留。真实checkpoint03:44:35.081Z，25模型/25宿主全闭合，ROOT未Stop，预算通过。实际36 checks/4history；模型误称37、reason320违反<200保留。
+
+独立审查仍缺期望批准定义/版本、完成节点B/agree办理回执、适用错误响应schema与fresh本体/需求/依赖采用；输入UTF16/trim与schema边界及跨资源恢复未知。按计划11不再原样重跑T08修正。业务/20例/整体验收仍未验。详见 [t08-r2-native-checkpoint-and-remaining-gaps-review.json](t08-r2-native-checkpoint-and-remaining-gaps-review.json)。成本45 exact6272，旧44失败/history逐值保持，85=77Codex+8human，creation/compact/fullRunUsage未知。
+
+下一步仅真正ShenBi首次作者 T09 `/workspace/T09_领用审批驳回.api.json`，必须复用已allocated `057a729cede9`、23 checks、无expected/无Write/未saved；不再allocator、不盲复制T08剩余缺陷。随后独立T11～T14页面与T15映射。T10原44490d9c741ab45b046911/body123、NO=不指定未pub、T14未分配；C03/C04仍未解锁，禁止启动第三实例或先API消耗UI审批。HTTP仅localhost。每段提交一次并尝试普通推送；推送失败继续。
+
 # 当前接续：T08真实保存，语义缺口待单目标修正；T09已分配未写
 
 2026-10-04：B04原trace真实failed/error，Root UI Stop CLIENT_ABORTED；36完成超过30预算6次（观察跨root压缩中断），35工具/33成功/2失败/1压缩、495324ms，当前全部在途关闭，真实checkpoint不存在。原失败及预算违规保留。
