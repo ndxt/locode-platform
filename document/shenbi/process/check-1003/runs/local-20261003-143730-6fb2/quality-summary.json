@@ -6889,7 +6889,7 @@
     "nextIndependentBatch": "none-without-related-technical-or-drift-evidence",
     "latestProgressReport": {
       "path": "p07-current-unfinished-report.md",
-      "sha256": "697c6774f3c0667914146c367bbe8c40dba2e4738ede4aec8bf80c7534df8766"
+      "sha256": "fb80bd90d0ada865b8f4f8612dae7e116b98585925897e0ba02f2c459ecdc9e4"
     },
     "latestNativePublicationEvidence": {
       "path": "bp-t05-t06-description-drift-native-correction-review.json",
@@ -6908,6 +6908,10 @@
     "companyRecoveryEvidence": {
       "path": "p10-company-original-readonly-recovery-review.json",
       "sha256": "1ceb21bdc108fb415a02237741e2ea0ab182697387d28492440e20d9440c3119"
+    },
+    "latestProgressReportHistoricalBeforeCurrentSuccessor": {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p09-before-register-p07-current-unfinished-report.md",
+      "sha256": "697c6774f3c0667914146c367bbe8c40dba2e4738ede4aec8bf80c7534df8766"
     }
   },
   "notes": [
@@ -6930,7 +6934,7 @@
     "T02 same-ID native publication recovered via exact published receipt with zero new DDL; detailed comments/labels/logical enum restored. Original failed receipt, original metadata-loss review and physical probe/counter effects are retained. Full target/R03 remains unverified pending real API/server and downstream adoption evidence.",
     "Source publication is now passed/current for b96a8abc after root third push exited0; the earlier timeout observations remain historical, and this does not promote business or build results."
   ],
-  "updatedAt": "2026-10-04T15:38:50.796Z",
+  "updatedAt": "2026-10-04T16:12:31.036Z",
   "sourceIntegrityObservation": {
     "result": "passed",
     "freshness": "current",
@@ -11549,21 +11553,22 @@
     "sha256": "8882c089350f894f081590177216d489b3799c84ac449190e32cb76e7f6e670d"
   },
   "p07CurrentUnfinishedReportObservation": {
-    "result": "delivered-complete-current-unfinished-report",
-    "interventionId": "I116",
-    "report": {
+    "status": "working-current-successor-draft-final-registration-pending",
+    "evidence": {
       "path": "p07-current-unfinished-report.json",
-      "sha256": "8a8338a3699133eabd37c7a25d53c0d3e062fd15551ceb1b0b1870b9a2c9d366"
+      "sha256": "86ad1ec3729c0aefb32e8047f0332ef0bb4da648a98c8a91530926d7c39a355f"
     },
     "markdown": {
       "path": "p07-current-unfinished-report.md",
-      "sha256": "697c6774f3c0667914146c367bbe8c40dba2e4738ede4aec8bf80c7534df8766"
+      "sha256": "fb80bd90d0ada865b8f4f8612dae7e116b98585925897e0ba02f2c459ecdc9e4"
     },
-    "independentReview": {
-      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p07-final-independent-review.actual-20261004-01.json",
-      "sha256": "4056b1653814d33905ba8a063f3fd56bd1488cbe2ad72d01380eed51c141cef7"
-    },
-    "originalAcceptanceCompleted": false
+    "finalInterventionId": null,
+    "finalRegistrationPending": true,
+    "originalAcceptanceComplete": false,
+    "priorRegistrationFrozenSource": {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p09-before-register-p07-current-unfinished-report.json",
+      "sha256": "8a8338a3699133eabd37c7a25d53c0d3e062fd15551ceb1b0b1870b9a2c9d366"
+    }
   },
   "p08LocalNegativeGetObservation": {
     "result": "eight-current-published-api-negative-GET-child-observations-only",
@@ -11781,5 +11786,69 @@
       "notBackfilledIntoFrozenCost": true
     },
     "originalDenominatorsUnchanged": true
+  },
+  "p07CurrentUnfinishedReportObservationHistory": [
+    {
+      "result": "delivered-complete-current-unfinished-report",
+      "interventionId": "I116",
+      "report": {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p09-before-register-p07-current-unfinished-report.json",
+        "sha256": "8a8338a3699133eabd37c7a25d53c0d3e062fd15551ceb1b0b1870b9a2c9d366"
+      },
+      "markdown": {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p09-before-register-p07-current-unfinished-report.md",
+        "sha256": "697c6774f3c0667914146c367bbe8c40dba2e4738ede4aec8bf80c7534df8766"
+      },
+      "independentReview": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p07-final-independent-review.actual-20261004-01.json",
+        "sha256": "4056b1653814d33905ba8a063f3fd56bd1488cbe2ad72d01380eed51c141cef7"
+      },
+      "originalAcceptanceCompleted": false,
+      "originalPublicReportBinding": {
+        "report": {
+          "path": "p07-current-unfinished-report.json",
+          "sha256": "8a8338a3699133eabd37c7a25d53c0d3e062fd15551ceb1b0b1870b9a2c9d366"
+        },
+        "markdown": {
+          "path": "p07-current-unfinished-report.md",
+          "sha256": "697c6774f3c0667914146c367bbe8c40dba2e4738ede4aec8bf80c7534df8766"
+        }
+      },
+      "frozenReportRefs": {
+        "markdown": {
+          "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p09-before-register-p07-current-unfinished-report.md",
+          "sha256": "697c6774f3c0667914146c367bbe8c40dba2e4738ede4aec8bf80c7534df8766"
+        },
+        "json": {
+          "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p09-before-register-p07-current-unfinished-report.json",
+          "sha256": "8a8338a3699133eabd37c7a25d53c0d3e062fd15551ceb1b0b1870b9a2c9d366"
+        },
+        "scope": "Exact frozen pre-P09 P07/I116 evidence. Historical evidence resolves to these private files, not changed public paths."
+      },
+      "current": false
+    }
+  ],
+  "p11CurrentHumanPublishedObservation": {
+    "status": "actual-publication-metadata-human-provenance-static-gaps-retained",
+    "report": {
+      "path": "D:/projects/centit/locode-platform/document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/p11-current-published-artifacts-review.json",
+      "sha256": "c0639e6f548420695d14189128cfa1c91ac9881d684d3f4549a736367ea05637"
+    },
+    "interventionIds": [
+      "I128",
+      "I129"
+    ],
+    "noNewTrace": true,
+    "wholeAcceptance": "unverified",
+    "contractRef": {
+      "path": "D:/projects/centit/locode-platform/document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/p11-current-two-api-contract-review.json",
+      "sha256": "db922981d40b11bcb5ad4c4b35e8ed6091086e9f81a105be9b0a7c79e87e0c2f",
+      "result": "passed-current147148-D-contract-sublayers-only"
+    },
+    "saveListAdmissionRef": {
+      "path": "D:/projects/centit/locode-platform/document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/p11-existing-save-list-api-admission-review.json",
+      "sha256": "1adf97b0e46520fb891fc17fb18b707e260a8cac78491460cdee6d8a28acd979"
+    },
+    "actualReadonlyGET": 30
   }
 }

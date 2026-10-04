@@ -340,7 +340,7 @@
       "provenance": "ROOT observed P01 commit and successful original-origin push; local origin/master matches, no new network verification."
     }
   },
-  "updatedAt": "2026-10-04T15:38:50.796Z",
+  "updatedAt": "2026-10-04T16:12:31.036Z",
   "completedSegments": [
     "P01",
     "P02"
@@ -417,16 +417,18 @@
     "newPublications": 0
   },
   "p07": {
-    "result": "delivered-complete-current-unfinished-report",
-    "report": {
+    "status": "working-current-successor-draft-final-registration-pending",
+    "evidence": {
       "path": "p07-current-unfinished-report.json",
-      "sha256": "8a8338a3699133eabd37c7a25d53c0d3e062fd15551ceb1b0b1870b9a2c9d366"
+      "sha256": "86ad1ec3729c0aefb32e8047f0332ef0bb4da648a98c8a91530926d7c39a355f"
     },
     "markdown": {
       "path": "p07-current-unfinished-report.md",
-      "sha256": "697c6774f3c0667914146c367bbe8c40dba2e4738ede4aec8bf80c7534df8766"
+      "sha256": "fb80bd90d0ada865b8f4f8612dae7e116b98585925897e0ba02f2c459ecdc9e4"
     },
-    "originalAcceptanceComplete": false
+    "finalInterventionId": null,
+    "finalRegistrationPending": true,
+    "wholeAcceptance": "unverified"
   },
   "p08": {
     "localNegativeGet": {
@@ -596,5 +598,62 @@
       "No related author/readiness improvement: do not resend failed generation or pure-publication batches.",
       "No T14 publication+real navigation/context: no first normal submit/new instance/decisions."
     ]
+  },
+  "p07OriginalRegistrationHistorical": {
+    "result": "delivered-complete-current-unfinished-report",
+    "report": {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p09-before-register-p07-current-unfinished-report.json",
+      "sha256": "8a8338a3699133eabd37c7a25d53c0d3e062fd15551ceb1b0b1870b9a2c9d366"
+    },
+    "markdown": {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p09-before-register-p07-current-unfinished-report.md",
+      "sha256": "697c6774f3c0667914146c367bbe8c40dba2e4738ede4aec8bf80c7534df8766"
+    },
+    "originalAcceptanceComplete": false,
+    "originalPublicReportBinding": {
+      "report": {
+        "path": "p07-current-unfinished-report.json",
+        "sha256": "8a8338a3699133eabd37c7a25d53c0d3e062fd15551ceb1b0b1870b9a2c9d366"
+      },
+      "markdown": {
+        "path": "p07-current-unfinished-report.md",
+        "sha256": "697c6774f3c0667914146c367bbe8c40dba2e4738ede4aec8bf80c7534df8766"
+      }
+    },
+    "current": false
+  },
+  "p07HistoricalFrozenSource": {
+    "markdown": {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p09-before-register-p07-current-unfinished-report.md",
+      "sha256": "697c6774f3c0667914146c367bbe8c40dba2e4738ede4aec8bf80c7534df8766"
+    },
+    "json": {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p09-before-register-p07-current-unfinished-report.json",
+      "sha256": "8a8338a3699133eabd37c7a25d53c0d3e062fd15551ceb1b0b1870b9a2c9d366"
+    },
+    "scope": "Exact frozen pre-P09 P07/I116 evidence. Historical evidence resolves to these private files, not changed public paths."
+  },
+  "p11CurrentHumanPublishedObservation": {
+    "status": "actual-publication-metadata-human-provenance-static-gaps-retained",
+    "report": {
+      "path": "D:/projects/centit/locode-platform/document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/p11-current-published-artifacts-review.json",
+      "sha256": "c0639e6f548420695d14189128cfa1c91ac9881d684d3f4549a736367ea05637"
+    },
+    "interventionIds": [
+      "I128",
+      "I129"
+    ],
+    "noNewTrace": true,
+    "wholeAcceptance": "unverified",
+    "contractRef": {
+      "path": "D:/projects/centit/locode-platform/document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/p11-current-two-api-contract-review.json",
+      "sha256": "db922981d40b11bcb5ad4c4b35e8ed6091086e9f81a105be9b0a7c79e87e0c2f",
+      "result": "passed-current147148-D-contract-sublayers-only"
+    },
+    "saveListAdmissionRef": {
+      "path": "D:/projects/centit/locode-platform/document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/p11-existing-save-list-api-admission-review.json",
+      "sha256": "1adf97b0e46520fb891fc17fb18b707e260a8cac78491460cdee6d8a28acd979"
+    },
+    "actualReadonlyGET": 30
   }
 }

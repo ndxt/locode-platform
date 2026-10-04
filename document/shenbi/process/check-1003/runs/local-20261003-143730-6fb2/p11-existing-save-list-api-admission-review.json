@@ -1,0 +1,175 @@
+{
+  "kind": "T03_T04_current_publication_source_independent_readonly_admission",
+  "runId": "local-20261003-143730-6fb2",
+  "sessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+  "reviewedAt": "2026-10-04T16:09:59.912Z",
+  "diagnostic": {
+    "startAt": "2026-10-04T16:04:57.000Z",
+    "endAt": "2026-10-04T16:09:59.912Z",
+    "elapsedMs": 302912,
+    "limitMs": 300000,
+    "limitMet": false
+  },
+  "result": "passed-bounded-published-source-correspondence-no-business-runtime-acceptance",
+  "sourceAttribution": {
+    "manualPublicationAndPageActions": "User explicitly confirmed their manual actions in the parent conversation",
+    "exactPerArtifactPublishActorToolAndReceipt": "unknown",
+    "noNewShenBiTraceFromThoseManualActions": true
+  },
+  "capture": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p11-current-T03-T04-published-source-minimal-get.actual-20261005-01.json",
+    "sha256": "db87c54202e91e6a8fd5e536006a2849544c092d5af5d4410e8d40d48b2623e8",
+    "GETs": 4,
+    "existingDeveloperTokenValid": true,
+    "identityBodyNotPersisted": true,
+    "secretConfigNotOutputOrHashed": true,
+    "loginPOST": 0,
+    "HTTPHost": "localhost",
+    "businessGatewayRunFakeCalls": 0,
+    "flowStarts": 0,
+    "writes": 0,
+    "modelDispatches": 0
+  },
+  "admissionBaseline": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p08-existing-three-current-readback.actual-20261004-01.json",
+    "sha256": "bdd44a99832739d0ce10470997f059129d6740eec327205bb743851084d87b9a",
+    "independentSemanticReview": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p08-api-drift-semantic-admission.actual-20261004-01.json",
+      "sha256": "ddab7bda9e5ce0bfc86d5fc085fbd0c7bb5221f6f4d79fef050bc0bd73b2dc9d"
+    }
+  },
+  "targets": [
+    {
+      "target": "T03",
+      "fileId": "db031ed8887b4fbe08b7d6b6d2611739",
+      "contentRevision": "146",
+      "draftDigest": "08c4825ae99103763d93583eb0218deb188631f4e6d9986338bae9eac6e29163",
+      "publishedDigest": "08c4825ae99103763d93583eb0218deb188631f4e6d9986338bae9eac6e29163",
+      "publishTime": "2026-10-04 23:48:22",
+      "rawDTOChangedFields": [
+        "publishTime"
+      ],
+      "allDefinitionGraphCanonicalMetadataAndOwnerFieldsExactToAdmission": true,
+      "publicationDigestMatchesAdmittedDigest": true,
+      "publishedDefinitionBodySeparatelyRead": false,
+      "publishedFullDefinitionCorrespondence": "Fresh entire draft DTO exact to admission except publishTime, plus actual server publishedDigest=draftDigest; owning digest includes graph/extProps/schema/route/module/config/fakeData. Hash correspondence proves same copied publication configuration under that contract, not a separate raw published DTO GET.",
+      "route": "/sc6fb2/requisition/save",
+      "identity": {
+        "applicationId": "SC6FB2",
+        "moduleId": "TUU-VzJYL-_uUWQzXXau7A",
+        "topUnit": "Tydmpovh"
+      }
+    },
+    {
+      "target": "T04",
+      "fileId": "42ea534dc7d8c9fd44225a1817e0dd47",
+      "contentRevision": "145",
+      "draftDigest": "8dca4b8194c0fc385ccd0868c13964364ccefde7491dc06bec7c45d6c765dcdd",
+      "publishedDigest": "8dca4b8194c0fc385ccd0868c13964364ccefde7491dc06bec7c45d6c765dcdd",
+      "publishTime": "2026-10-04 23:48:23",
+      "rawDTOChangedFields": [
+        "publishTime"
+      ],
+      "allDefinitionGraphCanonicalMetadataAndOwnerFieldsExactToAdmission": true,
+      "publicationDigestMatchesAdmittedDigest": true,
+      "publishedDefinitionBodySeparatelyRead": false,
+      "publishedFullDefinitionCorrespondence": "Fresh entire draft DTO exact to admission except publishTime, plus actual server publishedDigest=draftDigest; owning digest includes graph/extProps/schema/route/module/config/fakeData. Hash correspondence proves same copied publication configuration under that contract, not a separate raw published DTO GET.",
+      "route": "/sc6fb2/requisition/list",
+      "identity": {
+        "applicationId": "SC6FB2",
+        "moduleId": "TUU-VzJYL-_uUWQzXXau7A",
+        "topUnit": "Tydmpovh"
+      }
+    }
+  ],
+  "publishedCorrespondenceSource": {
+    "path": "D:/projects/centit/locode-platform/locode-platform-core/src/main/java/net/locode/platform/dde/service/ApiPublicationDigest.java",
+    "sha256": "ee2b6ebcb3ef7e3b3561cc5a469d7a275d6256af4f53fc01f10683aa310a4826",
+    "scope": "graph dataOptDescJson/extProps/schemaProps/routeUrl/moduleId and copied configuration included; identity/system timestamps excluded"
+  },
+  "independentNextLayers": [
+    {
+      "stage": "Now independent readonly",
+      "targets": [
+        "T03",
+        "T04"
+      ],
+      "work": "Current ApiDocView/OpenAPI/fullMCP same-source and declared business input/output/error contract; retain current published revision/digest, avoid all-role/full historical matrix rebuild."
+    },
+    {
+      "stage": "Eligible ROOT business runtime after real actor/fixture/scope gates",
+      "targets": [
+        "T03",
+        "T04"
+      ],
+      "work": "T03 original real A legal new draft/edit and initial11fields/default/null/server-owned rules plus original invalid input/zero partial write cases; T04 owner/name/status/paging/FOREIGN exclusion using frozen original fixture plan. These do not require first submit, T14 or workflow instance creation.",
+      "preconditions": [
+        "ROOT explicit execution Go, current real A actor permission contract and original app/resource/schema scope; no spoofed input/session identity",
+        "Original planned fixture baseline/recovery and exact published digest before/after, reuse unaffected DB/permission facts only at their valid layer",
+        "Never count existing negative GET/fake/static as positive runtime or native-case pass"
+      ]
+    },
+    {
+      "stage": "Still blocked first business submit",
+      "targets": [
+        "T07",
+        "T08",
+        "T09",
+        "T10",
+        "T14"
+      ],
+      "work": "T14 actual module/null and real handling page/context, T10 published definition/node versions and original task binding still unclosed; no workflow start/submit/decisions/third instance."
+    }
+  ],
+  "candidateToolContractsPreparedOnly": [
+    {
+      "tool": "mcp__locode_api__read_contract_context",
+      "input": {
+        "fileId": "db031ed8887b4fbe08b7d6b6d2611739"
+      },
+      "scope": "readonly current T03 contract"
+    },
+    {
+      "tool": "mcp__locode_api__read_contract_context",
+      "input": {
+        "fileId": "42ea534dc7d8c9fd44225a1817e0dd47"
+      },
+      "scope": "readonly current T04 contract"
+    },
+    {
+      "transport": "ROOT later ordinary business HTTP",
+      "method": "POST",
+      "url": "http://localhost:8080/apis/dde/gateway/SC6FB2/sc6fb2/requisition/save",
+      "actor": "real applicant A only",
+      "bodySource": "Only original frozen acceptance inputs; no payload dispatched/prepared here and no business JSON authored by Codex",
+      "gates": "Read current request-body media/schema and real permission, original fixture and native case prerequisites before Go"
+    },
+    {
+      "transport": "ROOT later ordinary business HTTP",
+      "method": "GET",
+      "url": "http://localhost:8080/apis/dde/gateway/SC6FB2/sc6fb2/requisition/list",
+      "actor": "real applicant A only",
+      "paramsSource": "Only current canonical allowed filter/pagination fields and original frozen owner/FOREIGN cases",
+      "gates": "Real role/fixture baseline; no flow dependency"
+    }
+  ],
+  "nativeGatewayToolBoundary": "Do not use a developer-host Gateway tool as proof of real A actions; native tool execution uses actual host identity. This audit dispatched no Gateway/run/fake.",
+  "frozenDenominators": {
+    "targets": 15,
+    "requirements": 12,
+    "subchecks": 41,
+    "nativeCases": 20,
+    "apis": 7,
+    "pages": 4,
+    "fields": 11,
+    "expectedInstances": 2,
+    "ledger": 18
+  },
+  "newParentPasses": 0,
+  "newSubcheckPasses": 0,
+  "parentPassed": 0,
+  "subchecksPassed": 6,
+  "storageDimensionsPassed": 11,
+  "sharedWrites": 0,
+  "gitActions": 0
+}

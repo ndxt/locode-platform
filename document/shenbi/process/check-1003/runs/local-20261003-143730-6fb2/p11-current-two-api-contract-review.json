@@ -1,0 +1,101 @@
+{
+  "kind": "p11-current-two-api-contract-successor-review",
+  "reportRegistrationPreparedOnly": false,
+  "actualObservationPreparedOnly": false,
+  "proof": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p11-t05-t06-current-contract-readonly.actual-20261005-01.json",
+    "sha256": "c3cbd882330476cc819e3fbc5aceb138c9247bb373b2445d5890540d9c6d8ec3"
+  },
+  "actualHTTPGetCount": 22,
+  "recoveryGetCount": 7,
+  "priorSuccessfulGetCount": 15,
+  "result": "passed-current147148-D-contract-sublayers-only",
+  "currentPublished": [
+    {
+      "targetId": "T05",
+      "nativeId": "1a8ad73070a8256a1e2db285ac8c7737",
+      "revision": "147",
+      "publishedDigest": "51a7d9532f81887484dfe980d922af2a05191ba7e2c74d88ee80047bf85f6ac2",
+      "documentGates": {
+        "topExtPropsIsAuthority": true,
+        "currentPublished": true,
+        "stablePublication": true,
+        "dynamicDocumentIdentity": true,
+        "allDeclaredFieldsExact": true,
+        "unique200JsonMedia": true,
+        "canonicalNativeSchemaExact": true,
+        "nativeConsumerSchemaExact": true,
+        "optionalCanonicalNativeExampleExact": true,
+        "optionalNativeConsumerExampleExact": true,
+        "noFallbackSchemaOrExample": true,
+        "officialOasMetaValid": true,
+        "fullStoredRoutePreserved": true,
+        "gatewayUrlExact": true,
+        "runUrlUnchanged": true,
+        "consumerPathExact": true,
+        "absentRequestBodyNullContract": true
+      },
+      "mcpGates": {
+        "projectionExact": true,
+        "gatewayUrlExact": true,
+        "runUrlUnchanged": true
+      },
+      "passed": true
+    },
+    {
+      "targetId": "T06",
+      "nativeId": "94b84e417d5f",
+      "revision": "148",
+      "publishedDigest": "9261d7f36a0db706a5271c7250287e03ebc48950d32798010f673e91ecce1ce9",
+      "documentGates": {
+        "topExtPropsIsAuthority": true,
+        "currentPublished": true,
+        "stablePublication": true,
+        "dynamicDocumentIdentity": true,
+        "allDeclaredFieldsExact": true,
+        "unique200JsonMedia": true,
+        "canonicalNativeSchemaExact": true,
+        "nativeConsumerSchemaExact": true,
+        "optionalCanonicalNativeExampleExact": true,
+        "optionalNativeConsumerExampleExact": true,
+        "noFallbackSchemaOrExample": true,
+        "officialOasMetaValid": true,
+        "fullStoredRoutePreserved": true,
+        "gatewayUrlExact": true,
+        "runUrlUnchanged": true,
+        "consumerPathExact": true,
+        "absentRequestBodyNullContract": true
+      },
+      "mcpGates": {
+        "projectionExact": true,
+        "gatewayUrlExact": true,
+        "runUrlUnchanged": true
+      },
+      "passed": true
+    }
+  ],
+  "old142143Evidence": "historical; superseded current publication only",
+  "originalP02HistoricalRef": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p02-minimal-current-contract-capture-20261004-01/proof.json",
+    "sha256": "2a2389d41832717c914de89af07237dd7ee66c4c27a80228b924c1c4be5ab7a3"
+  },
+  "currentReadOnlyScope": "D canonical/fullDTO/ApiDocView/fullMCP double reads; official OAS conversion/meta offline",
+  "nonDeveloperPermissionsAndCatalog": "historical-reuse-not-new-current",
+  "fakeRuntime": "not-executed-current-graph-unverified",
+  "wholeAcceptance": "unverified",
+  "originalDenominatorsUnchanged": {
+    "targets": 15,
+    "requirements": 12,
+    "subchecks": 41,
+    "nativeCases": 20,
+    "APIs": 7,
+    "pages": 4,
+    "fields": 11,
+    "expectedInstances": 2
+  },
+  "newTrace": null,
+  "newUsage": null,
+  "newBusinessWrites": 0,
+  "registeredAt": "2026-10-04T16:12:31.036Z",
+  "interventionId": "I129"
+}

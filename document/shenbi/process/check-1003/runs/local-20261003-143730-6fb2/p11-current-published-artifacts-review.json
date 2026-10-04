@@ -1,0 +1,256 @@
+{
+  "kind": "current-human-published-artifacts-successor-observation",
+  "runId": "local-20261003-143730-6fb2",
+  "preparedOnly": false,
+  "registeredAt": "2026-10-04T16:10:24.422Z",
+  "wholeAcceptance": "unverified",
+  "provenance": {
+    "actor": "human",
+    "basis": "Direct current human user message confirms manual publication and page operations, AI panel restored.",
+    "exactUserStatement": "抱歉这个是我手动点击了发布，和调整了页面，我已恢复AI面板。",
+    "exactStatementTimestamp": null,
+    "exactClicksAndPerTargetReceipts": "unknown",
+    "nativeAuthorPublicationClaim": false,
+    "immutableEarlierSourceWriterUnknownPreserved": true
+  },
+  "currentPublished": [
+    {
+      "targetId": "T03",
+      "type": "api",
+      "fileId": "db031ed8887b4fbe08b7d6b6d2611739",
+      "contentRevision": "146",
+      "status": "published",
+      "hasPublishedVersion": true,
+      "draftDigest": "08c4825ae99103763d93583eb0218deb188631f4e6d9986338bae9eac6e29163",
+      "publishedDigest": "08c4825ae99103763d93583eb0218deb188631f4e6d9986338bae9eac6e29163",
+      "serverPublishTimeAsReceived": "2026-10-04 23:48:22",
+      "preciseClickTimeProven": false,
+      "change": "unpublished -> published; current content revision unchanged"
+    },
+    {
+      "targetId": "T04",
+      "type": "api",
+      "fileId": "42ea534dc7d8c9fd44225a1817e0dd47",
+      "contentRevision": "145",
+      "status": "published",
+      "hasPublishedVersion": true,
+      "draftDigest": "8dca4b8194c0fc385ccd0868c13964364ccefde7491dc06bec7c45d6c765dcdd",
+      "publishedDigest": "8dca4b8194c0fc385ccd0868c13964364ccefde7491dc06bec7c45d6c765dcdd",
+      "serverPublishTimeAsReceived": "2026-10-04 23:48:23",
+      "preciseClickTimeProven": false,
+      "change": "unpublished -> published; current content revision unchanged"
+    },
+    {
+      "targetId": "T05",
+      "type": "api",
+      "fileId": "1a8ad73070a8256a1e2db285ac8c7737",
+      "contentRevision": "147",
+      "status": "published",
+      "hasPublishedVersion": true,
+      "draftDigest": "51a7d9532f81887484dfe980d922af2a05191ba7e2c74d88ee80047bf85f6ac2",
+      "publishedDigest": "51a7d9532f81887484dfe980d922af2a05191ba7e2c74d88ee80047bf85f6ac2",
+      "serverPublishTimeAsReceived": "2026-10-04 23:48:23",
+      "preciseClickTimeProven": false,
+      "change": "historical published142 -> current published147; no current graph/runtime pass inferred"
+    },
+    {
+      "targetId": "T06",
+      "type": "api",
+      "fileId": "94b84e417d5f",
+      "contentRevision": "148",
+      "status": "published",
+      "hasPublishedVersion": true,
+      "draftDigest": "9261d7f36a0db706a5271c7250287e03ebc48950d32798010f673e91ecce1ce9",
+      "publishedDigest": "9261d7f36a0db706a5271c7250287e03ebc48950d32798010f673e91ecce1ce9",
+      "serverPublishTimeAsReceived": "2026-10-04 23:48:23",
+      "preciseClickTimeProven": false,
+      "change": "historical published143 -> current published148; no current graph/runtime pass inferred"
+    },
+    {
+      "targetId": "T07",
+      "type": "api",
+      "fileId": "50c657d3c412",
+      "contentRevision": "149",
+      "status": "published",
+      "hasPublishedVersion": true,
+      "draftDigest": "cab14518ee7a2d5dd368602416e2c9162b8ab4ed39d4a3cb6481720de6e590bc",
+      "publishedDigest": "cab14518ee7a2d5dd368602416e2c9162b8ab4ed39d4a3cb6481720de6e590bc",
+      "serverPublishTimeAsReceived": "2026-10-04 23:48:23",
+      "preciseClickTimeProven": false,
+      "change": "unpublished -> published; current content revision unchanged; old124 baseline invalid remains"
+    },
+    {
+      "targetId": "T08",
+      "type": "api",
+      "fileId": "b806da53de4d",
+      "contentRevision": "150",
+      "status": "published",
+      "hasPublishedVersion": true,
+      "draftDigest": "8a9815ef23dcfc2b337460d41f3b2c01702a2fa1709dd382804f1aca666737bf",
+      "publishedDigest": "8a9815ef23dcfc2b337460d41f3b2c01702a2fa1709dd382804f1aca666737bf",
+      "serverPublishTimeAsReceived": "2026-10-04 23:48:24",
+      "preciseClickTimeProven": false,
+      "change": "unpublished -> published; agree/B/flow binding/error contract still unverified"
+    },
+    {
+      "targetId": "T11",
+      "type": "page",
+      "fileId": "76f952016774f7347f9a25",
+      "contentRevision": "139",
+      "status": "published",
+      "hasPublishedVersion": true,
+      "draftDigest": "1f25e0d885d0aaae5100d8358275300fcc120d4136b84bb4335462d68cf63cb3",
+      "publishedDigest": "1f25e0d885d0aaae5100d8358275300fcc120d4136b84bb4335462d68cf63cb3",
+      "serverPublishTimeAsReceived": "2026-10-04 23:48:24",
+      "preciseClickTimeProven": false,
+      "change": "previous draft -> published; business page interaction unverified"
+    },
+    {
+      "targetId": "T14",
+      "type": "page",
+      "fileId": "28be8d69aac15b65e8e597",
+      "contentRevision": "152",
+      "status": "published",
+      "hasPublishedVersion": true,
+      "draftDigest": "b3d236e2f202613981c9fa55944205d5acdbdf787bea3fbf76380821ad6ac8ff",
+      "publishedDigest": "b3d236e2f202613981c9fa55944205d5acdbdf787bea3fbf76380821ad6ac8ff",
+      "serverPublishTimeAsReceived": "2026-10-04 23:48:24",
+      "preciseClickTimeProven": false,
+      "change": "saved draft -> published; unchanged canonical author content; module null and behavior gaps retained"
+    }
+  ],
+  "publicationMetadataProof": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p11-current-publication-metadata-readonly.actual-20261004-01.json",
+    "sha256": "6eeaf580252edbce6c1e21552ef44d9c5aebfd9ea8fece12baa52868861475a0"
+  },
+  "independentSourceReview": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p11-human-publication-source-and-current-drift-independent-review.actual-20261004-01.json",
+    "sha256": "8a2743b9b0db582105f9301e4da81fd0071e08ffffde590f7455573de8bd2366"
+  },
+  "currentT14Admission": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p11-T14-current-published-source-repair-admission-independent-review.actual-20261004-01.json",
+    "sha256": "ca835f492337f894ec32c3369851363a0f52af1477e89c978d8c117a59d9ee31"
+  },
+  "T14": {
+    "fileId": "28be8d69aac15b65e8e597",
+    "applicationId": "SC6FB2",
+    "tenant": "Tydmpovh",
+    "moduleId": null,
+    "publishTime": "2026-10-04 23:48:24",
+    "status": "published",
+    "contentRevision": "152",
+    "publishedDigest": "b3d236e2f202613981c9fa55944205d5acdbdf787bea3fbf76380821ad6ac8ff",
+    "draftDigest": "b3d236e2f202613981c9fa55944205d5acdbdf787bea3fbf76380821ad6ac8ff",
+    "canonicalSourceMatchesPreviousNativeAuthorReadback": true,
+    "canonicalSourceHash": "67ca86bb96de6d54c02d4e27ccece8c641e94364519d72ad09d96f5218477c02",
+    "previousCanonicalSourceHash": "67ca86bb96de6d54c02d4e27ccece8c641e94364519d72ad09d96f5218477c02",
+    "canonicalAlgorithm": "Exact current mergeLocodePageDraftToSchema/pageDraft.ts executed after builtin TypeScript type stripping; current canonicalJson/utils.ts used; no handwritten page reconstruction",
+    "algorithmPins": [
+      {
+        "path": "D:/projects/centit/locode-platform/locode-www/vendor/claude-lib/packages/locode-mcp/src/pageDraft.ts",
+        "sha256": "973817c7929ba0e7d8b23beb58f2d1d33c70430f8cdf2383b202f4d8fa4247bd"
+      },
+      {
+        "path": "D:/projects/centit/locode-platform/locode-www/vendor/claude-lib/packages/locode-mcp/src/utils.ts",
+        "sha256": "00c64d5d80b1dee12109101b6fffb98ebae2eacb0bc3e2ed1e0a97c7c0083087"
+      }
+    ],
+    "earlierNativeDiffDigest": "67ca86bb96de6d54c02d4e27ccece8c641e94364519d72ad09d96f5218477c02",
+    "digestBoundary": "Native artifact content comparison digest and backend publication digest belong to different contracts; current source equality is established by canonical bodies, not by asserting those different digests equal.",
+    "publishedDefinitionSeparatelyRead": false,
+    "wholePageOrRuntimeAcceptance": "unverified",
+    "publisherSuccessor": "human-group-statement-no-invented-exact-receipt",
+    "draftRepairDispatched": false,
+    "remaining": [
+      "module raw still null; required fixed module scope not established",
+      "reject remains enabled for canHandle=true and only warns missing T09",
+      "failed load leaves old actionable state unless author repairs it",
+      "agree treats id response as success and unconditionally refreshes pending-only T06",
+      "real task navigation parameters/context, actual version binding and business terminal receipts remain unverified"
+    ]
+  },
+  "currentLoginObservation": {
+    "backendIdentityProof": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p11-local-developer-token-status.actual-20261005-01.json",
+      "sha256": "c351e8d48a49854b8f0270990af2390b1c74ecdcc08ec16cf657cd0d84cac626"
+    },
+    "originalNativeMessages": 365,
+    "nativeLedgerItems": 18,
+    "originalUI": "login-page-with-captcha",
+    "originalSessionRecreation": false,
+    "newModelDispatches": 0,
+    "requiredHumanLoginRequested": true
+  },
+  "additionalDirtyCode": {
+    "writer": "unknown",
+    "userManualPublicationStatementAttributesTheseEdits": false,
+    "files": [
+      {
+        "path": "locode-www/packages/editor-ui/src/plugins/use-plugin-context.ts",
+        "sha256": "f78c70042f28b20ecc07802cf20f4e9a8b844c9a296b35887f3de4850be5e750",
+        "change": "Optionally forwards latest backend.captureProjectGeneration callback and adds capability presence to memo dependencies."
+      },
+      {
+        "path": "locode-www/packages/editor-ui/src/plugins/use-plugin-context.test.tsx",
+        "sha256": "e5eb6ca2eb1027c049512e9b226edb3359bdf8ca22e3224ba0a9d4d467e0b429",
+        "change": "Adds BIGINT string, latest callback, capability add/remove and guard error propagation assertions; not run by this reviewer."
+      }
+    ],
+    "callsite": {
+      "path": "locode-www/apps/preview/src/App.tsx",
+      "line": 2708,
+      "backendCallback": "Calls existing vfs.captureProjectGeneration(runtimeProjectId); no new generation fetch in this diff."
+    },
+    "contract": {
+      "path": "locode-www/packages/editor-plugins/api/src/context.ts",
+      "lines": [
+        25,
+        263,
+        278
+      ],
+      "existingHeader": "X-Project-Generation",
+      "validation": "canonical BIGINT decimal string required; callback/guard exceptions propagate"
+    },
+    "directModelOrPermissionPolicyChange": false,
+    "directlyChangedContracts": "No provider/model config/tool JSON schema/allowlist/permission decision bypass identified in these two diffs.",
+    "conditionalEffect": "If active preview plugin context loads this diff, previously missing project generation is forwarded to existing protected plugin write paths, including permission/ontology/test-center. Write eligibility under version guard can therefore change; this is not an authorization grant.",
+    "currentPanelLoadedDiffProven": false,
+    "currentRuntimeOrHMRImpact": "unknown; workspace diff/hash is not current loaded proof, nor evidence of reload or preserved unsaved byte content.",
+    "savedRiskBoundary": "Do not modify/test/stage/commit these files under this task; preserve unknown origin, independently recheck original SID/settings/host/tool permissions/writers and actual generation contract before later writer dispatch."
+  },
+  "cost": {
+    "observedTrueTraceIdentities": 61,
+    "newTrueTraceSinceP09": 0,
+    "increment62PreparedOnly": true,
+    "old57Unchanged": true,
+    "fullRunUsage": null,
+    "savings": null
+  },
+  "acceptance": {
+    "parentsPassed": 0,
+    "subchecksPassed": 6,
+    "subcheckDenominator": 41,
+    "fieldStoragePassed": 11,
+    "expectedFlowInstances": 2,
+    "newFlowInstances": 0,
+    "businessOperations": 0
+  },
+  "postPublicationNecessaryContractRevalidation": {
+    "path": "D:/projects/centit/locode-platform/document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/p11-current-two-api-contract-review.json",
+    "sha256": "db922981d40b11bcb5ad4c4b35e8ed6091086e9f81a105be9b0a7c79e87e0c2f",
+    "result": "passed-current147148-D-contract-sublayers-only"
+  },
+  "historyBoundary": "P08 native Skill-gated zero-publication remains historically true. Current human publication supersedes old unpublished premises only; never replaces native receipts or business evidence.",
+  "T03T04CurrentAdmission": {
+    "path": "D:/projects/centit/locode-platform/document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/p11-existing-save-list-api-admission-review.json",
+    "sha256": "1adf97b0e46520fb891fc17fb18b707e260a8cac78491460cdee6d8a28acd979"
+  },
+  "actualReadOnlyHTTPGetCountThisP11Segment": 30,
+  "getCountBreakdown": {
+    "publicationMetadata": 3,
+    "developerIdentity": 1,
+    "T03T04Admission": 4,
+    "T05T06NecessaryContract": 22
+  },
+  "T03T04CanAdvanceIndependentBusinessLayer": true
+}
