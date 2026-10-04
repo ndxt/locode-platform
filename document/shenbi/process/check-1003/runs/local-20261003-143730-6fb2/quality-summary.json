@@ -1804,10 +1804,10 @@
       "contentResult": "unverified",
       "runtimeResult": "unverified",
       "requiredPublication": true,
-      "freshness": "current",
+      "freshness": "current-publication-observation-business-unverified",
       "nativeId": "db031ed8887b4fbe08b7d6b6d2611739",
-      "revision": "95",
-      "digest": null,
+      "revision": "146",
+      "digest": "08c4825ae99103763d93583eb0218deb188631f4e6d9986338bae9eac6e29163",
       "layerResults": [
         {
           "id": "local-generated-graph-structure",
@@ -1873,11 +1873,12 @@
         {
           "id": "post-publication-doc-mcp-fake",
           "result": "unverified",
-          "freshness": "current",
+          "freshness": "historical-layer-prior-to-current-P11-observation",
           "evidenceRefs": [
             "batch-02-t03-r3-api-readback-1791026795016-e4894693.json"
           ],
-          "reason": "Unpublished status, real ApiDoc/MCP403; no fullAPI, fake or business runtime pass."
+          "reason": "Unpublished status, real ApiDoc/MCP403; no fullAPI, fake or business runtime pass.",
+          "currentSuccessorEvidenceRef": "p11-current-published-artifacts-review.json"
         },
         {
           "id": "actual-java17-script-input-contract-fixtures",
@@ -1967,7 +1968,7 @@
         {
           "id": "R5-Java17-input-build-insert-fixtures",
           "result": "passed",
-          "freshness": "current",
+          "freshness": "historical-layer-prior-to-current-P11-observation",
           "independentObservation": {
             "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t03-r5-guard-canonical-review.json",
             "sha256": "d86cd2f1ba9cd54beee718dc5667e897fa2bab075eb5daab75094648a5b13a16",
@@ -1981,16 +1982,18 @@
           "evidenceRefs": [
             "batch-02-t03-r5.json"
           ],
-          "reason": "82 pure Java17/Graal input/build-insert fixtures; not SQL execution/other scripts/20 native HTTP cases"
+          "reason": "82 pure Java17/Graal input/build-insert fixtures; not SQL execution/other scripts/20 native HTTP cases",
+          "currentSuccessorEvidenceRef": "p11-current-published-artifacts-review.json"
         },
         {
           "id": "R5-canonical-fake-literal-11-fields-3null",
           "result": "passed",
-          "freshness": "current",
+          "freshness": "historical-layer-prior-to-current-P11-observation",
           "evidenceRefs": [
             "batch-02-t03-r5.json"
           ],
-          "reason": "DTO/meta/editor declarations agree; native fake payload and zero-write acceptance remain unverified"
+          "reason": "DTO/meta/editor declarations agree; native fake payload and zero-write acceptance remain unverified",
+          "currentSuccessorEvidenceRef": "p11-current-published-artifacts-review.json"
         },
         {
           "id": "R5-declared-date-format",
@@ -2005,39 +2008,43 @@
         {
           "id": "R6-stable-same-ID-original-path-revision66",
           "result": "passed",
-          "freshness": "current",
+          "freshness": "historical-layer-prior-to-current-P11-observation",
           "evidenceRefs": [
             "batch-02-t03-r6-api-readback-1791031086431-744a4a29.json"
           ],
-          "reason": "Fresh stable original ID/name/module/path revision66, unpublished; snapshot projectRevision76/generation0"
+          "reason": "Fresh stable original ID/name/module/path revision66, unpublished; snapshot projectRevision76/generation0",
+          "currentSuccessorEvidenceRef": "p11-current-published-artifacts-review.json"
         },
         {
           "id": "R6-native-intent-save-readback",
           "result": "passed",
-          "freshness": "current",
+          "freshness": "historical-layer-prior-to-current-P11-observation",
           "evidenceRefs": [
             "batch-02-t03-r6.json"
           ],
-          "reason": "Native saved/valid=true/readback=matched; original37 acceptance checks still false"
+          "reason": "Native saved/valid=true/readback=matched; original37 acceptance checks still false",
+          "currentSuccessorEvidenceRef": "p11-current-published-artifacts-review.json"
         },
         {
           "id": "R6-date-declaration-fields",
           "result": "passed",
-          "freshness": "current",
+          "freshness": "historical-layer-prior-to-current-P11-observation",
           "evidenceRefs": [
             "t03-r6-date-contract-review.json"
           ],
-          "reason": "createdAt/reviewedAt exact yyyy-MM-dd HH:mm:ss shape pattern persisted, reviewedAt nullable,11 required and decision enum/null retained; raw regex not calendar proof"
+          "reason": "createdAt/reviewedAt exact yyyy-MM-dd HH:mm:ss shape pattern persisted, reviewedAt nullable,11 required and decision enum/null retained; raw regex not calendar proof",
+          "currentSuccessorEvidenceRef": "p11-current-published-artifacts-review.json"
         },
         {
           "id": "R6-pure-script-proof-inheritance",
           "result": "passed",
-          "freshness": "current",
+          "freshness": "historical-layer-prior-to-current-P11-observation",
           "evidenceRefs": [
             "t03-r6-date-contract-review.json",
             "batch-02-t03-r5.json"
           ],
-          "reason": "All6 persisted script SHA unchanged from R5 actual82-fixture input/build-insert proof; inherit that exact pure-memory scope, no new R6 business execution"
+          "reason": "All6 persisted script SHA unchanged from R5 actual82-fixture input/build-insert proof; inherit that exact pure-memory scope, no new R6 business execution",
+          "currentSuccessorEvidenceRef": "p11-current-published-artifacts-review.json"
         },
         {
           "id": "R6-consumer-calendar-pattern-recognition",
@@ -2052,11 +2059,12 @@
         {
           "id": "R7-native-acceptance-predicates",
           "result": "failed",
-          "freshness": "current",
+          "freshness": "historical-layer-prior-to-current-P11-observation",
           "evidenceRefs": [
             "batch-02-t03-r7.json"
           ],
-          "reason": "Actual42 checks/7 revisions, saved/valid=true/readbackmatched but checksPassed=false at /edges/3/sourceHandle; 6min budget exceeded3937ms by observer Stop; no checkpoint"
+          "reason": "Actual42 checks/7 revisions, saved/valid=true/readbackmatched but checksPassed=false at /edges/3/sourceHandle; 6min budget exceeded3937ms by observer Stop; no checkpoint",
+          "currentSuccessorEvidenceRef": "p11-current-published-artifacts-review.json"
         },
         {
           "id": "R7-original-predicate-intent-preservation",
@@ -2071,11 +2079,12 @@
         {
           "id": "C01-current-helper-R6-equivalent-pattern-recognition",
           "result": "passed",
-          "freshness": "current",
+          "freshness": "historical-layer-prior-to-current-P11-observation",
           "evidenceRefs": [
             "platform-c01-equivalent-date-repair.json"
           ],
-          "reason": "Actualcurrenthelper schema/dateinspection passed and2 immutableR6 in-memory controls matched; nativepayload/SQL/fullOAS unverified"
+          "reason": "Actualcurrenthelper schema/dateinspection passed and2 immutableR6 in-memory controls matched; nativepayload/SQL/fullOAS unverified",
+          "currentSuccessorEvidenceRef": "p11-current-published-artifacts-review.json"
         },
         {
           "id": "R7-independent-predicate-intent-audit",
@@ -2100,20 +2109,22 @@
         {
           "id": "R9-same-ID-autosave95-stable-readback",
           "result": "passed",
-          "freshness": "current",
+          "freshness": "historical-layer-prior-to-current-P11-observation",
           "evidenceRefs": [
             "t03-r9-affected-guard-and-source-ledger-review.json"
           ],
-          "reason": "Native same-ID autosave/readback; no stage or commit was executed."
+          "reason": "Native same-ID autosave/readback; no stage or commit was executed.",
+          "currentSuccessorEvidenceRef": "p11-current-published-artifacts-review.json"
         },
         {
           "id": "R9-fresh-28-isolated-guard-schema-frontier",
           "result": "passed",
-          "freshness": "current",
+          "freshness": "historical-layer-prior-to-current-P11-observation",
           "evidenceRefs": [
             "t03-r9-affected-guard-and-source-ledger-review.json"
           ],
-          "reason": "Fresh28 packaged isolated guard/schema cases; does not complete native cases, publication or business runtime."
+          "reason": "Fresh28 packaged isolated guard/schema cases; does not complete native cases, publication or business runtime.",
+          "currentSuccessorEvidenceRef": "p11-current-published-artifacts-review.json"
         },
         {
           "id": "R9-native-ledger-purposes-still-unclosed",
@@ -2128,29 +2139,41 @@
         {
           "id": "R9-canonical-description-layout-schemaProps-drift",
           "result": "unverified",
-          "freshness": "current",
+          "freshness": "historical-layer-prior-to-current-P11-observation",
           "evidenceRefs": [
             "t03-r9-affected-guard-and-source-ledger-review.json"
           ],
-          "reason": "Canonical wrapper/description/layout differences are disclosed; logical guard-only source changes do not erase fullgraph/UI layout boundaries."
+          "reason": "Canonical wrapper/description/layout differences are disclosed; logical guard-only source changes do not erase fullgraph/UI layout boundaries.",
+          "currentSuccessorEvidenceRef": "p11-current-published-artifacts-review.json"
         },
         {
           "id": "R10-purpose-preserving-ledger-and-history",
           "result": "passed",
-          "freshness": "current",
+          "freshness": "historical-layer-prior-to-current-P11-observation",
           "evidenceRefs": [
             "t03-r10-native-checkpoint-and-ledger-review.json"
           ],
-          "reason": "Original42 purposes preserved/legally merged with complete source and history, expected/other17 checks unchanged; same-ID95 stable. Native ledger only, no business/publication pass."
+          "reason": "Original42 purposes preserved/legally merged with complete source and history, expected/other17 checks unchanged; same-ID95 stable. Native ledger only, no business/publication pass.",
+          "currentSuccessorEvidenceRef": "p11-current-published-artifacts-review.json"
         },
         {
           "id": "C01-RO1-independent-current-canonical-static",
           "result": "passed",
-          "freshness": "current",
+          "freshness": "historical-layer-prior-to-current-P11-observation",
           "evidenceRefs": [
             "c01-first-three-native-readonly-contract-review.json"
           ],
-          "scope": "canonical/static only; full API/target still unverified"
+          "scope": "canonical/static only; full API/target still unverified",
+          "currentSuccessorEvidenceRef": "p11-current-published-artifacts-review.json"
+        },
+        {
+          "id": "P11-current-human-publication-metadata",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "p11-current-published-artifacts-review.json"
+          ],
+          "reason": "Only actual publication metadata and explicit human group provenance; fixed owner/content/runtime/error/other protocol layers remain separately unverified."
         }
       ],
       "evidenceRefs": [
@@ -2182,7 +2205,29 @@
       "moduleScopeResult": "passed",
       "nativeSavedIntentGateResult": "passed",
       "nativeLedgerResult": "passed",
-      "nativeLedgerEvidenceRef": "t03-r10-native-checkpoint-and-ledger-review.json"
+      "nativeLedgerEvidenceRef": "t03-r10-native-checkpoint-and-ledger-review.json",
+      "publicationHistoryBeforeP11": {
+        "revision": "95",
+        "digest": null,
+        "freshness": "current",
+        "currentPublicationAdmission": null,
+        "source": "prior-shared-quality-preserved-in-final-input-history"
+      },
+      "currentPublishedVersion": {
+        "targetId": "T03",
+        "type": "api",
+        "fileId": "db031ed8887b4fbe08b7d6b6d2611739",
+        "contentRevision": "146",
+        "status": "published",
+        "hasPublishedVersion": true,
+        "draftDigest": "08c4825ae99103763d93583eb0218deb188631f4e6d9986338bae9eac6e29163",
+        "publishedDigest": "08c4825ae99103763d93583eb0218deb188631f4e6d9986338bae9eac6e29163",
+        "serverPublishTimeAsReceived": "2026-10-04 23:48:22",
+        "preciseClickTimeProven": false,
+        "change": "unpublished -> published; current content revision unchanged",
+        "evidenceRef": "p11-current-published-artifacts-review.json",
+        "publicationProvenance": "human-group-statement-no-invented-per-target-tool-receipt"
+      }
     },
     {
       "id": "T04",
@@ -2191,10 +2236,10 @@
       "contentResult": "unverified",
       "runtimeResult": "unverified",
       "requiredPublication": true,
-      "freshness": "current",
+      "freshness": "current-publication-observation-business-unverified",
       "nativeId": "42ea534dc7d8c9fd44225a1817e0dd47",
-      "revision": "93",
-      "digest": null,
+      "revision": "145",
+      "digest": "8dca4b8194c0fc385ccd0868c13964364ccefde7491dc06bec7c45d6c765dcdd",
       "layerResults": [
         {
           "id": "same-id-stable-saved-draft-scope",
@@ -2253,20 +2298,22 @@
         {
           "id": "B03-R2-canonical-schema-fake-memory",
           "result": "passed",
-          "freshness": "current",
+          "freshness": "historical-layer-prior-to-current-P11-observation",
           "evidenceRefs": [
             "b03-r2-independent-native-review.json"
           ],
-          "reason": "11 keys/required11/nullable3/decision null enum/minimum1/calendar declarations and exact three-layer fakeData strings;10 per-target memory fixtures match; not runtime fake payload."
+          "reason": "11 keys/required11/nullable3/decision null enum/minimum1/calendar declarations and exact three-layer fakeData strings;10 per-target memory fixtures match; not runtime fake payload.",
+          "currentSuccessorEvidenceRef": "p11-current-published-artifacts-review.json"
         },
         {
           "id": "B03-R2-native-saved-intent-gate",
           "result": "passed",
-          "freshness": "current",
+          "freshness": "historical-layer-prior-to-current-P11-observation",
           "evidenceRefs": [
             "batch-03-t04-t05-r2.json"
           ],
-          "reason": "Native saved/valid/checksPassed true/readback matched; genuine terminal has no checkpoint and native stopReason remains error."
+          "reason": "Native saved/valid/checksPassed true/readback matched; genuine terminal has no checkpoint and native stopReason remains error.",
+          "currentSuccessorEvidenceRef": "p11-current-published-artifacts-review.json"
         },
         {
           "id": "B03-R2-actual-query-translation-merge",
@@ -2302,11 +2349,12 @@
         {
           "id": "B03-R4-current-packaged-query-source-and-merge",
           "result": "passed",
-          "freshness": "current",
+          "freshness": "historical-layer-prior-to-current-P11-observation",
           "evidenceRefs": [
             "b03-t04-r4-independent-review.json"
           ],
-          "reason": "4 input combinations and8 count/list native translations match; no SQL or runtime HTTP"
+          "reason": "4 input combinations and8 count/list native translations match; no SQL or runtime HTTP",
+          "currentSuccessorEvidenceRef": "p11-current-published-artifacts-review.json"
         },
         {
           "id": "B03-R4-canonical-normalization-description",
@@ -2331,11 +2379,12 @@
         {
           "id": "B03-R5-current-query-source-inheritance",
           "result": "passed",
-          "freshness": "current",
+          "freshness": "historical-layer-prior-to-current-P11-observation",
           "evidenceRefs": [
             "b03-t04-r5-independent-review.json"
           ],
-          "reason": "All6node callParams and edges exactly unchanged, retaining R4 4input/8translation scope; no rerun or SQL/HTTP."
+          "reason": "All6node callParams and edges exactly unchanged, retaining R4 4input/8translation scope; no rerun or SQL/HTTP.",
+          "currentSuccessorEvidenceRef": "p11-current-published-artifacts-review.json"
         },
         {
           "id": "B03-R5-current-pageSize-description",
@@ -2350,86 +2399,106 @@
         {
           "id": "B03-R6-autosaved-status-pageSize-description",
           "result": "passed",
-          "freshness": "current",
+          "freshness": "historical-layer-prior-to-current-P11-observation",
           "evidenceRefs": [
             "b03-t04-r6-unclosed-source-review.json"
           ],
-          "reason": "Known two descriptions match unchanged guard; no whole-contract/runtime pass."
+          "reason": "Known two descriptions match unchanged guard; no whole-contract/runtime pass.",
+          "currentSuccessorEvidenceRef": "p11-current-published-artifacts-review.json"
         },
         {
           "id": "B03-R6-unclosed-native-commit-checkpoint-ledger",
           "result": "unavailable",
-          "freshness": "current",
+          "freshness": "historical-layer-prior-to-current-P11-observation",
           "evidenceRefs": [
             "b03-t04-r6-unclosed-source-review.json",
             "t04-r6-unclosed-native-transport-and-ui-observation.json"
           ],
-          "reason": "Edit autosave91 is confirmed but upper turn/run terminal missing; no native commit/checkpoint or ledger verify."
+          "reason": "Edit autosave91 is confirmed but upper turn/run terminal missing; no native commit/checkpoint or ledger verify.",
+          "currentSuccessorEvidenceRef": "p11-current-published-artifacts-review.json"
         },
         {
           "id": "B03-R7-same-id-double-read-stable-draft",
           "result": "passed",
-          "freshness": "current",
+          "freshness": "historical-layer-prior-to-current-P11-observation",
           "reason": "Revision93/project105/gen0 same identity, exact two-round snapshot/node/fullDTO/publication stability; unpublished.",
-          "evidenceRef": "b03-t04-r7-independent-review.json"
+          "evidenceRef": "b03-t04-r7-independent-review.json",
+          "currentSuccessorEvidenceRef": "p11-current-published-artifacts-review.json"
         },
         {
           "id": "B03-R7-native-ledger-purpose-and-history",
           "result": "passed",
-          "freshness": "current",
+          "freshness": "historical-layer-prior-to-current-P11-observation",
           "reason": "22 retained +1 revised +3 unique appended =26; four prior revisions preserved, finalfive; expected same; saved/valid/checksPassed true/readback matched.",
-          "evidenceRef": "b03-t04-r7-independent-review.json"
+          "evidenceRef": "b03-t04-r7-independent-review.json",
+          "currentSuccessorEvidenceRef": "p11-current-published-artifacts-review.json"
         },
         {
           "id": "B03-R7-whole-graph-strict-inheritance",
           "result": "failed",
-          "freshness": "current",
+          "freshness": "historical-layer-prior-to-current-P11-observation",
           "reason": "R6 graph description/absent positions become API name/six zero positions at R7. Strict failure retained. Actual current pure MCP conversion reproduces entire R7 backend graph; no exclusive payload causality or proved destruction of prior good layout.",
-          "evidenceRef": "b03-t04-r7-independent-review.json"
+          "evidenceRef": "b03-t04-r7-independent-review.json",
+          "currentSuccessorEvidenceRef": "p11-current-published-artifacts-review.json"
         },
         {
           "id": "B03-R7-execution-config-source-correspondence",
           "result": "passed",
-          "freshness": "current",
+          "freshness": "historical-layer-prior-to-current-P11-observation",
           "reason": "All6callParams/5edges/6relevant source fingerprints match R6; source-only scope.",
-          "evidenceRef": "b03-t04-r7-independent-review.json"
+          "evidenceRef": "b03-t04-r7-independent-review.json",
+          "currentSuccessorEvidenceRef": "p11-current-published-artifacts-review.json"
         },
         {
           "id": "B03-R7-current-runtime-pure-query-inheritance",
           "result": "unverified",
-          "freshness": "current",
+          "freshness": "historical-layer-prior-to-current-P11-observation",
           "reason": "Historical4input/8translation passed retained; changed backend/core bytes and missing old per-class proof prevent current runtime inheritance.",
-          "evidenceRef": "b03-t04-r7-independent-review.json"
+          "evidenceRef": "b03-t04-r7-independent-review.json",
+          "currentSuccessorEvidenceRef": "p11-current-published-artifacts-review.json"
         },
         {
           "id": "B03-R7-first-validate-skill-gate",
           "result": "failed",
-          "freshness": "current",
+          "freshness": "historical-layer-prior-to-current-P11-observation",
           "reason": "Initial semantic okfalse LOCODE_SKILL_REQUIRED; later real Skill loads/revalidate recover. Preserve failed attempt, do not derive semantic success from host transport success.",
-          "evidenceRef": "b03-t04-r7-independent-review.json"
+          "evidenceRef": "b03-t04-r7-independent-review.json",
+          "currentSuccessorEvidenceRef": "p11-current-published-artifacts-review.json"
         },
         {
           "id": "B03-R7-post-skill-static-validation",
           "result": "passed",
-          "freshness": "current",
+          "freshness": "historical-layer-prior-to-current-P11-observation",
           "reason": "Artifact and API static validation succeed at structural scope; CONTRACT_FIELD_DESCRIPTION advisory remains. Not complete contract or business runtime.",
-          "evidenceRef": "b03-t04-r7-independent-review.json"
+          "evidenceRef": "b03-t04-r7-independent-review.json",
+          "currentSuccessorEvidenceRef": "p11-current-published-artifacts-review.json"
         },
         {
           "id": "B03-R7-layout-current-UI",
           "result": "unverified",
-          "freshness": "current",
+          "freshness": "historical-layer-prior-to-current-P11-observation",
           "reason": "Current source implies six overlapping zero origins; actual UI has not been inspected. R6 stored/native graphs already lacked positions. No prior good layout destruction or current layout acceptance is claimed.",
-          "evidenceRef": "b03-t04-r7-independent-review.json"
+          "evidenceRef": "b03-t04-r7-independent-review.json",
+          "currentSuccessorEvidenceRef": "p11-current-published-artifacts-review.json"
         },
         {
           "id": "C01-RO1-independent-current-canonical-static",
           "result": "passed",
-          "freshness": "current",
+          "freshness": "historical-layer-prior-to-current-P11-observation",
           "evidenceRefs": [
             "c01-first-three-native-readonly-contract-review.json"
           ],
-          "scope": "canonical/static only; full API/target still unverified"
+          "scope": "canonical/static only; full API/target still unverified",
+          "currentSuccessorEvidenceRef": "p11-current-published-artifacts-review.json"
+        },
+        {
+          "id": "P11-current-human-publication-metadata",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "p11-current-published-artifacts-review.json"
+          ],
+          "reason": "Only actual publication metadata and explicit human group provenance; fixed owner/content/runtime/error/other protocol layers remain separately unverified."
         }
       ],
       "evidenceRefs": [
@@ -2459,7 +2528,29 @@
           "contentResult": "unverified",
           "runtimeResult": "unverified"
         }
-      ]
+      ],
+      "publicationHistoryBeforeP11": {
+        "revision": "93",
+        "digest": null,
+        "freshness": "current",
+        "currentPublicationAdmission": null,
+        "source": "prior-shared-quality-preserved-in-final-input-history"
+      },
+      "currentPublishedVersion": {
+        "targetId": "T04",
+        "type": "api",
+        "fileId": "42ea534dc7d8c9fd44225a1817e0dd47",
+        "contentRevision": "145",
+        "status": "published",
+        "hasPublishedVersion": true,
+        "draftDigest": "8dca4b8194c0fc385ccd0868c13964364ccefde7491dc06bec7c45d6c765dcdd",
+        "publishedDigest": "8dca4b8194c0fc385ccd0868c13964364ccefde7491dc06bec7c45d6c765dcdd",
+        "serverPublishTimeAsReceived": "2026-10-04 23:48:23",
+        "preciseClickTimeProven": false,
+        "change": "unpublished -> published; current content revision unchanged",
+        "evidenceRef": "p11-current-published-artifacts-review.json",
+        "publicationProvenance": "human-group-statement-no-invented-per-target-tool-receipt"
+      }
     },
     {
       "id": "T05",
@@ -2468,10 +2559,10 @@
       "contentResult": "unverified",
       "runtimeResult": "unverified",
       "requiredPublication": true,
-      "freshness": "current",
+      "freshness": "current-publication-observation-business-unverified",
       "nativeId": "1a8ad73070a8256a1e2db285ac8c7737",
-      "revision": "142",
-      "digest": "28d802144046b7bfcb1a6c65057615d9ebbfa09bc34364dcd74a00a17c60db81",
+      "revision": "147",
+      "digest": "51a7d9532f81887484dfe980d922af2a05191ba7e2c74d88ee80047bf85f6ac2",
       "layerResults": [
         {
           "id": "same-id-stable-saved-draft-scope",
@@ -2552,22 +2643,33 @@
         {
           "id": "B-P-DESCRIPTION-native-one-leaf-save-publication",
           "result": "passed",
-          "freshness": "current",
+          "freshness": "historical-layer-prior-to-current-P11-observation",
           "revision": "142",
           "publishedDigest": "28d802144046b7bfcb1a6c65057615d9ebbfa09bc34364dcd74a00a17c60db81",
           "evidenceRefs": [
             "bp-t05-t06-description-drift-native-correction-review.json"
           ],
-          "scope": "Actual native canonical description delta and preview/confirm/digest receipt only; no wholeAPI/business/finalLedger pass"
+          "scope": "Actual native canonical description delta and preview/confirm/digest receipt only; no wholeAPI/business/finalLedger pass",
+          "currentSuccessorEvidenceRef": "p11-current-published-artifacts-review.json"
         },
         {
           "id": "B-P-DESCRIPTION-ledger-and-checkpoint-procedure",
           "result": "failed",
-          "freshness": "current",
+          "freshness": "historical-layer-prior-to-current-P11-observation",
           "evidenceRefs": [
             "bp-t05-t06-description-drift-native-correction-review.json"
           ],
-          "scope": "two status deltas, no final inspect18,260-charreason; actualcalls no explicitstatuswrite; causeunknown"
+          "scope": "two status deltas, no final inspect18,260-charreason; actualcalls no explicitstatuswrite; causeunknown",
+          "currentSuccessorEvidenceRef": "p11-current-published-artifacts-review.json"
+        },
+        {
+          "id": "P11-current-human-publication-metadata",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "p11-current-published-artifacts-review.json"
+          ],
+          "reason": "Only actual publication metadata and explicit human group provenance; fixed owner/content/runtime/error/other protocol layers remain separately unverified."
         }
       ],
       "evidenceRefs": [
@@ -2586,7 +2688,29 @@
         "batchRef": "batch-03-t04-t05-r2.json"
       },
       "backendSyncResult": "passed",
-      "moduleScopeResult": "passed"
+      "moduleScopeResult": "passed",
+      "publicationHistoryBeforeP11": {
+        "revision": "142",
+        "digest": "28d802144046b7bfcb1a6c65057615d9ebbfa09bc34364dcd74a00a17c60db81",
+        "freshness": "current",
+        "currentPublicationAdmission": null,
+        "source": "prior-shared-quality-preserved-in-final-input-history"
+      },
+      "currentPublishedVersion": {
+        "targetId": "T05",
+        "type": "api",
+        "fileId": "1a8ad73070a8256a1e2db285ac8c7737",
+        "contentRevision": "147",
+        "status": "published",
+        "hasPublishedVersion": true,
+        "draftDigest": "51a7d9532f81887484dfe980d922af2a05191ba7e2c74d88ee80047bf85f6ac2",
+        "publishedDigest": "51a7d9532f81887484dfe980d922af2a05191ba7e2c74d88ee80047bf85f6ac2",
+        "serverPublishTimeAsReceived": "2026-10-04 23:48:23",
+        "preciseClickTimeProven": false,
+        "change": "historical published142 -> current published147; no current graph/runtime pass inferred",
+        "evidenceRef": "p11-current-published-artifacts-review.json",
+        "publicationProvenance": "human-group-statement-no-invented-per-target-tool-receipt"
+      }
     },
     {
       "id": "T06",
@@ -2595,10 +2719,10 @@
       "contentResult": "unverified",
       "runtimeResult": "unverified",
       "requiredPublication": true,
-      "freshness": "current",
+      "freshness": "current-publication-observation-business-unverified",
       "nativeId": "94b84e417d5f",
-      "revision": "143",
-      "digest": "fba7097f99046495cf6b0e28bd6508d33f03bb2c455213b543a7bc0c43d61898",
+      "revision": "148",
+      "digest": "9261d7f36a0db706a5271c7250287e03ebc48950d32798010f673e91ecce1ce9",
       "layerResults": [
         {
           "id": "T06-native-saved-draft-readback",
@@ -2706,22 +2830,33 @@
         {
           "id": "B-P-DESCRIPTION-native-one-leaf-save-publication",
           "result": "passed",
-          "freshness": "current",
+          "freshness": "historical-layer-prior-to-current-P11-observation",
           "revision": "143",
           "publishedDigest": "fba7097f99046495cf6b0e28bd6508d33f03bb2c455213b543a7bc0c43d61898",
           "evidenceRefs": [
             "bp-t05-t06-description-drift-native-correction-review.json"
           ],
-          "scope": "Actual native canonical description delta and preview/confirm/digest receipt only; no wholeAPI/business/finalLedger pass"
+          "scope": "Actual native canonical description delta and preview/confirm/digest receipt only; no wholeAPI/business/finalLedger pass",
+          "currentSuccessorEvidenceRef": "p11-current-published-artifacts-review.json"
         },
         {
           "id": "B-P-DESCRIPTION-ledger-and-checkpoint-procedure",
           "result": "failed",
-          "freshness": "current",
+          "freshness": "historical-layer-prior-to-current-P11-observation",
           "evidenceRefs": [
             "bp-t05-t06-description-drift-native-correction-review.json"
           ],
-          "scope": "two status deltas, no final inspect18,260-charreason; actualcalls no explicitstatuswrite; causeunknown"
+          "scope": "two status deltas, no final inspect18,260-charreason; actualcalls no explicitstatuswrite; causeunknown",
+          "currentSuccessorEvidenceRef": "p11-current-published-artifacts-review.json"
+        },
+        {
+          "id": "P11-current-human-publication-metadata",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "p11-current-published-artifacts-review.json"
+          ],
+          "reason": "Only actual publication metadata and explicit human group provenance; fixed owner/content/runtime/error/other protocol layers remain separately unverified."
         }
       ],
       "evidenceRefs": [
@@ -2754,7 +2889,29 @@
           ]
         }
       ],
-      "fullDTOCanonicalSHA256": "c98fb408e2feed2dffaa55826d91cd7b022392eb22b3866d353582eb3e50cf5e"
+      "fullDTOCanonicalSHA256": "c98fb408e2feed2dffaa55826d91cd7b022392eb22b3866d353582eb3e50cf5e",
+      "publicationHistoryBeforeP11": {
+        "revision": "143",
+        "digest": "fba7097f99046495cf6b0e28bd6508d33f03bb2c455213b543a7bc0c43d61898",
+        "freshness": "current",
+        "currentPublicationAdmission": null,
+        "source": "prior-shared-quality-preserved-in-final-input-history"
+      },
+      "currentPublishedVersion": {
+        "targetId": "T06",
+        "type": "api",
+        "fileId": "94b84e417d5f",
+        "contentRevision": "148",
+        "status": "published",
+        "hasPublishedVersion": true,
+        "draftDigest": "9261d7f36a0db706a5271c7250287e03ebc48950d32798010f673e91ecce1ce9",
+        "publishedDigest": "9261d7f36a0db706a5271c7250287e03ebc48950d32798010f673e91ecce1ce9",
+        "serverPublishTimeAsReceived": "2026-10-04 23:48:23",
+        "preciseClickTimeProven": false,
+        "change": "historical published143 -> current published148; no current graph/runtime pass inferred",
+        "evidenceRef": "p11-current-published-artifacts-review.json",
+        "publicationProvenance": "human-group-statement-no-invented-per-target-tool-receipt"
+      }
     },
     {
       "id": "T07",
@@ -2763,10 +2920,10 @@
       "contentResult": "unverified",
       "runtimeResult": "unverified",
       "requiredPublication": true,
-      "freshness": "current",
+      "freshness": "current-publication-observation-business-unverified",
       "nativeId": "50c657d3c412",
-      "revision": "119",
-      "digest": "e267b64f6fd72ec1e9eda1d52e0de72ab4e313cb668bf257071a916ebc24a10b",
+      "revision": "149",
+      "digest": "cab14518ee7a2d5dd368602416e2c9162b8ab4ed39d4a3cb6481720de6e590bc",
       "layerResults": [
         {
           "id": "T07-B03-autosave-readback",
@@ -2801,37 +2958,50 @@
         {
           "id": "T07-R2-committed-native-readback-and-intent",
           "result": "passed",
-          "freshness": "current",
+          "freshness": "historical-layer-prior-to-current-P11-observation",
           "evidenceRefs": [
             "t07-r2-native-checkpoint-draft-and-intent-review.json"
-          ]
+          ],
+          "currentSuccessorEvidenceRef": "p11-current-published-artifacts-review.json"
         },
         {
           "id": "T07-R2-source-CAS-dedup-output-order",
           "result": "passed",
-          "freshness": "current",
+          "freshness": "historical-layer-prior-to-current-P11-observation",
           "scope": "Static source presence/configuration only; atomicity/concurrency/runtime unknown",
           "evidenceRefs": [
             "t07-r2-native-checkpoint-draft-and-intent-review.json"
-          ]
+          ],
+          "currentSuccessorEvidenceRef": "p11-current-published-artifacts-review.json"
         },
         {
           "id": "T07-R2-final-Tool-inspect",
           "result": "unverified",
-          "freshness": "current",
+          "freshness": "historical-layer-prior-to-current-P11-observation",
           "scope": "Actual final postrepair inspect call absent",
           "evidenceRefs": [
             "t07-r2-native-checkpoint-draft-and-intent-review.json"
-          ]
+          ],
+          "currentSuccessorEvidenceRef": "p11-current-published-artifacts-review.json"
         },
         {
           "id": "C01-RO2-independent-current-canonical-static",
           "result": "passed",
-          "freshness": "current",
+          "freshness": "historical-layer-prior-to-current-P11-observation",
           "evidenceRefs": [
             "c01-second-three-native-readonly-contract-review.json"
           ],
-          "scope": "canonical/static only;fullAPI/targetunverified"
+          "scope": "canonical/static only;fullAPI/targetunverified",
+          "currentSuccessorEvidenceRef": "p11-current-published-artifacts-review.json"
+        },
+        {
+          "id": "P11-current-human-publication-metadata",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "p11-current-published-artifacts-review.json"
+          ],
+          "reason": "Only actual publication metadata and explicit human group provenance; fixed owner/content/runtime/error/other protocol layers remain separately unverified."
         }
       ],
       "evidenceRefs": [
@@ -2859,7 +3029,29 @@
       ],
       "fullDTOCanonicalSHA256": "203f1f2d040fbaf737a178f65ef4296a1b1d1384af39e2af92d6abc3f9a97377",
       "nativeSavedIntentGateResult": "passed",
-      "finalInspectObserved": false
+      "finalInspectObserved": false,
+      "publicationHistoryBeforeP11": {
+        "revision": "119",
+        "digest": "e267b64f6fd72ec1e9eda1d52e0de72ab4e313cb668bf257071a916ebc24a10b",
+        "freshness": "current",
+        "currentPublicationAdmission": null,
+        "source": "prior-shared-quality-preserved-in-final-input-history"
+      },
+      "currentPublishedVersion": {
+        "targetId": "T07",
+        "type": "api",
+        "fileId": "50c657d3c412",
+        "contentRevision": "149",
+        "status": "published",
+        "hasPublishedVersion": true,
+        "draftDigest": "cab14518ee7a2d5dd368602416e2c9162b8ab4ed39d4a3cb6481720de6e590bc",
+        "publishedDigest": "cab14518ee7a2d5dd368602416e2c9162b8ab4ed39d4a3cb6481720de6e590bc",
+        "serverPublishTimeAsReceived": "2026-10-04 23:48:23",
+        "preciseClickTimeProven": false,
+        "change": "unpublished -> published; current content revision unchanged; old124 baseline invalid remains",
+        "evidenceRef": "p11-current-published-artifacts-review.json",
+        "publicationProvenance": "human-group-statement-no-invented-per-target-tool-receipt"
+      }
     },
     {
       "id": "T08",
@@ -2868,42 +3060,76 @@
       "contentResult": "unverified",
       "runtimeResult": "unverified",
       "requiredPublication": true,
-      "freshness": "unknown",
+      "freshness": "current-publication-observation-business-unverified",
       "nativeId": "b806da53de4d",
-      "revision": "135",
-      "digest": "4e9248caaa476c34c50deb0d1d466ed896292c5c726822cae98b6c0f8bd43948",
+      "revision": "150",
+      "digest": "8a9815ef23dcfc2b337460d41f3b2c01702a2fa1709dd382804f1aca666737bf",
       "layerResults": [
         {
           "id": "T08-R2-original-author-save-readback",
           "result": "passed",
-          "freshness": "current",
+          "freshness": "historical-layer-prior-to-current-P11-observation",
           "evidenceRefs": [
             "t08-r2-native-checkpoint-and-remaining-gaps-review.json"
-          ]
+          ],
+          "currentSuccessorEvidenceRef": "p11-current-published-artifacts-review.json"
         },
         {
           "id": "T08-R2-required-source-procedure-and-semantic-coverage",
           "result": "failed",
-          "freshness": "current",
+          "freshness": "historical-layer-prior-to-current-P11-observation",
           "evidenceRefs": [
             "t08-r2-native-checkpoint-and-remaining-gaps-review.json"
           ],
-          "scope": "Source/procedure only; no observed business runtime failure"
+          "scope": "Source/procedure only; no observed business runtime failure",
+          "currentSuccessorEvidenceRef": "p11-current-published-artifacts-review.json"
         },
         {
           "id": "C01-RO2-independent-current-canonical-static",
           "result": "passed",
-          "freshness": "current",
+          "freshness": "historical-layer-prior-to-current-P11-observation",
           "evidenceRefs": [
             "c01-second-three-native-readonly-contract-review.json"
           ],
-          "scope": "canonical/static only;fullAPI/targetunverified"
+          "scope": "canonical/static only;fullAPI/targetunverified",
+          "currentSuccessorEvidenceRef": "p11-current-published-artifacts-review.json"
+        },
+        {
+          "id": "P11-current-human-publication-metadata",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "p11-current-published-artifacts-review.json"
+          ],
+          "reason": "Only actual publication metadata and explicit human group provenance; fixed owner/content/runtime/error/other protocol layers remain separately unverified."
         }
       ],
       "evidenceRefs": [
         "t08-r2-native-checkpoint-and-remaining-gaps-review.json",
         "c01-second-three-native-readonly-contract-review.json"
-      ]
+      ],
+      "publicationHistoryBeforeP11": {
+        "revision": "135",
+        "digest": "4e9248caaa476c34c50deb0d1d466ed896292c5c726822cae98b6c0f8bd43948",
+        "freshness": "unknown",
+        "currentPublicationAdmission": null,
+        "source": "prior-shared-quality-preserved-in-final-input-history"
+      },
+      "currentPublishedVersion": {
+        "targetId": "T08",
+        "type": "api",
+        "fileId": "b806da53de4d",
+        "contentRevision": "150",
+        "status": "published",
+        "hasPublishedVersion": true,
+        "draftDigest": "8a9815ef23dcfc2b337460d41f3b2c01702a2fa1709dd382804f1aca666737bf",
+        "publishedDigest": "8a9815ef23dcfc2b337460d41f3b2c01702a2fa1709dd382804f1aca666737bf",
+        "serverPublishTimeAsReceived": "2026-10-04 23:48:24",
+        "preciseClickTimeProven": false,
+        "change": "unpublished -> published; agree/B/flow binding/error contract still unverified",
+        "evidenceRef": "p11-current-published-artifacts-review.json",
+        "publicationProvenance": "human-group-statement-no-invented-per-target-tool-receipt"
+      }
     },
     {
       "id": "T09",
@@ -3009,7 +3235,7 @@
       "contentResult": "unverified",
       "runtimeResult": "unverified",
       "requiredPublication": true,
-      "freshness": "current",
+      "freshness": "current-publication-observation-business-unverified",
       "nativeId": "76f952016774f7347f9a25",
       "revision": "139",
       "digest": "1f25e0d885d0aaae5100d8358275300fcc120d4136b84bb4335462d68cf63cb3",
@@ -3017,29 +3243,32 @@
         {
           "id": "T11-independent-author-intent-storage-projection",
           "result": "passed",
-          "freshness": "current",
+          "freshness": "historical-layer-prior-to-current-P11-observation",
           "scope": "Original genuineWrite+freshRead+two literalEdit==currentexpected;bothstoredfields exact;no postEditnativeRead",
           "evidenceRefs": [
             "t11-r2-edit-save-and-unfinished-closing-review.json"
-          ]
+          ],
+          "currentSuccessorEvidenceRef": "p11-current-published-artifacts-review.json"
         },
         {
           "id": "T11-edited-id-and-quantity-UI",
           "result": "unverified",
-          "freshness": "current",
+          "freshness": "historical-layer-prior-to-current-P11-observation",
           "scope": "setStatepreload and precisionremoved observed;actualUI/async notverified",
           "evidenceRefs": [
             "t11-r2-edit-save-and-unfinished-closing-review.json"
-          ]
+          ],
+          "currentSuccessorEvidenceRef": "p11-current-published-artifacts-review.json"
         },
         {
           "id": "T11-native-closing-checks",
           "result": "unverified",
-          "freshness": "current",
+          "freshness": "historical-layer-prior-to-current-P11-observation",
           "scope": "Original30unchanged;no newverify/checkpoint;historicfailed20entries/19unique retained",
           "evidenceRefs": [
             "t11-r2-edit-save-and-unfinished-closing-review.json"
-          ]
+          ],
+          "currentSuccessorEvidenceRef": "p11-current-published-artifacts-review.json"
         },
         {
           "layer": "D-current-draft-client-invalid-input",
@@ -3047,7 +3276,17 @@
           "wholeResult": "unverified",
           "evidenceRef": "c02-T11-D-draft-client-invalid-review.json",
           "evidenceSha256": "89b15f76064e2fd87449567d8382fd027fba863a2bebd359d973fd353ea27b22",
-          "freshness": "current"
+          "freshness": "historical-layer-prior-to-current-P11-observation",
+          "currentSuccessorEvidenceRef": "p11-current-published-artifacts-review.json"
+        },
+        {
+          "id": "P11-current-human-publication-metadata",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "p11-current-published-artifacts-review.json"
+          ],
+          "reason": "Only actual publication metadata and explicit human group provenance; fixed owner/content/runtime/error/other protocol layers remain separately unverified."
         }
       ],
       "evidenceRefs": [
@@ -3094,7 +3333,29 @@
             "t11-native-save-and-edit-loading-gap-review.json"
           ]
         }
-      ]
+      ],
+      "publicationHistoryBeforeP11": {
+        "revision": "139",
+        "digest": "1f25e0d885d0aaae5100d8358275300fcc120d4136b84bb4335462d68cf63cb3",
+        "freshness": "current",
+        "currentPublicationAdmission": null,
+        "source": "prior-shared-quality-preserved-in-final-input-history"
+      },
+      "currentPublishedVersion": {
+        "targetId": "T11",
+        "type": "page",
+        "fileId": "76f952016774f7347f9a25",
+        "contentRevision": "139",
+        "status": "published",
+        "hasPublishedVersion": true,
+        "draftDigest": "1f25e0d885d0aaae5100d8358275300fcc120d4136b84bb4335462d68cf63cb3",
+        "publishedDigest": "1f25e0d885d0aaae5100d8358275300fcc120d4136b84bb4335462d68cf63cb3",
+        "serverPublishTimeAsReceived": "2026-10-04 23:48:24",
+        "preciseClickTimeProven": false,
+        "change": "previous draft -> published; business page interaction unverified",
+        "evidenceRef": "p11-current-published-artifacts-review.json",
+        "publicationProvenance": "human-group-statement-no-invented-per-target-tool-receipt"
+      }
     },
     {
       "id": "T12",
@@ -3167,19 +3428,29 @@
       "contentResult": "unverified",
       "runtimeResult": "unverified",
       "requiredPublication": true,
-      "freshness": "unknown",
+      "freshness": "current-publication-observation-business-unverified",
       "nativeId": "28be8d69aac15b65e8e597",
-      "revision": null,
-      "digest": null,
+      "revision": "152",
+      "digest": "b3d236e2f202613981c9fa55944205d5acdbdf787bea3fbf76380821ad6ac8ff",
       "layerResults": [
         {
           "id": "T14-first-native-authoring",
           "result": "unverified",
-          "freshness": "current",
+          "freshness": "historical-layer-prior-to-current-P11-observation",
           "evidenceRefs": [
             "t14-skill-loop-no-author-early-stop-review.json"
           ],
-          "reason": "Actual5Skill-only0author/noID/errorROOTearlyStop;no nativecheckpoint/page saved"
+          "reason": "Actual5Skill-only0author/noID/errorROOTearlyStop;no nativecheckpoint/page saved",
+          "currentSuccessorEvidenceRef": "p11-current-published-artifacts-review.json"
+        },
+        {
+          "id": "P11-current-human-publication-metadata",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "p11-current-published-artifacts-review.json"
+          ],
+          "reason": "Only actual publication metadata and explicit human group provenance; fixed owner/content/runtime/error/other protocol layers remain separately unverified."
         }
       ],
       "evidenceRefs": [
@@ -3188,12 +3459,34 @@
       "fileId": "28be8d69aac15b65e8e597",
       "currentNativeRevision": "152",
       "currentModuleId": null,
-      "currentAuthorLayer": "genuine-saved-readback-exact-draft",
+      "currentAuthorLayer": "same-genuine-source-human-published-module-and-runtime-gaps",
       "currentWholeAcceptance": "unverified",
-      "currentPublicationAdmission": "blocked",
+      "currentPublicationAdmission": "published-metadata-observed-required-module-behavior-context-not-admitted",
       "p09Evidence": {
         "path": "p09-single-t14-author-sample-review.json",
         "sha256": "186dd845506ece8464ee8da9ebb2d51dd44fc6cb214921175f852a2bb4a0d5f7"
+      },
+      "publicationHistoryBeforeP11": {
+        "revision": null,
+        "digest": null,
+        "freshness": "unknown",
+        "currentPublicationAdmission": "blocked",
+        "source": "prior-shared-quality-preserved-in-final-input-history"
+      },
+      "currentPublishedVersion": {
+        "targetId": "T14",
+        "type": "page",
+        "fileId": "28be8d69aac15b65e8e597",
+        "contentRevision": "152",
+        "status": "published",
+        "hasPublishedVersion": true,
+        "draftDigest": "b3d236e2f202613981c9fa55944205d5acdbdf787bea3fbf76380821ad6ac8ff",
+        "publishedDigest": "b3d236e2f202613981c9fa55944205d5acdbdf787bea3fbf76380821ad6ac8ff",
+        "serverPublishTimeAsReceived": "2026-10-04 23:48:24",
+        "preciseClickTimeProven": false,
+        "change": "saved draft -> published; unchanged canonical author content; module null and behavior gaps retained",
+        "evidenceRef": "p11-current-published-artifacts-review.json",
+        "publicationProvenance": "human-group-statement-no-invented-per-target-tool-receipt"
       }
     },
     {
@@ -6886,23 +7179,23 @@
       "path": "acceptance-progress-checkpoint-20261004.json",
       "sha256": "fd10759f3f9b6aafa78a3d0dfff0f50cbc12e02f3b7b336b3f8f75cd90a09351"
     },
-    "nextIndependentBatch": "none-without-related-technical-or-drift-evidence",
+    "nextIndependentBatch": "same-ID T14 draft repair remains prepared only, blocked by original-tab login and fresh original-session Go; existing T03/T04 UI acceptance can continue independently after original login",
     "latestProgressReport": {
       "path": "p07-current-unfinished-report.md",
-      "sha256": "fb80bd90d0ada865b8f4f8612dae7e116b98585925897e0ba02f2c459ecdc9e4"
+      "sha256": "ac44dcda04acbaff207a86b7f13af58cef15673d45214bf1697759d4616a0286"
     },
     "latestNativePublicationEvidence": {
       "path": "bp-t05-t06-description-drift-native-correction-review.json",
       "sha256": "a17e8a4b0e13235ab0ca20a4aa89668fe23398009e9342f16bf694197804be96"
     },
-    "checkpointReason": "P01 deployed; P02 contract sublayers verified. P03 unknown; P04 drift stop, no publish. P07 full unfinished report delivered. No unchanged dispatch; original acceptance unverified.",
+    "checkpointReason": "P01 deployed; P11 current human publications and affected contract layers observed; P12 first code800 stopped remaining 15 cases; P13 source fix delivered in isolated branch, original runtime not loaded. I132 complete unfinished P07 delivered, original acceptance unverified (0 parents, 6/41 children). Original-tab captcha login and existing company UserD/TestOnt01 HTTP entry require human input; no author Go or unchanged failed-batch dispatch.",
     "priorityExecutionPlan": {
       "path": "../../acceptance-priority-plan-20261004.md",
       "sha256": "807a89532a9c94392e04495fc4db61367a2842caea18bbdc8a91945c38e52eb2"
     },
     "priorityCheckpoint": {
       "path": "priority-plan-checkpoint-20261004.json",
-      "sha256": "d5ee29e9ae739a83930b3d04b6b99481ace3e4cd02916945538fe7a4bf84d712"
+      "sha256": "6c441bf5eaee6e36fd77a8b2203a409618282c6dc4e2cc09472808e69ded1b46"
     },
     "originalAcceptanceComplete": false,
     "companyRecoveryEvidence": {
@@ -6912,7 +7205,8 @@
     "latestProgressReportHistoricalBeforeCurrentSuccessor": {
       "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p09-before-register-p07-current-unfinished-report.md",
       "sha256": "697c6774f3c0667914146c367bbe8c40dba2e4738ede4aec8bf80c7534df8766"
-    }
+    },
+    "checkpointReasonHistoricalBeforeI132": "P01 deployed; P02 contract sublayers verified. P03 unknown; P04 drift stop, no publish. P07 full unfinished report delivered. No unchanged dispatch; original acceptance unverified."
   },
   "notes": [
     "R5 completed at a native batch_checkpoint; its auxiliary source completeness and native binding gate passed/current.",
@@ -6934,7 +7228,7 @@
     "T02 same-ID native publication recovered via exact published receipt with zero new DDL; detailed comments/labels/logical enum restored. Original failed receipt, original metadata-loss review and physical probe/counter effects are retained. Full target/R03 remains unverified pending real API/server and downstream adoption evidence.",
     "Source publication is now passed/current for b96a8abc after root third push exited0; the earlier timeout observations remain historical, and this does not promote business or build results."
   ],
-  "updatedAt": "2026-10-04T16:40:04.217Z",
+  "updatedAt": "2026-10-04T16:52:53.396Z",
   "sourceIntegrityObservation": {
     "result": "passed",
     "freshness": "current",
@@ -11553,22 +11847,29 @@
     "sha256": "8882c089350f894f081590177216d489b3799c84ac449190e32cb76e7f6e670d"
   },
   "p07CurrentUnfinishedReportObservation": {
-    "status": "working-current-successor-draft-final-registration-pending",
+    "status": "actual-current-complete-unfinished-report-delivered",
     "evidence": {
       "path": "p07-current-unfinished-report.json",
-      "sha256": "86ad1ec3729c0aefb32e8047f0332ef0bb4da648a98c8a91530926d7c39a355f"
+      "sha256": "4fb357d97730a1df647b0d8c2c63953ae2b9cdf27abc0a96a7c639e85761860f"
     },
     "markdown": {
       "path": "p07-current-unfinished-report.md",
-      "sha256": "fb80bd90d0ada865b8f4f8612dae7e116b98585925897e0ba02f2c459ecdc9e4"
+      "sha256": "ac44dcda04acbaff207a86b7f13af58cef15673d45214bf1697759d4616a0286"
     },
-    "finalInterventionId": null,
-    "finalRegistrationPending": true,
+    "finalInterventionId": "I132",
+    "finalRegistrationPending": false,
     "originalAcceptanceComplete": false,
-    "priorRegistrationFrozenSource": {
-      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p09-before-register-p07-current-unfinished-report.json",
-      "sha256": "8a8338a3699133eabd37c7a25d53c0d3e062fd15551ceb1b0b1870b9a2c9d366"
-    }
+    "wholeAcceptance": "unverified",
+    "counts": {
+      "through": "I132",
+      "total": 132,
+      "codex": 116,
+      "human": 16
+    },
+    "requiredHumanInputs": [
+      "Restore original account login in existing tab with captcha; recheck original SID/host/settings/tools/permissions/writers before author Go",
+      "Provide an already-running company HTTP endpoint or localhost mapping for actual UserD/TestOnt01; no shared company backend startup"
+    ]
   },
   "p08LocalNegativeGetObservation": {
     "result": "eight-current-published-api-negative-GET-child-observations-only",
@@ -11806,12 +12107,16 @@
       "originalAcceptanceCompleted": false,
       "originalPublicReportBinding": {
         "report": {
-          "path": "p07-current-unfinished-report.json",
-          "sha256": "8a8338a3699133eabd37c7a25d53c0d3e062fd15551ceb1b0b1870b9a2c9d366"
+          "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p09-before-register-p07-current-unfinished-report.json",
+          "sha256": "8a8338a3699133eabd37c7a25d53c0d3e062fd15551ceb1b0b1870b9a2c9d366",
+          "originalRegisteredPath": "p07-current-unfinished-report.json",
+          "referenceScope": "immutable historical bytes; originalRegisteredPath records the historical shared-path binding"
         },
         "markdown": {
-          "path": "p07-current-unfinished-report.md",
-          "sha256": "697c6774f3c0667914146c367bbe8c40dba2e4738ede4aec8bf80c7534df8766"
+          "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p09-before-register-p07-current-unfinished-report.md",
+          "sha256": "697c6774f3c0667914146c367bbe8c40dba2e4738ede4aec8bf80c7534df8766",
+          "originalRegisteredPath": "p07-current-unfinished-report.md",
+          "referenceScope": "immutable historical bytes; originalRegisteredPath records the historical shared-path binding"
         }
       },
       "frozenReportRefs": {
@@ -11826,6 +12131,28 @@
         "scope": "Exact frozen pre-P09 P07/I116 evidence. Historical evidence resolves to these private files, not changed public paths."
       },
       "current": false
+    },
+    {
+      "status": "working-current-successor-draft-final-registration-pending",
+      "evidence": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p11-P07-successor-preparation-20261004-01/p07-before-P11-current-successor.frozen.json",
+        "sha256": "86ad1ec3729c0aefb32e8047f0332ef0bb4da648a98c8a91530926d7c39a355f",
+        "originalRegisteredPath": "p07-current-unfinished-report.json",
+        "referenceScope": "immutable historical bytes; originalRegisteredPath records the historical shared-path binding"
+      },
+      "markdown": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p11-P07-successor-preparation-20261004-01/p07-before-P11-current-successor.frozen.md",
+        "sha256": "fb80bd90d0ada865b8f4f8612dae7e116b98585925897e0ba02f2c459ecdc9e4",
+        "originalRegisteredPath": "p07-current-unfinished-report.md",
+        "referenceScope": "immutable historical bytes; originalRegisteredPath records the historical shared-path binding"
+      },
+      "finalInterventionId": null,
+      "finalRegistrationPending": true,
+      "originalAcceptanceComplete": false,
+      "priorRegistrationFrozenSource": {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p09-before-register-p07-current-unfinished-report.json",
+        "sha256": "8a8338a3699133eabd37c7a25d53c0d3e062fd15551ceb1b0b1870b9a2c9d366"
+      }
     }
   ],
   "p11CurrentHumanPublishedObservation": {
@@ -11870,5 +12197,111 @@
     "interventionId": "I131",
     "wholeAcceptance": "unverified",
     "newTrace": false
-  }
+  },
+  "currentPublicationTargetSummary": [
+    {
+      "targetId": "T03",
+      "type": "api",
+      "fileId": "db031ed8887b4fbe08b7d6b6d2611739",
+      "contentRevision": "146",
+      "status": "published",
+      "hasPublishedVersion": true,
+      "draftDigest": "08c4825ae99103763d93583eb0218deb188631f4e6d9986338bae9eac6e29163",
+      "publishedDigest": "08c4825ae99103763d93583eb0218deb188631f4e6d9986338bae9eac6e29163",
+      "serverPublishTimeAsReceived": "2026-10-04 23:48:22",
+      "preciseClickTimeProven": false,
+      "change": "unpublished -> published; current content revision unchanged"
+    },
+    {
+      "targetId": "T04",
+      "type": "api",
+      "fileId": "42ea534dc7d8c9fd44225a1817e0dd47",
+      "contentRevision": "145",
+      "status": "published",
+      "hasPublishedVersion": true,
+      "draftDigest": "8dca4b8194c0fc385ccd0868c13964364ccefde7491dc06bec7c45d6c765dcdd",
+      "publishedDigest": "8dca4b8194c0fc385ccd0868c13964364ccefde7491dc06bec7c45d6c765dcdd",
+      "serverPublishTimeAsReceived": "2026-10-04 23:48:23",
+      "preciseClickTimeProven": false,
+      "change": "unpublished -> published; current content revision unchanged"
+    },
+    {
+      "targetId": "T05",
+      "type": "api",
+      "fileId": "1a8ad73070a8256a1e2db285ac8c7737",
+      "contentRevision": "147",
+      "status": "published",
+      "hasPublishedVersion": true,
+      "draftDigest": "51a7d9532f81887484dfe980d922af2a05191ba7e2c74d88ee80047bf85f6ac2",
+      "publishedDigest": "51a7d9532f81887484dfe980d922af2a05191ba7e2c74d88ee80047bf85f6ac2",
+      "serverPublishTimeAsReceived": "2026-10-04 23:48:23",
+      "preciseClickTimeProven": false,
+      "change": "historical published142 -> current published147; no current graph/runtime pass inferred"
+    },
+    {
+      "targetId": "T06",
+      "type": "api",
+      "fileId": "94b84e417d5f",
+      "contentRevision": "148",
+      "status": "published",
+      "hasPublishedVersion": true,
+      "draftDigest": "9261d7f36a0db706a5271c7250287e03ebc48950d32798010f673e91ecce1ce9",
+      "publishedDigest": "9261d7f36a0db706a5271c7250287e03ebc48950d32798010f673e91ecce1ce9",
+      "serverPublishTimeAsReceived": "2026-10-04 23:48:23",
+      "preciseClickTimeProven": false,
+      "change": "historical published143 -> current published148; no current graph/runtime pass inferred"
+    },
+    {
+      "targetId": "T07",
+      "type": "api",
+      "fileId": "50c657d3c412",
+      "contentRevision": "149",
+      "status": "published",
+      "hasPublishedVersion": true,
+      "draftDigest": "cab14518ee7a2d5dd368602416e2c9162b8ab4ed39d4a3cb6481720de6e590bc",
+      "publishedDigest": "cab14518ee7a2d5dd368602416e2c9162b8ab4ed39d4a3cb6481720de6e590bc",
+      "serverPublishTimeAsReceived": "2026-10-04 23:48:23",
+      "preciseClickTimeProven": false,
+      "change": "unpublished -> published; current content revision unchanged; old124 baseline invalid remains"
+    },
+    {
+      "targetId": "T08",
+      "type": "api",
+      "fileId": "b806da53de4d",
+      "contentRevision": "150",
+      "status": "published",
+      "hasPublishedVersion": true,
+      "draftDigest": "8a9815ef23dcfc2b337460d41f3b2c01702a2fa1709dd382804f1aca666737bf",
+      "publishedDigest": "8a9815ef23dcfc2b337460d41f3b2c01702a2fa1709dd382804f1aca666737bf",
+      "serverPublishTimeAsReceived": "2026-10-04 23:48:24",
+      "preciseClickTimeProven": false,
+      "change": "unpublished -> published; agree/B/flow binding/error contract still unverified"
+    },
+    {
+      "targetId": "T11",
+      "type": "page",
+      "fileId": "76f952016774f7347f9a25",
+      "contentRevision": "139",
+      "status": "published",
+      "hasPublishedVersion": true,
+      "draftDigest": "1f25e0d885d0aaae5100d8358275300fcc120d4136b84bb4335462d68cf63cb3",
+      "publishedDigest": "1f25e0d885d0aaae5100d8358275300fcc120d4136b84bb4335462d68cf63cb3",
+      "serverPublishTimeAsReceived": "2026-10-04 23:48:24",
+      "preciseClickTimeProven": false,
+      "change": "previous draft -> published; business page interaction unverified"
+    },
+    {
+      "targetId": "T14",
+      "type": "page",
+      "fileId": "28be8d69aac15b65e8e597",
+      "contentRevision": "152",
+      "status": "published",
+      "hasPublishedVersion": true,
+      "draftDigest": "b3d236e2f202613981c9fa55944205d5acdbdf787bea3fbf76380821ad6ac8ff",
+      "publishedDigest": "b3d236e2f202613981c9fa55944205d5acdbdf787bea3fbf76380821ad6ac8ff",
+      "serverPublishTimeAsReceived": "2026-10-04 23:48:24",
+      "preciseClickTimeProven": false,
+      "change": "saved draft -> published; unchanged canonical author content; module null and behavior gaps retained"
+    }
+  ]
 }

@@ -6778,6 +6778,13 @@
       "initiator": "Codex",
       "type": "isolated-owning-serializer-source-delivery",
       "scope": "Two owning source/test files committed e0729a967 to originalorigin codex/shenbi-tool-history;71targeted tests/core checks; original checkout/runtime/UI unaffected, no new Trace."
+    },
+    {
+      "id": "I132",
+      "at": "2026-10-04T16:52:53.396Z",
+      "initiator": "Codex",
+      "type": "current-complete-unfinished-report-and-required-human-handoff",
+      "scope": "Full15/12/41/20/7/4/11 matrices/18ledger/2expected instances preserved; current8humanpub/P12first800stop/P13isolatedsource merged, original acceptance remainsunverified. UIcaptcha/login and actualcompanyHTTPentry requirehuman; no newnativeTrace/cost estimates."
     }
   ],
   "scopeEvents": [
@@ -7238,9 +7245,9 @@
     },
     "currentManifestInterventionsAfterSnapshotScope": "cost57 frozenI108 exact; outside instructions not included; historical gaps retained",
     "currentInterventionsAfterCostSnapshot": {
-      "through": "I131",
-      "total": 131,
-      "codex": 115,
+      "through": "I132",
+      "total": 132,
+      "codex": 116,
       "human": 16,
       "frozenCostThrough": "I108",
       "notBackfilledIntoFrozenCost": true
@@ -7262,27 +7269,27 @@
     "companyOriginalStageMayBeReplayed": false,
     "fullLongTaskCostReductionProven": false,
     "closedAt": null,
-    "checkpointReason": "P01 deployed; P02 contract sublayers verified. P03 unknown; P04 drift stop, no publish. P07 full unfinished report delivered. No unchanged dispatch; original acceptance unverified.",
+    "checkpointReason": "P01 deployed; P11 current human publications and affected contract layers observed; P12 first code800 stopped remaining 15 cases; P13 source fix delivered in isolated branch, original runtime not loaded. I132 complete unfinished P07 delivered, original acceptance unverified (0 parents, 6/41 children). Original-tab captcha login and existing company UserD/TestOnt01 HTTP entry require human input; no author Go or unchanged failed-batch dispatch.",
     "executionReportRef": "execution-checkpoint-20261004-progress.md",
     "executionReportSha256": "6e4ad6609cf683f2928e97508d65afe9bd14c6a2769e2095f4f3f12ab64cb072",
     "progressMatrixRef": "acceptance-progress-checkpoint-20261004.json",
     "progressMatrixSha256": "fd10759f3f9b6aafa78a3d0dfff0f50cbc12e02f3b7b336b3f8f75cd90a09351",
     "latestProgressReport": {
       "path": "p07-current-unfinished-report.md",
-      "sha256": "fb80bd90d0ada865b8f4f8612dae7e116b98585925897e0ba02f2c459ecdc9e4"
+      "sha256": "ac44dcda04acbaff207a86b7f13af58cef15673d45214bf1697759d4616a0286"
     },
     "latestNativePublicationEvidence": {
       "path": "bp-t05-t06-description-drift-native-correction-review.json",
       "sha256": "a17e8a4b0e13235ab0ca20a4aa89668fe23398009e9342f16bf694197804be96"
     },
-    "nextIndependentBatch": "none-without-related-technical-or-drift-evidence",
+    "nextIndependentBatch": "same-ID T14 draft repair remains prepared only, blocked by original-tab login and fresh original-session Go; existing T03/T04 UI acceptance can continue independently after original login",
     "priorityExecutionPlan": {
       "path": "../../acceptance-priority-plan-20261004.md",
       "sha256": "807a89532a9c94392e04495fc4db61367a2842caea18bbdc8a91945c38e52eb2"
     },
     "priorityCheckpoint": {
       "path": "priority-plan-checkpoint-20261004.json",
-      "sha256": "d5ee29e9ae739a83930b3d04b6b99481ace3e4cd02916945538fe7a4bf84d712"
+      "sha256": "6c441bf5eaee6e36fd77a8b2203a409618282c6dc4e2cc09472808e69ded1b46"
     },
     "originalAcceptanceComplete": false,
     "companyRecoveryEvidence": {
@@ -7292,7 +7299,8 @@
     "latestProgressReportHistoricalBeforeCurrentSuccessor": {
       "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p09-before-register-p07-current-unfinished-report.md",
       "sha256": "697c6774f3c0667914146c367bbe8c40dba2e4738ede4aec8bf80c7534df8766"
-    }
+    },
+    "checkpointReasonHistoricalBeforeI132": "P01 deployed; P02 contract sublayers verified. P03 unknown; P04 drift stop, no publish. P07 full unfinished report delivered. No unchanged dispatch; original acceptance unverified."
   },
   "preparationCheckpointAt": "2026-10-03T07:00:16.891595+00:00",
   "gitPublication": {
@@ -18035,7 +18043,7 @@
       "sha256": "59202251f3deb48306625a2dde4c1f2b4c1ec3e4cf853b27e8ce7e309253da95"
     }
   },
-  "updatedAt": "2026-10-04T16:40:04.217Z",
+  "updatedAt": "2026-10-04T16:52:53.396Z",
   "a01T06MinimumApiRolePreparationObservation": {
     "path": "a01-t06-b-d-minimal-api-role-preparation-review.json",
     "sha256": "59202251f3deb48306625a2dde4c1f2b4c1ec3e4cf853b27e8ce7e309253da95",
@@ -18296,22 +18304,29 @@
     "sha256": "8882c089350f894f081590177216d489b3799c84ac449190e32cb76e7f6e670d"
   },
   "p07CurrentUnfinishedReportObservation": {
-    "status": "working-current-successor-draft-final-registration-pending",
+    "status": "actual-current-complete-unfinished-report-delivered",
     "evidence": {
       "path": "p07-current-unfinished-report.json",
-      "sha256": "86ad1ec3729c0aefb32e8047f0332ef0bb4da648a98c8a91530926d7c39a355f"
+      "sha256": "4fb357d97730a1df647b0d8c2c63953ae2b9cdf27abc0a96a7c639e85761860f"
     },
     "markdown": {
       "path": "p07-current-unfinished-report.md",
-      "sha256": "fb80bd90d0ada865b8f4f8612dae7e116b98585925897e0ba02f2c459ecdc9e4"
+      "sha256": "ac44dcda04acbaff207a86b7f13af58cef15673d45214bf1697759d4616a0286"
     },
-    "finalInterventionId": null,
-    "finalRegistrationPending": true,
+    "finalInterventionId": "I132",
+    "finalRegistrationPending": false,
     "originalAcceptanceComplete": false,
-    "priorRegistrationFrozenSource": {
-      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p09-before-register-p07-current-unfinished-report.json",
-      "sha256": "8a8338a3699133eabd37c7a25d53c0d3e062fd15551ceb1b0b1870b9a2c9d366"
-    }
+    "wholeAcceptance": "unverified",
+    "counts": {
+      "through": "I132",
+      "total": 132,
+      "codex": 116,
+      "human": 16
+    },
+    "requiredHumanInputs": [
+      "Restore original account login in existing tab with captcha; recheck original SID/host/settings/tools/permissions/writers before author Go",
+      "Provide an already-running company HTTP endpoint or localhost mapping for actual UserD/TestOnt01; no shared company backend startup"
+    ]
   },
   "p08LocalNegativeGetObservation": {
     "result": "eight-current-published-api-negative-GET-child-observations-only",
@@ -18537,12 +18552,16 @@
       "originalAcceptanceCompleted": false,
       "originalPublicReportBinding": {
         "report": {
-          "path": "p07-current-unfinished-report.json",
-          "sha256": "8a8338a3699133eabd37c7a25d53c0d3e062fd15551ceb1b0b1870b9a2c9d366"
+          "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p09-before-register-p07-current-unfinished-report.json",
+          "sha256": "8a8338a3699133eabd37c7a25d53c0d3e062fd15551ceb1b0b1870b9a2c9d366",
+          "originalRegisteredPath": "p07-current-unfinished-report.json",
+          "referenceScope": "immutable historical bytes; originalRegisteredPath records the historical shared-path binding"
         },
         "markdown": {
-          "path": "p07-current-unfinished-report.md",
-          "sha256": "697c6774f3c0667914146c367bbe8c40dba2e4738ede4aec8bf80c7534df8766"
+          "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p09-before-register-p07-current-unfinished-report.md",
+          "sha256": "697c6774f3c0667914146c367bbe8c40dba2e4738ede4aec8bf80c7534df8766",
+          "originalRegisteredPath": "p07-current-unfinished-report.md",
+          "referenceScope": "immutable historical bytes; originalRegisteredPath records the historical shared-path binding"
         }
       },
       "frozenReportRefs": {
@@ -18557,6 +18576,28 @@
         "scope": "Exact frozen pre-P09 P07/I116 evidence. Historical evidence resolves to these private files, not changed public paths."
       },
       "current": false
+    },
+    {
+      "status": "working-current-successor-draft-final-registration-pending",
+      "evidence": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p11-P07-successor-preparation-20261004-01/p07-before-P11-current-successor.frozen.json",
+        "sha256": "86ad1ec3729c0aefb32e8047f0332ef0bb4da648a98c8a91530926d7c39a355f",
+        "originalRegisteredPath": "p07-current-unfinished-report.json",
+        "referenceScope": "immutable historical bytes; originalRegisteredPath records the historical shared-path binding"
+      },
+      "markdown": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p11-P07-successor-preparation-20261004-01/p07-before-P11-current-successor.frozen.md",
+        "sha256": "fb80bd90d0ada865b8f4f8612dae7e116b98585925897e0ba02f2c459ecdc9e4",
+        "originalRegisteredPath": "p07-current-unfinished-report.md",
+        "referenceScope": "immutable historical bytes; originalRegisteredPath records the historical shared-path binding"
+      },
+      "finalInterventionId": null,
+      "finalRegistrationPending": true,
+      "originalAcceptanceComplete": false,
+      "priorRegistrationFrozenSource": {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p09-before-register-p07-current-unfinished-report.json",
+        "sha256": "8a8338a3699133eabd37c7a25d53c0d3e062fd15551ceb1b0b1870b9a2c9d366"
+      }
     }
   ],
   "p11CurrentHumanPublishedObservation": {
@@ -18601,5 +18642,111 @@
     "interventionId": "I131",
     "wholeAcceptance": "unverified",
     "newTrace": false
-  }
+  },
+  "currentPublishedTargets": [
+    {
+      "targetId": "T03",
+      "type": "api",
+      "fileId": "db031ed8887b4fbe08b7d6b6d2611739",
+      "contentRevision": "146",
+      "status": "published",
+      "hasPublishedVersion": true,
+      "draftDigest": "08c4825ae99103763d93583eb0218deb188631f4e6d9986338bae9eac6e29163",
+      "publishedDigest": "08c4825ae99103763d93583eb0218deb188631f4e6d9986338bae9eac6e29163",
+      "serverPublishTimeAsReceived": "2026-10-04 23:48:22",
+      "preciseClickTimeProven": false,
+      "change": "unpublished -> published; current content revision unchanged"
+    },
+    {
+      "targetId": "T04",
+      "type": "api",
+      "fileId": "42ea534dc7d8c9fd44225a1817e0dd47",
+      "contentRevision": "145",
+      "status": "published",
+      "hasPublishedVersion": true,
+      "draftDigest": "8dca4b8194c0fc385ccd0868c13964364ccefde7491dc06bec7c45d6c765dcdd",
+      "publishedDigest": "8dca4b8194c0fc385ccd0868c13964364ccefde7491dc06bec7c45d6c765dcdd",
+      "serverPublishTimeAsReceived": "2026-10-04 23:48:23",
+      "preciseClickTimeProven": false,
+      "change": "unpublished -> published; current content revision unchanged"
+    },
+    {
+      "targetId": "T05",
+      "type": "api",
+      "fileId": "1a8ad73070a8256a1e2db285ac8c7737",
+      "contentRevision": "147",
+      "status": "published",
+      "hasPublishedVersion": true,
+      "draftDigest": "51a7d9532f81887484dfe980d922af2a05191ba7e2c74d88ee80047bf85f6ac2",
+      "publishedDigest": "51a7d9532f81887484dfe980d922af2a05191ba7e2c74d88ee80047bf85f6ac2",
+      "serverPublishTimeAsReceived": "2026-10-04 23:48:23",
+      "preciseClickTimeProven": false,
+      "change": "historical published142 -> current published147; no current graph/runtime pass inferred"
+    },
+    {
+      "targetId": "T06",
+      "type": "api",
+      "fileId": "94b84e417d5f",
+      "contentRevision": "148",
+      "status": "published",
+      "hasPublishedVersion": true,
+      "draftDigest": "9261d7f36a0db706a5271c7250287e03ebc48950d32798010f673e91ecce1ce9",
+      "publishedDigest": "9261d7f36a0db706a5271c7250287e03ebc48950d32798010f673e91ecce1ce9",
+      "serverPublishTimeAsReceived": "2026-10-04 23:48:23",
+      "preciseClickTimeProven": false,
+      "change": "historical published143 -> current published148; no current graph/runtime pass inferred"
+    },
+    {
+      "targetId": "T07",
+      "type": "api",
+      "fileId": "50c657d3c412",
+      "contentRevision": "149",
+      "status": "published",
+      "hasPublishedVersion": true,
+      "draftDigest": "cab14518ee7a2d5dd368602416e2c9162b8ab4ed39d4a3cb6481720de6e590bc",
+      "publishedDigest": "cab14518ee7a2d5dd368602416e2c9162b8ab4ed39d4a3cb6481720de6e590bc",
+      "serverPublishTimeAsReceived": "2026-10-04 23:48:23",
+      "preciseClickTimeProven": false,
+      "change": "unpublished -> published; current content revision unchanged; old124 baseline invalid remains"
+    },
+    {
+      "targetId": "T08",
+      "type": "api",
+      "fileId": "b806da53de4d",
+      "contentRevision": "150",
+      "status": "published",
+      "hasPublishedVersion": true,
+      "draftDigest": "8a9815ef23dcfc2b337460d41f3b2c01702a2fa1709dd382804f1aca666737bf",
+      "publishedDigest": "8a9815ef23dcfc2b337460d41f3b2c01702a2fa1709dd382804f1aca666737bf",
+      "serverPublishTimeAsReceived": "2026-10-04 23:48:24",
+      "preciseClickTimeProven": false,
+      "change": "unpublished -> published; agree/B/flow binding/error contract still unverified"
+    },
+    {
+      "targetId": "T11",
+      "type": "page",
+      "fileId": "76f952016774f7347f9a25",
+      "contentRevision": "139",
+      "status": "published",
+      "hasPublishedVersion": true,
+      "draftDigest": "1f25e0d885d0aaae5100d8358275300fcc120d4136b84bb4335462d68cf63cb3",
+      "publishedDigest": "1f25e0d885d0aaae5100d8358275300fcc120d4136b84bb4335462d68cf63cb3",
+      "serverPublishTimeAsReceived": "2026-10-04 23:48:24",
+      "preciseClickTimeProven": false,
+      "change": "previous draft -> published; business page interaction unverified"
+    },
+    {
+      "targetId": "T14",
+      "type": "page",
+      "fileId": "28be8d69aac15b65e8e597",
+      "contentRevision": "152",
+      "status": "published",
+      "hasPublishedVersion": true,
+      "draftDigest": "b3d236e2f202613981c9fa55944205d5acdbdf787bea3fbf76380821ad6ac8ff",
+      "publishedDigest": "b3d236e2f202613981c9fa55944205d5acdbdf787bea3fbf76380821ad6ac8ff",
+      "serverPublishTimeAsReceived": "2026-10-04 23:48:24",
+      "preciseClickTimeProven": false,
+      "change": "saved draft -> published; unchanged canonical author content; module null and behavior gaps retained"
+    }
+  ]
 }

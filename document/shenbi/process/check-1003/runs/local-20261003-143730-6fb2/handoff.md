@@ -1,3 +1,17 @@
+# 当前交接 2026-10-05
+
+完整P07未完成报告已I132登记，0父项/6/41子项/11字段存储层不增；原15/12/41/20/7/4/11/预期2实例、18账本及原SID/settings保持。P11手动发布8项已核，T05/06当前147/148 D合同子层通过。P12同原A首zero HTTP200/code800后停、业务/流程scope0、余15负例未调。P13 serializer源码e0729a967在codex/shenbi-tool-history已推，仅隔离工作区，原runtime未加载该commit。
+
+当前原tab1 localhost5173/登录验证码，人需恢复原账号；不要goto/reload或新session。365消息/18账本仍在，未保存字节unknown；恢复后先新鲜idle/模型/工具/许可/写者、真实host、generation/CAS和当前T14发布152基线，再仅真正ShenBi同ID修draft模块及3处行为；prepared Go不执行。首个max_tokens无作者进展、三次无变化Skill/读取即停。T07首次提交仍需T14真实页/context、T10版本及T09成果，禁止决定错绑pending/重提/第三实例。
+
+公司JDBC只读17SELECT恢复已有2flow/H2行子层；既有公司HTTP入口尚未提供。真实UserD/TestOnt01仍未登录，不能另起会宽改RUNNING版本操作的共享公司后台。连接无timeout，不重拨VPN；原session H2不改Redis/defaultdb/apphome。
+
+现后台PID34504/JDK17/local-mysql原私有配置、3100 PID13972保持。其他任务dirtyfiles原样保留；两task-histories从未读/stage。本任务已分别提交并尝试推原origin，最终报告请见p07-current-unfinished-report.md/json。后续仅新增真实Trace才增量采成本，旧57/58–61引用不重封，usage/节省缺失不推算。
+
+---
+
+以下为原交接历史，当前状态以上述P07与current observation为准。
+
 # 当前 P09 后续交接（公司新证据待ROOT独立合并）
 
 T14真实作者一次草稿已保存/完整native读回，但moduleId=null、静态办理行为缺口、checkpoint205/缺inspect，发布和业务验收未完成。普通15/15/0、176377ms，仅delta61，旧成本不重算。P08两次纯发布零新发布及8Skill晚停保留；不第二抽验。原15/12/41/20/7/4/11/2/18全分母及父项0、6/41子检查、11存储维度保持。首次提交等真实已发布T14/待办页上下文，节点不指定合法。
