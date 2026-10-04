@@ -5317,7 +5317,7 @@
     "T02 same-ID native publication recovered via exact published receipt with zero new DDL; detailed comments/labels/logical enum restored. Original failed receipt, original metadata-loss review and physical probe/counter effects are retained. Full target/R03 remains unverified pending real API/server and downstream adoption evidence.",
     "Source publication is now passed/current for b96a8abc after root third push exited0; the earlier timeout observations remain historical, and this does not promote business or build results."
   ],
-  "updatedAt": "2026-10-04T02:41:00.623Z",
+  "updatedAt": "2026-10-04T03:03:10.669Z",
   "sourceIntegrityObservation": {
     "result": "passed",
     "freshness": "current",
@@ -9206,6 +9206,63 @@
       "wholeAcceptance": "unverified"
     },
     "businessAcceptance": "unverified",
+    "wholeAcceptance": "unverified"
+  },
+  "t06T07ClosingObservation": {
+    "result": "passed",
+    "scope": "Bounded native save/fullread/verify/finalinspect/checkpoint and authored storage preservation only",
+    "registrationFacts": {
+      "targets": {
+        "T06": {
+          "nativeId": "94b84e417d5f",
+          "path": "/workspace/T06_领用审批详情.api.json",
+          "revision": "124",
+          "workspaceRevision": "124",
+          "projectRevision": "136",
+          "generation": "0",
+          "draftDigest": "db7df0303dd2fb65e01f461e78c3d707cc9a3c0d7bb7057bdbe0b66605299c68",
+          "fullDTOCanonicalSHA256": "25cb3554a263e05c9cb92e735d650b4bb8d0431559843292d06319b64af1e1a0",
+          "nativeJSONCanonicalSHA256": "fabef4f2871ca6e384170a6e063ae1fce950f3311c3e9aa79382ef368f406398",
+          "publicationStatus": "unpublished",
+          "savedReadbackPassed": true,
+          "stable": true,
+          "authorExpectedCanonicalSHA256": "f98e4cfb7fbee1e9a666537a336374edd92a5a48c5d25abebbfc14e43e18e763",
+          "originalCheckCount": 25,
+          "checkRevisions": 0,
+          "expectedChecksHistoryPreserved": true,
+          "nativeProgramClosurePassed": true,
+          "actualFinalInspectAfterVerify": true,
+          "wholeBusinessAcceptance": "unverified"
+        },
+        "T07": {
+          "nativeId": "50c657d3c412",
+          "path": "/workspace/T07_领用申请提交.api.json",
+          "revision": "124",
+          "workspaceRevision": "124",
+          "projectRevision": "136",
+          "generation": "0",
+          "draftDigest": "e267b64f6fd72ec1e9eda1d52e0de72ab4e313cb668bf257071a916ebc24a10b",
+          "fullDTOCanonicalSHA256": "8b526d6bded313a9b2500e68e4ac756948fc273d4ab76c088eaa0f5c2e5c6268",
+          "nativeJSONCanonicalSHA256": "ddee621fb0a2abd7bc97c36ba7a273db783303d2dc73045290994855d65b4b96",
+          "publicationStatus": "unpublished",
+          "savedReadbackPassed": true,
+          "stable": true,
+          "authorExpectedCanonicalSHA256": "519b732c05421c382c20aabe8fe3cfaad0d117e77bb772da804e755a02b192c7",
+          "originalCheckCount": 20,
+          "checkRevisions": 15,
+          "expectedChecksHistoryPreserved": true,
+          "nativeProgramClosurePassed": true,
+          "actualFinalInspectAfterVerify": true,
+          "wholeBusinessAcceptance": "unverified"
+        }
+      },
+      "all18FrozenIntentChecksHistoryPreserved": true,
+      "programClosurePassed": true,
+      "wholeBusinessAcceptance": "unverified",
+      "nativeCasesPassed": 0
+    },
+    "sourceRef": "t06-t07-native-program-closing-review.json",
+    "wholePromptCompliance": "unverified_with_disclosed_initial_inspect_and_serial_order_gaps",
     "wholeAcceptance": "unverified"
   }
 }

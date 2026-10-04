@@ -182,7 +182,8 @@
       "trace_cf1823d9-fc7b-4169-85eb-5888c82c9c30",
       "trace_30c9205d-e798-4fed-bd17-113f38b9360d",
       "trace_b4b006eb-bf5e-4914-b9ca-b08fac300552",
-      "trace_e2fe9016-231d-4040-8480-b7f7ec7c991b"
+      "trace_e2fe9016-231d-4040-8480-b7f7ec7c991b",
+      "trace_a5fe237a-554f-4717-863a-d12f57b9f29e"
     ],
     "liveOptionsEvidenceRef": "model-options.json",
     "actualSessionEvidenceRef": "batch-01.json",
@@ -1129,8 +1130,8 @@
       "kind": "review-detail-api",
       "nativeId": "94b84e417d5f",
       "fileId": "94b84e417d5f",
-      "revision": "113",
-      "digest": "73a19c0928dfbb5ac274067c3b9bc853fc19d19eadbe0e8b600a8806c1f74c53",
+      "revision": "124",
+      "digest": "db7df0303dd2fb65e01f461e78c3d707cc9a3c0d7bb7057bdbe0b66605299c68",
       "requiredPublication": true,
       "contentResult": "unverified",
       "runtimeResult": "unverified",
@@ -1138,15 +1139,16 @@
       "evidenceRefs": [
         "t06-native-checkpoint-draft-and-intent-review.json",
         "t06-r2-native-checkpoint-draft-and-intent-review.json",
-        "t07-t06meta-native-checkpoint-autosave-and-intent-review.json"
+        "t07-t06meta-native-checkpoint-autosave-and-intent-review.json",
+        "t06-t07-native-program-closing-review.json"
       ],
       "backendDraftPersistedResult": "passed",
-      "nativeArtifactCommitResult": "unverified",
+      "nativeArtifactCommitResult": "passed",
       "nativeSavedResult": "passed",
       "nativeReadbackResult": "passed",
-      "nativeSavedIntentGateResult": "unverified",
+      "nativeSavedIntentGateResult": "passed",
       "staticBusinessGuardResult": "passed",
-      "independentReadbackEvidenceRef": "t07-t06meta-native-checkpoint-autosave-and-intent-review.json",
+      "independentReadbackEvidenceRef": "t06-t07-native-program-closing-review.json",
       "t06PhaseHistory": [
         {
           "recordedAt": "2026-10-03T20:22:52.311Z",
@@ -1223,14 +1225,24 @@
       ],
       "explicitStageObserved": false,
       "explicitFirstCommitObserved": false,
-      "explicitVerifyObserved": false
+      "explicitVerifyObserved": false,
+      "workspaceContentRevision": "124",
+      "workspaceNodeRevision": "124",
+      "workspacePath": "/workspace/T06_领用审批详情.api.json",
+      "projectRevision": "136",
+      "generation": "0",
+      "nativeExplicitReadResult": "passed",
+      "nativeFinalInspectResult": "passed",
+      "nativeCheckpointResult": "passed",
+      "independentDraftDefinitionResult": "passed",
+      "nativeProgramResultScope": "Bounded authored storage/readback/checks; unpublished and business/runtime unverified"
     },
     {
       "targetId": "T07",
       "kind": "submit-api",
       "nativeId": "50c657d3c412",
       "fileId": "50c657d3c412",
-      "revision": "119",
+      "revision": "124",
       "digest": "e267b64f6fd72ec1e9eda1d52e0de72ab4e313cb668bf257071a916ebc24a10b",
       "requiredPublication": true,
       "contentResult": "unverified",
@@ -1238,7 +1250,8 @@
       "freshness": "current",
       "evidenceRefs": [
         "t07-t06meta-native-checkpoint-autosave-and-intent-review.json",
-        "t07-r2-native-checkpoint-draft-and-intent-review.json"
+        "t07-r2-native-checkpoint-draft-and-intent-review.json",
+        "t06-t07-native-program-closing-review.json"
       ],
       "observationHistory": [
         {
@@ -1304,8 +1317,18 @@
       "explicitFirstCommitObserved": true,
       "explicitVerifyObserved": true,
       "staticBusinessGuardResult": "passed_static_only",
-      "independentReadbackEvidenceRef": "t07-r2-native-checkpoint-draft-and-intent-review.json",
-      "finalInspectObserved": false
+      "independentReadbackEvidenceRef": "t06-t07-native-program-closing-review.json",
+      "finalInspectObserved": false,
+      "workspaceContentRevision": "124",
+      "workspaceNodeRevision": "124",
+      "workspacePath": "/workspace/T07_领用申请提交.api.json",
+      "projectRevision": "136",
+      "generation": "0",
+      "nativeExplicitReadResult": "passed",
+      "nativeFinalInspectResult": "passed",
+      "nativeCheckpointResult": "passed",
+      "independentDraftDefinitionResult": "passed",
+      "nativeProgramResultScope": "Bounded authored storage/readback/checks; unpublished and business/runtime unverified"
     },
     {
       "targetId": "T08",
@@ -2862,6 +2885,75 @@
         "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T10-R6-private-cost42-proof-20261004.json",
         "sha256": "b643c7e4dba3a47c1536db8d75a4de9361160896f587ee1e84e78db9edfea2b3"
       }
+    },
+    {
+      "kind": "genuine_native_bounded_same_id_program_closing_batch",
+      "batchId": "B03-T06-T07-CLOSING",
+      "runId": "local-20261003-143730-6fb2",
+      "sessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+      "interventionId": "I83",
+      "registeredAt": "2026-10-04T02:48:08.898Z",
+      "status": "genuine_native_completed_checkpoint",
+      "targetIds": [
+        "T06",
+        "T07"
+      ],
+      "promptRef": "batch-03-t06-t07-closing.prompt.md",
+      "promptSHA256": "4407077627958cfa20af5596ddb687d5e1800180e04ee04439d76563bb05a39b",
+      "sourceHead": "09cfa9efaa1bfc506047d040ff61abac916db5d3",
+      "testedRuntimeSourceHead": "08b3dffef067a5e0f6640bd5e1085a097232a90e",
+      "sourceDigest": "0378a68d025232630144c8c0dae1fdd8ac881c3aaf05725d7ccdb6fd414066ea",
+      "budget": {
+        "maxCompletedOrdinary": 30,
+        "maxWallMinutes": 20,
+        "earlyCompleted": 25,
+        "earlyWallMinutes": 15
+      },
+      "preDispatchProof": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t06-t07-predispatch-full-native-get-preparation-20261004-01/execution-20261004-01/proof.json",
+        "sha256": "84829535da275a2887b4697a8aa4441a50ba50c2f0c05ffad804ee4df3a404db"
+      },
+      "freshIdle": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t06-t07-predispatch-fresh-idle.actual-20261004-01.json",
+        "sha256": "06b717270ea72649457f5aa2d6c510c7fa33af03dde7df181c64c6dc56b5ad6e"
+      },
+      "freshLedger": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t06-t07-predispatch-fresh-ledger.actual-20261004-01.json",
+        "sha256": "66ff6000325fff077c5fedc658eb589d000ca9e05d9bb4599eedef98e23f4305"
+      },
+      "nativeTraceId": "trace_a5fe237a-554f-4717-863a-d12f57b9f29e",
+      "nativeRunId": "run_908e2683-62eb-4c4c-8ece-af4dd1152ca7",
+      "actualStartedAt": "2026-10-04T02:48:24.422Z",
+      "endedAt": "2026-10-04T02:52:39.240Z",
+      "writeScope": "Only same original T06/T07 validate/static/diff/freshstage/FIRSTcommit/read/verify/finalinspect/checkpoint; no business body author write, ID allocation, publish, fake or business runtime",
+      "businessAcceptance": "unverified",
+      "wholeAcceptance": "unverified",
+      "denominatorsChanged": false,
+      "collectorPreparationFailureHistory": [
+        {
+          "execChunk": "8b17ff",
+          "exitCode": 1,
+          "HTTP": 0,
+          "outputs": 0,
+          "reason": "nativePairs requires root messages; sealed sessionSnapshot has nested messages, corrected only exact private field projection"
+        }
+      ],
+      "dispatchScreenshot": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t06-t07-closing-native-dispatch-20261004-01.png",
+        "sha256": "ae8754765ff67d42d573bbc638128236682645e94df7cfb76dbab6817634c01a"
+      },
+      "stopReason": "batch_checkpoint",
+      "ordinaryStarted": 19,
+      "ordinaryCompleted": 19,
+      "hostExecutions": 19,
+      "compactionCompletions": 1,
+      "durationMs": 254818,
+      "observerStopRequested": false,
+      "evidenceRef": "t06-t07-native-program-closing-review.json",
+      "nativeProgramClosingResult": "passed",
+      "wholePromptCompliance": "unverified_with_disclosed_initial_inspect_and_serial_order_gaps",
+      "costSummaryRef": "cost-summary.json",
+      "costSummarySHA256": "32ba1ca414e93e907b8356a961dc14cedcf7090a6a625eebfe1394c7107060c4"
     }
   ],
   "interventions": [
@@ -3533,6 +3625,20 @@
       "action": "Native same-ID read/verify/finalinspect/short Todo checkpoint only; no Move/stage/commit/business body write",
       "evidenceRef": "batch-02-t10-r6.json",
       "denominatorsChanged": false
+    },
+    {
+      "id": "I83",
+      "at": "2026-10-04T02:48:08.898Z",
+      "initiator": "Codex",
+      "type": "bounded_native_batch_prompt",
+      "batchId": "B03-T06-T07-CLOSING",
+      "targetIds": [
+        "T06",
+        "T07"
+      ],
+      "promptRef": "batch-03-t06-t07-closing.prompt.md",
+      "promptSHA256": "4407077627958cfa20af5596ddb687d5e1800180e04ee04439d76563bb05a39b",
+      "scope": "Only same original T06/T07 validate/static/diff/freshstage/FIRSTcommit/read/verify/finalinspect/checkpoint; no business body author write, ID allocation, publish, fake or business runtime"
     }
   ],
   "scopeEvents": [
@@ -3697,54 +3803,54 @@
     "rawUsageCoverageRef": "cost-summary.json",
     "observedRequestEventName": "model.turn.started",
     "requestIdentityCoverageRef": "cost-summary.json",
-    "startedModelRequests": 652,
+    "startedModelRequests": 671,
     "failedModelRequests": 23,
     "unterminatedModelRequests": 2,
-    "modelInputTokens": 22631655,
-    "modelOutputTokens": 317324,
-    "cacheReadTokens": 59812928,
+    "modelInputTokens": 23628231,
+    "modelOutputTokens": 318278,
+    "cacheReadTokens": 61592640,
     "cacheWriteTokens": null,
     "missingUsageEvents": 25,
-    "completedModelRequests": 627,
-    "toolCalls": 616,
+    "completedModelRequests": 646,
+    "toolCalls": 635,
     "requestedToolCalls": null,
-    "executedToolCalls": 615,
+    "executedToolCalls": 634,
     "rejectedOrDeferredToolCalls": 0,
     "reworkCount": null,
     "targetedParameterRetryCount": 27,
-    "codexInterventionCount": 74,
+    "codexInterventionCount": 75,
     "humanInterventionCount": 8,
     "wallTimeMs": null,
     "usageFieldCoverage": [
       {
         "field": "input_tokens",
-        "observedSubtotal": 22631655,
-        "coveredCompletedEvents": 627,
+        "observedSubtotal": 23628231,
+        "coveredCompletedEvents": 646,
         "missingCompletedEvents": 0,
         "providerFieldUnavailable": null,
-        "completeTotal": 22631655
+        "completeTotal": 23628231
       },
       {
         "field": "output_tokens",
-        "observedSubtotal": 317324,
-        "coveredCompletedEvents": 627,
+        "observedSubtotal": 318278,
+        "coveredCompletedEvents": 646,
         "missingCompletedEvents": 0,
         "providerFieldUnavailable": null,
-        "completeTotal": 317324
+        "completeTotal": 318278
       },
       {
         "field": "cache_read_input_tokens",
-        "observedSubtotal": 59812928,
-        "coveredCompletedEvents": 627,
+        "observedSubtotal": 61592640,
+        "coveredCompletedEvents": 646,
         "missingCompletedEvents": 0,
         "providerFieldUnavailable": null,
-        "completeTotal": 59812928
+        "completeTotal": 61592640
       },
       {
         "field": "cache_creation_input_tokens",
         "observedSubtotal": 0,
         "coveredCompletedEvents": 0,
-        "missingCompletedEvents": 627,
+        "missingCompletedEvents": 646,
         "providerFieldUnavailable": null,
         "completeTotal": null
       }
@@ -3761,9 +3867,9 @@
     "summaryRef": "cost-summary.json",
     "comparableFullTaskBaselineExists": false,
     "fullTaskSavingsClaim": null,
-    "snapshotCollectedAt": "2026-10-04T02:38:01.570Z",
-    "snapshotObservedThrough": "2026-10-04T02:29:51.713Z",
-    "snapshotKind": "private_aggregate42_after_T10_R6_true_native_terminal",
+    "snapshotCollectedAt": "2026-10-04T02:55:52.891Z",
+    "snapshotObservedThrough": "2026-10-04T02:52:39.240Z",
+    "snapshotKind": "private_aggregate43_after_T06_T07_CLOSING_true_native_terminal",
     "fullRunUsage": null,
     "backendRoundTrips": null,
     "missingUsageEventsDefinition": "Open or failed model requests plus completed events without any observed token field; missing cache-write is per-field coverage",
@@ -3783,17 +3889,17 @@
     "permissionCoverageRef": "cost-summary.json#perTrace",
     "interventionCoverageRef": "cost-summary.json#interventionCounts",
     "latestNativeRunStatus": "completed",
-    "latestNativeRunEndedAt": "2026-10-04T02:29:51.713Z",
+    "latestNativeRunEndedAt": "2026-10-04T02:52:39.240Z",
     "latestRunUiErrorLabel": null,
     "latestRunBatchCheckpointObserved": true,
     "latestRunStatusEvidenceRef": "cost-summary.json#perTrace",
     "permissionCounterScope": "Native requested/resolved identity counts are separate from UI error labels; digest decisions are not decoded",
-    "compactionCompletions": 44,
-    "modelProxyRequests": 694,
+    "compactionCompletions": 45,
+    "modelProxyRequests": 714,
     "latestRunObserverPolicyRef": "cost-summary.json#perTrace",
     "latestRunCompactionUsage": null,
     "latestNativeRunStatusScope": "Latest included trace observation; missing native terminal remains unavailable, any later registered run is pending unknown, and historical orphans remain open",
-    "latestIncludedTraceId": "trace_e2fe9016-231d-4040-8480-b7f7ec7c991b",
+    "latestIncludedTraceId": "trace_a5fe237a-554f-4717-863a-d12f57b9f29e",
     "traceIds": [
       "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
       "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
@@ -3836,20 +3942,21 @@
       "trace_cf1823d9-fc7b-4169-85eb-5888c82c9c30",
       "trace_30c9205d-e798-4fed-bd17-113f38b9360d",
       "trace_b4b006eb-bf5e-4914-b9ca-b08fac300552",
-      "trace_e2fe9016-231d-4040-8480-b7f7ec7c991b"
+      "trace_e2fe9016-231d-4040-8480-b7f7ec7c991b",
+      "trace_a5fe237a-554f-4717-863a-d12f57b9f29e"
     ],
-    "registeredManifestTraceCount": 42,
+    "registeredManifestTraceCount": 43,
     "pendingCoverage": [],
     "pendingCoverageRef": "cost-summary.json#pendingCoverage",
-    "summarySha256": "b8962fdf4670244d3ff470fb71a50156a15ca85232b8004b94fbf31bc26cfc37",
+    "summarySha256": "32ba1ca414e93e907b8356a961dc14cedcf7090a6a625eebfe1394c7107060c4",
     "interventionCounts": {
-      "unique": 82,
-      "Codex": 74,
+      "unique": 83,
+      "Codex": 75,
       "human": 8
     },
     "latestUncollectedTraceId": null,
     "cacheCreationTokens": null,
-    "toolSucceededCalls": 584,
+    "toolSucceededCalls": 603,
     "toolFailedCalls": 31,
     "unterminatedToolCalls": 1,
     "targetedParameterRetryCountDefinition": "Native tool.input.recovery_requested metadata events; not confirmed successful retries or backend calls",
@@ -3857,26 +3964,26 @@
       {
         "field": "cache_write_input_tokens",
         "coveredCompletedEvents": 0,
-        "missingCompletedEvents": 627,
+        "missingCompletedEvents": 646,
         "completeTotal": null,
         "reason": "No provider cache_write_input_tokens in captured ordinary completions. This is not an alias or estimate of cache_creation_input_tokens."
       }
     ],
     "latestRunAgentTerminalObserved": true,
     "latestRunStopInitiator": "native_TodoWrite_batch_checkpoint",
-    "latestRunObserverPolicyResult": "7/12 ordinary and63001ms/12min within budget; true checkpoint; full workspace Read gap disclosed",
-    "includedTraceCount": 42,
+    "latestRunObserverPolicyResult": "19/30 ordinary,254818ms/20min; true checkpoint; compounded stage and prompt serial gap disclosed",
+    "includedTraceCount": 43,
     "aggregateCoverage": {
-      "registeredTraceCount": 42,
-      "manifestRegisteredTraceCount": 42,
-      "observedTraceCount": 42,
-      "terminatedTraceCount": 39,
+      "registeredTraceCount": 43,
+      "manifestRegisteredTraceCount": 43,
+      "observedTraceCount": 43,
+      "terminatedTraceCount": 40,
       "runningTraceCount": null,
       "interruptedNonterminalTraceCount": 3,
       "allAgentTerminalsObserved": false,
       "modelRequests": {
-        "started": 652,
-        "completed": 627,
+        "started": 671,
+        "completed": 646,
         "failed": 23,
         "open": 2,
         "conflictingTerminal": 0,
@@ -3946,14 +4053,15 @@
       "trace_cf1823d9-fc7b-4169-85eb-5888c82c9c30",
       "trace_30c9205d-e798-4fed-bd17-113f38b9360d",
       "trace_b4b006eb-bf5e-4914-b9ca-b08fac300552",
-      "trace_e2fe9016-231d-4040-8480-b7f7ec7c991b"
+      "trace_e2fe9016-231d-4040-8480-b7f7ec7c991b",
+      "trace_a5fe237a-554f-4717-863a-d12f57b9f29e"
     ],
     "historicalInterruptedNonterminalTraceIds": [
       "trace_52d11151-657d-4a86-8e11-ae94476c9f39"
     ],
     "historicalOpenToolCount": 1,
     "historicalOutstandingPermissionRequestCount": 1,
-    "currentManifestInterventionsAfterSnapshot": 82,
+    "currentManifestInterventionsAfterSnapshot": 83,
     "currentManifestInterventionsAfterSnapshotScope": "Actual registered interventions retained; later changes are outside this frozen cost snapshot"
   },
   "closure": {
@@ -9610,6 +9718,274 @@
         "currentManifestInterventionsAfterSnapshot": 82,
         "currentManifestInterventionsAfterSnapshotScope": "Actual registered interventions retained; later changes are outside this frozen cost snapshot"
       }
+    },
+    {
+      "preservedAt": "2026-10-04T02:59:24.175Z",
+      "reason": "Two same-ID native closing actual trace43 appended; prior42 frozen snapshot unchanged",
+      "cost": {
+        "completedTurnUsageOnly": true,
+        "rawUsageCoverageRef": "cost-summary.json",
+        "observedRequestEventName": "model.turn.started",
+        "requestIdentityCoverageRef": "cost-summary.json",
+        "startedModelRequests": 652,
+        "failedModelRequests": 23,
+        "unterminatedModelRequests": 2,
+        "modelInputTokens": 22631655,
+        "modelOutputTokens": 317324,
+        "cacheReadTokens": 59812928,
+        "cacheWriteTokens": null,
+        "missingUsageEvents": 25,
+        "completedModelRequests": 627,
+        "toolCalls": 616,
+        "requestedToolCalls": null,
+        "executedToolCalls": 615,
+        "rejectedOrDeferredToolCalls": 0,
+        "reworkCount": null,
+        "targetedParameterRetryCount": 27,
+        "codexInterventionCount": 74,
+        "humanInterventionCount": 8,
+        "wallTimeMs": null,
+        "usageFieldCoverage": [
+          {
+            "field": "input_tokens",
+            "observedSubtotal": 22631655,
+            "coveredCompletedEvents": 627,
+            "missingCompletedEvents": 0,
+            "providerFieldUnavailable": null,
+            "completeTotal": 22631655
+          },
+          {
+            "field": "output_tokens",
+            "observedSubtotal": 317324,
+            "coveredCompletedEvents": 627,
+            "missingCompletedEvents": 0,
+            "providerFieldUnavailable": null,
+            "completeTotal": 317324
+          },
+          {
+            "field": "cache_read_input_tokens",
+            "observedSubtotal": 59812928,
+            "coveredCompletedEvents": 627,
+            "missingCompletedEvents": 0,
+            "providerFieldUnavailable": null,
+            "completeTotal": 59812928
+          },
+          {
+            "field": "cache_creation_input_tokens",
+            "observedSubtotal": 0,
+            "coveredCompletedEvents": 0,
+            "missingCompletedEvents": 627,
+            "providerFieldUnavailable": null,
+            "completeTotal": null
+          }
+        ],
+        "usageFieldCoverageRecordShape": {
+          "field": null,
+          "observedSubtotal": null,
+          "coveredCompletedEvents": null,
+          "missingCompletedEvents": null,
+          "providerFieldUnavailable": null,
+          "completeTotal": null
+        },
+        "engineReportedCumulativeUsageRef": "cost-summary.json",
+        "summaryRef": "cost-summary.json",
+        "comparableFullTaskBaselineExists": false,
+        "fullTaskSavingsClaim": null,
+        "snapshotCollectedAt": "2026-10-04T02:38:01.570Z",
+        "snapshotObservedThrough": "2026-10-04T02:29:51.713Z",
+        "snapshotKind": "private_aggregate42_after_T10_R6_true_native_terminal",
+        "fullRunUsage": null,
+        "backendRoundTrips": null,
+        "missingUsageEventsDefinition": "Open or failed model requests plus completed events without any observed token field; missing cache-write is per-field coverage",
+        "toolCounterScope": "Execution attempts and terminal executed flag describe the runtime tool layer, not backend round trips",
+        "usageCounterScope": "Completed ordinary usage per actual identity only. Historical R4 host orphan and R6/R8 upper model gaps unchanged; compaction usage is unavailable.",
+        "interventionCounterScope": "All registered independent instructions and maintenance actions, counted by unique intervention.id; related replies are consolidated, and source tests, message fragments or status-only questions do not add counts",
+        "modelTargetedInputRecoveryRequestedEvents": 27,
+        "nativeRunWallTimeMs": null,
+        "agentTerminalObserved": false,
+        "agentTerminalAt": null,
+        "nativeRunStatus": "scoped_runs_with_historical_unclosed_lifecycles",
+        "modelInFlightClosed": false,
+        "toolInFlightClosed": false,
+        "nativeRunWallTimeScope": "Individual native-run elapsed time is in cost-summary.perTrace; no aggregate full-task duration is inferred",
+        "perTraceCostRef": "cost-summary.json#perTrace",
+        "aggregateCoverageRef": "cost-summary.json#aggregateCoverage",
+        "permissionCoverageRef": "cost-summary.json#perTrace",
+        "interventionCoverageRef": "cost-summary.json#interventionCounts",
+        "latestNativeRunStatus": "completed",
+        "latestNativeRunEndedAt": "2026-10-04T02:29:51.713Z",
+        "latestRunUiErrorLabel": null,
+        "latestRunBatchCheckpointObserved": true,
+        "latestRunStatusEvidenceRef": "cost-summary.json#perTrace",
+        "permissionCounterScope": "Native requested/resolved identity counts are separate from UI error labels; digest decisions are not decoded",
+        "compactionCompletions": 44,
+        "modelProxyRequests": 694,
+        "latestRunObserverPolicyRef": "cost-summary.json#perTrace",
+        "latestRunCompactionUsage": null,
+        "latestNativeRunStatusScope": "Latest included trace observation; missing native terminal remains unavailable, any later registered run is pending unknown, and historical orphans remain open",
+        "latestIncludedTraceId": "trace_e2fe9016-231d-4040-8480-b7f7ec7c991b",
+        "traceIds": [
+          "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
+          "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
+          "trace_e7e2eb47-78f3-4ab8-a061-7012d4968b46",
+          "trace_ad1e4a26-d78c-4754-8518-df6fb8af03bd",
+          "trace_52d11151-657d-4a86-8e11-ae94476c9f39",
+          "trace_e6c3a191-684d-4a67-a0a9-b8802e8796e1",
+          "trace_c564780f-06c7-4b2a-95d4-3a755bc36476",
+          "trace_544f566a-0003-4d17-85f7-66dbaad6e2a4",
+          "trace_5224c55a-2f5b-459a-92e1-2e55434c0f76",
+          "trace_f9e34d84-69dc-4a3d-ba93-474823a07a06",
+          "trace_6c771f6a-120b-43be-9c18-87370c94978c",
+          "trace_dfee7973-3d04-4746-ac9e-e8915cd2dcef",
+          "trace_b05a7607-7320-4a5b-8f3b-a8ae43e2549b",
+          "trace_3edeef82-cb80-4a44-9ad4-de83965c3ac9",
+          "trace_e1dcc8a9-aea0-4570-8a81-692ed5239ede",
+          "trace_518fdeb9-1b5f-41bf-a7c8-8aea743779ed",
+          "trace_43f2e649-749e-413f-8e65-0eaddfad4379",
+          "trace_92894072-0e18-4fa8-837a-62a3d5db6157",
+          "trace_592c19f7-7d09-46bc-9c69-d85633d47b01",
+          "trace_ae66ff58-f52b-4d91-b130-20be35d665cf",
+          "trace_3bd65242-cf5d-416e-8570-2c2a4d038ad4",
+          "trace_21be29bc-15d5-4568-b2d5-6667863081f5",
+          "trace_1b419614-c482-41f6-8bf0-23a44a6e245c",
+          "trace_5aec76c0-7b35-4b52-b02c-bcd16152d35c",
+          "trace_e2ed1f3b-a769-4a30-a2eb-c89b76f7d414",
+          "trace_4972ea86-05b2-4a48-96f2-1fe86929d1f3",
+          "trace_f598de29-e045-475b-808f-2487a79ded3e",
+          "trace_4a31c167-8f51-44e1-bf30-3eae2b330de7",
+          "trace_a7427629-5cef-4414-8cbb-80374633e04a",
+          "trace_819362ad-8cf3-4b48-b458-c01a70dc0290",
+          "trace_af149f5a-86ed-437e-a47a-cd4830dfb08e",
+          "trace_031f92f3-9490-44b6-9e8b-fa8d54d535c4",
+          "trace_060a67ba-1499-477c-aaa2-51e93bfacdd9",
+          "trace_66c18456-054d-4fb1-b0b3-d67da500a169",
+          "trace_113c3f42-6285-456c-8579-03568bfed37f",
+          "trace_4ed80c5e-089c-43cb-8e58-c6f3829e50ce",
+          "trace_d7ea472c-f137-452a-a50e-ab5b4aff06a2",
+          "trace_24058952-58e7-47c4-bbaa-17414d154f94",
+          "trace_cf1823d9-fc7b-4169-85eb-5888c82c9c30",
+          "trace_30c9205d-e798-4fed-bd17-113f38b9360d",
+          "trace_b4b006eb-bf5e-4914-b9ca-b08fac300552",
+          "trace_e2fe9016-231d-4040-8480-b7f7ec7c991b"
+        ],
+        "registeredManifestTraceCount": 42,
+        "pendingCoverage": [],
+        "pendingCoverageRef": "cost-summary.json#pendingCoverage",
+        "summarySha256": "b8962fdf4670244d3ff470fb71a50156a15ca85232b8004b94fbf31bc26cfc37",
+        "interventionCounts": {
+          "unique": 82,
+          "Codex": 74,
+          "human": 8
+        },
+        "latestUncollectedTraceId": null,
+        "cacheCreationTokens": null,
+        "toolSucceededCalls": 584,
+        "toolFailedCalls": 31,
+        "unterminatedToolCalls": 1,
+        "targetedParameterRetryCountDefinition": "Native tool.input.recovery_requested metadata events; not confirmed successful retries or backend calls",
+        "unreportedProviderUsageFields": [
+          {
+            "field": "cache_write_input_tokens",
+            "coveredCompletedEvents": 0,
+            "missingCompletedEvents": 627,
+            "completeTotal": null,
+            "reason": "No provider cache_write_input_tokens in captured ordinary completions. This is not an alias or estimate of cache_creation_input_tokens."
+          }
+        ],
+        "latestRunAgentTerminalObserved": true,
+        "latestRunStopInitiator": "native_TodoWrite_batch_checkpoint",
+        "latestRunObserverPolicyResult": "7/12 ordinary and63001ms/12min within budget; true checkpoint; full workspace Read gap disclosed",
+        "includedTraceCount": 42,
+        "aggregateCoverage": {
+          "registeredTraceCount": 42,
+          "manifestRegisteredTraceCount": 42,
+          "observedTraceCount": 42,
+          "terminatedTraceCount": 39,
+          "runningTraceCount": null,
+          "interruptedNonterminalTraceCount": 3,
+          "allAgentTerminalsObserved": false,
+          "modelRequests": {
+            "started": 652,
+            "completed": 627,
+            "failed": 23,
+            "open": 2,
+            "conflictingTerminal": 0,
+            "terminalWithoutStarted": 0,
+            "repeatedStateEvents": 0,
+            "completionUsageConflicts": 0,
+            "missingIdentityEvents": {
+              "started": 0,
+              "completed": 0,
+              "failed": 0
+            },
+            "completedEventsWithoutUsage": 0
+          },
+          "pendingCoverageTraceIds": [],
+          "pendingTraceCount": 0,
+          "usageScope": "Completed ordinary usage per actual identity only. Historical R4 host orphan and R6/R8 upper model gaps unchanged; compaction usage is unavailable.",
+          "fullRunUsage": null,
+          "pendingStatusSource": "Fresh manifest binding; uncollected progress never represented as zero.",
+          "unknownTerminalTraceCount": 3,
+          "terminalUnavailableTraceIds": [
+            "trace_52d11151-657d-4a86-8e11-ae94476c9f39",
+            "trace_a7427629-5cef-4414-8cbb-80374633e04a"
+          ],
+          "ordinaryOpenTraceIds": [
+            "trace_a7427629-5cef-4414-8cbb-80374633e04a"
+          ]
+        },
+        "collectedTraceIds": [
+          "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
+          "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
+          "trace_e7e2eb47-78f3-4ab8-a061-7012d4968b46",
+          "trace_ad1e4a26-d78c-4754-8518-df6fb8af03bd",
+          "trace_52d11151-657d-4a86-8e11-ae94476c9f39",
+          "trace_e6c3a191-684d-4a67-a0a9-b8802e8796e1",
+          "trace_c564780f-06c7-4b2a-95d4-3a755bc36476",
+          "trace_544f566a-0003-4d17-85f7-66dbaad6e2a4",
+          "trace_5224c55a-2f5b-459a-92e1-2e55434c0f76",
+          "trace_f9e34d84-69dc-4a3d-ba93-474823a07a06",
+          "trace_6c771f6a-120b-43be-9c18-87370c94978c",
+          "trace_dfee7973-3d04-4746-ac9e-e8915cd2dcef",
+          "trace_b05a7607-7320-4a5b-8f3b-a8ae43e2549b",
+          "trace_3edeef82-cb80-4a44-9ad4-de83965c3ac9",
+          "trace_e1dcc8a9-aea0-4570-8a81-692ed5239ede",
+          "trace_518fdeb9-1b5f-41bf-a7c8-8aea743779ed",
+          "trace_43f2e649-749e-413f-8e65-0eaddfad4379",
+          "trace_92894072-0e18-4fa8-837a-62a3d5db6157",
+          "trace_592c19f7-7d09-46bc-9c69-d85633d47b01",
+          "trace_ae66ff58-f52b-4d91-b130-20be35d665cf",
+          "trace_3bd65242-cf5d-416e-8570-2c2a4d038ad4",
+          "trace_21be29bc-15d5-4568-b2d5-6667863081f5",
+          "trace_1b419614-c482-41f6-8bf0-23a44a6e245c",
+          "trace_5aec76c0-7b35-4b52-b02c-bcd16152d35c",
+          "trace_e2ed1f3b-a769-4a30-a2eb-c89b76f7d414",
+          "trace_4972ea86-05b2-4a48-96f2-1fe86929d1f3",
+          "trace_f598de29-e045-475b-808f-2487a79ded3e",
+          "trace_4a31c167-8f51-44e1-bf30-3eae2b330de7",
+          "trace_a7427629-5cef-4414-8cbb-80374633e04a",
+          "trace_819362ad-8cf3-4b48-b458-c01a70dc0290",
+          "trace_af149f5a-86ed-437e-a47a-cd4830dfb08e",
+          "trace_031f92f3-9490-44b6-9e8b-fa8d54d535c4",
+          "trace_060a67ba-1499-477c-aaa2-51e93bfacdd9",
+          "trace_66c18456-054d-4fb1-b0b3-d67da500a169",
+          "trace_113c3f42-6285-456c-8579-03568bfed37f",
+          "trace_4ed80c5e-089c-43cb-8e58-c6f3829e50ce",
+          "trace_d7ea472c-f137-452a-a50e-ab5b4aff06a2",
+          "trace_24058952-58e7-47c4-bbaa-17414d154f94",
+          "trace_cf1823d9-fc7b-4169-85eb-5888c82c9c30",
+          "trace_30c9205d-e798-4fed-bd17-113f38b9360d",
+          "trace_b4b006eb-bf5e-4914-b9ca-b08fac300552",
+          "trace_e2fe9016-231d-4040-8480-b7f7ec7c991b"
+        ],
+        "historicalInterruptedNonterminalTraceIds": [
+          "trace_52d11151-657d-4a86-8e11-ae94476c9f39"
+        ],
+        "historicalOpenToolCount": 1,
+        "historicalOutstandingPermissionRequestCount": 1,
+        "currentManifestInterventionsAfterSnapshot": 83,
+        "currentManifestInterventionsAfterSnapshotScope": "Actual registered interventions retained; later changes are outside this frozen cost snapshot"
+      }
     }
   ],
   "artifactObservationHistory": [
@@ -9863,6 +10239,197 @@
         "projectRevision": "135",
         "generation": "0",
         "independentDraftDefinitionBoundary": "Restored original same-ID path/body/independent10GET passed; explicit postcommit native file_read/verify/finalinspect/Todo checkpoint absent, no business/runtime pass"
+      }
+    },
+    {
+      "at": "2026-10-04T03:03:10.659Z",
+      "reason": "Actual dual-native closing and current independent124 readback supersedes only affected saved/program layer",
+      "artifact": {
+        "targetId": "T06",
+        "kind": "review-detail-api",
+        "nativeId": "94b84e417d5f",
+        "fileId": "94b84e417d5f",
+        "revision": "113",
+        "digest": "73a19c0928dfbb5ac274067c3b9bc853fc19d19eadbe0e8b600a8806c1f74c53",
+        "requiredPublication": true,
+        "contentResult": "unverified",
+        "runtimeResult": "unverified",
+        "freshness": "current",
+        "evidenceRefs": [
+          "t06-native-checkpoint-draft-and-intent-review.json",
+          "t06-r2-native-checkpoint-draft-and-intent-review.json",
+          "t07-t06meta-native-checkpoint-autosave-and-intent-review.json"
+        ],
+        "backendDraftPersistedResult": "passed",
+        "nativeArtifactCommitResult": "unverified",
+        "nativeSavedResult": "passed",
+        "nativeReadbackResult": "passed",
+        "nativeSavedIntentGateResult": "unverified",
+        "staticBusinessGuardResult": "passed",
+        "independentReadbackEvidenceRef": "t07-t06meta-native-checkpoint-autosave-and-intent-review.json",
+        "t06PhaseHistory": [
+          {
+            "recordedAt": "2026-10-03T20:22:52.311Z",
+            "previous": {
+              "revision": "104",
+              "digest": "aa4dbeb1c47023b6a043b096884e821f25f43f716a32b0357cf98d4dbdff8aff",
+              "staticBusinessGuardResult": "failed",
+              "contentResult": "failed",
+              "evidenceRefs": [
+                "t06-native-checkpoint-draft-and-intent-review.json"
+              ]
+            },
+            "priorReport": {
+              "path": "D:/projects/centit/locode-platform/document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/t06-native-checkpoint-draft-and-intent-review.json",
+              "sha256": "417e4f02d2a7ea78bbc1c9d7af0162edef3c15dab595705dee76104659ffbaa3"
+            },
+            "supersededBy": "t06-r2-native-checkpoint-draft-and-intent-review.json"
+          }
+        ],
+        "currentDraftDigest": "73a19c0928dfbb5ac274067c3b9bc853fc19d19eadbe0e8b600a8806c1f74c53",
+        "nativePublicationDraftDigest": "73a19c0928dfbb5ac274067c3b9bc853fc19d19eadbe0e8b600a8806c1f74c53",
+        "fullDTOCanonicalSHA256": "c98fb408e2feed2dffaa55826d91cd7b022392eb22b3866d353582eb3e50cf5e",
+        "observationHistory": [
+          {
+            "recordedAt": "2026-10-03T21:06:30.780Z",
+            "previous": {
+              "targetId": "T06",
+              "kind": "review-detail-api",
+              "nativeId": "94b84e417d5f",
+              "fileId": "94b84e417d5f",
+              "revision": "111",
+              "digest": "65ed72d6ea708188ce33608862f3000519b09ccd53cf9ad24afa2474fe1cc22b",
+              "requiredPublication": true,
+              "contentResult": "failed",
+              "runtimeResult": "unverified",
+              "freshness": "current",
+              "evidenceRefs": [
+                "t06-native-checkpoint-draft-and-intent-review.json",
+                "t06-r2-native-checkpoint-draft-and-intent-review.json"
+              ],
+              "backendDraftPersistedResult": "passed",
+              "nativeArtifactCommitResult": "passed",
+              "nativeSavedResult": "passed",
+              "nativeReadbackResult": "passed",
+              "nativeSavedIntentGateResult": "passed",
+              "staticBusinessGuardResult": "failed",
+              "independentReadbackEvidenceRef": "t06-r2-native-checkpoint-draft-and-intent-review.json",
+              "t06PhaseHistory": [
+                {
+                  "recordedAt": "2026-10-03T20:22:52.311Z",
+                  "previous": {
+                    "revision": "104",
+                    "digest": "aa4dbeb1c47023b6a043b096884e821f25f43f716a32b0357cf98d4dbdff8aff",
+                    "staticBusinessGuardResult": "failed",
+                    "contentResult": "failed",
+                    "evidenceRefs": [
+                      "t06-native-checkpoint-draft-and-intent-review.json"
+                    ]
+                  },
+                  "priorReport": {
+                    "path": "D:/projects/centit/locode-platform/document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/t06-native-checkpoint-draft-and-intent-review.json",
+                    "sha256": "417e4f02d2a7ea78bbc1c9d7af0162edef3c15dab595705dee76104659ffbaa3"
+                  },
+                  "supersededBy": "t06-r2-native-checkpoint-draft-and-intent-review.json"
+                }
+              ],
+              "currentDraftDigest": "65ed72d6ea708188ce33608862f3000519b09ccd53cf9ad24afa2474fe1cc22b",
+              "nativePublicationDraftDigest": "65ed72d6ea708188ce33608862f3000519b09ccd53cf9ad24afa2474fe1cc22b",
+              "fullDTOCanonicalSHA256": "5f582cd97ab7b2e1e447c22d7b4450dac586c42616985c95c98c9e224140438b",
+              "observationHistory": []
+            },
+            "supersededBy": "t07-t06meta-native-checkpoint-autosave-and-intent-review.json"
+          }
+        ],
+        "explicitStageObserved": false,
+        "explicitFirstCommitObserved": false,
+        "explicitVerifyObserved": false
+      }
+    },
+    {
+      "at": "2026-10-04T03:03:10.659Z",
+      "reason": "Actual dual-native closing and current independent124 readback supersedes only affected saved/program layer",
+      "artifact": {
+        "targetId": "T07",
+        "kind": "submit-api",
+        "nativeId": "50c657d3c412",
+        "fileId": "50c657d3c412",
+        "revision": "119",
+        "digest": "e267b64f6fd72ec1e9eda1d52e0de72ab4e313cb668bf257071a916ebc24a10b",
+        "requiredPublication": true,
+        "contentResult": "unverified",
+        "runtimeResult": "unverified",
+        "freshness": "current",
+        "evidenceRefs": [
+          "t07-t06meta-native-checkpoint-autosave-and-intent-review.json",
+          "t07-r2-native-checkpoint-draft-and-intent-review.json"
+        ],
+        "observationHistory": [
+          {
+            "recordedAt": "2026-10-03T21:06:30.780Z",
+            "previous": {
+              "targetId": "T07",
+              "kind": "submit-api",
+              "nativeId": null,
+              "fileId": null,
+              "revision": null,
+              "digest": null,
+              "requiredPublication": true,
+              "contentResult": "unverified",
+              "runtimeResult": "unverified",
+              "freshness": "unknown",
+              "evidenceRefs": [],
+              "observationHistory": []
+            },
+            "supersededBy": "t07-t06meta-native-checkpoint-autosave-and-intent-review.json"
+          },
+          {
+            "recordedAt": "2026-10-03T21:30:17.763Z",
+            "previous": {
+              "targetId": "T07",
+              "kind": "submit-api",
+              "nativeId": "50c657d3c412",
+              "fileId": "50c657d3c412",
+              "revision": "114",
+              "digest": "705367e9e21cbb7fe4771e347cf9de7d482ab5e4f17821b95a0ae8df99ee8203",
+              "requiredPublication": true,
+              "contentResult": "failed",
+              "runtimeResult": "unverified",
+              "freshness": "current",
+              "evidenceRefs": [
+                "t07-t06meta-native-checkpoint-autosave-and-intent-review.json"
+              ],
+              "currentDraftDigest": "705367e9e21cbb7fe4771e347cf9de7d482ab5e4f17821b95a0ae8df99ee8203",
+              "nativePublicationDraftDigest": "705367e9e21cbb7fe4771e347cf9de7d482ab5e4f17821b95a0ae8df99ee8203",
+              "fullDTOCanonicalSHA256": "81e2db9320466033f578291010cb7b5a18813ce3b9b585b6928e57672b8e3d06",
+              "backendDraftPersistedResult": "passed",
+              "nativeArtifactCommitResult": "unverified",
+              "nativeSavedResult": "passed",
+              "nativeReadbackResult": "passed",
+              "nativeSavedIntentGateResult": "unverified",
+              "explicitStageObserved": false,
+              "explicitFirstCommitObserved": false,
+              "explicitVerifyObserved": false,
+              "staticBusinessGuardResult": "failed",
+              "independentReadbackEvidenceRef": "t07-t06meta-native-checkpoint-autosave-and-intent-review.json"
+            },
+            "supersededBy": "t07-r2-native-checkpoint-draft-and-intent-review.json"
+          }
+        ],
+        "currentDraftDigest": "e267b64f6fd72ec1e9eda1d52e0de72ab4e313cb668bf257071a916ebc24a10b",
+        "nativePublicationDraftDigest": "e267b64f6fd72ec1e9eda1d52e0de72ab4e313cb668bf257071a916ebc24a10b",
+        "fullDTOCanonicalSHA256": "203f1f2d040fbaf737a178f65ef4296a1b1d1384af39e2af92d6abc3f9a97377",
+        "backendDraftPersistedResult": "passed",
+        "nativeArtifactCommitResult": "passed",
+        "nativeSavedResult": "passed",
+        "nativeReadbackResult": "passed",
+        "nativeSavedIntentGateResult": "passed",
+        "explicitStageObserved": true,
+        "explicitFirstCommitObserved": true,
+        "explicitVerifyObserved": true,
+        "staticBusinessGuardResult": "passed_static_only",
+        "independentReadbackEvidenceRef": "t07-r2-native-checkpoint-draft-and-intent-review.json",
+        "finalInspectObserved": false
       }
     }
   ],
@@ -10359,12 +10926,19 @@
     "wholeAcceptance": "unverified"
   },
   "currentRecordPublication": {
-    "commit": "716b6a72d2d71af7db37040ce12dc56a87fd64c5",
+    "commit": "09cfa9efaa1bfc506047d040ff61abac916db5d3",
     "result": "passed",
     "proof": {
-      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/generic-flow-projection-git-push-proof-1791080574974.json",
-      "sha256": "33b4f28e493698b87a1eb6583f5ad98781127f85d2a6f1e0e528011ca51ab7c0"
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/generic-flow-projection-git-push-proof-1791081706928.json",
+      "sha256": "4a8e8cc729553a23575778956b41dd1735a225f4d669b1082c57382bda757f19"
     },
-    "scope": "Previous R5 record segment actual push; current R6 segment awaiting this commit/push attempt"
+    "scope": "Actual prior R6 record segment push; current dual-API record segment pending commit/push attempt"
+  },
+  "t06T07ClosingObservation": {
+    "result": "passed",
+    "scope": "Bounded native save/fullread/verify/finalinspect/checkpoint and authored storage preservation only",
+    "sourceRef": "t06-t07-native-program-closing-review.json",
+    "wholePromptCompliance": "unverified_with_disclosed_initial_inspect_and_serial_order_gaps",
+    "wholeAcceptance": "unverified"
   }
 }

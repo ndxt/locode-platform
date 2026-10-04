@@ -1,0 +1,69 @@
+{
+  "kind": "genuine_native_bounded_same_id_program_closing_batch",
+  "batchId": "B03-T06-T07-CLOSING",
+  "runId": "local-20261003-143730-6fb2",
+  "sessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+  "interventionId": "I83",
+  "registeredAt": "2026-10-04T02:48:08.898Z",
+  "status": "genuine_native_completed_checkpoint",
+  "targetIds": [
+    "T06",
+    "T07"
+  ],
+  "promptRef": "batch-03-t06-t07-closing.prompt.md",
+  "promptSHA256": "4407077627958cfa20af5596ddb687d5e1800180e04ee04439d76563bb05a39b",
+  "sourceHead": "09cfa9efaa1bfc506047d040ff61abac916db5d3",
+  "testedRuntimeSourceHead": "08b3dffef067a5e0f6640bd5e1085a097232a90e",
+  "sourceDigest": "0378a68d025232630144c8c0dae1fdd8ac881c3aaf05725d7ccdb6fd414066ea",
+  "budget": {
+    "maxCompletedOrdinary": 30,
+    "maxWallMinutes": 20,
+    "earlyCompleted": 25,
+    "earlyWallMinutes": 15
+  },
+  "preDispatchProof": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t06-t07-predispatch-full-native-get-preparation-20261004-01/execution-20261004-01/proof.json",
+    "sha256": "84829535da275a2887b4697a8aa4441a50ba50c2f0c05ffad804ee4df3a404db"
+  },
+  "freshIdle": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t06-t07-predispatch-fresh-idle.actual-20261004-01.json",
+    "sha256": "06b717270ea72649457f5aa2d6c510c7fa33af03dde7df181c64c6dc56b5ad6e"
+  },
+  "freshLedger": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t06-t07-predispatch-fresh-ledger.actual-20261004-01.json",
+    "sha256": "66ff6000325fff077c5fedc658eb589d000ca9e05d9bb4599eedef98e23f4305"
+  },
+  "nativeTraceId": "trace_a5fe237a-554f-4717-863a-d12f57b9f29e",
+  "nativeRunId": "run_908e2683-62eb-4c4c-8ece-af4dd1152ca7",
+  "actualStartedAt": "2026-10-04T02:48:24.422Z",
+  "endedAt": "2026-10-04T02:52:39.240Z",
+  "writeScope": "Only same original T06/T07 validate/static/diff/freshstage/FIRSTcommit/read/verify/finalinspect/checkpoint; no business body author write, ID allocation, publish, fake or business runtime",
+  "businessAcceptance": "unverified",
+  "wholeAcceptance": "unverified",
+  "denominatorsChanged": false,
+  "collectorPreparationFailureHistory": [
+    {
+      "execChunk": "8b17ff",
+      "exitCode": 1,
+      "HTTP": 0,
+      "outputs": 0,
+      "reason": "nativePairs requires root messages; sealed sessionSnapshot has nested messages, corrected only exact private field projection"
+    }
+  ],
+  "dispatchScreenshot": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t06-t07-closing-native-dispatch-20261004-01.png",
+    "sha256": "ae8754765ff67d42d573bbc638128236682645e94df7cfb76dbab6817634c01a"
+  },
+  "stopReason": "batch_checkpoint",
+  "ordinaryStarted": 19,
+  "ordinaryCompleted": 19,
+  "hostExecutions": 19,
+  "compactionCompletions": 1,
+  "durationMs": 254818,
+  "observerStopRequested": false,
+  "evidenceRef": "t06-t07-native-program-closing-review.json",
+  "nativeProgramClosingResult": "passed",
+  "wholePromptCompliance": "unverified_with_disclosed_initial_inspect_and_serial_order_gaps",
+  "costSummaryRef": "cost-summary.json",
+  "costSummarySHA256": "32ba1ca414e93e907b8356a961dc14cedcf7090a6a625eebfe1394c7107060c4"
+}
