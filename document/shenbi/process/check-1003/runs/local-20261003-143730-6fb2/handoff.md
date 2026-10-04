@@ -298,3 +298,15 @@ I102首次捕获18GET、0fake，在错误table.columns形状处失败的原始�
 C01媒体后封存：采集器额外shadow同步门失败，独立4GET确认canonical媒体与全图/参数/fake保留；真实描述漂移仍失败。详见 [c01-after-media-canonical-readonly-progress.md](c01-after-media-canonical-readonly-progress.md)。下一段 B-P 描述恢复一次有界真作者修正，保留全部当前身份与历史失败，cost56不变/I107。
 
 B-P DESCRIPTION当前封存：两描述单叶修正及142/143原生发布通过；最终18账本status2delta、缺inspect、reason260失败/缺口保留，整项仍未验。见 [bp-t05-t06-description-drift-native-correction-progress.md](bp-t05-t06-description-drift-native-correction-progress.md)。cost57冻结I108已独审，旧56逐值保留。下一段通用gateway文档地址补applicationId，定向回归/重建再验当前C01；C03仍关闭，不启动实例。
+
+### P01 当前实际部署（2026-10-04）
+
+原运行 local-20261003-143730-6fb2；本段 I112。构建 HEAD 346a7106c4da07d75e45e17b4303d21f8cd80b2b，原后台 31200 已验证并停止，新后台 34504 使用 JDK17、local-mysql、原私有配置和原 managed key 隐藏启动。三步 force build/install 全部退出0；target、Maven installed、后台嵌入 core JAR 及三个受影响 class 一致。15源码 pins、89清单摘要保持。
+
+8GET 当前身份/登录、IDE/门户代理、T05/T06 ApiDocView通过；5实际依赖链接、3文档模块交付通过。复用24后端/236前端及类型格式已交付证据，没有重复测试、全包重建或八模块矩阵。skipTests不计测试。
+
+首轮4GET因采集器错用Vite /apis前缀失败，正确 /apis/locode 的新8GET通过；失败原件保留。初始wrapper继承了部署前false/文字，独审发现后另存纠正v02，readiness输入和v01不覆盖。
+
+原5173标签未reload/goto，session/settings及18持久账本逐值保持；未调用业务Gateway/run/fake、SQL或流程实例。成本57/I108原文件不改，没有新Trace。整体仍未验，原15/12/41/20/7/4/11/2分母保持。下一段P02仅当前两API合同与消费层。
+
+完整哈希与实际证据见[p01-gateway-deployment-review.json](p01-gateway-deployment-review.json)。

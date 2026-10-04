@@ -1,0 +1,74 @@
+{
+  "kind": "P01-gateway-repair-actual-deployment-review",
+  "runId": "local-20261003-143730-6fb2",
+  "segment": "P01",
+  "interventionId": "I112",
+  "observedAt": "2026-10-04T12:12:25.173Z",
+  "result": "passed-bounded-deployment",
+  "actualBuildHead": "346a7106c4da07d75e45e17b4303d21f8cd80b2b",
+  "actualPID": 34504,
+  "priorPID": 31200,
+  "sourceFiles": 89,
+  "sourceDigest": "64acbe1a0018f5dddd1c77a0ac8d6f6816f63064397f0fdeb00b744027206a84",
+  "sourcePins15": "matched",
+  "coreInstalledEmbeddedAndAffected3Classes": "matched",
+  "threeCommands": "all-exit-0",
+  "tests": "24 backend / 236 applications and type/format reuse; package skipTests is not new test evidence",
+  "configAndManagedKey": "original reused; secret config neither printed nor hashed",
+  "readinessGET": 8,
+  "affectedModulesGET": 3,
+  "dependencyLinks": 5,
+  "firstReadinessFailure": "Vite prefix /apis incorrectly used; preserved 4 GET diagnostic, narrow /apis/locode correction",
+  "sourceWrapperCorrection": "v01 inherited predeployment flags contradicted actual deployment; immutable v01 retained, corrected v02 is current",
+  "documents": {
+    "T05": "/dde/gateway/SC6FB2/sc6fb2/requisition/detail",
+    "T06": "/dde/gateway/SC6FB2/sc6fb2/approval/detail"
+  },
+  "businessGatewayRunFakeCalls": 0,
+  "flowInstancesStarted": 0,
+  "newShenbiTraces": 0,
+  "originalTabAndSessionAnd18LedgerPreserved": true,
+  "refs": {
+    "sourceVersion": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p01-source-version.actual-20261004-02.json",
+      "sha256": "ddbe5cf886f92a3636a7f9a1d207cb871009416ec5813834c596f98f4faaffad"
+    },
+    "runtime": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p01-runtime-identity.actual-20261004-01.json",
+      "sha256": "e5db5ac61a55410dcefe94ff13ee123ac1162134594e05103245759d8b8b8ff0"
+    },
+    "build": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/normal-gateway-backend-deployment-20261004-01/build-execution.json",
+      "sha256": "ab03629e2bd877a68d05c6a9cf25c384a59ad6dc413d0a10181aff319100d8d4"
+    },
+    "stop": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p01-stop-receipt-20261004-01.json",
+      "sha256": "503438b0bed368ec34abfcf29997982af8543f482c8edca4778017e95e1d34fd"
+    },
+    "idle": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p01-fresh-native-idle-20261004-01.json",
+      "sha256": "d385142df8ca6586dfa394b5e72aff7420a3fdfdea5f0db9c32b126cd780e995"
+    },
+    "startIdle": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p01-start-fresh-idle-20261004-01.json",
+      "sha256": "5509bce358e6e953fae30b7a27439bc24880f604e3a828fc89b52443becfed5f"
+    },
+    "readiness": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p01-eight-get-readiness.actual-20261004-02/proof.json",
+      "sha256": "b834d99b18389f899a002202f6f0c7693ecf639ffd199546547875e27101dc7e"
+    },
+    "readinessFailure": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p01-eight-get-readiness.actual-20261004-01/failure-diagnostic.json",
+      "sha256": "4cab01957c493a402164a01641f03e988103cf17808171b27fe659177eba2c3a"
+    },
+    "frontend": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p01-affected-frontend.actual-20261004-01.json",
+      "sha256": "2247695cdaa477bfb737db52c1f8c3ccbc66c49999e87d698d013c0605c0a43a"
+    },
+    "independent": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p01-independent-review.actual-20261004-01.json",
+      "sha256": "a204b4daa4e4f848e9f5c184bb69d000b8a407521e7854bfecd4d63b9665b643"
+    }
+  },
+  "wholeAcceptance": "unverified"
+}

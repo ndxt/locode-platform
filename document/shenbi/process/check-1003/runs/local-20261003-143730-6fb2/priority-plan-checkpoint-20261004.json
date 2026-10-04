@@ -114,11 +114,16 @@
   "sourceState": {
     "newRelatedSourceCount": 89,
     "newRelatedSourceDigest": "64acbe1a0018f5dddd1c77a0ac8d6f6816f63064397f0fdeb00b744027206a84",
-    "newSourceDeployed": false,
+    "newSourceDeployed": true,
     "historicalDeployedCodeHead": "08b3dffef067a5e0f6640bd5e1085a097232a90e",
     "historicalRelatedSourceCount": 74,
     "historicalSourceDigest": "0378a68d025232630144c8c0dae1fdd8ac881c3aaf05725d7ccdb6fd414066ea",
-    "actualFutureBuildHead": "Read current actual HEAD; planning-only commits may follow sourceRepair.commit"
+    "actualFutureBuildHead": "Read current actual HEAD; planning-only commits may follow sourceRepair.commit",
+    "actualBuildHead": "346a7106c4da07d75e45e17b4303d21f8cd80b2b",
+    "currentDeployedSourceRef": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p01-source-version.actual-20261004-02.json",
+      "sha256": "ddbe5cf886f92a3636a7f9a1d207cb871009416ec5813834c596f98f4faaffad"
+    }
   },
   "frozenIdentity": {
     "tenant": "Tydmpovh",
@@ -182,8 +187,8 @@
       "normalGatewayUrl": "/dde/gateway/SC6FB2/sc6fb2/approval/detail"
     }
   ],
-  "firstExecutableSegment": "P01",
-  "nextSegment": "P02",
+  "firstExecutableSegment": "P02",
+  "nextSegment": "P03",
   "preparedRefs": {
     "sourceUnion": {
       "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/normal-gateway-source-final-union-before-commit-20261004-01.json",
@@ -253,7 +258,7 @@
   "preparedAdmission": "Prepared scripts have not run. Read helpers and use a fresh actual Go with current HEAD, native idle, verified backend identity, Stop receipt and actual successful build; no old or guessed PID.",
   "existingRuntimeConfigPath": "C:/Users/codef/.locode/version-work/2026-10-02-local-mysql/runtime-private.yaml",
   "existingRuntimeConfigPolicy": "Reuse original config/key wrapper; do not print/hash secrets or recreate keys.",
-  "currentRuntimeFreshlyChecked": false,
+  "currentRuntimeFreshlyChecked": true,
   "historicalIdleIsCurrentAuthorization": false,
   "serviceMutationThisPlanningSegment": 0,
   "newShenbiTraceThisPlanningSegment": 0,
@@ -293,5 +298,14 @@
     "preparedFileHashesMatched": 16,
     "finalChanges": "Clarified that only failed-authoring-dependent dispatches wait for relevant improvement; already mature independent artifacts can proceed",
     "noWholeAcceptancePassAdded": true
-  }
+  },
+  "p01": {
+    "result": "passed-bounded-deployment",
+    "evidence": {
+      "path": "p01-gateway-deployment-review.json",
+      "sha256": "331cd52283357c670b73a3540be6ae26f7c6d7c48d03490467f9c5afce1ba638"
+    },
+    "backendPid": 34504
+  },
+  "updatedAt": "2026-10-04T12:12:25.173Z"
 }

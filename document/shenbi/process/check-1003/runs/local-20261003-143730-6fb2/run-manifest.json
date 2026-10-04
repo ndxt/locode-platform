@@ -115,10 +115,10 @@
     "processIdentitiesRef": "process-identities.json",
     "optionalCapabilityFailures": [],
     "companyEvidenceImportedAsLocalPass": false,
-    "postRepairReadbackRef": "runtime-readiness-1791030008281-a5e55eef.json",
-    "currentBackendPid": 21024,
-    "currentBuildProofRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/fake-runtime-backend-build-proof.json",
-    "currentBuildProofSha256": "d3c3973ffcd4bcfba4ea812a58e06955f26a2deacd10b052e11ed379e42d6a1d",
+    "postRepairReadbackRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p01-eight-get-readiness.actual-20261004-02/proof.json",
+    "currentBackendPid": 34504,
+    "currentBuildProofRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/normal-gateway-backend-deployment-20261004-01/build-execution.json",
+    "currentBuildProofSha256": "ab03629e2bd877a68d05c6a9cf25c384a59ad6dc413d0a10181aff319100d8d4",
     "currentSourceRepairRef": "platform-fake-runtime-null-repair.json",
     "pendingInteractivePageLabelRepairRef": null,
     "interactivePageLabelUiReviewRef": "workflow-interactive-page-label-ui-review.json"
@@ -209,7 +209,7 @@
   "sourceVersion": {
     "gitHead": "08b3dffef067a5e0f6640bd5e1085a097232a90e",
     "dirtySourceDigestRef": "source-version.json",
-    "actualRuntimeBuildRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/flow-filename-contract-deployment-20261004-01/runtime-build-and-service-identity.actual.json",
+    "actualRuntimeBuildRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p01-runtime-identity.actual-20261004-01.json",
     "toolRegistryRef": "runtime-readiness-1791019291830-c5ec9eea.json",
     "skillsAndSchemaRef": "runtime-readiness-1791019291830-c5ec9eea.json",
     "evidenceRef": "source-version.json",
@@ -431,7 +431,11 @@
       "sourcePathsClean": true,
       "unrelatedFilesPreserved": true
     },
-    "genericFlowFilenameTitleRepairRef": "generic-flow-filename-title-repair.json"
+    "genericFlowFilenameTitleRepairRef": "generic-flow-filename-title-repair.json",
+    "currentLoadedSource": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p01-source-version.actual-20261004-02.json",
+      "sha256": "ddbe5cf886f92a3636a7f9a1d207cb871009416ec5813834c596f98f4faaffad"
+    }
   },
   "actors": [
     {
@@ -6443,6 +6447,20 @@
       "type": "necessary_and_high_return_execution_priority_instruction",
       "authorization": "Latest user request to classify all unfinished work, execute only necessary/high-return work, create a new plan and a first prompt for a new conversation",
       "scope": "Reprioritize execution without deleting original business denominators; audited user todo routing clarification; next P01 deployment, P02 minimal current contract evidence, bounded common-fault diagnosis and conditional dependent authoring; no new ShenBi trace or service/business mutation"
+    },
+    {
+      "id": "I111",
+      "at": "2026-10-04T12:12:25.173Z",
+      "initiator": "human",
+      "type": "authorized_priority_execution_continuation",
+      "scope": "Execute P01/P02 then bounded P03 and independent mature artifacts; original identity, costs and all denominators preserved"
+    },
+    {
+      "id": "I112",
+      "at": "2026-10-04T12:12:25.173Z",
+      "initiator": "Codex",
+      "type": "verified_gateway_repair_deployment",
+      "scope": "Verified original idle/PID/config; stopped correct backend; three mandated build/install steps; hidden same-key start; bounded readiness and links; preserved first capture failure"
     }
   ],
   "scopeEvents": [
@@ -6903,13 +6921,12 @@
     },
     "currentManifestInterventionsAfterSnapshotScope": "cost57 frozenI108 exact; outside instructions not included; historical gaps retained",
     "currentInterventionsAfterCostSnapshot": {
-      "through": "I110",
-      "total": 110,
-      "codex": 101,
-      "human": 9,
+      "through": "I112",
+      "total": 112,
+      "codex": 102,
+      "human": 10,
       "frozenCostThrough": "I108",
-      "notBackfilledIntoFrozenCost": true,
-      "classification": "Use initiator, then historical actor; I68/I77 actor=Codex preserved"
+      "notBackfilledIntoFrozenCost": true
     },
     "pendingCoverageTraceIds": [],
     "latestNativeObservationStatus": "completed-description-drift-with-procedure-gaps"
@@ -6923,20 +6940,20 @@
     "companyOriginalStageMayBeReplayed": false,
     "fullLongTaskCostReductionProven": false,
     "closedAt": null,
-    "checkpointReason": "Native T05/T06 description correction published; ledger/final-inspect/checkpoint gaps retained. Gateway source repair tested and pushed, not deployed. Continue P01 then P02; failed-authoring dependents conditional on relevant improvement.",
+    "checkpointReason": "Gateway repair actually deployed and bounded readiness passed; P02 current canonical/ApiDoc/OpenAPI/MCP next. Original full acceptance remains unverified.",
     "executionReportRef": "execution-checkpoint-20261004-progress.md",
     "executionReportSha256": "6e4ad6609cf683f2928e97508d65afe9bd14c6a2769e2095f4f3f12ab64cb072",
     "progressMatrixRef": "acceptance-progress-checkpoint-20261004.json",
     "progressMatrixSha256": "fd10759f3f9b6aafa78a3d0dfff0f50cbc12e02f3b7b336b3f8f75cd90a09351",
     "latestProgressReport": {
-      "path": "normal-gateway-source-repair-progress.md",
-      "sha256": "cf60ec7f313ea044783c0330a531fbfd8ed157f28a9a4e7ec6439ebab9a5250a"
+      "path": "p01-gateway-deployment-progress.md",
+      "sha256": "e65c808296c65760c72352a2cd63ed045896393a406d8c2234cf163308e8456e"
     },
     "latestNativePublicationEvidence": {
       "path": "bp-t05-t06-description-drift-native-correction-review.json",
       "sha256": "a17e8a4b0e13235ab0ca20a4aa89668fe23398009e9342f16bf694197804be96"
     },
-    "nextIndependentBatch": "P01",
+    "nextIndependentBatch": "P02",
     "priorityExecutionPlan": {
       "path": "../../acceptance-priority-plan-20261004.md",
       "sha256": "807a89532a9c94392e04495fc4db61367a2842caea18bbdc8a91945c38e52eb2"
@@ -17690,7 +17707,7 @@
       "sha256": "59202251f3deb48306625a2dde4c1f2b4c1ec3e4cf853b27e8ce7e309253da95"
     }
   },
-  "updatedAt": "2026-10-04T11:47:58.027Z",
+  "updatedAt": "2026-10-04T12:12:25.173Z",
   "a01T06MinimumApiRolePreparationObservation": {
     "path": "a01-t06-b-d-minimal-api-role-preparation-review.json",
     "sha256": "59202251f3deb48306625a2dde4c1f2b4c1ec3e4cf853b27e8ce7e309253da95",
@@ -17795,7 +17812,7 @@
     "kind": "necessary_and_high_return_execution_plan",
     "authorizedAt": "2026-10-04T11:47:58.027Z",
     "interventionId": "I110",
-    "status": "ready",
+    "status": "executing",
     "plan": {
       "path": "../../acceptance-priority-plan-20261004.md",
       "sha256": "807a89532a9c94392e04495fc4db61367a2842caea18bbdc8a91945c38e52eb2"
@@ -17808,7 +17825,7 @@
       "path": "priority-plan-checkpoint-20261004.json",
       "sha256": "43fac37f8e30b05d558c883b7c6eb49fd518806f63c108bfecce05333eee83c9"
     },
-    "nextSegment": "P01",
+    "nextSegment": "P02",
     "nextIndependentSegment": "P02",
     "originalMatrixDenominatorsPreserved": true,
     "dependentAuthoringConditional": true,
@@ -17822,6 +17839,21 @@
     },
     "wholeAcceptance": "unverified",
     "newNativeTraceCount": 0,
-    "servicesMutated": 0
+    "servicesMutated": 2
+  },
+  "p01GatewayDeploymentObservation": {
+    "result": "passed-bounded-deployment",
+    "interventionId": "I112",
+    "evidence": {
+      "path": "p01-gateway-deployment-review.json",
+      "sha256": "331cd52283357c670b73a3540be6ae26f7c6d7c48d03490467f9c5afce1ba638"
+    },
+    "sourceVersion": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p01-source-version.actual-20261004-02.json",
+      "sha256": "ddbe5cf886f92a3636a7f9a1d207cb871009416ec5813834c596f98f4faaffad"
+    },
+    "actualBuildHead": "346a7106c4da07d75e45e17b4303d21f8cd80b2b",
+    "actualPID": 34504,
+    "wholeAcceptance": "unverified"
   }
 }
