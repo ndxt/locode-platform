@@ -1,0 +1,539 @@
+{
+  "schemaVersion": 1,
+  "runId": "local-20261003-143730-6fb2",
+  "sessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+  "reviewedAt": "2026-10-04T15:14:49.374Z",
+  "result": "actual-T14-author-saved-draft-proof-pass-publication-and-runtime-admission-blocked",
+  "scope": "offline only new T14 messages, actual closed single-trace cost and unchanged original18 ledger; no HTTP/UI/model/business/public/shared source mutation",
+  "evidenceRefs": [
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p09-T14-native-terminal.actual-20261004-01.json",
+      "sha256": "aca624b39b06a582a53bcbaa7d27e2946217298bb98d5af0cd908dcd419c9e0c"
+    },
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p09-predispatch-fresh-idle.actual-20261004-01.json",
+      "sha256": "5d5987abdfc09d989f909cbba07779e827373bedf836b809e3e8e88738e60783"
+    },
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p09-cost61-closure.actual-20261004-01.json",
+      "sha256": "9052233d814c6779ca758ef2089fc4e5d5309b296ab85a5b983f66c3838463db"
+    },
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p09-T14-new-trace61-terminal-snapshot.actual-20261004-01.json",
+      "sha256": "9d47ff7cefae6fc5b8d26aedca94e51ea5bf609e679777c7bc1cbd06e9a75ba9"
+    },
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-increment61-p09-single-T14-author-sample-trace_e65a57a6-59ea-4fd8-9c93-9f4bd8a996bd.json",
+      "sha256": "470df48342de3bf0a6baac625d54e82858439ee24ea9694e19ce9dcaa2f3a388"
+    },
+    {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p09-T14-current-page-contract-independent-review.actual-20261004-01.json",
+      "sha256": "4bb0998f5385f3c96f39867d600c81bcbbdda70a7bf6828bd740a9381559d7aa"
+    }
+  ],
+  "fixedDenominators": {
+    "targets": 15,
+    "requirements": 12,
+    "subchecks": 41,
+    "nativeCases": 20,
+    "apis": 7,
+    "pages": 4,
+    "fields": 11,
+    "expectedInstances": 2,
+    "persistentLedgerItems": 18
+  },
+  "acceptance": {
+    "parentPassed": 0,
+    "subchecksPassed": 6,
+    "fieldRawStorageDimensionsPassed": 11,
+    "newParentOrSubchecksPassed": 0,
+    "newPublished": 0,
+    "newFlowInstances": 0,
+    "originalPlanComplete": false
+  },
+  "model": {
+    "traceId": "trace_e65a57a6-59ea-4fd8-9c93-9f4bd8a996bd",
+    "nativeRunId": "run_800c174d-1076-4ad6-87ef-5f499e42222f",
+    "startAt": "2026-10-04T14:53:02.352Z",
+    "terminalAt": "2026-10-04T14:55:58.729Z",
+    "terminal": "agent.run.completed",
+    "stopReason": "batch_checkpoint",
+    "ordinaryStarted": 15,
+    "ordinaryCompleted": 15,
+    "ordinaryFailed": 0,
+    "ordinaryOpen": 0,
+    "wallClockMs": 176377,
+    "budget15CompletedAnd10MinMet": true,
+    "actualRawToolCallCount": 14,
+    "executionHostAttempts": 14,
+    "settingsPreserved": true,
+    "newRawMessages": 30,
+    "lateOrSecondSample": false,
+    "settingsEvidenceRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p09-cost61-closure.actual-20261004-01.json"
+  },
+  "authorEvidence": {
+    "target": "T14",
+    "fileId": "28be8d69aac15b65e8e597",
+    "path": "T14_领用审批操作.page.json",
+    "applicationId": "SC6FB2",
+    "tenant": "Tydmpovh",
+    "moduleId": null,
+    "requiredModuleId": "TUU-VzJYL-_uUWQzXXau7A",
+    "moduleScopeEstablished": false,
+    "allocatorCalls": 1,
+    "writeCalls": 1,
+    "stageCalls": 1,
+    "commitCalls": 1,
+    "fileReadCalls": 1,
+    "toolCalls": [
+      {
+        "id": "call_f4f8b09829364b448e8ec880",
+        "name": "ToolSearch",
+        "createdAt": "2026-10-04T14:53:04.250Z",
+        "resultCreatedAt": "2026-10-04T14:53:39.186Z"
+      },
+      {
+        "id": "call_8f854eb7ba6b4493a1457af5",
+        "name": "mcp__locode_id__generate",
+        "createdAt": "2026-10-04T14:53:49.080Z",
+        "resultCreatedAt": "2026-10-04T14:53:59.051Z"
+      },
+      {
+        "id": "call_d71923cce31d49eca03ccad9",
+        "name": "mcp__locode_api__read_contract_context",
+        "createdAt": "2026-10-04T14:53:59.138Z",
+        "resultCreatedAt": "2026-10-04T14:54:04.920Z"
+      },
+      {
+        "id": "call_9afdf5332ae6405184d40ebe",
+        "name": "mcp__locode_api__read_contract_context",
+        "createdAt": "2026-10-04T14:54:04.990Z",
+        "resultCreatedAt": "2026-10-04T14:54:12.953Z"
+      },
+      {
+        "id": "call_5bb84d23273d4cecbbada3ba",
+        "name": "Write",
+        "createdAt": "2026-10-04T14:54:13.030Z",
+        "resultCreatedAt": "2026-10-04T14:54:49.606Z"
+      },
+      {
+        "id": "call_23aebbdd819e4a51a40f5030",
+        "name": "mcp__locode_artifact__validate",
+        "createdAt": "2026-10-04T14:54:50.889Z",
+        "resultCreatedAt": "2026-10-04T14:55:00.892Z"
+      },
+      {
+        "id": "call_a9bcafde754d4b6fb1774b89",
+        "name": "Skill",
+        "createdAt": "2026-10-04T14:55:00.991Z",
+        "resultCreatedAt": "2026-10-04T14:55:07.689Z"
+      },
+      {
+        "id": "call_55768cb35d7b4ef29d9c4a9c",
+        "name": "Skill",
+        "createdAt": "2026-10-04T14:55:07.775Z",
+        "resultCreatedAt": "2026-10-04T14:55:18.474Z"
+      },
+      {
+        "id": "call_a058e78b732c42f88ad7f82b",
+        "name": "mcp__locode_artifact__validate",
+        "createdAt": "2026-10-04T14:55:18.549Z",
+        "resultCreatedAt": "2026-10-04T14:55:24.499Z"
+      },
+      {
+        "id": "call_bac4bae2b95d43d0a3104f63",
+        "name": "mcp__locode_artifact__diff",
+        "createdAt": "2026-10-04T14:55:24.590Z",
+        "resultCreatedAt": "2026-10-04T14:55:30.953Z"
+      },
+      {
+        "id": "call_45e68acdbbd64382b633b098",
+        "name": "mcp__locode_artifact__stage",
+        "createdAt": "2026-10-04T14:55:31.037Z",
+        "resultCreatedAt": "2026-10-04T14:55:37.430Z"
+      },
+      {
+        "id": "call_fa25f39f8fa2403baccafb66",
+        "name": "mcp__locode_artifact__commit",
+        "createdAt": "2026-10-04T14:55:37.623Z",
+        "resultCreatedAt": "2026-10-04T14:55:44.272Z"
+      },
+      {
+        "id": "call_a9e01f648a614f0987e93b28",
+        "name": "mcp__locode_file__read",
+        "createdAt": "2026-10-04T14:55:44.989Z",
+        "resultCreatedAt": "2026-10-04T14:55:50.683Z"
+      },
+      {
+        "id": "call_84117918abe54f0b84a59368",
+        "name": "TodoWrite",
+        "createdAt": "2026-10-04T14:55:50.763Z",
+        "resultCreatedAt": "2026-10-04T14:55:58.591Z"
+      }
+    ],
+    "writeToReadbackCanonicalExact": true,
+    "readbackToNewExpectedExact": true,
+    "secondValidate": {
+      "ok": true,
+      "issues": []
+    },
+    "explicitCommit": {
+      "stageId": "locode-stage-muty0o1t-e9d46ed006b448",
+      "status": "completed",
+      "replayed": false,
+      "revision": "152",
+      "projectRevision": "172",
+      "published": false,
+      "publishResult": null
+    },
+    "writeAlreadySavedEvidence": {
+      "writeStartAt": "2026-10-04T14:54:13.030Z",
+      "writeResultAt": "2026-10-04T14:54:49.606Z",
+      "nativeNodeCreatedAt": "2026-10-04T14:54:49.307Z",
+      "diffOperation": "update",
+      "baseReadback": "observed",
+      "changed": false,
+      "changes": [],
+      "baseDigest": "67ca86bb96de6d54c02d4e27ccece8c641e94364519d72ad09d96f5218477c02",
+      "proposedDigest": "67ca86bb96de6d54c02d4e27ccece8c641e94364519d72ad09d96f5218477c02",
+      "interpretation": "The native draft already existed before explicit stage/commit; diff reports same content update. One explicit commit is proven, a single total backend persistence is not claimed."
+    },
+    "readbackPublishTime": null,
+    "authorProgressOnly": true
+  },
+  "ledger": {
+    "beforeCount": 18,
+    "afterCount": 18,
+    "pathsAndOrderExact": true,
+    "batchIdExact": true,
+    "objectiveExact": true,
+    "requirementsExact": true,
+    "scopesExact": true,
+    "databaseAllocationsExact": true,
+    "settled": false,
+    "oldFrozenValuesPreserved": true,
+    "historicalSuccessfulVerificationsPreserved": false,
+    "fullItemsExact": false,
+    "changedItems": [
+      {
+        "path": "/workspace/SHENBI_CHECK1003_6FB2_REQUIREMENTS.md",
+        "keysChanged": [
+          "lastSuccessfulVerification",
+          "verification"
+        ],
+        "statusBefore": "completed",
+        "statusAfter": "completed",
+        "oldFrozenValuesPreserved": true,
+        "historicalSuccessfulVerificationPreserved": false
+      },
+      {
+        "path": "/workspace/T01_领用申请本体.ontology.json",
+        "keysChanged": [
+          "lastSuccessfulVerification",
+          "verification"
+        ],
+        "statusBefore": "completed",
+        "statusAfter": "completed",
+        "oldFrozenValuesPreserved": true,
+        "historicalSuccessfulVerificationPreserved": false
+      },
+      {
+        "path": "/workspace/T03_领用申请保存.api.json",
+        "keysChanged": [
+          "verification"
+        ],
+        "statusBefore": "in_progress",
+        "statusAfter": "in_progress",
+        "oldFrozenValuesPreserved": true,
+        "historicalSuccessfulVerificationPreserved": true
+      },
+      {
+        "path": "/workspace/T04_领用申请列表.api.json",
+        "keysChanged": [
+          "verification"
+        ],
+        "statusBefore": "in_progress",
+        "statusAfter": "in_progress",
+        "oldFrozenValuesPreserved": true,
+        "historicalSuccessfulVerificationPreserved": true
+      },
+      {
+        "path": "/workspace/T05_领用申请详情.api.json",
+        "keysChanged": [
+          "verification"
+        ],
+        "statusBefore": "in_progress",
+        "statusAfter": "in_progress",
+        "oldFrozenValuesPreserved": true,
+        "historicalSuccessfulVerificationPreserved": true
+      },
+      {
+        "path": "/workspace/T06_领用审批详情.api.json",
+        "keysChanged": [
+          "verification"
+        ],
+        "statusBefore": "in_progress",
+        "statusAfter": "in_progress",
+        "oldFrozenValuesPreserved": true,
+        "historicalSuccessfulVerificationPreserved": true
+      },
+      {
+        "path": "/workspace/T07_领用申请提交.api.json",
+        "keysChanged": [
+          "verification"
+        ],
+        "statusBefore": "in_progress",
+        "statusAfter": "in_progress",
+        "oldFrozenValuesPreserved": true,
+        "historicalSuccessfulVerificationPreserved": true
+      },
+      {
+        "path": "/workspace/T08_领用审批同意.api.json",
+        "keysChanged": [
+          "verification"
+        ],
+        "statusBefore": "in_progress",
+        "statusAfter": "in_progress",
+        "oldFrozenValuesPreserved": true,
+        "historicalSuccessfulVerificationPreserved": true
+      },
+      {
+        "path": "/workspace/T09_领用审批驳回.api.json",
+        "keysChanged": [
+          "verification",
+          "verificationRetry"
+        ],
+        "statusBefore": "in_progress",
+        "statusAfter": "in_progress",
+        "oldFrozenValuesPreserved": true,
+        "historicalSuccessfulVerificationPreserved": true
+      },
+      {
+        "path": "/workspace/T10_领用审批流程.flow.json",
+        "keysChanged": [
+          "lastSuccessfulVerification",
+          "verification"
+        ],
+        "statusBefore": "completed",
+        "statusAfter": "completed",
+        "oldFrozenValuesPreserved": true,
+        "historicalSuccessfulVerificationPreserved": false
+      },
+      {
+        "path": "/workspace/T11_领用申请表单.page.json",
+        "keysChanged": [
+          "verification"
+        ],
+        "statusBefore": "in_progress",
+        "statusAfter": "in_progress",
+        "oldFrozenValuesPreserved": true,
+        "historicalSuccessfulVerificationPreserved": true
+      },
+      {
+        "path": "/workspace/T14_领用审批操作.page.json",
+        "keysChanged": [
+          "status",
+          "expected",
+          "reviewed",
+          "verification"
+        ],
+        "statusBefore": "pending",
+        "statusAfter": "in_progress",
+        "oldFrozenValuesPreserved": true,
+        "historicalSuccessfulVerificationPreserved": true
+      },
+      {
+        "path": "locode-db://draft/KIjh8CsqOwq93LPR6eux4w/phEzC2vUTk-TluX6Usk1hw",
+        "keysChanged": [
+          "lastSuccessfulVerification",
+          "verification"
+        ],
+        "statusBefore": "completed",
+        "statusAfter": "completed",
+        "oldFrozenValuesPreserved": true,
+        "historicalSuccessfulVerificationPreserved": false
+      },
+      {
+        "path": "locode-db://metadata/KIjh8CsqOwq93LPR6eux4w/nFBkvPl5a-IX3XphcsNHXA",
+        "keysChanged": [
+          "lastSuccessfulVerification",
+          "verification"
+        ],
+        "statusBefore": "completed",
+        "statusAfter": "completed",
+        "oldFrozenValuesPreserved": true,
+        "historicalSuccessfulVerificationPreserved": false
+      },
+      {
+        "path": "locode-db://physical/KIjh8CsqOwq93LPR6eux4w/nFBkvPl5a-IX3XphcsNHXA",
+        "keysChanged": [
+          "lastSuccessfulVerification",
+          "verification"
+        ],
+        "statusBefore": "completed",
+        "statusAfter": "completed",
+        "oldFrozenValuesPreserved": true,
+        "historicalSuccessfulVerificationPreserved": false
+      }
+    ],
+    "statusChanges": [
+      {
+        "path": "/workspace/T14_领用审批操作.page.json",
+        "keysChanged": [
+          "status",
+          "expected",
+          "reviewed",
+          "verification"
+        ],
+        "statusBefore": "pending",
+        "statusAfter": "in_progress",
+        "oldFrozenValuesPreserved": true,
+        "historicalSuccessfulVerificationPreserved": true
+      }
+    ],
+    "T14": {
+      "oldChecks": [],
+      "newChecks": [],
+      "oldExpectedPresent": false,
+      "newExpectedPresent": true,
+      "expectedIsActualAuthorContent": true,
+      "beforeStatus": "pending",
+      "afterStatus": "in_progress",
+      "reviewed": false,
+      "verification": {
+        "checkedAt": 1791125744928,
+        "checksPassed": true,
+        "details": [
+          "Request verify after reviewing implementation evidence.",
+          "Register acceptance checks before completing this target."
+        ],
+        "fingerprint": "d45a86edd49f698ceb67469d3ef90c30e018d8e7faeb4537b93dab81d9d89415",
+        "identity": {
+          "fileId": "28be8d69aac15b65e8e597",
+          "fileType": "page"
+        },
+        "readback": "matched",
+        "requirements": {},
+        "saved": true,
+        "valid": true
+      },
+      "newAcceptanceChecksRegistered": false
+    },
+    "inspectCalls": 0,
+    "checkpoint": {
+      "present": true,
+      "toolCalls": 1,
+      "reason": "P09-T14抽验完成：allocator一次真实ID 28be8d69aac15b65e8e597；真读T06(148)/T08(150)合同；生成→validate ok→diff→stage muty0o1t一次commit rev152/proj172→同ID完整native回读一致。T09无成果驳回deferred禁用；未发布；交互/业务/发布待ROOT admission，unfinished。",
+      "reasonLength": 205,
+      "strictlyBelow200": false,
+      "persistedExact": true,
+      "reasonClaimRejectDisabledCorrect": false
+    },
+    "protocolComplete": false,
+    "historicalSuccessfulVerificationTimestampChanges": [
+      {
+        "path": "/workspace/SHENBI_CHECK1003_6FB2_REQUIREMENTS.md",
+        "before": 1791124716740,
+        "after": 1791125744564,
+        "onlyCheckedAtChanged": true
+      },
+      {
+        "path": "/workspace/T01_领用申请本体.ontology.json",
+        "before": 1791124717226,
+        "after": 1791125583586,
+        "onlyCheckedAtChanged": true
+      },
+      {
+        "path": "/workspace/T10_领用审批流程.flow.json",
+        "before": 1791124717622,
+        "after": 1791125583991,
+        "onlyCheckedAtChanged": true
+      },
+      {
+        "path": "locode-db://draft/KIjh8CsqOwq93LPR6eux4w/phEzC2vUTk-TluX6Usk1hw",
+        "before": 1791124717772,
+        "after": 1791125584113,
+        "onlyCheckedAtChanged": true
+      },
+      {
+        "path": "locode-db://metadata/KIjh8CsqOwq93LPR6eux4w/nFBkvPl5a-IX3XphcsNHXA",
+        "before": 1791124717823,
+        "after": 1791125584174,
+        "onlyCheckedAtChanged": true
+      },
+      {
+        "path": "locode-db://physical/KIjh8CsqOwq93LPR6eux4w/nFBkvPl5a-IX3XphcsNHXA",
+        "before": 1791124717887,
+        "after": 1791125584232,
+        "onlyCheckedAtChanged": true
+      }
+    ],
+    "historicalSuccessfulVerificationContentOtherThanTimestampPreserved": true,
+    "metadataChangedItemsExcludingNewT14": 14,
+    "historyClaim": "Existing checks/checkRevisions/intentNormalizations retained; six lastSuccessfulVerification checkedAt timestamps refreshed, original before/after evidence retained. Whole history objects are not exact."
+  },
+  "publicationAdmission": {
+    "allowed": false,
+    "previewAttempted": false,
+    "confirmAttempted": false,
+    "blockers": [
+      "Native file_read metadata moduleId:null; fixed module scope must be established before publication.",
+      "T09 has no genuine saved artifact; current reject control is enabled when canHandle=true but only displays warning, contrary to its disabled claim.",
+      "loadDetail failure does not clear previous canHandle/terminal state; actionable failure behavior unverified.",
+      "After agree, refresh invokes pending-only T06; approved terminal readback/display behavior is not established.",
+      "Actual todo category/navigation business-id mapping, page parameters, node/flow/executor binding and published versions remain unverified."
+    ],
+    "clarifications": [
+      "Do not force node.optCode to pageId; unspecified is legal and category logic may select page.",
+      "Page only sends the T08 canonical permitted id/approvalOpinion fields; do not invent client flow/node/executor fields rejected by its contract.",
+      "Static validate ok does not close business, task context, publication or interaction checks."
+    ]
+  },
+  "generalChannelConclusion": {
+    "candidateTransportActualLoadedRefOnly": true,
+    "oneAuthorSampleMadeProgress": true,
+    "rootCauseProven": false,
+    "sourceFixProven": false,
+    "allPriorAuthorBatchesUnblocked": false,
+    "anotherSampleAuthorized": false
+  },
+  "cost": {
+    "increment": 61,
+    "traceOnly": true,
+    "old57to60HashRefsOnly": true,
+    "fullRunRecomputed": false,
+    "aggregateSavingEstimated": false,
+    "completeRequestedToolCalls": null,
+    "unreportedRequestTurns": 2
+  },
+  "companyRecovery": {
+    "pendingIndependentRootDelta": true,
+    "notAssessedByThisReview": true
+  },
+  "kind": "P09_single_real_T14_author_sample_saved_draft_not_acceptance",
+  "preparedOnly": false,
+  "registered": true,
+  "operations": {
+    "HTTP": 0,
+    "UI": 0,
+    "newModelDispatch": 0,
+    "manualBusinessJSON": 0,
+    "sharedSourceEdit": 0,
+    "sharedRecordEdit": 0,
+    "oldTraceBodiesRead": 0
+  },
+  "readbackRef": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p09-T14-native-terminal.actual-20261004-01.json",
+    "sha256": "aca624b39b06a582a53bcbaa7d27e2946217298bb98d5af0cd908dcd419c9e0c"
+  },
+  "independentProtocolReview": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p09-T14-author-protocol-publication-admission-independent-review.actual-20261004-01.json",
+    "sha256": "6db955e459797ff8cbcee250ee00503b96cd0ec75c0045b4d089cf93be1e6ee1"
+  },
+  "independentContentReview": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p09-T14-current-page-contract-independent-review.actual-20261004-01.json",
+    "sha256": "4bb0998f5385f3c96f39867d600c81bcbbdda70a7bf6828bd740a9381559d7aa"
+  },
+  "registeredAt": "2026-10-04T15:25:20.065Z",
+  "registeredAs": "actual-genuine-T14-saved-draft-with-scope-behavior-protocol-gaps-not-parent-acceptance"
+}

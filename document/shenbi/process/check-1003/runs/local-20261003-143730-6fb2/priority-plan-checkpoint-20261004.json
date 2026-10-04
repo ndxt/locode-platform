@@ -188,7 +188,7 @@
     }
   ],
   "firstExecutableSegment": null,
-  "nextSegment": "Fresh true same-session existing-api publication after independent semantic admission, then narrow necessary runtime acceptance; company original-unknown recovery after local",
+  "nextSegment": "no-new-author-sample-or-pure-publication-redispatch-without-new-relevant-recovery",
   "preparedRefs": {
     "sourceUnion": {
       "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/normal-gateway-source-final-union-before-commit-20261004-01.json",
@@ -293,6 +293,10 @@
       "deltaOnly": true,
       "aggregateRecomputed": false,
       "frozen57Unchanged": true
+    },
+    "increment61": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-increment61-p09-single-T14-author-sample-trace_e65a57a6-59ea-4fd8-9c93-9f4bd8a996bd.json",
+      "sha256": "470df48342de3bf0a6baac625d54e82858439ee24ea9694e19ce9dcaa2f3a388"
     }
   },
   "gitPolicy": "Commit and attempt original origin push after each segment; failed push does not block continuation; no force or remote changes",
@@ -327,7 +331,7 @@
       "provenance": "ROOT observed P01 commit and successful original-origin push; local origin/master matches, no new network verification."
     }
   },
-  "updatedAt": "2026-10-04T14:01:13.696Z",
+  "updatedAt": "2026-10-04T15:25:20.065Z",
   "completedSegments": [
     "P01",
     "P02"
@@ -501,5 +505,52 @@
       },
       "originalDenominatorsUnchanged": true
     }
+  },
+  "p09": {
+    "result": "genuine-single-T14-author-saved-draft-scope-module-null-publication-blocked",
+    "evidence": {
+      "path": "p09-single-t14-author-sample-review.json",
+      "sha256": "186dd845506ece8464ee8da9ebb2d51dd44fc6cb214921175f852a2bb4a0d5f7"
+    },
+    "nativeTraceId": "trace_e65a57a6-59ea-4fd8-9c93-9f4bd8a996bd",
+    "nativeRunId": "run_800c174d-1076-4ad6-87ef-5f499e42222f",
+    "fileId": "28be8d69aac15b65e8e597",
+    "revision": "152",
+    "nativeDiffDigest": "67ca86bb96de6d54c02d4e27ccece8c641e94364519d72ad09d96f5218477c02",
+    "projectRevision": "172",
+    "moduleId": null,
+    "moduleScopeVerified": false,
+    "nativeWriterAndReadback": true,
+    "writeAlreadyPersistedBeforeSameContentStageCommit": true,
+    "newPublished": 0,
+    "newWorkflowInstances": 0,
+    "newWholePasses": 0,
+    "newSubchecksPassed": 0,
+    "ordinary": 15,
+    "ordinaryFailed": 0,
+    "wallClockMs": 176377,
+    "protocol": {
+      "nativeInspectCalls": 0,
+      "checkpointReasonChars": 205,
+      "strictlyBelow200": false
+    },
+    "ledger": {
+      "items": 18,
+      "existingFrozenIntentAndChecksRetained": true,
+      "fullItemsExact": false,
+      "changedItems": 15,
+      "otherMetadataItems": 14,
+      "T14Status": "in_progress",
+      "historyTimestampRefreshes": 6
+    },
+    "costIncrement61": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-increment61-p09-single-T14-author-sample-trace_e65a57a6-59ea-4fd8-9c93-9f4bd8a996bd.json",
+      "sha256": "470df48342de3bf0a6baac625d54e82858439ee24ea9694e19ce9dcaa2f3a388"
+    },
+    "companyRecoveryDelta": "pending-root-independent-company-registration",
+    "rootCauseProven": false,
+    "sourceFixProven": false,
+    "allFailedAuthoringUnblocked": false,
+    "anotherSampleDispatched": false
   }
 }

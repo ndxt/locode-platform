@@ -1667,18 +1667,35 @@
     {
       "targetId": "T14",
       "kind": "review-page",
-      "nativeId": null,
-      "fileId": null,
-      "revision": null,
-      "digest": null,
+      "nativeId": "28be8d69aac15b65e8e597",
+      "fileId": "28be8d69aac15b65e8e597",
+      "revision": "152",
+      "digest": "67ca86bb96de6d54c02d4e27ccece8c641e94364519d72ad09d96f5218477c02",
       "requiredPublication": true,
-      "contentResult": "unverified",
+      "contentResult": "unverified-static-page-behavior-gaps",
       "runtimeResult": "unverified",
-      "freshness": "unknown",
+      "freshness": "current-native-T14-sample-readback",
       "evidenceRefs": [
-        "t14-skill-loop-no-author-early-stop-review.json"
+        "t14-skill-loop-no-author-early-stop-review.json",
+        "p09-single-t14-author-sample-review.json"
       ],
-      "firstAttemptNativeSavedResult": "unverified_not_authored"
+      "firstAttemptNativeSavedResult": "unverified_not_authored",
+      "historyBeforeP09": {
+        "nativeId": null,
+        "fileId": null,
+        "revision": null,
+        "digest": null,
+        "contentResult": "unverified",
+        "freshness": "unknown",
+        "evidenceRefs": [
+          "t14-skill-loop-no-author-early-stop-review.json"
+        ]
+      },
+      "observedModuleId": null,
+      "moduleScopeResult": "unverified-null-current-native-readback",
+      "nativeSavedResult": "passed-genuine-author-draft-only",
+      "nativeReadbackResult": "passed-full-native-source-exact",
+      "publicationResult": "blocked-module-null-and-page-contract-gaps"
     },
     {
       "targetId": "T15",
@@ -5575,10 +5592,24 @@
     {
       "batchId": "B-P09-T14-SINGLE-SAMPLE",
       "ref": "batch-14-p09-single-t14-author-sample.json",
-      "status": "root-released-awaiting-original-UI-dispatch",
+      "status": "saved-draft-native-batch-checkpoint-runtime-unverified",
       "targetIds": [
         "T14"
-      ]
+      ],
+      "nativeTraceId": "trace_e65a57a6-59ea-4fd8-9c93-9f4bd8a996bd",
+      "nativeRunId": "run_800c174d-1076-4ad6-87ef-5f499e42222f",
+      "actualTerminal": "2026-10-04T14:55:58.729Z",
+      "terminal": "agent.run.completed",
+      "stopReason": "batch_checkpoint",
+      "ordinaryCompleted": 15,
+      "ordinaryFailed": 0,
+      "ordinaryOpen": 0,
+      "nativeFileId": "28be8d69aac15b65e8e597",
+      "newPublications": 0,
+      "review": {
+        "path": "p09-single-t14-author-sample-review.json",
+        "sha256": "186dd845506ece8464ee8da9ebb2d51dd44fc6cb214921175f852a2bb4a0d5f7"
+      }
     }
   ],
   "interventions": [
@@ -17951,7 +17982,7 @@
       "sha256": "59202251f3deb48306625a2dde4c1f2b4c1ec3e4cf853b27e8ce7e309253da95"
     }
   },
-  "updatedAt": "2026-10-04T14:38:21.899Z",
+  "updatedAt": "2026-10-04T15:25:20.065Z",
   "a01T06MinimumApiRolePreparationObservation": {
     "path": "a01-t06-b-d-minimal-api-role-preparation-review.json",
     "sha256": "59202251f3deb48306625a2dde4c1f2b4c1ec3e4cf853b27e8ce7e309253da95",
@@ -18353,5 +18384,56 @@
     "deltaOnly": true,
     "aggregateRecomputed": false,
     "frozen57Unchanged": true
+  },
+  "p09SingleT14AuthorObservation": {
+    "result": "genuine-single-T14-author-saved-draft-scope-module-null-publication-blocked",
+    "evidence": {
+      "path": "p09-single-t14-author-sample-review.json",
+      "sha256": "186dd845506ece8464ee8da9ebb2d51dd44fc6cb214921175f852a2bb4a0d5f7"
+    },
+    "nativeTraceId": "trace_e65a57a6-59ea-4fd8-9c93-9f4bd8a996bd",
+    "nativeRunId": "run_800c174d-1076-4ad6-87ef-5f499e42222f",
+    "fileId": "28be8d69aac15b65e8e597",
+    "revision": "152",
+    "nativeDiffDigest": "67ca86bb96de6d54c02d4e27ccece8c641e94364519d72ad09d96f5218477c02",
+    "projectRevision": "172",
+    "moduleId": null,
+    "moduleScopeVerified": false,
+    "nativeWriterAndReadback": true,
+    "writeAlreadyPersistedBeforeSameContentStageCommit": true,
+    "newPublished": 0,
+    "newWorkflowInstances": 0,
+    "newWholePasses": 0,
+    "newSubchecksPassed": 0,
+    "ordinary": 15,
+    "ordinaryFailed": 0,
+    "wallClockMs": 176377,
+    "protocol": {
+      "nativeInspectCalls": 0,
+      "checkpointReasonChars": 205,
+      "strictlyBelow200": false
+    },
+    "ledger": {
+      "items": 18,
+      "existingFrozenIntentAndChecksRetained": true,
+      "fullItemsExact": false,
+      "changedItems": 15,
+      "otherMetadataItems": 14,
+      "T14Status": "in_progress",
+      "historyTimestampRefreshes": 6
+    },
+    "costIncrement61": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-increment61-p09-single-T14-author-sample-trace_e65a57a6-59ea-4fd8-9c93-9f4bd8a996bd.json",
+      "sha256": "470df48342de3bf0a6baac625d54e82858439ee24ea9694e19ce9dcaa2f3a388"
+    },
+    "companyRecoveryDelta": "pending-root-independent-company-registration",
+    "rootCauseProven": false,
+    "sourceFixProven": false,
+    "allFailedAuthoringUnblocked": false,
+    "anotherSampleDispatched": false
+  },
+  "costIncrement61": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-increment61-p09-single-T14-author-sample-trace_e65a57a6-59ea-4fd8-9c93-9f4bd8a996bd.json",
+    "sha256": "470df48342de3bf0a6baac625d54e82858439ee24ea9694e19ce9dcaa2f3a388"
   }
 }
