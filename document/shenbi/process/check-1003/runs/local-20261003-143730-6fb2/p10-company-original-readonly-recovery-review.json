@@ -1,0 +1,307 @@
+{
+  "kind": "p10-company-original-readonly-recovery-review",
+  "reportRegistrationPreparedOnly": false,
+  "reportRegistered": true,
+  "currentActualEvidencePreparedOnly": false,
+  "compiledPreparedHelpersAreNotActualGo": true,
+  "createdAt": "2026-10-04T15:32:02.638Z",
+  "linkedLocalRunId": "local-20261003-143730-6fb2",
+  "companyCaseId": "VERTICAL-001",
+  "applicationId": "TestOnt01",
+  "tenant": "Toftxj8v",
+  "moduleId": "9608a7606877b2452a1cdc",
+  "resourceId": "TestOnt01:H2",
+  "projectIdentity": "1DBvOfOKQgy8pnMmUL93cg",
+  "humanInterventionId": "I126",
+  "codexInterventionId": "I127",
+  "rootWillAllocateFromActualLedger": false,
+  "refs": {
+    "developmentMetadata": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/company-original-jdbc-preparation-20261004-01/company-development-metadata.actual-20261004-01.json",
+      "sha256": "b8335b0392dac8e39004b29540a4797c11390c18c49abb114d7e0d8d6844671b"
+    },
+    "testIdentity": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/company-original-jdbc-preparation-20261004-01/company-test-identity.actual-20261004-01.json",
+      "sha256": "5b12c7842bc1383ccd5773f9c21dfbc6226bb0676792fc6187aa66bd767334f3"
+    },
+    "resourceBusinessBridge": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/company-original-jdbc-narrow-preparation-20261004-01/company-resource-original-h2-bridge.actual-20261004-01.json",
+      "sha256": "8ec59e1bac547921f6334d4fa00f2bfe60e83a66fdfb1b01c1e250eb1d7958bc"
+    },
+    "businessOfflineLabelRegrade": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/company-original-jdbc-narrow-preparation-20261004-01/company-original-business-h2-label-regrade.actual-20261004-01.json",
+      "sha256": "6863c867a8992b72259ac4c0185e62567da7ff2645d91f15eb8a8ad152a90996"
+    },
+    "workspaceProjection": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/company-original-jdbc-narrow-preparation-20261004-01/company-original-workspace-projection.actual-20261004-01.json",
+      "sha256": "17e479b9c6e5a7398a2e66b88da68b5cb69c3d58cf35bbdae48a5cd941c3faa4"
+    },
+    "initialIndependentReview": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/company-original-jdbc-preparation-20261004-01/company-jdbc-readonly-independent-review.actual-20261004-01.json",
+      "sha256": "e079019f5a791a0dd94aad6a1a2d0811d0ab6f552ca843efa8f9fbc6bf5f05e1"
+    },
+    "narrowPrepared": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/company-original-jdbc-narrow-preparation-20261004-01/prepared-narrow-route-review.json",
+      "sha256": "66bc2d7b36326a2d12c5b2d627a2c70d095bec8c1ca208ee8528a25af071bcec"
+    },
+    "completeIndependentReview": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/company-original-jdbc-preparation-20261004-01/company-original-readonly-complete-independent-review.actual-20261004-01.json",
+      "sha256": "25d990df25cdbec971a0ceb1090b7bf82bebf0367eda2e3c44dd09bb0acafadf"
+    }
+  },
+  "actualObservationBounds": {
+    "SELECTAttempts": 17,
+    "observed": 16,
+    "timeout": 1,
+    "breakdown": {
+      "developmentMetadata": 9,
+      "testIdentity": 1,
+      "resourceH2Bridge": 4,
+      "exactWorkspaceProjection": 3
+    },
+    "originalH2BusinessSELECTs": 1,
+    "offlineRegradeAdditionalSELECTs": 0,
+    "newHTTP": 0,
+    "newBackendStarts": 0,
+    "newModelTraces": 0,
+    "newBusinessWrites": 0,
+    "newFlowInstancesOrDecisions": 0
+  },
+  "identities": {
+    "development": {
+      "databaseName": "locodetest",
+      "currentUser": "locode2@%",
+      "hostname": "mysql8-7d7c77d5c-vkqlk",
+      "port": 3306,
+      "transactionReadOnly": 1,
+      "jdbcConnectionReadOnly": true,
+      "transactionIsolation": "REPEATABLE_READ",
+      "driverName": "MySQL Connector/J",
+      "driverVersion": "mysql-connector-j-8.2.0 (Revision: 06a1f724497fd81c6a659131fda822c9e5085b6c)"
+    },
+    "dedicatedTest": {
+      "databaseName": "test",
+      "currentUser": "root@%",
+      "hostname": "mysql8-7d7c77d5c-vkqlk",
+      "port": 3306,
+      "transactionReadOnly": 1,
+      "jdbcConnectionReadOnly": true,
+      "transactionIsolation": "REPEATABLE_READ",
+      "driverName": "MySQL Connector/J",
+      "driverVersion": "mysql-connector-j-8.2.0 (Revision: 06a1f724497fd81c6a659131fda822c9e5085b6c)"
+    },
+    "sameActualHostnameAndPortObserved": true,
+    "independentServersInferred": false,
+    "testDatabaseUsedAsOriginalCompanyHistory": false
+  },
+  "originalMetadataScope": {
+    "application": {
+      "applicationId": "TestOnt01",
+      "topUnit": "Toftxj8v",
+      "appName": "库存管理系统"
+    },
+    "project": {
+      "projectIdentity": "1DBvOfOKQgy8pnMmUL93cg",
+      "projectRevision": 1,
+      "generation": 1
+    },
+    "module": {
+      "moduleId": "9608a7606877b2452a1cdc",
+      "applicationId": "TestOnt01",
+      "moduleName": "VE_20260928器材领用评测"
+    },
+    "originalFlowCount": 2,
+    "flowIdVersionBusinessBindingsAndTerminalStates": true,
+    "nodeIdDefinitionCodeVersionBindingsAndBActionTags": true,
+    "originalFlows": [
+      {
+        "flowInstId": "0359218dae664907b23094bd5ad8eb3c",
+        "flowCode": "c38161b2654f17c00a2e3b",
+        "flowVersion": 1,
+        "flowOptId": "b8428e854d174094b16757de3d0f2029",
+        "instState": "C",
+        "userCode": "Urlk7ejo",
+        "topUnit": "Toftxj8v",
+        "applicationId": "TestOnt01"
+      },
+      {
+        "flowInstId": "65b8c403bb3647f883aebb16e69c74f5",
+        "flowCode": "c38161b2654f17c00a2e3b",
+        "flowVersion": 1,
+        "flowOptId": "18c31c4b0d564d10b38c00a970c7af61",
+        "instState": "F",
+        "userCode": "Urlk7ejo",
+        "topUnit": "Toftxj8v",
+        "applicationId": "TestOnt01"
+      }
+    ],
+    "originalNodes": [
+      {
+        "nodeInstId": "3116d3abbe94450a9f074a49a6b1c8da",
+        "flowInstId": "0359218dae664907b23094bd5ad8eb3c",
+        "nodeId": "483c32a25afb4ba0b10f694018f9f385",
+        "nodeState": "C",
+        "nodeOptTag": "agree",
+        "userCode": "Uscubjwi",
+        "lastUpdateTime": "2026-10-01 02:53:12",
+        "flowVersion": 1,
+        "nodeCode": "review"
+      },
+      {
+        "nodeInstId": "98b05ef91c8546109d6376856bcd7dcd",
+        "flowInstId": "65b8c403bb3647f883aebb16e69c74f5",
+        "nodeId": "483c32a25afb4ba0b10f694018f9f385",
+        "nodeState": "C",
+        "nodeOptTag": "reject",
+        "userCode": "Uscubjwi",
+        "lastUpdateTime": "2026-10-01 02:53:13",
+        "flowVersion": 1,
+        "nodeCode": "review"
+      }
+    ],
+    "completeCurrentESSubmitNodeReceipts": false,
+    "originalHistoricalFullWorkflowPassInferred": false
+  },
+  "businessCandidateFile": {
+    "actualResourceUrl": "jdbc:h2:file:D:/projects/RunData/locodeHome/dbs/h2/TestOnt01",
+    "actualReadFile": "D:/projects/RunData/locodeHome/dbs/h2/TestOnt01.mv.db",
+    "credentialsOnlySameJVM": true,
+    "rawCredentialRowOrCredentialsSavedPrintedHashed": false,
+    "noCopyOrInitialize": true,
+    "accessModeData": "r",
+    "JDBCReadOnly": true,
+    "originalFalseFinding": false,
+    "falseFindingCause": "Unquoted H2 SQL AS aliases return uppercase column labels; collector used lowercase/camel-case getString/getIntValue keys.",
+    "offlineRegradeRef": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/company-original-jdbc-narrow-preparation-20261004-01/company-original-business-h2-label-regrade.actual-20261004-01.json",
+      "sha256": "6863c867a8992b72259ac4c0185e62567da7ff2645d91f15eb8a8ad152a90996"
+    },
+    "correctedRowsBindingsAndHistoricalTerminalStates": true,
+    "originalExactRowIds": [
+      "18c31c4b0d564d10b38c00a970c7af61",
+      "b8428e854d174094b16757de3d0f2029"
+    ],
+    "currentNormalizedRows": [
+      {
+        "id": "18c31c4b0d564d10b38c00a970c7af61",
+        "requestNo": "AI_TEST_d5b82cfffcdd4f6fa99b41dab1511e51",
+        "quantity": 2,
+        "applicantId": "Urlk7ejo",
+        "status": "rejected",
+        "flowInstId": "65b8c403bb3647f883aebb16e69c74f5",
+        "decision": "rejected",
+        "reviewedAt": "2026-10-01 04:11:30.077",
+        "createdAt": "2026-09-30 23:27:42.238488"
+      },
+      {
+        "id": "b8428e854d174094b16757de3d0f2029",
+        "requestNo": "AI_TEST_4f9faf7acfc745d89e693526f5634eb3",
+        "quantity": 2,
+        "applicantId": "Urlk7ejo",
+        "status": "approved",
+        "flowInstId": "0359218dae664907b23094bd5ad8eb3c",
+        "decision": "approved",
+        "reviewedAt": "2026-10-01 04:11:27.5",
+        "createdAt": "2026-09-30 23:27:41.137493"
+      }
+    ],
+    "sameLocalFileAsActiveCompanyRuntimeProven": false,
+    "currentCompleteESReceiptSetProven": false,
+    "businessRollbackProvesWorkflowRollback": false
+  },
+  "originalUnknownOperation": {
+    "operationId": "locode-stage-muo8lcfr-6be95b3e5e3ff",
+    "historicalStatus": "unknown",
+    "currentStatus": "unknown",
+    "initialFullDocTimeout": {
+      "type": "MySQLTimeoutException",
+      "messagePrinted": false,
+      "vendorCode": 0
+    },
+    "exactProjectionObserved": true,
+    "singletonDocId": "3a1614418e324f4f5a5ae94f719e7cbd",
+    "currentWorkspaceRevision": "1080",
+    "mode": "v2",
+    "retainedReceiptCount": 200,
+    "matchingReceiptCount": 0,
+    "notFoundInCurrentRetainedReceiptSet": true,
+    "missingCause": "unknown",
+    "rejectedOrRolledBackOrUncommittedOrEvictedInferred": false,
+    "initialTimeoutRootCause": "unknown",
+    "oldStageReplayedOrReplaced": false
+  },
+  "companyUserD": {
+    "requiredLoginName": "UserD",
+    "requiredApplication": "TestOnt01",
+    "requiredTenant": "Toftxj8v",
+    "currentApplicationUserCode": null,
+    "actualLoginEvidence": "unverified-no-confirmed-company-HTTP-source",
+    "JDBCIdentityIsNotUserDLogin": true,
+    "localSessionCookieReused": false,
+    "rootAlreadyAskedForExistingEndpoint": true
+  },
+  "companyStartupGate": {
+    "backendStarted": false,
+    "prohibitedGlobalRecoverySql": "update F_APPLICATION_VERSION_OPERATION set OPERATION_STATE='NEEDS_REVIEW',ERROR_CODE='PROCESS_INTERRUPTED',ERROR_DETAIL=?,LAST_UPDATE_TIME=? where OPERATION_STATE='RUNNING'",
+    "noTenantOrApplicationScope": true,
+    "H2SessionIsIndependentAndDoesNotDisableRecovery": true,
+    "local8080Unchanged": true,
+    "noCompanyProfileOrDatabaseSwitch": true
+  },
+  "oldCompanyOriginalAcceptance": {
+    "historicalNativeCases": "19/20 historical only",
+    "terminalUpdateStillUnverified": true,
+    "whole7APIsOr4PagesOr15TargetsComplete": false,
+    "completeESReceiptsStillUnverified": true,
+    "pagesAdoptionMappingRemaining": true,
+    "expectedOriginalInstances": 2,
+    "newThirdInstance": false
+  },
+  "originalLocalDenominators": {
+    "targets": 15,
+    "requirements": 12,
+    "subchecks": 41,
+    "nativeCases": 20,
+    "APIs": 7,
+    "pages": 4,
+    "fields": 11,
+    "expectedInstances": 2
+  },
+  "localCountsPromoted": false,
+  "newLocalWholePasses": 0,
+  "newLocalSubcheckPasses": 0,
+  "existingLocalSubchecksPassed": 6,
+  "existingStorageFieldDimensionsPassed": 11,
+  "closure": {
+    "companyOriginalComplete": false,
+    "originalLocalPlanComplete": false,
+    "fullTaskCostReductionProven": false,
+    "wholeAcceptance": "unverified"
+  },
+  "cost": {
+    "newTrace": null,
+    "newUsage": null,
+    "cost57Unmodified": true,
+    "existingDeltas58Through61NotReaggregated": true,
+    "fullTaskUsage": null,
+    "savings": null,
+    "eachSELECTOrTCPNotSeparateIntervention": true
+  },
+  "nextNecessaryAction": "Obtain existing company HTTP/API source accessible through localhost, then genuine UserD login/currentUser/TestOnt01 tenant evidence; require actual company ES receipt source if full workflow acceptance resumes.",
+  "stopConditions": [
+    "No existing safe company HTTP source: seal login blocker; do not start shared backend.",
+    "Original operation missing from retained200: preserve unknown and do not replay.",
+    "No related author/readiness improvement: do not resend failed generation or pure-publication batches.",
+    "No T14 publication+real navigation/context: no first normal submit/new instance/decisions."
+  ],
+  "registeredAt": "2026-10-04T15:38:50.796Z",
+  "currentInterventions": {
+    "through": "I127",
+    "total": 127,
+    "codex": 112,
+    "human": 15,
+    "actorCountMethod": "actual unique ledger records; initiator with historical actor fallback for I68/I77",
+    "frozenCostThrough": "I108",
+    "notBackfilledIntoFrozenCost": true
+  }
+}

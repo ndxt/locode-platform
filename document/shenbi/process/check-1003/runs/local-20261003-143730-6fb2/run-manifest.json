@@ -6733,6 +6733,22 @@
       "initiator": "Codex",
       "type": "one_target_real_author_sample_after_actual_serializer_change",
       "scope": "Only T14 genuine ShenBi generated/save/readback; same original settings, no business JSON from Codex,15completed/10min,3unchanged/firstmax stop; all missing dependencies unresolved"
+    },
+    {
+      "id": "I126",
+      "at": null,
+      "sourceMessageTimestamp": "unavailable-from-current-message-history",
+      "recordedAt": "2026-10-04T15:38:50.796Z",
+      "initiator": "human",
+      "type": "company_userD_TestOnt01_identity_authorization",
+      "scope": "Latest explicit user requirement: use UserD to log in and continue original company TestOnt01; local original SID/cookie/source preserved, JDBC current_user is not login."
+    },
+    {
+      "id": "I127",
+      "at": "2026-10-04T15:38:50.796Z",
+      "initiator": "Codex",
+      "type": "company_original_readonly_metadata_resource_unknown_recovery",
+      "scope": "One necessary bounded company segment: 17 SELECT attempts (9+1+4+3), one initial workspace timeout retained; actual original2flow/node bindings and candidateH2 original2rows; offline label-only regrade; original operation remainsunknown; no HTTP/backend/model/business writes/new instance/decision; no local whole pass promotion."
     }
   ],
   "scopeEvents": [
@@ -7193,10 +7209,11 @@
     },
     "currentManifestInterventionsAfterSnapshotScope": "cost57 frozenI108 exact; outside instructions not included; historical gaps retained",
     "currentInterventionsAfterCostSnapshot": {
-      "through": "I116",
-      "total": 116,
-      "codex": 106,
-      "human": 10,
+      "through": "I127",
+      "total": 127,
+      "codex": 112,
+      "human": 15,
+      "actorCountMethod": "actual unique ledger records; initiator with historical actor fallback for I68/I77",
       "frozenCostThrough": "I108",
       "notBackfilledIntoFrozenCost": true
     },
@@ -7239,7 +7256,11 @@
       "path": "priority-plan-checkpoint-20261004.json",
       "sha256": "d5ee29e9ae739a83930b3d04b6b99481ace3e4cd02916945538fe7a4bf84d712"
     },
-    "originalAcceptanceComplete": false
+    "originalAcceptanceComplete": false,
+    "companyRecoveryEvidence": {
+      "path": "p10-company-original-readonly-recovery-review.json",
+      "sha256": "1ceb21bdc108fb415a02237741e2ea0ab182697387d28492440e20d9440c3119"
+    }
   },
   "preparationCheckpointAt": "2026-10-03T07:00:16.891595+00:00",
   "gitPublication": {
@@ -17982,7 +18003,7 @@
       "sha256": "59202251f3deb48306625a2dde4c1f2b4c1ec3e4cf853b27e8ce7e309253da95"
     }
   },
-  "updatedAt": "2026-10-04T15:25:20.065Z",
+  "updatedAt": "2026-10-04T15:38:50.796Z",
   "a01T06MinimumApiRolePreparationObservation": {
     "path": "a01-t06-b-d-minimal-api-role-preparation-review.json",
     "sha256": "59202251f3deb48306625a2dde4c1f2b4c1ec3e4cf853b27e8ce7e309253da95",
@@ -18435,5 +18456,33 @@
   "costIncrement61": {
     "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-increment61-p09-single-T14-author-sample-trace_e65a57a6-59ea-4fd8-9c93-9f4bd8a996bd.json",
     "sha256": "470df48342de3bf0a6baac625d54e82858439ee24ea9694e19ce9dcaa2f3a388"
+  },
+  "companyOriginalReadonlyRecoveryObservation": {
+    "result": "actual-original-company-readonly-sublayers-only-unknown-preserved",
+    "evidence": {
+      "path": "p10-company-original-readonly-recovery-review.json",
+      "sha256": "1ceb21bdc108fb415a02237741e2ea0ab182697387d28492440e20d9440c3119"
+    },
+    "humanInterventionId": "I126",
+    "codexInterventionId": "I127",
+    "SELECTAttempts": 17,
+    "observedSELECTs": 16,
+    "SQLTimeouts": 1,
+    "originalTwoFlowNodeBindings": true,
+    "originalCandidateFileTwoRowsAfterOfflineLabelRegrade": true,
+    "originalUnknownOperation": "unknown",
+    "matchingCurrentRetainedReceiptCount": 0,
+    "actualUserDLogin": false,
+    "activeCompanyRuntimeSameLocalH2FileProven": false,
+    "completeCurrentESSubmitNodeReceipts": false,
+    "newHTTP": 0,
+    "newBackendStarts": 0,
+    "newModelTraces": 0,
+    "newBusinessWrites": 0,
+    "newWorkflowInstancesOrDecisions": 0,
+    "importedAsLocalAcceptance": false,
+    "newLocalWholePasses": 0,
+    "newLocalSubcheckPasses": 0,
+    "wholeAcceptance": "unverified"
   }
 }

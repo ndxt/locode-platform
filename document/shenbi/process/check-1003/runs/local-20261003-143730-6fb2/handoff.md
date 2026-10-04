@@ -369,3 +369,7 @@ P08 新 Trace59 已封：T03 fresh preview 精确，exact confirm 被基础 loco
 P03 同 PID13972 实际加载仅是 ignored dist serializer 实验，TS/5173/原 SID 未改；生成根因 unknown，原 no-op 候选仍未应用。保留 v01 时区拒绝、v02 replace 失败与一次 rollback、v03 成功。原 P03 65e5 报告 continuation 为抽验前时点，scoped-not-current；随后 Trace61 由 P09 另段登记。
 
 P08 batch13 / Trace60 实际 8 完成、1 失败、159294ms，8 次 unchanged Skill 后 ROOT 才 Stop；3 次早停、inspect/checkpoint 门均未满足。零作者/发布进展；14 项验证 metadata drift、0 状态变化，冻结意图/检查/历史保持但 fullItemsExact=false。仅 delta60 82eeb...，旧成本和 unknown 不重封，6/41 与 11 存储层不闭父项，全部原分母与 whole unverified 保持。详见 [P03 实验](p03-server-transport-experiment-review.json) 与 [P08 实际失败](p08-existing-three-adjustment-review.json)。
+
+### 公司原样本只读恢复
+
+I126/I127。实际17SELECT尝试（9+1+4+3），16观察结果/原workspace1timeout保留。原2flow/node绑定及候选本机原H2两业务行内容子层相符；原H2大小写标签false finding保留、离线重判，不新增SQL。当前workspace1080/v2保留200回执中目标匹配0，原unknown仍unknown，不推拒绝/回滚/未提交/驱逐，不重放。D路径与匹配两行不是当前公司后台运行文件身份；ES完整submitNode回执与UserD/TestOnt01真实HTTP登录仍未核。公司backend startup全库RUNNING恢复写门关闭，本段无HTTP/模型/业务写/新实例/决定，公司子层不导入本地通过。全部原分母、6/41及11存储维度和成本57/已有delta保持，全计划未完成。下一必要动作是现有安全公司HTTP来源后UserD真实登录。见[公司审查](p10-company-original-readonly-recovery-review.json)及[进度](p10-company-original-readonly-recovery-progress.md)。
