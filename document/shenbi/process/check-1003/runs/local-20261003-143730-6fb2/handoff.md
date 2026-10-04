@@ -282,3 +282,5 @@ I102首次捕获18GET、0fake，在错误table.columns形状处失败的原始�
 下一段 B-P-T05-T06-MEDIA 仅由真正ShenBi为原responses[200]补application/json，最大每API一次save与fresh预览后一次确认；后续独立回读新媒体/OpenAPI/真实B MCP及新发布fake。C03仍须T14真实页面和T10实际绑定/发布，不启动实例。
 
 成本55 SHA 7ea1c02d8cf0d5ecdab1b2351d73e2c9eb2d432760b094913d6be4428d89abe1 原字节保持。当前103=95Codex+8人工，I100–I103在成本冻结I99之外；历史未知终态与缺usage不补。上一段7bc527331一次push因SSH22超时失败；本段提交并尝试推送，失败继续。
+
+2026-10-04 B-P MEDIA：两 API 媒体声明及原生发布通过；仅指定字段修改失败，实际额外删除两处 requestNo 描述连字符。详见 [bp-t05-t06-media-native-correction-progress.md](bp-t05-t06-media-native-correction-progress.md)；成本56/I104；下一段 C01 完整当前契约只读核验。整体业务未验、C03前置未满足。
