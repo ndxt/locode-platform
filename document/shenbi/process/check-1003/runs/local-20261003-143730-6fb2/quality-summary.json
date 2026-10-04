@@ -3450,12 +3450,22 @@
           ],
           "scope": "Real document delivery / full OAS structural check / role-specific MCP; media gap and T06 fixture grant gap; fake/runtime/whole API unverified",
           "wholeApiAcceptance": "unverified"
+        },
+        {
+          "id": "C01-NATIVE-FAKE2-payload-null-date-pattern-U-denial-zero-scoped-state",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "c01-published-t05-t06-native-fake-review.json"
+          ],
+          "scope": "2authorizedpayloads+1U nativeFake denial/target; SQL date-pattern preserves null; scopefull beforeafter; canonicalmedia/business/native20 unverified"
         }
       ],
       "evidenceRefs": [
         "c01-first-three-native-readonly-contract-review.json",
         "bp-t05-t06-native-publication-review.json",
-        "c01-published-t05-t06-native-readonly-contract-review.json"
+        "c01-published-t05-t06-native-readonly-contract-review.json",
+        "c01-published-t05-t06-native-fake-review.json"
       ]
     },
     {
@@ -3527,13 +3537,23 @@
             "a01-t06-b-d-minimal-api-role-preparation-review.json"
           ],
           "scope": "A01 fixture preparation only; exact current B/D grant, no business/Agent/fake/MCP pass inferred"
+        },
+        {
+          "id": "C01-NATIVE-FAKE2-payload-null-date-pattern-U-denial-zero-scoped-state",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "c01-published-t05-t06-native-fake-review.json"
+          ],
+          "scope": "2authorizedpayloads+1U nativeFake denial/target; SQL date-pattern preserves null; scopefull beforeafter; canonicalmedia/business/native20 unverified"
         }
       ],
       "evidenceRefs": [
         "c01-second-three-native-readonly-contract-review.json",
         "bp-t05-t06-native-publication-review.json",
         "c01-published-t05-t06-native-readonly-contract-review.json",
-        "a01-t06-b-d-minimal-api-role-preparation-review.json"
+        "a01-t06-b-d-minimal-api-role-preparation-review.json",
+        "c01-published-t05-t06-native-fake-review.json"
       ]
     },
     {
@@ -6549,10 +6569,10 @@
       "path": "acceptance-progress-checkpoint-20261004.json",
       "sha256": "fd10759f3f9b6aafa78a3d0dfff0f50cbc12e02f3b7b336b3f8f75cd90a09351"
     },
-    "nextIndependentBatch": "C01-PUBLISHED-T05-T06-FAKE1",
+    "nextIndependentBatch": "B-P-T05-T06-MEDIA",
     "latestProgressReport": {
-      "path": "a01-t06-b-d-minimal-api-role-progress.md",
-      "sha256": "8a82069d0bc16d47e1a0c77728ffe0a00ae58ff4df06973c6396d8418eea22ae"
+      "path": "c01-published-t05-t06-native-fake-progress.md",
+      "sha256": "12be0cd8324f70a706035499121efb00e64e810d66b3079f3c486fc555b00b02"
     }
   },
   "notes": [
@@ -6575,7 +6595,7 @@
     "T02 same-ID native publication recovered via exact published receipt with zero new DDL; detailed comments/labels/logical enum restored. Original failed receipt, original metadata-loss review and physical probe/counter effects are retained. Full target/R03 remains unverified pending real API/server and downstream adoption evidence.",
     "Source publication is now passed/current for b96a8abc after root third push exited0; the earlier timeout observations remain historical, and this does not promote business or build results."
   ],
-  "updatedAt": "2026-10-04T09:12:59.431Z",
+  "updatedAt": "2026-10-04T09:48:00.747Z",
   "sourceIntegrityObservation": {
     "result": "passed",
     "freshness": "current",
@@ -10928,5 +10948,20 @@
     "sha256": "59202251f3deb48306625a2dde4c1f2b4c1ec3e4cf853b27e8ce7e309253da95",
     "result": "passed-fixture-preparation-only",
     "observedAt": "2026-10-04T09:07:51.487Z"
+  },
+  "c01PublishedTwoNativeFakeObservation": {
+    "path": "c01-published-t05-t06-native-fake-review.json",
+    "sha256": "a127ec62b3cafb609d65cd45b5c35bd79cf89157d73b52fe3c6c60c9bca7cd3f",
+    "batchId": "C01-PUBLISHED-T05-T06-FAKE2",
+    "observedAt": "2026-10-04T09:40:23.850Z",
+    "payloadChildrenPassed": 4,
+    "nativeFakeDenialsObserved": 2,
+    "wholeApiAcceptance": "unverified",
+    "zeroBusinessFlowWriteObservation": {
+      "business": true,
+      "flows": true,
+      "nodesAndReceipts": true,
+      "combined": true
+    }
   }
 }

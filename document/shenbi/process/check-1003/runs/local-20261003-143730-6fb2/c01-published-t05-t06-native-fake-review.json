@@ -1,0 +1,247 @@
+{
+  "kind": "C01_current_published_T05_T06_fake_payload_child_review",
+  "runId": "local-20261003-143730-6fb2",
+  "result": "payload-null-format-and-fake-denial-child-passed-canonical-media-unverified",
+  "privateIndependentReview": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/c01-two-fake-independent-review-20261004-01.json",
+    "sha256": "3ff5f1c8e5f2c9b11e10431786ee66a59b93c299109980d703d74cb41d081f5d"
+  },
+  "actualCapture": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/c01-two-fake-current-observation-20261004-02/proof.json",
+    "sha256": "4b10e1773ba78dd23bbba658bdaaf3ac71b632ae026e1fab2ffd33654bcaa348"
+  },
+  "targets": [
+    {
+      "targetId": "T05",
+      "actorRole": "developer",
+      "httpStatus": 200,
+      "originalRawPayloadSHA256": "c89f17177ae46e94ef28edf8d6179d01864fcc832e083a3f07253cbb427bdba9",
+      "schemaPayloadPassed": true,
+      "dateDeclarationResult": "passed",
+      "dateDeclarations": [
+        {
+          "pointer": "/properties/createdAt",
+          "result": "passed"
+        },
+        {
+          "pointer": "/properties/reviewedAt",
+          "result": "passed"
+        }
+      ],
+      "ownNullFieldsPreserved": [
+        "flowInstId",
+        "decision",
+        "reviewedAt"
+      ],
+      "all11OwnFields": true,
+      "literalDeclaredPayloadExact": true,
+      "canonicalMediaDeclared": false,
+      "canonicalMediaAcceptance": "unverified",
+      "httpJSONContentTypeObserved": true,
+      "canonicalCompleteContractPassed": false
+    },
+    {
+      "targetId": "T05",
+      "actorRole": "applicant",
+      "httpStatus": 200,
+      "originalRawPayloadSHA256": "c89f17177ae46e94ef28edf8d6179d01864fcc832e083a3f07253cbb427bdba9",
+      "schemaPayloadPassed": true,
+      "dateDeclarationResult": "passed",
+      "dateDeclarations": [
+        {
+          "pointer": "/properties/createdAt",
+          "result": "passed"
+        },
+        {
+          "pointer": "/properties/reviewedAt",
+          "result": "passed"
+        }
+      ],
+      "ownNullFieldsPreserved": [
+        "flowInstId",
+        "decision",
+        "reviewedAt"
+      ],
+      "all11OwnFields": true,
+      "literalDeclaredPayloadExact": true,
+      "canonicalMediaDeclared": false,
+      "canonicalMediaAcceptance": "unverified",
+      "httpJSONContentTypeObserved": true,
+      "canonicalCompleteContractPassed": false
+    },
+    {
+      "targetId": "T05",
+      "actorRole": "unauthorized",
+      "httpStatus": 200,
+      "originalRawPayloadSHA256": "c67167f231855ba099d30b3b646fa316ed5187f26ab686aab00f8a926fd86d10",
+      "nativeFakeDenied": true,
+      "businessAuthorizationProven": false
+    },
+    {
+      "targetId": "T06",
+      "actorRole": "developer",
+      "httpStatus": 200,
+      "originalRawPayloadSHA256": "7280496a676024f509d7ff035bc4351185d67f4dbf48d8a1f3cb9110d91e6445",
+      "schemaPayloadPassed": true,
+      "dateDeclarationResult": "passed",
+      "dateDeclarations": [
+        {
+          "pointer": "/properties/createdAt",
+          "result": "passed"
+        },
+        {
+          "pointer": "/properties/reviewedAt",
+          "result": "passed"
+        }
+      ],
+      "ownNullFieldsPreserved": [
+        "decision",
+        "reviewedAt"
+      ],
+      "all11OwnFields": true,
+      "literalDeclaredPayloadExact": true,
+      "canonicalMediaDeclared": false,
+      "canonicalMediaAcceptance": "unverified",
+      "httpJSONContentTypeObserved": true,
+      "canonicalCompleteContractPassed": false
+    },
+    {
+      "targetId": "T06",
+      "actorRole": "approver",
+      "httpStatus": 200,
+      "originalRawPayloadSHA256": "7280496a676024f509d7ff035bc4351185d67f4dbf48d8a1f3cb9110d91e6445",
+      "schemaPayloadPassed": true,
+      "dateDeclarationResult": "passed",
+      "dateDeclarations": [
+        {
+          "pointer": "/properties/createdAt",
+          "result": "passed"
+        },
+        {
+          "pointer": "/properties/reviewedAt",
+          "result": "passed"
+        }
+      ],
+      "ownNullFieldsPreserved": [
+        "decision",
+        "reviewedAt"
+      ],
+      "all11OwnFields": true,
+      "literalDeclaredPayloadExact": true,
+      "canonicalMediaDeclared": false,
+      "canonicalMediaAcceptance": "unverified",
+      "httpJSONContentTypeObserved": true,
+      "canonicalCompleteContractPassed": false
+    },
+    {
+      "targetId": "T06",
+      "actorRole": "unauthorized",
+      "httpStatus": 200,
+      "originalRawPayloadSHA256": "b01e4f7b9ba622f28887426b4feeee43ba55fccca3e0480adbf29d11667dc47e",
+      "nativeFakeDenied": true,
+      "businessAuthorizationProven": false
+    }
+  ],
+  "http": {
+    "totalGET": 52,
+    "fakeGET": 6,
+    "positive": 4,
+    "nativeFakeDenial": 2,
+    "retries": 0
+  },
+  "publishedVersions": [
+    {
+      "nativeId": "1a8ad73070a8256a1e2db285ac8c7737",
+      "status": "published",
+      "contentRevision": "78",
+      "draftDigest": "c61cce6065fc723fd9b534015ca9fb28482ea0a9f755b819ef89d1d5c5d84c8e",
+      "publishedDigest": "c61cce6065fc723fd9b534015ca9fb28482ea0a9f755b819ef89d1d5c5d84c8e"
+    },
+    {
+      "nativeId": "94b84e417d5f",
+      "status": "published",
+      "contentRevision": "124",
+      "draftDigest": "db7df0303dd2fb65e01f461e78c3d707cc9a3c0d7bb7057bdbe0b66605299c68",
+      "publishedDigest": "db7df0303dd2fb65e01f461e78c3d707cc9a3c0d7bb7057bdbe0b66605299c68"
+    }
+  ],
+  "zeroScopedStateObservation": {
+    "metadataColumns": 11,
+    "metadataColumnsEqual": true,
+    "metadataColumnsPagesEach": 1,
+    "businessRowsBefore": 0,
+    "businessRowsAfter": 0,
+    "allArchivedApplicationFlowsBefore": 0,
+    "allArchivedApplicationFlowsAfter": 0,
+    "perInstanceNodesAndReceiptsEmptyBecauseNoScopedInstances": true,
+    "combinedBeforeAfterEqual": true,
+    "combinedSHA256": "83ad5455ca8475cefeccea951c17a0f1a543ccb40083ef734f96b144ed809ad4",
+    "notOneDatabaseTransaction": true,
+    "allDatabaseZeroWriteProven": false
+  },
+  "canonicalResponseMedia": "unverified-no-declared-contentType",
+  "fixedDenominators": {
+    "apis": 7,
+    "selected": 2,
+    "mainTargets": 15,
+    "requirements": 12,
+    "subchecks": 41,
+    "nativeBusinessCases": 20,
+    "fields": 11
+  },
+  "wholeMainTargetsFullyPassed": 0,
+  "wholeRequirementsFullyPassed": 0,
+  "nativeBusinessCasesPassedFromFake": 0,
+  "businessRuntime": "unverified",
+  "sourceUnchanged": true,
+  "cost": {
+    "unchanged": {
+      "path": "D:/projects/centit/locode-platform/document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/cost-summary.json",
+      "sha256": "7ea1c02d8cf0d5ecdab1b2351d73e2c9eb2d432760b094913d6be4428d89abe1"
+    },
+    "nativeTraces": 55,
+    "frozenInterventions99": true,
+    "currentInterventions": {
+      "unique": 103,
+      "Codex": 95,
+      "human": 8
+    },
+    "newGETsAndFakeNotNativeModelOrHostCost": true
+  },
+  "history": [
+    {
+      "privateFailedCapture": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/c01-two-fake-current-observation-20261004-01/proof.json",
+        "sha256": "1ac26145a2cb064106ec70d54f93bd8cce1679aa947c449e70eaed8a26621c15"
+      },
+      "totalGET": 18,
+      "fakeGET": 0,
+      "snapshotFailure": "Incorrect table DTO columns assumption; incomplete before/after state",
+      "supersededForFakeChildOnly": true
+    }
+  ],
+  "boundaries": [
+    "Both current 200 response metadata contentType declarations are absent; canonical contract acceptance remains unverified",
+    "No business graph execution/20 cases/page/flow acceptance inferred from fake, native fake denial is not runtime business authorization evidence",
+    "GET snapshot equality covers scoped business11/all archived application flow state only and is not transaction-wide/all-database zero-write proof",
+    "Auth/audit HTTP side effects and unrelated scopes excluded; root capture scanner verified by source/receipt without rereading credential values"
+  ],
+  "credentialsIncluded": false,
+  "auditorPublicMutationPerformed": false,
+  "rootSeal": {
+    "at": "2026-10-04T09:48:00.743Z",
+    "actualCaptureTool": "334e1e",
+    "checkOnlyTool": "c47c6c",
+    "fullIndependentRead": "62347a",
+    "fullReportRead": "6afc68",
+    "rawKnownSecretScan": {
+      "persistedRawCount": 44,
+      "identityMEMOnlyCount": 8,
+      "hashesMatched": true,
+      "knownSecretVariantsAbsent": true
+    },
+    "sourceHead": "7bc527331bd1a7ea6008f7b86e939f638f29f7f2",
+    "deployedCodeHead": "08b3dffef067a5e0f6640bd5e1085a097232a90e",
+    "source74Rehashed": true
+  }
+}
