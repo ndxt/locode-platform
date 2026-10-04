@@ -1,0 +1,219 @@
+{
+  "kind": "T12_R2_no_author_readonly_loop_and_ROOT_delayed_Stop_budget_failure",
+  "runId": "local-20261003-143730-6fb2",
+  "batchId": "B05-T12-R2",
+  "targetId": "T12",
+  "path": "/workspace/T12_领用申请列表.page.json",
+  "nativeId": null,
+  "result": "unverified",
+  "businessAcceptance": "unverified",
+  "wholeAcceptance": "unverified",
+  "denominatorsChanged": false,
+  "source": {
+    "head": "913bc4ddea0957e5ac54b540a01472646c817828",
+    "runtimeHead": "08b3dffef067a5e0f6640bd5e1085a097232a90e",
+    "wrapper": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t12-r2-current-source-version.actual-20261004-01.json",
+      "sha256": "1f23333e91dd31ed510de43c89bac4713b3acbdb1a2786e9c130dac6ba68e512"
+    }
+  },
+  "lifecycle": {
+    "terminal": {
+      "name": "agent.run.failed",
+      "source": "core.runtime",
+      "at": "2026-10-04T06:12:56.197Z",
+      "stopReason": "error"
+    },
+    "ordinary": {
+      "started": 58,
+      "completed": 51,
+      "failed": 7,
+      "open": 0
+    },
+    "hosts": {
+      "attempts": 51,
+      "succeeded": 51,
+      "failed": 0,
+      "open": 0
+    },
+    "rootStopAt": "2026-10-04T06:12:56.058Z",
+    "rootStopProvenance": "Root explicit task message; native locode.run.stop.requested independently at06:12:56.176Z",
+    "durationMs": 988706,
+    "budget": {
+      "maxCompletedOrdinary": 30,
+      "completedExcess": 21,
+      "request": "failed",
+      "maxWallMinutes": 20,
+      "wall": "passed",
+      "rootStopDelayed": true,
+      "rootSafeStopCompleted": 27,
+      "safeStopThresholdReachedAt": "2026-10-04T06:09:31.811Z",
+      "delayMsAfterSafeStopThreshold": 204247
+    },
+    "batchCheckpoint": false,
+    "automaticSessionCheckpointBoundary": "session.checkpoint.persisted is automatic persistence, not batch_checkpoint",
+    "authorPermissionWriterCompaction": {
+      "author": 0,
+      "permission": 0,
+      "writer": 0,
+      "compaction": 0
+    }
+  },
+  "actualNativeProgress": {
+    "counts": {
+      "Skill": 47,
+      "ReadMcpResource": 3,
+      "TodoWrite": 1
+    },
+    "all51ToolCallsMatched": true,
+    "skillArguments": {
+      "locode-page": 7,
+      "locode": 38,
+      "locode-page-theme": 2
+    },
+    "resources": [
+      {
+        "toolCallId": "call_9316968f896144f4b510aa22",
+        "uri": "skill://locode-page/references/components/data-display/table.md",
+        "matchedReply": true
+      },
+      {
+        "toolCallId": "call_7417c86b0c1444a5a2aaac40",
+        "uri": "skill://locode-page/references/usage/data-display/table.md",
+        "matchedReply": true
+      },
+      {
+        "toolCallId": "call_af4e8c21a27b413bbe26e1d6",
+        "uri": "skill://locode-page/references/recipes/list-shell.md",
+        "matchedReply": true
+      }
+    ],
+    "TodoWrite": [
+      {
+        "toolCallId": "call_e3aeae8035f14e3e94df427d",
+        "input": {
+          "list": {
+            "kind": "targets",
+            "limit": 30,
+            "offset": 0
+          }
+        },
+        "matchedReply": true
+      }
+    ],
+    "boundary": "Real Skill/resource reads and TodoWrite list are readonly progress; not page authorship or inspected/saved page. No business source file Read, allocator, Write, Edit, validate/stage/commit/file_read/verify/batch checkpoint."
+  },
+  "authorship": {
+    "allocator": 0,
+    "Write": 0,
+    "Edit": 0,
+    "expectedAbsent": true,
+    "saved": "unverified_not_authored",
+    "missing": [
+      "frozen requirement/T01/T04/T11 full business source reads",
+      "allocator/authorWrite",
+      "validate/stage/FIRSTcommit/nativeRead/verify/batch checkpoint"
+    ]
+  },
+  "ledger": {
+    "all18FrozenProjectionExact": true,
+    "frozenFields": [
+      "path",
+      "expected",
+      "checks",
+      "checkRevisions",
+      "requirements",
+      "requirementSource",
+      "dependencies",
+      "dependsOn",
+      "status",
+      "reviewed"
+    ],
+    "fullItemExact": false,
+    "target": {
+      "path": "/workspace/T12_领用申请列表.page.json",
+      "status": "pending",
+      "checks": 0,
+      "expectedAbsent": true,
+      "nativeId": null
+    },
+    "verificationMetadataChangedItems": 14
+  },
+  "providerObservation": {
+    "actualCoreErrorCounts": {
+      "MODEL_MALFORMED_TOOL_CALL": 6,
+      "CLIENT_ABORTED": 1
+    },
+    "safeBrowserObservation": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t12-r2-browser-model-tool-and-normalized-stream-safe-observation-20261004-01.json",
+      "sha256": "7e4d97175f08680e2fc1ce5def5404ca6d3cefcac6c711ca7c8b3e1e964a041b"
+    },
+    "independentBrowserReview": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t12-r2-browser-normalized-stream-safe-observation-independent-review-20261004-01.json",
+      "sha256": "a9e18b429c2e3b62b3479bd1f4743cd31c6f644ed76faa66277743c008c31aed"
+    },
+    "scope": "One browser tools declaration(25,no analyze_image) and924 normalized NDJSON-prefix rows;5 text_delta marker chunks;2 Skill tool_use_delta rows cannot deduplicate host calls. Normalized protocol malformed-tool error observed.",
+    "unknown": "Full response/upstream request tools,raw SSE/server-tool blocks/provider invocation cause remain unknown. Six local protocol errors do not prove analyze_image caused them; final CLIENT_ABORTED is local transport/root-stop boundary."
+  },
+  "evidence": {
+    "native": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t12-r2-persistent-native-terminal-20261004-01.json",
+      "sha256": "8a528cb28143ec7ee3b4d9bcbeb08f85ba0e28b1454af0f52803972df5aac6ec"
+    },
+    "raw": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t12-r2-raw-trace-terminal-observed-20261004-01.jsonl",
+      "sha256": "bc314a8ba9275fc3bca5c5a4d28a7ccba6016c0f8ed6575b3ec67e4521d374ad"
+    },
+    "baseline": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t12-r2-predispatch-fresh-native-idle-ledger-20261004-01.json",
+      "sha256": "fecfcbc9e6f159fcb1cf78b5eb4790ace5a854f4bbcc1cecce2661c7cbdb29de"
+    },
+    "independentNativeReview": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t12-r2-terminal-readonly-progress-independent-review-20261004-01.json",
+      "sha256": "8b78b0e5139ac8764f6208bfd2f587e2ada54913ea9d22921b165b9b9dd34b4f"
+    },
+    "closure": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t12-r2-root-delayed-stop-error-idle-closure-20261004-01.json",
+      "sha256": "9bd60fc97fe58a1c7315dbed8d76c525410449b099fdac2b11075274bc9c048f"
+    },
+    "cost": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary51-T12-R2-private-20261004.json",
+      "sha256": "623a6611ae25694a98fb73e2e24c2d53107441cc71237a620f8ccf1a640e3346"
+    },
+    "costProof": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T12-R2-private-cost51-proof-20261004.json",
+      "sha256": "3721ad3326a86aace9d427983dfe1d24933374f1dab6e6f2083b234334137990"
+    },
+    "dispatch": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t12-r2-native-dispatch-20261004-01.png",
+      "sha256": "6257db8de06b234dd02c12a3c35b7c736583e7d2adeadc92f88536296251f8ae"
+    },
+    "stop": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t12-r2-native-delayed-stop-error-20261004-01.png",
+      "sha256": "0d575c72fac974c0d92d403d8f5f8afc3fa9d16177253af1e1f84e28ceb50350"
+    },
+    "independentCostReview": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T12-R2-cost51-independent-actual-review-20261004-01.json",
+      "sha256": "d828b5c33b49db46a69cbe3cbec59fa1718ef67ebadf76e3755a45684e373d51",
+      "rootFullRead": true
+    }
+  },
+  "operations": {
+    "rootBusinessWrites": 0,
+    "HTTPReadbackGET": 0,
+    "SQL": 0,
+    "publication": 0,
+    "flowInstances": 0,
+    "permissions": 0,
+    "sourceEdits": 0,
+    "buildRestart": 0,
+    "rootNormalUIStop": 1
+  },
+  "next": "No T12-R3 under plan11;preserve noID/noauthor/efficiencyfailed and proceed genuineT13,then independentT14/T15/availableC01-C02;T09/T08 blockers and C03/C04 gates retained.",
+  "observedAt": "2026-10-04T06:18:55.803Z",
+  "costGoRejected": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T12-R2-cost51-root-go.actual-20261004-01.json",
+    "sha256": "1759225eea18c41573bf06e163479b4d9bce7bb35a63e70688eaddeb223c733f",
+    "reason": "ROOT used total not requiredunique;pre-output collector rejected;successful Go02 preserved"
+  }
+}

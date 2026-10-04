@@ -1,3 +1,11 @@
+# 当前接续：T12 一次调整仍未写出，继续 T13
+
+2026-10-04：T12仍无ID/Write/expected/checks，真正51只读host（47Skill/3资源/1list）成功不计页面成果。实际 failed/error 于06:12:56.197Z，58 started/51 completed/7 failed，当前模型/host/writer/permission全关闭、compaction0。51超过30预算21次，ROOT未及时执行27/30提醒，正常Stop延迟归Codex；988706ms墙钟通过，无batch_checkpoint。18冻结目的/历史/依赖exact，14验证metadata变化保留。详见 [本段审查](t12-r2-readonly-loop-and-budget-failure-review.json)。safe浏览器只证明25声明工具与924局部NDJSON帧，图像标记为text_delta，上游工具/因果未知；0GET，无业务代写。
+
+成本51 exact623a6611，旧50逐值保留、91=83Codex8human；累计848/810完成/36failed/2历史open、800host/799executed/766success/33failed/1历史open；input29251437/output429614/cache79512448，creation/compact/fullRunUsage仍null。全部15/12R/41/20/7API/4页/11字段/2实例及whole通过0不改。
+
+不再T12R3。先本段commit+一次push，失败继续；随后真正T13首次详情草稿（私有v02 fe3b0603，ROOT已读），T11保存139但closing/编辑运行未验，T12无页面故列表跳转deferred。T09无作者、T08必要守卫余缺/T10未pub/T14无ID/C03C04门保持。继续T14/T15及独立C01/C02；HTTP仅localhost。以下历史原文保留。
+
 ## 当前接续：T12 未写出页面，准备一次有界调整
 
 2026-10-04T05:50:01.354Z：T12无ID/无expected/无Write/Edit/原checks0；实际Skill locode-page和3个recipe读取(list-query-method/list-search-form/table-pagination)成功。ROOT05:43:11.994早Stop时已有recent3正式读取，不能报告全段无进展；实际agent.run.failed/core.runtime/error05:43:12.074，176289ms，6started/4completed/2failed/0open，4hostsuccess且锁/权限0，两个failedreason原metadata缺失保持unknown，预算passed/noCheckpoint。18项冻结expected/check/history/dependencies/status/reviewed全保持，14项verification元数据变化分开。

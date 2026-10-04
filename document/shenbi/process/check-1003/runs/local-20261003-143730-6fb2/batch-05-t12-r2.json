@@ -1,0 +1,93 @@
+{
+  "kind": "genuine_native_once_adjusted_single_tool_short_argument_original_T12_continuation",
+  "batchId": "B05-T12-R2",
+  "runId": "local-20261003-143730-6fb2",
+  "sessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+  "interventionId": "I91",
+  "registeredAt": "2026-10-04T05:56:15.767Z",
+  "status": "error_after_ROOT_delayed_Stop_no_author_budget_failed",
+  "targetIds": [
+    "T12"
+  ],
+  "nativeAllocatedId": null,
+  "promptRef": "batch-05-t12-r2.prompt.md",
+  "promptSHA256": "b02c03a11d6ca4df9320c4907166023025c2519afae5db3e43a2d2ae3d12bee6",
+  "sourceHead": "913bc4ddea0957e5ac54b540a01472646c817828",
+  "testedRuntimeSourceHead": "08b3dffef067a5e0f6640bd5e1085a097232a90e",
+  "sourceDigest": "0378a68d025232630144c8c0dae1fdd8ac881c3aaf05725d7ccdb6fd414066ea",
+  "budget": {
+    "maxCompletedOrdinary": 30,
+    "maxWallMinutes": 20,
+    "earlyCompleted": 20,
+    "stopExpansionCompleted": 25,
+    "earlyWallMinutes": 15,
+    "rootSafeStopCompleted": 27
+  },
+  "preDispatchProofs": {
+    "source": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t12-r2-current-source-version.actual-20261004-01.json",
+      "sha256": "1f23333e91dd31ed510de43c89bac4713b3acbdb1a2786e9c130dac6ba68e512"
+    },
+    "freshNative": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t12-r2-predispatch-fresh-native-idle-ledger-20261004-01.json",
+      "sha256": "fecfcbc9e6f159fcb1cf78b5eb4790ace5a854f4bbcc1cecce2661c7cbdb29de"
+    }
+  },
+  "writeScope": "OriginalT12 only genuinefirstpage with singletool shortlegalarguments/currentallocator once/nativeclosing;other17 frozen,noT11/T09replay/modelchange/newsession/compact/pub/HTTP/SQL/instances/permissions/source changes.",
+  "businessAcceptance": "unverified",
+  "wholeAcceptance": "unverified",
+  "denominatorsChanged": false,
+  "developerObservation": {
+    "kind": "readonly safe browser tool declarations and normalizedNDJSON prefix observations;not upstream SSE completeness",
+    "proofRef": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t12-r2-browser-model-tool-and-normalized-stream-safe-observation-20261004-01.json",
+      "sha256": "7e4d97175f08680e2fc1ce5def5404ca6d3cefcac6c711ca7c8b3e1e964a041b"
+    },
+    "independentRef": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t12-r2-browser-normalized-stream-safe-observation-independent-review-20261004-01.json",
+      "sha256": "a9e18b429c2e3b62b3479bd1f4743cd31c6f644ed76faa66277743c008c31aed"
+    },
+    "networkObserverRequests": 0,
+    "networkSubscriptionDisabled": true,
+    "rawBodyHeadersPromptPersisted": false
+  },
+  "nativeTraceId": "trace_f4c25333-214e-468e-a63b-7a6da3f941f1",
+  "nativeRunId": "run_75bd1ef8-1e10-4b23-8b17-d17099ebeb41",
+  "actualStartedAt": "2026-10-04T05:56:27.491Z",
+  "dispatchScreenshot": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t12-r2-native-dispatch-20261004-01.png",
+    "sha256": "6257db8de06b234dd02c12a3c35b7c736583e7d2adeadc92f88536296251f8ae"
+  },
+  "endedAt": "2026-10-04T06:12:56.197Z",
+  "nativeTerminal": {
+    "name": "agent.run.failed",
+    "source": "core.runtime",
+    "at": "2026-10-04T06:12:56.197Z",
+    "stopReason": "error"
+  },
+  "nativeModelRequests": {
+    "started": 58,
+    "completed": 51,
+    "failed": 7,
+    "open": 0
+  },
+  "nativeHostTools": {
+    "attempts": 51,
+    "succeeded": 51,
+    "failed": 0,
+    "open": 0
+  },
+  "rootStop": true,
+  "rootStopAt": "2026-10-04T06:12:56.058Z",
+  "stopInitiator": "Codex",
+  "requestBudgetResult": "failed",
+  "requestBudgetExcess": 21,
+  "wallBudgetResult": "passed",
+  "authorWrites": 0,
+  "authorEdits": 0,
+  "nativeSaved": "unverified_not_authored",
+  "checkpointObserved": false,
+  "nextStep": "No T12-R3 under plan11;preserve noID/noauthor/efficiencyfailed and proceed genuineT13,then independentT14/T15/availableC01-C02;T09/T08 blockers and C03/C04 gates retained.",
+  "reviewRef": "t12-r2-readonly-loop-and-budget-failure-review.json",
+  "reviewSHA256": "1b0690a3d3c68fd5ad5860d1e9ab5cc7f3c0e0a5719ebdba9d9d6a6b0b4a1212"
+}

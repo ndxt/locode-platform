@@ -2937,10 +2937,20 @@
           "evidenceRefs": [
             "t12-first-attempt-provider-drift-and-readonly-progress-review.json"
           ]
+        },
+        {
+          "id": "T12-native-once-adjusted-attempt",
+          "result": "unverified",
+          "scope": "51readonlyhosts/0author/noID/noSave;requestefficiencyfailed51>30by21 ROOT delayedStop;notbusinesspass",
+          "freshness": "current",
+          "evidenceRefs": [
+            "t12-r2-readonly-loop-and-budget-failure-review.json"
+          ]
         }
       ],
       "evidenceRefs": [
-        "t12-first-attempt-provider-drift-and-readonly-progress-review.json"
+        "t12-first-attempt-provider-drift-and-readonly-progress-review.json",
+        "t12-r2-readonly-loop-and-budget-failure-review.json"
       ],
       "identityStatus": "unallocated_not_authored"
     },
@@ -5444,7 +5454,7 @@
     "T02 same-ID native publication recovered via exact published receipt with zero new DDL; detailed comments/labels/logical enum restored. Original failed receipt, original metadata-loss review and physical probe/counter effects are retained. Full target/R03 remains unverified pending real API/server and downstream adoption evidence.",
     "Source publication is now passed/current for b96a8abc after root third push exited0; the earlier timeout observations remain historical, and this does not promote business or build results."
   ],
-  "updatedAt": "2026-10-04T05:50:01.354Z",
+  "updatedAt": "2026-10-04T06:18:55.803Z",
   "sourceIntegrityObservation": {
     "result": "passed",
     "freshness": "current",
@@ -9645,5 +9655,19 @@
     "reviewRef": "t12-first-attempt-provider-drift-and-readonly-progress-review.json",
     "reviewSHA256": "4d388d22c5634d26a6354cd12ea0c70424834d512d2e809f9ce1111fc28c254b",
     "next": "Once bounded originalT12 adjusted continuation:singletool shortarguments + safe requesttoolsnames/SSEblockcount developer observation;no identicalreplay/newsession/modelchange/businesshandauthor. Stillfailed→retainblocker continueT13/T14/T15."
+  },
+  "t12R2Observation": {
+    "at": "2026-10-04T06:18:55.803Z",
+    "targetId": "T12",
+    "reviewRef": "t12-r2-readonly-loop-and-budget-failure-review.json",
+    "reviewSHA256": "1b0690a3d3c68fd5ad5860d1e9ab5cc7f3c0e0a5719ebdba9d9d6a6b0b4a1212",
+    "result": "unverified",
+    "nativeId": null,
+    "authored": false,
+    "requestBudgetResult": "failed",
+    "completed": 51,
+    "excess": 21,
+    "rootStopDelayed": true,
+    "next": "No T12-R3 under plan11;preserve noID/noauthor/efficiencyfailed and proceed genuineT13,then independentT14/T15/availableC01-C02;T09/T08 blockers and C03/C04 gates retained."
   }
 }
