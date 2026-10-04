@@ -11574,5 +11574,109 @@
     "nativeCheckpointMissing": true,
     "threeUnchangedSkillEarlyStopNotSatisfied": true,
     "originalDenominatorsUnchanged": true
+  },
+  "p03ServerTransportExperimentObservation": {
+    "result": "actual_related_serializer_improvement_loaded_generation_cause_unknown",
+    "interventionId": "I123",
+    "evidence": {
+      "path": "p03-server-transport-experiment-review.json",
+      "sha256": "65e53909488591532e5fefccb80ee0dbd36f36c47378cae8c16fc8b0abc6f4c4"
+    },
+    "progress": {
+      "path": "p03-server-transport-experiment-progress.md",
+      "sha256": "06c3322acaae92fb2ddde325317303fb3196a321aa2eeb0aa867f394f7e84438"
+    },
+    "actualRelatedSerializerImprovement": true,
+    "runtimeGeneratedOnly": true,
+    "repositorySourceRepairDelivered": false,
+    "generationRootCause": "unknown",
+    "pid": 13972,
+    "candidateSha256": "a696396f57b340a7f769c42d9739c26b8fde977817c049fbb2572f0a4020c0f4",
+    "sourceSha256": "047d9f06db6096989ddb5f517acd96840494d0b873e0d109f40c58eef21270f1",
+    "originalNoopCandidateApplied": false,
+    "generationBlockerResolved": false,
+    "attemptsAndRollbackRetained": true,
+    "newWholePasses": 0,
+    "reportScope": "before-author-sample snapshot; scoped-not-current",
+    "realAuthorSamplePerformedAtReportTime": false,
+    "successorTrace61": {
+      "ordinal": 61,
+      "traceId": "trace_e65a57a6-59ea-4fd8-9c93-9f4bd8a996bd",
+      "nativeRunId": "run_800c174d-1076-4ad6-87ef-5f499e42222f",
+      "batchRef": "batch-14-p09-single-t14-author-sample.json",
+      "startedAt": "2026-10-04T14:53:02.352Z",
+      "terminalAt": "2026-10-04T14:55:58.729Z",
+      "citationOnly": true,
+      "P09RegistrationOwnedByOtherSegment": true
+    },
+    "wholeAcceptance": "unverified"
+  },
+  "p08ExistingThreeAdjustmentObservation": {
+    "status": "failed-unchanged-Skill-no-author-or-publication-progress",
+    "interventionId": "I124",
+    "evidence": {
+      "path": "p08-existing-three-adjustment-review.json",
+      "sha256": "161fb637ca52c61dd00c21e0f0e6692d6d7df9f9d16380a78332c6fad1d2af54"
+    },
+    "progress": {
+      "path": "p08-existing-three-adjustment-progress.md",
+      "sha256": "569acf328cc0c709b26fc91b9266c543f16dadb2f5b19c8823fc182f3f6d1023"
+    },
+    "nativeTraceId": "trace_051ed59c-96df-4407-90f3-d2b705e48491",
+    "nativeRunId": "run_dc3c5b04-060e-4d7e-aed6-931036712695",
+    "nativeTerminal": {
+      "name": "agent.run.failed",
+      "at": "2026-10-04T14:41:15.522Z",
+      "source": "core.runtime",
+      "sourceSequence": 197,
+      "stopReason": "interrupted"
+    },
+    "ordinary": {
+      "started": 9,
+      "completed": 8,
+      "failed": 1,
+      "open": 0
+    },
+    "nativeWallTimeMs": 159294,
+    "unchangedSkillCalls": 8,
+    "thirdUnchangedStopRequirementSatisfied": false,
+    "ROOTStopAfterEighth": true,
+    "newPublications": 0,
+    "authorTools": 0,
+    "nativeInspectMissing": true,
+    "nativeCheckpointMissing": true,
+    "frozenItemsExact": true,
+    "requirementsExact": true,
+    "fullItemsExact": false,
+    "verificationMetadataChanges": 14,
+    "statusChanges": 0,
+    "cost": {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\cost-increment60-p08-three-adjustment-trace_051ed59c-96df-4407-90f3-d2b705e48491.json",
+      "sha256": "82eeb335d8c7ca5e3cb212bbeb0eae2682e0fb987ebfec930e565662fdbd80da",
+      "deltaOnly": true,
+      "aggregateRecomputed": false,
+      "frozen57Unchanged": true
+    },
+    "newWholePasses": 0,
+    "wholeAcceptance": "unverified",
+    "resultScope": "actual Trace60 only; scoped-not-current; P09 registered separately",
+    "successorTrace61": {
+      "ordinal": 61,
+      "traceId": "trace_e65a57a6-59ea-4fd8-9c93-9f4bd8a996bd",
+      "nativeRunId": "run_800c174d-1076-4ad6-87ef-5f499e42222f",
+      "batchRef": "batch-14-p09-single-t14-author-sample.json",
+      "startedAt": "2026-10-04T14:53:02.352Z",
+      "terminalAt": "2026-10-04T14:55:58.729Z",
+      "citationOnly": true,
+      "P09RegistrationOwnedByOtherSegment": true
+    },
+    "originalDenominatorsUnchanged": true
+  },
+  "costIncrement60": {
+    "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\cost-increment60-p08-three-adjustment-trace_051ed59c-96df-4407-90f3-d2b705e48491.json",
+    "sha256": "82eeb335d8c7ca5e3cb212bbeb0eae2682e0fb987ebfec930e565662fdbd80da",
+    "deltaOnly": true,
+    "aggregateRecomputed": false,
+    "frozen57Unchanged": true
   }
 }

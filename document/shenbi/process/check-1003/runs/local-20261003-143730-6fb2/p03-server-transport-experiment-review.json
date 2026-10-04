@@ -1,0 +1,236 @@
+{
+  "schemaVersion": 1,
+  "kind": "p03_runtime_generated_server_transport_experiment_actual_review",
+  "runId": "local-20261003-143730-6fb2",
+  "recordedAt": "2026-10-04T14:42:49.572323+00:00",
+  "result": "actual_related_serializer_improvement_loaded_generation_cause_unknown",
+  "wholeAcceptance": "unverified",
+  "generationRootCause": "unknown",
+  "repositorySourceRepairDelivered": false,
+  "identity": {
+    "sessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+    "hostInstanceId": "host_03f5cacb-c334-4609-b187-97646f2ecbba",
+    "clientBuildId": "9eeeb0e85bae-2026-10-03T06:39:50.710Z",
+    "messages": 316,
+    "persistentLedgerItems": 18,
+    "tenant": "Tydmpovh",
+    "application": "SC6FB2",
+    "module": "TUU-VzJYL-_uUWQzXXau7A",
+    "resource": "KIjh8CsqOwq93LPR6eux4w",
+    "businessSchema": "shenbi_check_1003_6fb2",
+    "settings": "Max/zhipu/glm-5.3/anthropic/medium/native thinking on/ShenBi subagents off; originalsettings equality observed"
+  },
+  "problemAndBoundedDiagnostic": {
+    "finding": "Two historical tool calls have no retained result in actual T14/T15 context. Anthropic source and originaldist serialized both unpairedtool_use; complete recent15Skill results survived and T15 directedrecovery already restored25tools.",
+    "newDiagnosticWindow": "2026-10-04T13:39:10Z..13:56:28Z,1038seconds≤1200; wrapperbinding review14:29:38Z..14:32:32Z,174seconds≤300.",
+    "causalLimit": "This reproduces a transport admission defect and actual serializer improvement, not the author-loop cause, upstream provider rejection, image400 cause or business success. No missingtool outcome is fabricated.",
+    "previousNoopCandidate": "Original5-feedback Skill guard remains prepared/unapplied and does not supersede3unchanged observer stop."
+  },
+  "attempts": [
+    {
+      "version": "v01",
+      "goSha256": "073d36bdd67550d57d6b4798cd10fa27167d44963438a9d6b9998ad3f01969ac",
+      "result": "Go-preflight_refusal",
+      "sideEffects": "No executiondir/stop/replacement. PSdefault JSON DateTime conversion followed bystring cast lostUTC and falsely aged freshidle by28800seconds; originalrefusal remains.",
+      "adjustment": "v02 exactly4 JSON reads gain-DateKindString; newfreshidle/newGo, not sameGo retry."
+    },
+    {
+      "version": "v02",
+      "goSha256": "543017f191f7e100da729f0b292929088b3503ca45cba73c7fc76637f9fe0a02",
+      "result": "replace_generated_module_failed_then_original_restored_once",
+      "stoppedPID": 22280,
+      "candidatePID": null,
+      "restoredPID": 25568,
+      "restoredParentPID": 4788,
+      "restoredModuleSha256": "9b5fd2bbb0e1feadee3e177bb57ec401e1bd6e68e2d6a6aff0177d9f36bc054d",
+      "failurePreserved": true,
+      "adjustment": "Two privatefiles reproduce File.Replace thirdargument$null→emptypath System.ArgumentException; [NullString]::Value succeeds. v03 onlyNullString plus realonce-restored process/parent/creation prooflock; newexecution02/newfreshGo."
+    },
+    {
+      "version": "v03",
+      "goSha256": "6637a758faf894a11c79aaa4def062b019489890a40d818f6f174a5047fa3ddb",
+      "result": "candidate_actually_loaded_same_new_Node_PID",
+      "stoppedPID": 25568,
+      "newPID": 13972,
+      "parentPID": 29968,
+      "createdAt": "2026-10-04T14:34:10.8552420Z",
+      "rollbackAttempted": false,
+      "lastAdjustedAttempt": true
+    }
+  ],
+  "runtimeExperiment": {
+    "target": "locode-www/vendor/claude-lib/packages/core/dist/adapters/anthropicModel.js",
+    "generatedModuleIgnored": true,
+    "candidateSha256": "a696396f57b340a7f769c42d9739c26b8fde977817c049fbb2572f0a4020c0f4",
+    "sourcePath": "locode-www/vendor/claude-lib/packages/core/src/adapters/anthropicModel.ts",
+    "sourceSha256": "047d9f06db6096989ddb5f517acd96840494d0b873e0d109f40c58eef21270f1",
+    "sourceUnchanged": true,
+    "privateOriginalBackupSha256": "9b5fd2bbb0e1feadee3e177bb57ec401e1bd6e68e2d6a6aff0177d9f36bc054d",
+    "transportChange": "Incomplete historicaltool group becomes plainunknown/unobserved/do-not-replay text; completepairs remain exact; persistedrawhistory and business documents are unchanged.",
+    "loadingEvidence": "NewNode--importpreflight imports real canonicaldistURI, executes orphan+complete synthetic pureprojection in thatsamePID, then sameprocess starts originaltsx server. Actualrequest factory path resolves thatdistmodule.",
+    "samePidProjection": {
+      "pid": 13972,
+      "toolUseCount": 1,
+      "toolResultCount": 1,
+      "pairedCount": 1,
+      "unpairedCount": 0,
+      "unknownAnnotationCount": 1
+    },
+    "honestBoundary": "Runtimegenerated-module experiment only. Neither HEADsource nor89-source inventory is a delivered author-channel sourcefix. Browsercontextaccounting still references unmodifiedsrc; serveroutbound transport uses experimental generatedmodule. Ordinaryfuture corebuild would overwrite this ignoredexperiment and must not be mistaken for persistent source delivery."
+  },
+  "isolationAndReadiness": {
+    "healthURI": "http://localhost:3100/health",
+    "healthStatus": 200,
+    "healthBodyStatus": "ok",
+    "nodePID": 13972,
+    "backend8080PIDUnchanged": 34504,
+    "originalURL": "http://localhost:5173/?id=SC6FB2",
+    "originalSIDHostClientMessagesLedgerSettingsExact": true,
+    "srcAnd5173FilesUntouched": true,
+    "noDirectReloadGoto": true,
+    "unsavedContent": "Originaltab/host/session preserved and no source/HMR/reload action; unsavedcontent bytes were not independently frozen or compared, so byte-exact unchanged is not invented.",
+    "configuration": "OriginalWEB_API_ENV_FILE/cwd reused in memory; no secret env/config body output or hash, no DB/apphome default change, no5180.",
+    "reviewCoverage": "ROOT captured localhosthealth/browser equality; this independent review checks metadata hashes and value equality, plus independently observes currentOSPID/ports/source/modulehash, with0HTTP/UI/model. It does not repeat ROOT browser inspection."
+  },
+  "continuation": {
+    "actualRelatedAuthorChannelImprovement": true,
+    "generationBlockerResolved": false,
+    "realAuthorSamplePerformed": false,
+    "eligibleSingleTarget": "T14 only ifROOT releases freshidle/unchangedSID/settings/tools/permission/writer and actualmodulepin; no whole failedbatch redispatch.",
+    "sampleBudget": {
+      "targets": 1,
+      "ordinaryCompletedLimit": 15,
+      "wallTimeMinutes": 10,
+      "closeAtOrdinaryCompleted": 12,
+      "stopAtOrdinaryCompleted": 14,
+      "stopAfterUnchangedSkillOrRead": 3,
+      "firstMaxTokensWithoutAuthorProgress": "stop"
+    },
+    "acceptanceConditions": "ActualShenBi author tools/save/readback/validation/nativeclosing evidence needed; no manualbusinessJSON/SQL, no newmodel/SID. Firstbusinesssubmit still waits genuinepublishedT14 and actualresolvable办理context.",
+    "ifNoProgress": "Preserve samplefailure/unknown and close generation dependencies; do not send samefailure again. Existingartifacts and company recovery may continue independently withintheir owncurrentadmission."
+  },
+  "acceptanceAndCost": {
+    "denominators": {
+      "targets": 15,
+      "requirements": 12,
+      "subchecks": 41,
+      "nativeCases": 20,
+      "APIs": 7,
+      "pages": 4,
+      "fields": 11,
+      "expectedPositiveInstances": 2
+    },
+    "newWholePasses": 0,
+    "newSubcheckPasses": 0,
+    "newBusinessInstances": 0,
+    "newAuthorSaveOrPublication": 0,
+    "newModelTraceFromThisExperiment": 0,
+    "historicalNativeDriftNoInspectCheckpointAndUnknown": "Retained; no protocolpass from this pureprojectionfixture.",
+    "cost": "Do not repackold57 or replacecostIncrement58/59. This experiment has0modelTrace/usage. Only a future realTrace allows nextdelta-only cost collector; missinghistorical/fullRunUsage/savings remainunknown/null."
+  },
+  "evidence": [
+    {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p03-server-transport-experiment-preparation-20261004-01\\root-go.actual-20261004-01.json",
+      "sha256": "073d36bdd67550d57d6b4798cd10fa27167d44963438a9d6b9998ad3f01969ac"
+    },
+    {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p03-server-transport-experiment-preparation-20261004-01\\root-go.actual-20261004-02.json",
+      "sha256": "543017f191f7e100da729f0b292929088b3503ca45cba73c7fc76637f9fe0a02"
+    },
+    {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p03-server-transport-experiment-preparation-20261004-01\\root-go.actual-20261004-03.json",
+      "sha256": "6637a758faf894a11c79aaa4def062b019489890a40d818f6f174a5047fa3ddb"
+    },
+    {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p03-server-transport-experiment-preparation-20261004-01\\native-idle.actual-20261004-01.json",
+      "sha256": "39ffddfd3ce56ed2685931b6b35fb9d8a55b2de678d7af8f1a8e94290609563e"
+    },
+    {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p03-server-transport-experiment-preparation-20261004-01\\native-idle.actual-20261004-03.json",
+      "sha256": "4fd0332f7634c65df0e650dbdfb4d4fc2a797c5d847de1555f56e1f134d21ef4"
+    },
+    {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p03-server-transport-experiment-preparation-20261004-01\\native-idle.actual-20261004-04.json",
+      "sha256": "50d2933a0ff1ad8948e52801b4848203f2fc89f3483685bbf4a249712409c4ea"
+    },
+    {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p03-server-transport-experiment-preparation-20261004-01\\execution-actual-20261004-01\\wrapper-failure.actual.json",
+      "sha256": "bf148e72eaf7b633512b3b4a3323f4180f089b04def6c421fa70da67f95257ab"
+    },
+    {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p03-server-transport-experiment-preparation-20261004-01\\execution-actual-20261004-01\\rollback-load.actual.json",
+      "sha256": "2abc11407c37902d75492be46b98025234c0123023e570294389f0ea3498d577"
+    },
+    {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p03-server-transport-experiment-preparation-20261004-01\\rollback-root-browser-review.actual-20261004-01.json",
+      "sha256": "47c97de623f9384b734a692a49357dfb5d30d3f95bf090c1f624283d86d8c0fc"
+    },
+    {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p03-server-transport-experiment-preparation-20261004-01\\execution-actual-20261004-02\\started.actual.json",
+      "sha256": "fa38a52d1a55784f1eac9947fc2a180d7c388b09ed7bad0c56f84e8896a3e2e2"
+    },
+    {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p03-server-transport-experiment-preparation-20261004-01\\execution-actual-20261004-02\\stop.actual.json",
+      "sha256": "9882cb54f74d41f906cdd1ed4312c0f6d42f2cec6caadf315070b6e18aadb7f6"
+    },
+    {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p03-server-transport-experiment-preparation-20261004-01\\execution-actual-20261004-02\\wrapper-result.actual.json",
+      "sha256": "375dd3c6a97ca8214fc139117868ecfc29b6003f40c27421b9c4da7e5d62179b"
+    },
+    {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p03-server-transport-experiment-preparation-20261004-01\\execution-actual-20261004-02\\candidate-load.actual.json",
+      "sha256": "114e78b3b47926c7de885b8d1a62bfff5220c0bafb4794dd69cdf57d14af7b56"
+    },
+    {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p03-server-transport-experiment-preparation-20261004-01\\execution-actual-20261004-02\\root-health-runtime.actual.json",
+      "sha256": "7335b2f51ec026e5863fd0fb32c13b627f9d5a3144cca769009932a18b87c490"
+    },
+    {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p03-server-transport-experiment-preparation-20261004-01\\execution-actual-20261004-02\\root-browser-isolation.actual.json",
+      "sha256": "b61e59660fe1f16074dd2ebea20dadd1d912faa025cbecba0580c3c549b853ca"
+    },
+    {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p03-server-transport-experiment-preparation-20261004-01\\wrapper-v02-date-kind-only-review.actual.json",
+      "sha256": "f7824b92337fc253416fe9ee02779663835e4188e13656e8c33cd94440114e7d"
+    },
+    {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p03-server-transport-experiment-preparation-20261004-01\\wrapper-v03-nullstring-rollback-owner-review.actual.json",
+      "sha256": "ee6d0ca6df85a919d7ec531c9878547b8cfe0d3b91ce0d23d2b4846ee492339e"
+    },
+    {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p03-server-transport-experiment-preparation-20261004-01\\v02-date-kind-string-regression.actual.json",
+      "sha256": "398c9bbf2664708209858d4108229d6f9181c910e566bbe1cf70df73799f75f1"
+    },
+    {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p03-server-transport-experiment-preparation-20261004-01\\filereplace-nullstring-fixture-20261004-01\\receipt.actual.json",
+      "sha256": "c491ebce6f1568ec4bf7ca5d4741dfc732517e4f6ed0dbf7d07d4f6e99fa25aa"
+    },
+    {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p03-authoring-channel-diagnostic-20261004-02\\authoring-channel-review.actual.json",
+      "sha256": "3aa4e1df175724e5a2967e2a96a0a0068a6dbeb6e1b3b6096f9e0314a0c04170"
+    },
+    {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p03-authoring-channel-diagnostic-20261004-02\\projection-fixture.actual.json",
+      "sha256": "914c02bb50a6f531a7a9604b59dd55d7c950db3786b3f652879c9b75a4d1574f"
+    },
+    {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p03-authoring-channel-diagnostic-20261004-02\\generated-module-experiment-review.actual.json",
+      "sha256": "b9e4dec54d78a3dc360522658c57f514868171d6a4f5cfdfef82c883829be8d8"
+    }
+  ],
+  "independentReview": {
+    "hashAndIdentityChain": "passed",
+    "samePIDModuleProofEqualsHealthModuleProof": "passed",
+    "privateBackupHashes": "both9b5baselinepassed",
+    "currentOSReadOnly": "PID13972/PPID29968/creation matchesresult; sole3100 owner13972,8080owner34504; actualpreflight+tsx; currentsrc047d/modulea696 match",
+    "sideEffectsByReviewer": {
+      "HTTP": 0,
+      "UI": 0,
+      "modelDispatch": 0,
+      "serviceStopStart": 0,
+      "sharedFilesEdited": 0,
+      "old57TraceBatchReads": 0,
+      "secretConfigBodyReadsOrHashes": 0
+    }
+  }
+}

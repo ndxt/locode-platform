@@ -357,3 +357,9 @@ I116；[完整报告](p07-current-unfinished-report.md)及[机器矩阵](p07-cur
 2026-10-04 P08 continuation: published T05/T06 142/143 eight normal negative GET guard/permission children passed; complete scoped before/after business rows0/flow instances0 unchanged. Successor147/148 not executed; error schema and positive owner/context/null gaps remain. No whole API/native case/subcheck promotion; original 6/41 and11 storage fields unchanged. Next existing T03/T04/T07 semantic admission and fresh native preview; then necessary company original-unknown readback, H2 session and centit VPN recovery authorized. I121 now121 total.
 
 P08 新 Trace59 已封：T03 fresh preview 精确，exact confirm 被基础 locode Skill readiness 写前拒绝；T04/T07未执行，三项仍146/145/149 unpublished，新发布0。第三次 unchanged Skill 后未及时Stop、缺inspect/本批checkpoint均保留。cost59仅新Trace delta，旧57/58不重封。后续先处理原会话 readiness/实际相关通道改善，再 fresh preview；首次业务提交门仍关闭。
+
+### P03 transport actual / P08 Trace60 actual registration
+
+P03 同 PID13972 实际加载仅是 ignored dist serializer 实验，TS/5173/原 SID 未改；生成根因 unknown，原 no-op 候选仍未应用。保留 v01 时区拒绝、v02 replace 失败与一次 rollback、v03 成功。原 P03 65e5 报告 continuation 为抽验前时点，scoped-not-current；随后 Trace61 由 P09 另段登记。
+
+P08 batch13 / Trace60 实际 8 完成、1 失败、159294ms，8 次 unchanged Skill 后 ROOT 才 Stop；3 次早停、inspect/checkpoint 门均未满足。零作者/发布进展；14 项验证 metadata drift、0 状态变化，冻结意图/检查/历史保持但 fullItemsExact=false。仅 delta60 82eeb...，旧成本和 unknown 不重封，6/41 与 11 存储层不闭父项，全部原分母与 whole unverified 保持。详见 [P03 实验](p03-server-transport-experiment-review.json) 与 [P08 实际失败](p08-existing-three-adjustment-review.json)。
