@@ -6,7 +6,7 @@
   "environmentId": "local-mysql-check1003-6fb2",
   "createdAt": "2026-10-03T06:38:58.2260027+00:00",
   "timezone": "Asia/Shanghai",
-  "phase": "B04 T08 directed correction saved135; required source/procedure gaps remain; original T09 first authoring next",
+  "phase": "T09 first authoring output-limit failure; original ID/checks unsaved; one bounded strategy adjustment next",
   "frozen": true,
   "localResult": "unverified",
   "freshness": "current",
@@ -2743,11 +2743,24 @@
       "runtimeResult": "unverified",
       "requiredPublication": true,
       "freshness": "unknown",
-      "nativeId": null,
+      "nativeId": "057a729cede9",
       "revision": null,
       "digest": null,
-      "layerResults": [],
-      "evidenceRefs": []
+      "layerResults": [
+        {
+          "id": "T09-first-authoring-native-output-limit",
+          "result": "failed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "t09-native-output-limit-failure-review.json"
+          ],
+          "scope": "Native authoring lifecycle only; business/runtime/content unverified"
+        }
+      ],
+      "evidenceRefs": [
+        "t09-native-output-limit-failure-review.json"
+      ],
+      "identityStatus": "allocated_not_authored_or_saved"
     },
     {
       "id": "T10",
@@ -5337,7 +5350,7 @@
     "T02 same-ID native publication recovered via exact published receipt with zero new DDL; detailed comments/labels/logical enum restored. Original failed receipt, original metadata-loss review and physical probe/counter effects are retained. Full target/R03 remains unverified pending real API/server and downstream adoption evidence.",
     "Source publication is now passed/current for b96a8abc after root third push exited0; the earlier timeout observations remain historical, and this does not promote business or build results."
   ],
-  "updatedAt": "2026-10-04T03:59:49.091Z",
+  "updatedAt": "2026-10-04T04:24:14.162Z",
   "sourceIntegrityObservation": {
     "result": "passed",
     "freshness": "current",
@@ -9041,6 +9054,11 @@
       "phase": "B04 T08 saved/readback stable with source gaps; T09 allocated-only; bounded original T08 correction next",
       "at": "2026-10-04T03:33:59.359Z",
       "reason": "Retained prior B04 budget/source failure and T09 allocated-only history"
+    },
+    {
+      "phase": "B04 T08 directed correction saved135; required source/procedure gaps remain; original T09 first authoring next",
+      "at": "2026-10-04T03:59:49.091Z",
+      "reason": "Retain T08 remaininggap history before independentT09 first authoring"
     }
   ],
   "t10NativeTerminalObservation": {
@@ -9313,5 +9331,13 @@
     "businessAcceptance": "unverified",
     "originalIDPreserved": true,
     "nextStep": "Stop same T08 correction loop under plan11; generate original allocated T09, then independent pages"
+  },
+  "t09OutputLimitObservation": {
+    "reviewRef": "t09-native-output-limit-failure-review.json",
+    "sha256": "72774346a0f4cf1e5327e959118663edb541541e993a0a3bda9bde78bd7f7ed5",
+    "nativeAuthoring": "failed_noWrite",
+    "nativeRunStatus": "failed_max_tokens",
+    "businessAcceptance": "unverified",
+    "next": "One bounded same-ID adjustment to short explanations and legal complete JSON Write/Edit steps within observed output limit; no Retry button/newID/secret/model or profile change. If same failure remains, retain blocker then independent pages under plan11."
   }
 }

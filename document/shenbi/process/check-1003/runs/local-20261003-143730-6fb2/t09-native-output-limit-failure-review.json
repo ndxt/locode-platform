@@ -1,0 +1,173 @@
+{
+  "kind": "T09_first_authoring_native_max_tokens_failure",
+  "runId": "local-20261003-143730-6fb2",
+  "batchId": "B04-T09",
+  "sessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+  "traceId": "trace_68c36a61-3c6d-4691-aa87-3ffbb51746a7",
+  "nativeRunId": "run_b54950fe-3da7-491b-975d-7cd13531fbd2",
+  "recordedAt": "2026-10-04T04:24:14.136Z",
+  "result": "failed_native_authoring_no_saved_artifact",
+  "terminal": {
+    "name": "agent.run.failed",
+    "at": "2026-10-04T04:14:50.123Z",
+    "stopReason": "max_tokens",
+    "source": "core.runtime"
+  },
+  "rootStop": false,
+  "durationMs": 418102,
+  "budgetResult": "passed",
+  "modelRequests": {
+    "started": 10,
+    "completed": 10,
+    "failed": 0,
+    "open": 0
+  },
+  "hostTools": {
+    "attempts": 6,
+    "succeeded": 6,
+    "failed": 0,
+    "open": 0,
+    "actualCalls": [
+      {
+        "at": 1791086873844,
+        "id": "call_824f833f0a8c457aaf8ff0e9",
+        "name": "ToolSearch",
+        "input": {
+          "query": "T09 first write validate static diff stage commit native file read"
+        }
+      },
+      {
+        "at": 1791086967226,
+        "id": "call_11e85c30730f49cb8d48f56a",
+        "name": "ToolSearch",
+        "input": {
+          "query": "file_read read file by id static api validation"
+        }
+      },
+      {
+        "at": 1791086975542,
+        "id": "call_8d3abce4cf8942719f7bd984",
+        "name": "ToolSearch",
+        "input": {
+          "query": "validate_api_static"
+        }
+      },
+      {
+        "at": 1791086984552,
+        "id": "call_878fe24b91c24ef9b5b2ca28",
+        "name": "Skill",
+        "input": {
+          "skill": "locode-api"
+        }
+      },
+      {
+        "at": 1791086993662,
+        "id": "call_75c55ea687454c3b99f52402",
+        "name": "mcp__locode_file__read",
+        "input": {
+          "fileId": "44490d9c741ab45b046911"
+        }
+      },
+      {
+        "at": 1791086998774,
+        "id": "call_d5f6780cdb2a4d4ba0bb4ebd",
+        "name": "TodoWrite",
+        "input": {
+          "inspect": "/workspace/T09_领用审批驳回.api.json"
+        }
+      }
+    ]
+  },
+  "maxTokensCompletions": [
+    {
+      "at": "2026-10-04T04:11:03.581Z",
+      "modelRequestId": "model_8cca56a9-0c95-416a-b8b6-276339df00f9",
+      "outputTokens": 8192
+    },
+    {
+      "at": "2026-10-04T04:12:14.790Z",
+      "modelRequestId": "model_c6c4305c-d25b-4619-be88-382d3d456b99",
+      "outputTokens": 8192
+    },
+    {
+      "at": "2026-10-04T04:13:26.018Z",
+      "modelRequestId": "model_059bf1ca-acf5-4565-8fff-95999b74e402",
+      "outputTokens": 8192
+    },
+    {
+      "at": "2026-10-04T04:14:49.969Z",
+      "modelRequestId": "model_9e784525-c908-4ee8-8ac5-b4d845750dd8",
+      "outputTokens": 8192
+    }
+  ],
+  "uiErrorCountText": 3,
+  "uiErrorCountScope": "UI reports3, metadata records4 unique completions; runtime source diagnosis separately follows, not backfilled here",
+  "artifact": {
+    "targetId": "T09",
+    "nativeIdAllocatedOnly": "057a729cede9",
+    "path": "/workspace/T09_领用审批驳回.api.json",
+    "status": "in_progress",
+    "checks": 23,
+    "checkRevisions": 0,
+    "expectedAbsent": true,
+    "authorWrites": 0,
+    "stageCommitCalls": 0,
+    "nativeSaved": "unverified_not_authored",
+    "backendGETs": 0,
+    "businessRuntime": "unverified"
+  },
+  "other17ExpectedChecksHistoryExact": true,
+  "sourceAdoption": {
+    "actual": "ToolSearch3,Skill locode-api,full nativeT10 read,Todo inspectT09",
+    "requiredUnexecuted": "locode/ontology/requirement/T01/T06/T08 source adoption not observed; no complete authoring/save program or checkpoint"
+  },
+  "wholeAcceptance": "unverified",
+  "denominatorsChanged": false,
+  "cost": {
+    "summaryRef": "cost-summary.json",
+    "privateSummaryRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary46-T09-private-20261004.json",
+    "sha256": "8bfe21d27a53fd91900844936b56d2e055f7fb94b638aec8d7e86cec47a6f721",
+    "collectionExecChunk": "9b3f2d",
+    "exitCode": 0,
+    "interventionCounts": {
+      "unique": 86,
+      "Codex": 78,
+      "human": 8
+    },
+    "ordinaryUsage": {
+      "input_tokens": 733386,
+      "output_tokens": 40532,
+      "cache_read_input_tokens": 745344,
+      "cache_creation_input_tokens": null
+    },
+    "prior45DeepEqual": true,
+    "old45MetadataBodiesRead": 0,
+    "fullRunUsage": null
+  },
+  "evidence": {
+    "persistentNative": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t09-persistent-native-terminal-20261004-01.json",
+      "sha256": "9d5036736340dbcf5f2626035b1e683a2247e7e8a462137e7a56718f8747e26c"
+    },
+    "metadata": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t09-raw-trace-terminal-observed-20261004-01.jsonl",
+      "sha256": "e540a4d9ccec319a522ae4a2b1fd517635a970d33f4e81f2977d1fe0cfd96311",
+      "rows": 288,
+      "bytes": 373448
+    },
+    "closure": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t09-root-native-failure-idle-closure-20261004-01.json",
+      "sha256": "539584f66a1193873708ecbe2693ebdfa5f8f9230301ed700382507fb3643736"
+    },
+    "costIndependent": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T09-cost46-independent-actual-review-20261004-01.json",
+      "sha256": "66ee3ccaff389c58232284b98cdb9a788921776ce54d7ae65c564b1cb2f32fcf",
+      "rootReadExecChunk": "487bdd"
+    },
+    "screenshot": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t09-native-max-tokens-failure-20261004-01.png",
+      "sha256": "833aa7a2bda8f09d4cd5ec2ac8b657803a54ba8f760dd20eb43d67aa17636629"
+    }
+  },
+  "next": "One bounded same-ID adjustment to short explanations and legal complete JSON Write/Edit steps within observed output limit; no Retry button/newID/secret/model or profile change. If same failure remains, retain blocker then independent pages under plan11."
+}

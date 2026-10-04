@@ -1,3 +1,9 @@
+# 当前接续：T09 首次作者截断失败
+
+原SID/run/app身份不变。T09 `057a729cede9` 仍allocated-only、23checks、无expected/Write/保存，其他17冻结expected/check/history exact。本段真实trace68c36a61/runb54950fe于2026-10-04T04:14:50.123Z以max_tokens失败：10普通完成、6host成功、current全闭合，ROOT未Stop。4次原生max_tokens各8192输出，UI文案3不可覆盖元数据；6tool只有3次发现、apiSkill、T10全文读取和T09inspect。预算10/30、418102ms/20min通过，不能把失败运行改成checkpoint。0T09后端GET，因为未存在本段作者草稿，prepared8GET不执行。
+
+详见 [t09-native-output-limit-failure-review.json](t09-native-output-limit-failure-review.json)；cost46 exact8bfe，旧45逐值前缀保留、86=78Codex8human，缓存写/compaction/fullRunUsage未知。下一段对原T09只做一次有界生成策略调整：短说明、由真正ShenBi自主分段合法完整JSON Write/Edit，保全部业务合同/23checks/事前intent/最终验证保存收口，不换ID、不点击Retry、不改变冻结模型或限制范围。若仍同类失败，保存blocker后转独立T11/T12/T13页面。T08剩余gap/T10未pub/T14未allocated/C03C04锁均保留。每段commit+一次普通push，push失败继续。
+
 # 当前接续：T08-R2 收口，继续原 T09
 
 2026-10-04，原SID不变。T08 b806da53de4d 已真正8 Edit、新stage `locode-stage-muta0wko-1201a430ee9688` FIRSTcommit一次、135/workspace135/project147/gen0、未发布；完整作者意图与保存回读一致，17节点/16边执行字段匹配，17处logLevel存在差异保留。真实checkpoint03:44:35.081Z，25模型/25宿主全闭合，ROOT未Stop，预算通过。实际36 checks/4history；模型误称37、reason320违反<200保留。

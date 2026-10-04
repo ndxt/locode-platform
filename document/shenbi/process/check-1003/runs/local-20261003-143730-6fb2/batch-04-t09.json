@@ -1,0 +1,77 @@
+{
+  "kind": "genuine_native_bounded_original_allocated_API_first_authoring",
+  "batchId": "B04-T09",
+  "runId": "local-20261003-143730-6fb2",
+  "sessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+  "interventionId": "I86",
+  "registeredAt": "2026-10-04T04:07:38.401Z",
+  "status": "failed_max_tokens_no_author_write",
+  "targetIds": [
+    "T09"
+  ],
+  "nativeAllocatedId": "057a729cede9",
+  "promptRef": "batch-04-t09.prompt.md",
+  "promptSHA256": "c03d471b5d68ec6f473b625571fed47d63d7458e0c22d869fc342ccd3fccebc9",
+  "sourceHead": "c5aab3a297c4dd07bdf81aa64dfe09882fe48983",
+  "testedRuntimeSourceHead": "08b3dffef067a5e0f6640bd5e1085a097232a90e",
+  "sourceDigest": "0378a68d025232630144c8c0dae1fdd8ac881c3aaf05725d7ccdb6fd414066ea",
+  "budget": {
+    "maxCompletedOrdinary": 30,
+    "maxWallMinutes": 20,
+    "earlyCompleted": 20,
+    "stopExpansionCompleted": 25,
+    "earlyWallMinutes": 15
+  },
+  "preDispatchProofs": {
+    "source": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t09-current-source-version.actual-20261004-02.json",
+      "sha256": "321fe37d1603f752d02138201397764597c37e3e69ff1aa98edd62d59a2e6fc9"
+    },
+    "freshNative": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t09-predispatch-fresh-native-idle-ledger-20261004-02.json",
+      "sha256": "3726647a1f75dae9f14976dd47d04bdbc9fad74b1796f06759d63d3afceb1107"
+    },
+    "previousT08": {
+      "path": "D:/projects/centit/locode-platform/document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/t08-r2-native-checkpoint-and-remaining-gaps-review.json",
+      "sha256": "b57f566c1d9a480f61f3ae7300f74ca4914ff1da91cd1637916d4217de806682"
+    }
+  },
+  "nativeTraceId": "trace_68c36a61-3c6d-4691-aa87-3ffbb51746a7",
+  "nativeRunId": "run_b54950fe-3da7-491b-975d-7cd13531fbd2",
+  "actualStartedAt": "2026-10-04T04:07:52.021Z",
+  "endedAt": "2026-10-04T04:14:50.123Z",
+  "writeScope": "Only genuine same allocated057a729cede9 T09 first authoring and native checks/save/readback/checkpoint. Other17 frozen, no allocator/pub/fake/SQL/runtime/instances/decision/permissions/source writes.",
+  "businessAcceptance": "unverified",
+  "wholeAcceptance": "unverified",
+  "denominatorsChanged": false,
+  "dispatchScreenshot": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t09-native-dispatch-20261004-01.png",
+    "sha256": "b486b3c11d0cd8edfa8f746dc64556a4d7146097a848e5b4ba5f2fc7cdec61db"
+  },
+  "nativeTerminal": {
+    "name": "agent.run.failed",
+    "at": "2026-10-04T04:14:50.123Z",
+    "stopReason": "max_tokens",
+    "source": "core.runtime"
+  },
+  "nativeModelRequests": {
+    "started": 10,
+    "completed": 10,
+    "failed": 0,
+    "open": 0
+  },
+  "nativeHostTools": {
+    "attempts": 6,
+    "succeeded": 6,
+    "failed": 0,
+    "open": 0
+  },
+  "requestBudgetResult": "passed",
+  "nativeSaved": "unverified_not_authored",
+  "authorWrites": 0,
+  "checkpointObserved": false,
+  "rootStop": false,
+  "reviewRef": "t09-native-output-limit-failure-review.json",
+  "reviewSHA256": "72774346a0f4cf1e5327e959118663edb541541e993a0a3bda9bde78bd7f7ed5",
+  "nextStep": "One bounded same-ID adjustment to short explanations and legal complete JSON Write/Edit steps within observed output limit; no Retry button/newID/secret/model or profile change. If same failure remains, retain blocker then independent pages under plan11."
+}
