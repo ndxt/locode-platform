@@ -2530,6 +2530,19 @@
             "c01-first-three-native-readonly-contract-review.json"
           ],
           "scope": "canonical/static only; full API/target still unverified"
+        },
+        {
+          "id": "B-P-native-publication",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "bp-t05-t06-native-publication-review.json"
+          ],
+          "revision": "78",
+          "status": "published",
+          "draftDigest": "c61cce6065fc723fd9b534015ca9fb28482ea0a9f755b819ef89d1d5c5d84c8e",
+          "publishedDigest": "c61cce6065fc723fd9b534015ca9fb28482ea0a9f755b819ef89d1d5c5d84c8e",
+          "scope": "native publicationonly;wholeAPI/businessruntime remainsunverified"
         }
       ],
       "evidenceRefs": [
@@ -2539,7 +2552,8 @@
         "batch-03-t04-t05-r2.json",
         "b03-t04-r3-independent-native-review.json",
         "native-stage-and-ledger-readonly-registration.json",
-        "c01-first-three-native-readonly-contract-review.json"
+        "c01-first-three-native-readonly-contract-review.json",
+        "bp-t05-t06-native-publication-review.json"
       ],
       "repair": {
         "status": "R2-metadata-and-native-content-gates-passed-runtime-pending",
@@ -2644,13 +2658,27 @@
             "c01-second-three-native-readonly-contract-review.json"
           ],
           "scope": "canonical/static only;fullAPI/targetunverified"
+        },
+        {
+          "id": "B-P-native-publication",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "bp-t05-t06-native-publication-review.json"
+          ],
+          "revision": "124",
+          "status": "published",
+          "draftDigest": "db7df0303dd2fb65e01f461e78c3d707cc9a3c0d7bb7057bdbe0b66605299c68",
+          "publishedDigest": "db7df0303dd2fb65e01f461e78c3d707cc9a3c0d7bb7057bdbe0b66605299c68",
+          "scope": "native publicationonly;wholeAPI/businessruntime remainsunverified"
         }
       ],
       "evidenceRefs": [
         "t06-native-checkpoint-draft-and-intent-review.json",
         "t06-r2-native-checkpoint-draft-and-intent-review.json",
         "t07-t06meta-native-checkpoint-autosave-and-intent-review.json",
-        "c01-second-three-native-readonly-contract-review.json"
+        "c01-second-three-native-readonly-contract-review.json",
+        "bp-t05-t06-native-publication-review.json"
       ],
       "nativeSavedIntentGateResult": "unverified",
       "observationHistory": [
@@ -3399,10 +3427,24 @@
           "findingCount": 0,
           "severityDeclared": false,
           "scope": "diagnostic only, full contract/runtime unverified"
+        },
+        {
+          "id": "B-P-native-publication",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "bp-t05-t06-native-publication-review.json"
+          ],
+          "revision": "78",
+          "status": "published",
+          "draftDigest": "c61cce6065fc723fd9b534015ca9fb28482ea0a9f755b819ef89d1d5c5d84c8e",
+          "publishedDigest": "c61cce6065fc723fd9b534015ca9fb28482ea0a9f755b819ef89d1d5c5d84c8e",
+          "scope": "native publicationonly;wholeAPI/businessruntime remainsunverified"
         }
       ],
       "evidenceRefs": [
-        "c01-first-three-native-readonly-contract-review.json"
+        "c01-first-three-native-readonly-contract-review.json",
+        "bp-t05-t06-native-publication-review.json"
       ]
     },
     {
@@ -3442,10 +3484,24 @@
           "findingCount": 0,
           "severityDeclared": false,
           "scope": "diagnostic only/fullcontract runtimeunverified"
+        },
+        {
+          "id": "B-P-native-publication",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "bp-t05-t06-native-publication-review.json"
+          ],
+          "revision": "124",
+          "status": "published",
+          "draftDigest": "db7df0303dd2fb65e01f461e78c3d707cc9a3c0d7bb7057bdbe0b66605299c68",
+          "publishedDigest": "db7df0303dd2fb65e01f461e78c3d707cc9a3c0d7bb7057bdbe0b66605299c68",
+          "scope": "native publicationonly;wholeAPI/businessruntime remainsunverified"
         }
       ],
       "evidenceRefs": [
-        "c01-second-three-native-readonly-contract-review.json"
+        "c01-second-three-native-readonly-contract-review.json",
+        "bp-t05-t06-native-publication-review.json"
       ]
     },
     {
@@ -6461,7 +6517,11 @@
       "path": "acceptance-progress-checkpoint-20261004.json",
       "sha256": "fd10759f3f9b6aafa78a3d0dfff0f50cbc12e02f3b7b336b3f8f75cd90a09351"
     },
-    "nextIndependentBatch": "B-P-T05-T06"
+    "nextIndependentBatch": "C01-PUBLISHED-T05-T06-RO1",
+    "latestProgressReport": {
+      "path": "bp-t05-t06-publication-progress.md",
+      "sha256": "0dc150b139114c97762f641d4f8c996958f5ab52bca8cd8c2d22f11aef3dd49d"
+    }
   },
   "notes": [
     "R5 completed at a native batch_checkpoint; its auxiliary source completeness and native binding gate passed/current.",

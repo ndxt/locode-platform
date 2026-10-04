@@ -1,0 +1,352 @@
+{
+  "kind": "two_API_native_publication_actual_review",
+  "runId": "local-20261003-143730-6fb2",
+  "batchId": "B-P-T05-T06",
+  "interventionId": "I99",
+  "observedAt": "2026-10-04T08:37:10.542Z",
+  "result": "passed-native-publication-only",
+  "wholeAcceptance": "unverified",
+  "targetIds": [
+    "T05",
+    "T06"
+  ],
+  "native": {
+    "traceId": "trace_52815679-0ed0-4026-89da-6a484560c2e6",
+    "runId": "run_784dd122-064e-4d7e-b5c7-55ee8e05b3da",
+    "sessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+    "startedAt": "2026-10-04T08:36:04.777Z",
+    "endedAt": "2026-10-04T08:37:10.542Z",
+    "stopReason": "batch_checkpoint",
+    "durationMs": 65765,
+    "ordinaryStarted": 6,
+    "ordinaryCompleted": 6,
+    "ordinaryFailed": 0,
+    "hostCalls": 6,
+    "hostSucceeded": 6,
+    "compactionCompleted": 0,
+    "ROOTStop": false
+  },
+  "publicationResults": [
+    {
+      "targetId": "T05",
+      "fileId": "1a8ad73070a8256a1e2db285ac8c7737",
+      "fileType": "api",
+      "preview": {
+        "toolUseId": "call_f3da7385cf4042c0949a44e7",
+        "input": {
+          "fileId": "1a8ad73070a8256a1e2db285ac8c7737",
+          "fileType": "api"
+        },
+        "output": {
+          "ok": true,
+          "fileId": "1a8ad73070a8256a1e2db285ac8c7737",
+          "fileType": "api",
+          "writeAttempted": false,
+          "requiresConfirmation": true,
+          "readback": "observed",
+          "status": {
+            "status": "unpublished",
+            "hasPublishedVersion": false,
+            "draftDigest": "c61cce6065fc723fd9b534015ca9fb28482ea0a9f755b819ef89d1d5c5d84c8e",
+            "publishedDigest": null,
+            "contentRevision": "78"
+          },
+          "runtimeAcceptance": "unverified",
+          "validation": {
+            "ok": true,
+            "issues": [],
+            "contractAudit": [
+              {
+                "artifactIndex": 0,
+                "fileType": "api",
+                "fileId": "1a8ad73070a8256a1e2db285ac8c7737",
+                "findings": [],
+                "runtimeVerification": [
+                  "Compare requiredness, enum/code sources, bounds and conditional rules with actual validation nodes, database metadata and bound pages. Unknown rules must remain explicitly unresolved.",
+                  "Read back the complete saved metadata. Published runtime verification is separate from draft validation; never execute business writes just to infer a response schema."
+                ]
+              }
+            ]
+          },
+          "nextAction": {
+            "kind": "confirm_publish",
+            "input": {
+              "fileId": "1a8ad73070a8256a1e2db285ac8c7737",
+              "fileType": "api",
+              "confirmPublish": true,
+              "expectedDraftDigest": "c61cce6065fc723fd9b534015ca9fb28482ea0a9f755b819ef89d1d5c5d84c8e"
+            }
+          }
+        }
+      },
+      "confirmation": {
+        "toolUseId": "call_ab97c6e6c70d49b4ba16a72a",
+        "input": {
+          "confirmPublish": true,
+          "expectedDraftDigest": "c61cce6065fc723fd9b534015ca9fb28482ea0a9f755b819ef89d1d5c5d84c8e",
+          "fileId": "1a8ad73070a8256a1e2db285ac8c7737",
+          "fileType": "api"
+        },
+        "output": {
+          "ok": true,
+          "fileId": "1a8ad73070a8256a1e2db285ac8c7737",
+          "fileType": "api",
+          "writeAttempted": true,
+          "requiresConfirmation": false,
+          "readback": "observed",
+          "status": {
+            "status": "published",
+            "hasPublishedVersion": true,
+            "draftDigest": "c61cce6065fc723fd9b534015ca9fb28482ea0a9f755b819ef89d1d5c5d84c8e",
+            "publishedDigest": "c61cce6065fc723fd9b534015ca9fb28482ea0a9f755b819ef89d1d5c5d84c8e",
+            "contentRevision": "78"
+          },
+          "runtimeAcceptance": "unverified",
+          "validation": {
+            "ok": true,
+            "issues": [],
+            "contractAudit": [
+              {
+                "artifactIndex": 0,
+                "fileType": "api",
+                "fileId": "1a8ad73070a8256a1e2db285ac8c7737",
+                "findings": [],
+                "runtimeVerification": [
+                  "Compare requiredness, enum/code sources, bounds and conditional rules with actual validation nodes, database metadata and bound pages. Unknown rules must remain explicitly unresolved.",
+                  "Read back the complete saved metadata. Published runtime verification is separate from draft validation; never execute business writes just to infer a response schema."
+                ]
+              }
+            ]
+          },
+          "acknowledgment": "observed",
+          "nextAction": {
+            "kind": "none"
+          }
+        }
+      },
+      "exactNextActionInput": true,
+      "confirmationExecutions": 1,
+      "result": "passed",
+      "runtimeAcceptance": "unverified"
+    },
+    {
+      "targetId": "T06",
+      "fileId": "94b84e417d5f",
+      "fileType": "api",
+      "preview": {
+        "toolUseId": "call_c8955ec6e032426590e037af",
+        "input": {
+          "fileId": "94b84e417d5f",
+          "fileType": "api"
+        },
+        "output": {
+          "ok": true,
+          "fileId": "94b84e417d5f",
+          "fileType": "api",
+          "writeAttempted": false,
+          "requiresConfirmation": true,
+          "readback": "observed",
+          "status": {
+            "status": "unpublished",
+            "hasPublishedVersion": false,
+            "draftDigest": "db7df0303dd2fb65e01f461e78c3d707cc9a3c0d7bb7057bdbe0b66605299c68",
+            "publishedDigest": null,
+            "contentRevision": "124"
+          },
+          "runtimeAcceptance": "unverified",
+          "validation": {
+            "ok": true,
+            "issues": [],
+            "contractAudit": [
+              {
+                "artifactIndex": 0,
+                "fileType": "api",
+                "fileId": "94b84e417d5f",
+                "findings": [],
+                "runtimeVerification": [
+                  "Compare requiredness, enum/code sources, bounds and conditional rules with actual validation nodes, database metadata and bound pages. Unknown rules must remain explicitly unresolved.",
+                  "Read back the complete saved metadata. Published runtime verification is separate from draft validation; never execute business writes just to infer a response schema."
+                ]
+              }
+            ]
+          },
+          "nextAction": {
+            "kind": "confirm_publish",
+            "input": {
+              "fileId": "94b84e417d5f",
+              "fileType": "api",
+              "confirmPublish": true,
+              "expectedDraftDigest": "db7df0303dd2fb65e01f461e78c3d707cc9a3c0d7bb7057bdbe0b66605299c68"
+            }
+          }
+        }
+      },
+      "confirmation": {
+        "toolUseId": "call_45a611d08211435b994193b8",
+        "input": {
+          "confirmPublish": true,
+          "expectedDraftDigest": "db7df0303dd2fb65e01f461e78c3d707cc9a3c0d7bb7057bdbe0b66605299c68",
+          "fileId": "94b84e417d5f",
+          "fileType": "api"
+        },
+        "output": {
+          "ok": true,
+          "fileId": "94b84e417d5f",
+          "fileType": "api",
+          "writeAttempted": true,
+          "requiresConfirmation": false,
+          "readback": "observed",
+          "status": {
+            "status": "published",
+            "hasPublishedVersion": true,
+            "draftDigest": "db7df0303dd2fb65e01f461e78c3d707cc9a3c0d7bb7057bdbe0b66605299c68",
+            "publishedDigest": "db7df0303dd2fb65e01f461e78c3d707cc9a3c0d7bb7057bdbe0b66605299c68",
+            "contentRevision": "124"
+          },
+          "runtimeAcceptance": "unverified",
+          "validation": {
+            "ok": true,
+            "issues": [],
+            "contractAudit": [
+              {
+                "artifactIndex": 0,
+                "fileType": "api",
+                "fileId": "94b84e417d5f",
+                "findings": [],
+                "runtimeVerification": [
+                  "Compare requiredness, enum/code sources, bounds and conditional rules with actual validation nodes, database metadata and bound pages. Unknown rules must remain explicitly unresolved.",
+                  "Read back the complete saved metadata. Published runtime verification is separate from draft validation; never execute business writes just to infer a response schema."
+                ]
+              }
+            ]
+          },
+          "acknowledgment": "observed",
+          "nextAction": {
+            "kind": "none"
+          }
+        }
+      },
+      "exactNextActionInput": true,
+      "confirmationExecutions": 1,
+      "result": "passed",
+      "runtimeAcceptance": "unverified"
+    }
+  ],
+  "ledger": {
+    "originalItems": 18,
+    "frozenIntentsChecksExpectedHistoriesExact": true,
+    "wholeItemsExact": false,
+    "automaticVerificationMetadataChangedItems": 14,
+    "changedFields": [
+      "lastSuccessfulVerification",
+      "verification",
+      "verificationRetry"
+    ],
+    "nativeInspectObserved": false,
+    "ROOTReadonlyFullLedgerObserved": true,
+    "noFalseInspectClaim": true,
+    "checkpointSettled": false
+  },
+  "operationBoundary": {
+    "nativePublicationWrites": 2,
+    "preview": 2,
+    "authorWriteEditMove": 0,
+    "allocator": 0,
+    "stageCommit": 0,
+    "businessRuntime": 0,
+    "fake": 0,
+    "SQL": 0,
+    "flowInstances": 0,
+    "workflowActions": 0,
+    "grants": 0,
+    "sourceChanges": 0
+  },
+  "source": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/bp-t05-t06-current-source-version.actual-20261004-01.json",
+    "sha256": "3f264786fefa6adf2ff2a03c3a49fe2d936aab867b71063e616f7435e243a72a"
+  },
+  "freshIdle": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/bp-t05-t06-predispatch-fresh-native-idle-ledger-20261004-01.json",
+    "sha256": "39a22cf3ca8d6dda618c4e5ec7e7946432069523848482ae7fbf8695b45de6f8"
+  },
+  "privateNative": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/bp-t05-t06-persistent-native-terminal-20261004-01.json",
+    "sha256": "012ee5ba4db4c0478b25c91beb4f91324916a3c9a06f0aa67241555fc3bbf585"
+  },
+  "privateRawMetadata": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/bp-t05-t06-raw-trace-terminal-observed-20261004-01.jsonl",
+    "sha256": "1ad6dfa82d1fcfb02b4c93e27a6e70ccc72b51d6709acfe2e2517d6db072bbfa"
+  },
+  "privateClosure": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/bp-t05-t06-root-native-terminal-idle-closure-20261004-01.json",
+    "sha256": "15cd301eb2b6386a00d532ae185dae546d6dbfafcec4969f687aec0d0738afc2"
+  },
+  "screenshot": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/bp-t05-t06-native-published-checkpoint-20261004-01.png",
+    "sha256": "c2354e062124c5775b765d9cb5261a099ecefe9889c93693a13b8bdaec9521b4",
+    "scope": "native batch checkpoint visible;left unpublished badges cached,not publication authority"
+  },
+  "cost55": {
+    "privateSummary": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary55-BP-T05-T06-private-20261004.json",
+      "sha256": "7ea1c02d8cf0d5ecdab1b2351d73e2c9eb2d432760b094913d6be4428d89abe1"
+    },
+    "proof": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/BP-T05-T06-private-cost55-proof-20261004.json",
+      "sha256": "7d21bb31a17302172b44754dd93b614490b6b70177dd9703bb57be103ce197c0"
+    },
+    "prior54OriginalBytesRetained": true,
+    "fullRunUsage": null,
+    "cacheWrite": null,
+    "backendRoundTrips": null
+  },
+  "previousGit": {
+    "commit": "46e32967c09b9aca997353edd6b14d70be98de4a",
+    "push": "failed_SSH22_timeout",
+    "proof": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/generic-flow-projection-git-push-proof-1791102843383.json",
+      "sha256": "444ed6c5ecae45af745fc0f5f014abdcddc2a0e06ec43e612f680c7c41a69131"
+    }
+  },
+  "next": "C01 fresh published ApiDoc/OAS/roleMCP readonly;fake and business runtime need distinct true execution. C03 waits realT14/T10binding/publication;wholeunverified",
+  "frozenDenominators": {
+    "originalMainTargets": 15,
+    "currentMainTargets": 15,
+    "requirements": 12,
+    "requirementSubchecks": 41,
+    "originalApis": 7,
+    "currentApis": 7,
+    "pages": 4,
+    "nativeCases": 20,
+    "fields": 11,
+    "plannedNormalRecords": 3,
+    "plannedForeignRecords": 1,
+    "plannedWorkflowInstances": 2,
+    "actualBusinessRows": null,
+    "actualWorkflowInstances": null,
+    "scopeEventsRef": "scope-events.jsonl"
+  },
+  "independentReviews": {
+    "native": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/bp-t05-t06-native-publication-independent-review-20261004-01.json",
+      "sha256": "b8d9501ccc9a5abe3701c10bbcdff2038d7bbe7a2a05350791a7b3645ca573d1",
+      "rootFullRead": true,
+      "scope": "Full new18frozen fields independently compared against actualpredispatch78d950;4publishcall chain/terminal only"
+    },
+    "cost": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/BP-T05-T06-cost55-native-publication-independent-audit-20261004-01.json",
+      "sha256": "0a94c4e7d5c159294c3839906a8927c181d50c81145f014124f86aa1d44e2759",
+      "rootFullRead": true,
+      "scope": "Cost55exactpreserve54/newusage+publishedreceipts;ledgeroldbaselineonlyROOTassertion inthiscostreview,fullledgerindependentnative reportabove"
+    }
+  },
+  "wholePromptCompliance": {
+    "result": "failed-bounded-procedure-only",
+    "nativeInspectRequestedButNotExecuted": true,
+    "checkpointReasonMaxExclusive": 200,
+    "actualReasonLength": 202,
+    "reasonLengthResult": "failed",
+    "nativePublicationStillPassed": true,
+    "noReplayToCosmeticallyChangeCheckpoint": true
+  }
+}
