@@ -3,7 +3,7 @@
   "kind": "local_acceptance_cost_summary",
   "runId": "local-20261003-143730-6fb2",
   "caseId": "LOCAL-CHECK1003-6fb2",
-  "collectedAt": "2026-10-04T04:42:30.258Z",
+  "collectedAt": "2026-10-04T05:05:24.463Z",
   "sessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
   "traceIds": [
     "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
@@ -52,10 +52,11 @@
     "trace_ec0db970-4795-4416-9db7-6d416683c247",
     "trace_36a6aca4-801a-42f7-a096-748f63a4c96d",
     "trace_68c36a61-3c6d-4691-aa87-3ffbb51746a7",
-    "trace_0254c3f6-2ba8-4d89-b851-abd9e27567b6"
+    "trace_0254c3f6-2ba8-4d89-b851-abd9e27567b6",
+    "trace_5b32209a-72bb-4b8f-8bb2-d6a576d63520"
   ],
   "persistentEvidenceRoot": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2",
-  "manifestSha256": "1cc14037d45da5f67ad7b693155489a498317e1ec070e01cb3587a12a2255080",
+  "manifestSha256": "1abe77d3c5f17075349120e966089986291614343af217bb15cbe3cb541721c7",
   "sources": [
     {
       "metadataRef": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\metadata\\2026-10-03\\trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900.jsonl",
@@ -579,20 +580,32 @@
       "nativeSourceSha256": "9bd5de44f72c0b5045bbf84f01382f2b02927bd253dc8ec44862547e73b5a10c",
       "bytes": 76559,
       "copyMode": "Exact metadata-only persistent copy; native stable SHA/mtime checked before and after; old46 metadata bodies not read."
+    },
+    {
+      "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T11-native-metadata-20261004.jsonl",
+      "sha256": "9e786169e684265d9a15b29b50e26abe71c0d4bb98ea4754ae2d7336e1d7a74f",
+      "rows": 1077,
+      "includedRows": 1077,
+      "excludedAfterCutoff": 0,
+      "partialTrailingRecord": false,
+      "nativeSourceRef": "D:/projects/centit/locode-platform/locode-www/.agent-runtime/traces/2026-10-04/trace_5b32209a-72bb-4b8f-8bb2-d6a576d63520.jsonl",
+      "nativeSourceSha256": "9e786169e684265d9a15b29b50e26abe71c0d4bb98ea4754ae2d7336e1d7a74f",
+      "bytes": 1374187,
+      "copyMode": "Exact metadata-only persistent copy; native stable SHA/mtime checked before and after; old47 metadata bodies not read."
     }
   ],
   "missingTraceIds": [],
   "issues": [],
-  "startedModelRequests": 745,
-  "completedModelRequests": 718,
-  "failedModelRequests": 25,
+  "startedModelRequests": 778,
+  "completedModelRequests": 750,
+  "failedModelRequests": 26,
   "unterminatedModelRequests": 2,
   "modelRequestStartEventName": "model.turn.started",
   "modelRequestIdentity": "traceId + modelRequestId",
   "modelRequests": {
-    "started": 745,
-    "completed": 718,
-    "failed": 25,
+    "started": 778,
+    "completed": 750,
+    "failed": 26,
     "open": 2,
     "conflictingTerminal": 0,
     "terminalWithoutStarted": 0,
@@ -608,47 +621,47 @@
   "usageFieldCoverage": [
     {
       "field": "input_tokens",
-      "observedSubtotal": 27089660,
-      "coveredCompletedEvents": 718,
+      "observedSubtotal": 28154206,
+      "coveredCompletedEvents": 750,
       "missingCompletedEvents": 0,
       "providerFieldUnavailable": null,
-      "completeTotal": 27089660
+      "completeTotal": 28154206
     },
     {
       "field": "output_tokens",
-      "observedSubtotal": 401296,
-      "coveredCompletedEvents": 718,
+      "observedSubtotal": 418465,
+      "coveredCompletedEvents": 750,
       "missingCompletedEvents": 0,
       "providerFieldUnavailable": null,
-      "completeTotal": 401296
+      "completeTotal": 418465
     },
     {
       "field": "cache_read_input_tokens",
-      "observedSubtotal": 68154688,
-      "coveredCompletedEvents": 718,
+      "observedSubtotal": 71326784,
+      "coveredCompletedEvents": 750,
       "missingCompletedEvents": 0,
       "providerFieldUnavailable": null,
-      "completeTotal": 68154688
+      "completeTotal": 71326784
     },
     {
       "field": "cache_creation_input_tokens",
       "observedSubtotal": 0,
       "coveredCompletedEvents": 0,
-      "missingCompletedEvents": 718,
+      "missingCompletedEvents": 750,
       "providerFieldUnavailable": null,
       "completeTotal": null
     }
   ],
   "observedCompletedUsage": {
-    "input_tokens": 27089660,
-    "output_tokens": 401296,
-    "cache_read_input_tokens": 68154688,
+    "input_tokens": 28154206,
+    "output_tokens": 418465,
+    "cache_read_input_tokens": 71326784,
     "cache_creation_input_tokens": 0
   },
   "completeCompletedUsage": {
-    "input_tokens": 27089660,
-    "output_tokens": 401296,
-    "cache_read_input_tokens": 68154688,
+    "input_tokens": 28154206,
+    "output_tokens": 418465,
+    "cache_read_input_tokens": 71326784,
     "cache_creation_input_tokens": null
   },
   "failedAndOpenUsage": null,
@@ -1256,40 +1269,53 @@
         "outputTokens": 8192,
         "inputCacheTokens": 0
       }
+    },
+    {
+      "traceId": "trace_5b32209a-72bb-4b8f-8bb2-d6a576d63520",
+      "eventName": "agent.run.failed",
+      "observedAt": "2026-10-04T05:01:24.997Z",
+      "usage": {
+        "input_tokens": 1064546,
+        "output_tokens": 17169,
+        "cache_read_input_tokens": 3172096,
+        "inputTokens": 1064546,
+        "outputTokens": 17169,
+        "inputCacheTokens": 3172096
+      }
     }
   ],
   "requestedToolCalls": null,
   "tools": {
-    "executionAttempts": 701,
-    "terminalExecutedTrue": 700,
+    "executionAttempts": 740,
+    "terminalExecutedTrue": 739,
     "terminalExecutedFalse": 0,
     "rejectedOrDeferred": 0,
     "deferred": 0,
     "unavailable": 0,
-    "succeeded": 667,
+    "succeeded": 706,
     "failed": 33,
     "open": 1,
     "terminalExecutionUnknown": 0,
     "terminalWithoutAttempt": 0,
     "repeatedStateEvents": 0,
     "requestCountsFrom": "agent.turn.completed.data.toolCallCount",
-    "observedRequestedToolCalls": 679,
-    "coveredRequestTurns": 658,
-    "missingRequestTurns": 88,
+    "observedRequestedToolCalls": 718,
+    "coveredRequestTurns": 690,
+    "missingRequestTurns": 89,
     "requestTurnsWithoutStarted": 0,
     "requestEventsWithoutTurnId": 0,
     "executionEventsWithoutToolUseId": 0,
     "permissionDenied": 0,
     "backendRoundTrips": null
   },
-  "modelProxyRequests": 790,
-  "compactionCompletions": 47,
+  "modelProxyRequests": 825,
+  "compactionCompletions": 49,
   "targetedParameterRecoveryRequestedEvents": 28,
   "reworkCount": null,
   "duplicateMetadataEvents": 0,
-  "retainedMetadataEvents": 7959,
+  "retainedMetadataEvents": 8325,
   "observedFrom": "2026-10-03T07:18:08.343Z",
-  "observedThrough": "2026-10-04T04:38:08.236Z",
+  "observedThrough": "2026-10-04T05:01:25.113Z",
   "requestCountsAreObservedMetadata": true,
   "wallTimeMs": null,
   "boundaries": [
@@ -1313,7 +1339,7 @@
     "reason": "Root stopped the recovery after the seven-minute observer interval was reached",
     "hardRuntimeBudgetExhausted": null
   },
-  "manifestSha256Scope": "Fresh registration/intervention snapshot frozen through I87; private cost47 only.",
+  "manifestSha256Scope": "Fresh registration/intervention snapshot frozen through I88; private cost48 only.",
   "perTrace": [
     {
       "traceId": "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
@@ -22320,21 +22346,730 @@
         "historicalR8Cause": "unknown",
         "historicalTraceBackfill": false
       }
+    },
+    {
+      "traceId": "trace_5b32209a-72bb-4b8f-8bb2-d6a576d63520",
+      "nativeRunId": "run_7811f6b2-c571-4f76-9198-a6ce4663a451",
+      "metadataCompleteRecords": 1077,
+      "partialTrailingRecord": false,
+      "sourceMetadataFirstAt": "2026-10-04T04:47:37.915Z",
+      "sourceMetadataLastAt": "2026-10-04T05:01:25.113Z",
+      "snapshotKind": "final_native_terminal_metadata",
+      "nativeStatus": "aborted",
+      "agentTerminalObserved": true,
+      "agentTerminalEventName": "agent.run.failed",
+      "agentTerminalAt": "2026-10-04T05:01:24.997Z",
+      "nativeTerminalSource": "core.runtime",
+      "nativeTerminalSourceSequence": 1572,
+      "nativeStopReason": "aborted",
+      "lastCheckpointAt": "2026-10-04T05:01:25.113Z",
+      "nativeRunWallTimeMs": 827081,
+      "modelRequests": {
+        "started": 33,
+        "completed": 32,
+        "failed": 1,
+        "open": 0,
+        "conflictingTerminal": 0,
+        "terminalWithoutStarted": 0,
+        "repeatedStateEvents": 0,
+        "completionUsageConflicts": 0,
+        "missingIdentityEvents": {
+          "started": 0,
+          "completed": 0,
+          "failed": 0
+        },
+        "completedEventsWithoutUsage": 0
+      },
+      "tools": {
+        "executionAttempts": 39,
+        "terminalExecutedTrue": 39,
+        "terminalExecutedFalse": 0,
+        "rejectedOrDeferred": 0,
+        "deferred": 0,
+        "unavailable": 0,
+        "succeeded": 39,
+        "failed": 0,
+        "open": 0,
+        "terminalExecutionUnknown": 0,
+        "terminalWithoutAttempt": 0,
+        "repeatedStateEvents": 0,
+        "requestCountsFrom": "agent.turn.completed.data.toolCallCount",
+        "observedRequestedToolCalls": 39,
+        "coveredRequestTurns": 32,
+        "missingRequestTurns": 1,
+        "requestTurnsWithoutStarted": 0,
+        "requestEventsWithoutTurnId": 0,
+        "executionEventsWithoutToolUseId": 0,
+        "permissionDenied": 0,
+        "backendRoundTrips": null
+      },
+      "toolNames": {
+        "ToolSearch": {
+          "started": 3,
+          "completed": 3,
+          "failed": 0,
+          "executedTrue": 3,
+          "executedFalse": 0,
+          "isErrorTrue": 0
+        },
+        "Skill": {
+          "started": 2,
+          "completed": 2,
+          "failed": 0,
+          "executedTrue": 2,
+          "executedFalse": 0,
+          "isErrorTrue": 0
+        },
+        "ReadMcpResource": {
+          "started": 17,
+          "completed": 17,
+          "failed": 0,
+          "executedTrue": 17,
+          "executedFalse": 0,
+          "isErrorTrue": 0
+        },
+        "mcp__locode_file__search": {
+          "started": 3,
+          "completed": 3,
+          "failed": 0,
+          "executedTrue": 3,
+          "executedFalse": 0,
+          "isErrorTrue": 0
+        },
+        "mcp__locode_id__generate": {
+          "started": 1,
+          "completed": 1,
+          "failed": 0,
+          "executedTrue": 1,
+          "executedFalse": 0,
+          "isErrorTrue": 0
+        },
+        "mcp__locode_file__read": {
+          "started": 5,
+          "completed": 5,
+          "failed": 0,
+          "executedTrue": 5,
+          "executedFalse": 0,
+          "isErrorTrue": 0
+        },
+        "TodoWrite": {
+          "started": 3,
+          "completed": 3,
+          "failed": 0,
+          "executedTrue": 3,
+          "executedFalse": 0,
+          "isErrorTrue": 0
+        },
+        "Write": {
+          "started": 1,
+          "completed": 1,
+          "failed": 0,
+          "executedTrue": 1,
+          "executedFalse": 0,
+          "isErrorTrue": 0
+        },
+        "mcp__locode_artifact__validate": {
+          "started": 1,
+          "completed": 1,
+          "failed": 0,
+          "executedTrue": 1,
+          "executedFalse": 0,
+          "isErrorTrue": 0
+        },
+        "mcp__locode_artifact__diff": {
+          "started": 1,
+          "completed": 1,
+          "failed": 0,
+          "executedTrue": 1,
+          "executedFalse": 0,
+          "isErrorTrue": 0
+        },
+        "mcp__locode_artifact__stage": {
+          "started": 1,
+          "completed": 1,
+          "failed": 0,
+          "executedTrue": 1,
+          "executedFalse": 0,
+          "isErrorTrue": 0
+        },
+        "mcp__locode_artifact__commit": {
+          "started": 1,
+          "completed": 1,
+          "failed": 0,
+          "executedTrue": 1,
+          "executedFalse": 0,
+          "isErrorTrue": 0
+        }
+      },
+      "toolNameCountingIdentity": "traceId + toolUseId",
+      "permissions": {
+        "requestedEvents": 2,
+        "resolvedEvents": 2,
+        "identifiedRequests": 2,
+        "identifiedResolutions": 2,
+        "matchedRequestResolutionPairs": 2,
+        "outstandingIdentifiedRequests": 0,
+        "resolutionsWithoutRequest": 0,
+        "plaintextDecisionValues": 0,
+        "redactedOrMissingDecisionValues": 2,
+        "metadataAllowCount": null,
+        "metadataDenyCount": null,
+        "metadataAlwaysGrantCount": null,
+        "decisionCoverage": "Native toolUseId pairs; opaque behavior is not decoded into allow/always/manual or extra human intervention."
+      },
+      "writers": {
+        "acquiredEvents": 1,
+        "releasedEvents": 1,
+        "identifiedAcquisitions": 1,
+        "identifiedReleases": 1,
+        "open": 0,
+        "releaseWithoutAcquisition": 0
+      },
+      "duplicateMetadataEvents": 0,
+      "usageFieldCoverage": [
+        {
+          "field": "input_tokens",
+          "observedSubtotal": 1064546,
+          "coveredCompletedEvents": 32,
+          "missingCompletedEvents": 0,
+          "providerFieldUnavailable": null,
+          "completeTotal": 1064546
+        },
+        {
+          "field": "output_tokens",
+          "observedSubtotal": 17169,
+          "coveredCompletedEvents": 32,
+          "missingCompletedEvents": 0,
+          "providerFieldUnavailable": null,
+          "completeTotal": 17169
+        },
+        {
+          "field": "cache_read_input_tokens",
+          "observedSubtotal": 3172096,
+          "coveredCompletedEvents": 32,
+          "missingCompletedEvents": 0,
+          "providerFieldUnavailable": null,
+          "completeTotal": 3172096
+        },
+        {
+          "field": "cache_creation_input_tokens",
+          "observedSubtotal": 0,
+          "coveredCompletedEvents": 0,
+          "missingCompletedEvents": 32,
+          "providerFieldUnavailable": null,
+          "completeTotal": null
+        }
+      ],
+      "completeCompletedUsage": {
+        "input_tokens": 1064546,
+        "output_tokens": 17169,
+        "cache_read_input_tokens": 3172096,
+        "cache_creation_input_tokens": null
+      },
+      "observedCompletedUsage": {
+        "input_tokens": 1064546,
+        "output_tokens": 17169,
+        "cache_read_input_tokens": 3172096,
+        "cache_creation_input_tokens": 0
+      },
+      "engineReportedCumulativeUsage": {
+        "traceId": "trace_5b32209a-72bb-4b8f-8bb2-d6a576d63520",
+        "eventName": "agent.run.failed",
+        "observedAt": "2026-10-04T05:01:24.997Z",
+        "usage": {
+          "input_tokens": 1064546,
+          "output_tokens": 17169,
+          "cache_read_input_tokens": 3172096,
+          "inputTokens": 1064546,
+          "outputTokens": 17169,
+          "inputCacheTokens": 3172096
+        }
+      },
+      "engineNativeNumericUsage": {
+        "input_tokens": 1064546,
+        "output_tokens": 17169,
+        "cache_read_input_tokens": 3172096,
+        "inputTokens": 1064546,
+        "inputCacheTokens": 3172096,
+        "outputTokens": 17169,
+        "totalTokens": 1081715
+      },
+      "ordinaryCompletions": [
+        {
+          "modelRequestId": "model_414b4c8b-8e26-4697-9749-145a8d339af2",
+          "at": "2026-10-04T04:48:35.102Z",
+          "stopReason": "tool_use",
+          "usage": {
+            "input_tokens": 152032,
+            "output_tokens": 3179,
+            "cache_read_input_tokens": 1600
+          }
+        },
+        {
+          "modelRequestId": "model_7d8f936d-5752-4ee6-9b0a-9097a3c42adb",
+          "at": "2026-10-04T04:49:16.494Z",
+          "stopReason": "tool_use",
+          "usage": {
+            "input_tokens": 155409,
+            "output_tokens": 23,
+            "cache_read_input_tokens": 768
+          }
+        },
+        {
+          "modelRequestId": "model_d8898ccb-cb04-47ef-9a84-7b92cd331276",
+          "at": "2026-10-04T04:49:54.024Z",
+          "stopReason": "tool_use",
+          "usage": {
+            "input_tokens": 2159,
+            "output_tokens": 25,
+            "cache_read_input_tokens": 156160
+          }
+        },
+        {
+          "modelRequestId": "model_eb371971-0bf3-4954-beb7-71af63be5491",
+          "at": "2026-10-04T04:50:31.953Z",
+          "stopReason": "tool_use",
+          "usage": {
+            "input_tokens": 2015,
+            "output_tokens": 24,
+            "cache_read_input_tokens": 158272
+          }
+        },
+        {
+          "modelRequestId": "model_2c4393b2-21e0-4100-ac9f-05ef11cbc7d9",
+          "at": "2026-10-04T04:52:06.121Z",
+          "stopReason": "tool_use",
+          "usage": {
+            "input_tokens": 108433,
+            "output_tokens": 26,
+            "cache_read_input_tokens": 3456
+          }
+        },
+        {
+          "modelRequestId": "model_3cf8bc0f-d24f-4428-b85f-aec859a9f576",
+          "at": "2026-10-04T04:52:12.704Z",
+          "stopReason": "tool_use",
+          "usage": {
+            "input_tokens": 104,
+            "output_tokens": 19,
+            "cache_read_input_tokens": 111872
+          }
+        },
+        {
+          "modelRequestId": "model_53b62819-d22a-4314-b22e-1793f2a5b914",
+          "at": "2026-10-04T04:52:19.220Z",
+          "stopReason": "tool_use",
+          "usage": {
+            "input_tokens": 865,
+            "output_tokens": 40,
+            "cache_read_input_tokens": 111936
+          }
+        },
+        {
+          "modelRequestId": "model_c465d270-baa4-4ba8-88ca-53d9e3c87544",
+          "at": "2026-10-04T04:52:26.171Z",
+          "stopReason": "tool_use",
+          "usage": {
+            "input_tokens": 1250,
+            "output_tokens": 18,
+            "cache_read_input_tokens": 112768
+          }
+        },
+        {
+          "modelRequestId": "model_c71d3dec-4445-4bca-8401-6794d8a0f263",
+          "at": "2026-10-04T04:52:37.289Z",
+          "stopReason": "tool_use",
+          "usage": {
+            "input_tokens": 113372,
+            "output_tokens": 23,
+            "cache_read_input_tokens": 832
+          }
+        },
+        {
+          "modelRequestId": "model_2a7790f8-de58-408c-be66-14209e264942",
+          "at": "2026-10-04T04:52:48.096Z",
+          "stopReason": "tool_use",
+          "usage": {
+            "input_tokens": 113471,
+            "output_tokens": 25,
+            "cache_read_input_tokens": 832
+          }
+        },
+        {
+          "modelRequestId": "model_17e2b0b7-13fc-4018-912a-cccaed950657",
+          "at": "2026-10-04T04:52:58.758Z",
+          "stopReason": "tool_use",
+          "usage": {
+            "input_tokens": 112570,
+            "output_tokens": 39,
+            "cache_read_input_tokens": 1792
+          }
+        },
+        {
+          "modelRequestId": "model_03c504ca-a8c4-46d6-b36d-ada2b620ca7a",
+          "at": "2026-10-04T04:53:19.579Z",
+          "stopReason": "tool_use",
+          "usage": {
+            "input_tokens": 8569,
+            "output_tokens": 42,
+            "cache_read_input_tokens": 114304
+          }
+        },
+        {
+          "modelRequestId": "model_189484b1-8c2d-4271-8dc1-cf653c39ffa7",
+          "at": "2026-10-04T04:54:01.422Z",
+          "stopReason": "tool_use",
+          "usage": {
+            "input_tokens": 3308,
+            "output_tokens": 41,
+            "cache_read_input_tokens": 122816
+          }
+        },
+        {
+          "modelRequestId": "model_d12b7ad3-7fdc-4992-b911-9a3a4b6a33df",
+          "at": "2026-10-04T04:54:08.888Z",
+          "stopReason": "tool_use",
+          "usage": {
+            "input_tokens": 7538,
+            "output_tokens": 37,
+            "cache_read_input_tokens": 126080
+          }
+        },
+        {
+          "modelRequestId": "model_62ccbc5b-5338-4a90-add4-9b726da28c69",
+          "at": "2026-10-04T04:54:45.086Z",
+          "stopReason": "tool_use",
+          "usage": {
+            "input_tokens": 9186,
+            "output_tokens": 14,
+            "cache_read_input_tokens": 133568
+          }
+        },
+        {
+          "modelRequestId": "model_a6d9d631-692a-40f3-8c28-3ba3ed339384",
+          "at": "2026-10-04T04:54:51.879Z",
+          "stopReason": "tool_use",
+          "usage": {
+            "input_tokens": 584,
+            "output_tokens": 50,
+            "cache_read_input_tokens": 142720
+          }
+        },
+        {
+          "modelRequestId": "model_fe5fcb16-1ff0-4988-aea8-37b31313d236",
+          "at": "2026-10-04T04:54:57.082Z",
+          "stopReason": "tool_use",
+          "usage": {
+            "input_tokens": 1414,
+            "output_tokens": 25,
+            "cache_read_input_tokens": 143296
+          }
+        },
+        {
+          "modelRequestId": "model_c1142ad5-8605-49d4-afcb-15472a387ba1",
+          "at": "2026-10-04T04:55:07.226Z",
+          "stopReason": "tool_use",
+          "usage": {
+            "input_tokens": 773,
+            "output_tokens": 49,
+            "cache_read_input_tokens": 144704
+          }
+        },
+        {
+          "modelRequestId": "model_16aa9cda-801c-4cbd-89ba-a4f42b5eeb5d",
+          "at": "2026-10-04T04:55:15.436Z",
+          "stopReason": "tool_use",
+          "usage": {
+            "input_tokens": 661,
+            "output_tokens": 49,
+            "cache_read_input_tokens": 145472
+          }
+        },
+        {
+          "modelRequestId": "model_68422936-d11a-4cb5-bf7c-ddf24158e13b",
+          "at": "2026-10-04T04:56:56.920Z",
+          "stopReason": "tool_use",
+          "usage": {
+            "input_tokens": 842,
+            "output_tokens": 6887,
+            "cache_read_input_tokens": 146112
+          }
+        },
+        {
+          "modelRequestId": "model_8bddca4e-047b-407c-925a-f21a6e6a6dd5",
+          "at": "2026-10-04T04:57:03.955Z",
+          "stopReason": "tool_use",
+          "usage": {
+            "input_tokens": 2580,
+            "output_tokens": 48,
+            "cache_read_input_tokens": 146944
+          }
+        },
+        {
+          "modelRequestId": "model_9411b7f7-97ed-4432-b734-8ab3918babd1",
+          "at": "2026-10-04T04:57:11.522Z",
+          "stopReason": "tool_use",
+          "usage": {
+            "input_tokens": 1418,
+            "output_tokens": 50,
+            "cache_read_input_tokens": 149504
+          }
+        },
+        {
+          "modelRequestId": "model_9db6f33c-00d3-430c-8b45-6b5860302e2e",
+          "at": "2026-10-04T04:57:19.238Z",
+          "stopReason": "tool_use",
+          "usage": {
+            "input_tokens": 860,
+            "output_tokens": 25,
+            "cache_read_input_tokens": 150912
+          }
+        },
+        {
+          "modelRequestId": "model_7aa2b13c-f81d-4493-9620-24637974536c",
+          "at": "2026-10-04T04:57:25.964Z",
+          "stopReason": "tool_use",
+          "usage": {
+            "input_tokens": 860,
+            "output_tokens": 22,
+            "cache_read_input_tokens": 151744
+          }
+        },
+        {
+          "modelRequestId": "model_f82a1d09-1fb1-42a1-90a3-8f3a2c962e2c",
+          "at": "2026-10-04T04:57:43.487Z",
+          "stopReason": "tool_use",
+          "usage": {
+            "input_tokens": 76,
+            "output_tokens": 1045,
+            "cache_read_input_tokens": 152576
+          }
+        },
+        {
+          "modelRequestId": "model_d9e5623a-3c58-4900-970c-28aed94efb52",
+          "at": "2026-10-04T04:58:31.023Z",
+          "stopReason": "tool_use",
+          "usage": {
+            "input_tokens": 152206,
+            "output_tokens": 4924,
+            "cache_read_input_tokens": 1856
+          }
+        },
+        {
+          "modelRequestId": "model_d16659d2-996d-495f-9a2d-6ab097d2a0a2",
+          "at": "2026-10-04T05:00:25.739Z",
+          "stopReason": "tool_use",
+          "usage": {
+            "input_tokens": 105189,
+            "output_tokens": 32,
+            "cache_read_input_tokens": 1856
+          }
+        },
+        {
+          "modelRequestId": "model_dc634f06-26db-469f-beec-3f39d4b1e9e9",
+          "at": "2026-10-04T05:00:32.023Z",
+          "stopReason": "tool_use",
+          "usage": {
+            "input_tokens": 189,
+            "output_tokens": 32,
+            "cache_read_input_tokens": 107008
+          }
+        },
+        {
+          "modelRequestId": "model_b7653cba-532e-40f6-b97f-8e4786b9cd8e",
+          "at": "2026-10-04T05:00:38.888Z",
+          "stopReason": "tool_use",
+          "usage": {
+            "input_tokens": 357,
+            "output_tokens": 32,
+            "cache_read_input_tokens": 107136
+          }
+        },
+        {
+          "modelRequestId": "model_42b83672-0525-4f6d-ae16-270766ba9d2f",
+          "at": "2026-10-04T05:00:44.719Z",
+          "stopReason": "tool_use",
+          "usage": {
+            "input_tokens": 202,
+            "output_tokens": 40,
+            "cache_read_input_tokens": 107456
+          }
+        },
+        {
+          "modelRequestId": "model_813685ff-4239-41f5-80c0-f32f7a56ef01",
+          "at": "2026-10-04T05:00:51.447Z",
+          "stopReason": "tool_use",
+          "usage": {
+            "input_tokens": 456,
+            "output_tokens": 34,
+            "cache_read_input_tokens": 107648
+          }
+        },
+        {
+          "modelRequestId": "model_9e01d2a4-b037-43fe-a9d0-17f70ce6cae7",
+          "at": "2026-10-04T05:01:00.054Z",
+          "stopReason": "tool_use",
+          "usage": {
+            "input_tokens": 5598,
+            "output_tokens": 250,
+            "cache_read_input_tokens": 108096
+          }
+        }
+      ],
+      "failedAndOpenUsage": null,
+      "fullRunUsage": null,
+      "eventTypeCounts": {
+        "locode.run.started": 1,
+        "page.delegate.decision": 1,
+        "agent.run.started": 1,
+        "session.checkpoint.started": 78,
+        "session.checkpoint.persisted": 78,
+        "model.proxy.started": 35,
+        "model.request.started": 35,
+        "model.provider.request": 35,
+        "model.provider.input": 35,
+        "model.upstream.attempt.started": 35,
+        "model.scheduler.queued": 35,
+        "model.scheduler.admitted": 35,
+        "agent.turn.started": 33,
+        "model.turn.started": 33,
+        "context.analyzed": 33,
+        "request_started": 35,
+        "model.proxy.request.detail": 35,
+        "model.proxy.response.detail": 35,
+        "model.upstream.attempt.completed": 35,
+        "model.stream.first_event": 35,
+        "first_event": 35,
+        "model.request.completed": 34,
+        "model.provider.output": 35,
+        "model.scheduler.released": 35,
+        "model.proxy.completed": 34,
+        "model.proxy.tool_assembly.summary": 32,
+        "request_completed": 34,
+        "model.turn.completed": 32,
+        "tool.execution.started": 39,
+        "tool.execution.completed": 39,
+        "agent.turn.completed": 32,
+        "context.compaction.started": 2,
+        "context.compaction.completed": 2,
+        "permission.requested": 2,
+        "permission.resolved": 2,
+        "workspace.writer.acquired": 1,
+        "workspace.writer.released": 1,
+        "model.request.failed": 1,
+        "model.proxy.aborted": 1,
+        "locode.run.stop.requested": 1,
+        "request_aborted": 1,
+        "session.checkpoint.aborted_assistant": 1,
+        "model.turn.failed": 1,
+        "agent.turn.failed": 1,
+        "agent.run.failed": 1
+      },
+      "modelProxyRequests": 35,
+      "compactionCompletions": 2,
+      "targetedParameterRecoveryRequestedEvents": 0,
+      "compactionObservation": {
+        "completedEventRows": 2,
+        "nativeEvents": [
+          {
+            "at": "2026-10-04T04:51:55.507Z",
+            "source": "core.runtime",
+            "sourceSequence": 1221,
+            "compacted": true,
+            "messageCountBefore": 179,
+            "messageCountAfter": 130,
+            "inputTokensBefore": 191104,
+            "inputTokensAfter": 134713,
+            "targetInputTokens": 141600,
+            "summarizedMessages": 50,
+            "retainedMessages": 129,
+            "usage": null,
+            "usageScope": "No attributable completed model usage for the compaction; not estimated as zero."
+          },
+          {
+            "at": "2026-10-04T05:00:15.460Z",
+            "source": "core.runtime",
+            "sourceSequence": 1497,
+            "compacted": true,
+            "messageCountBefore": 181,
+            "messageCountAfter": 127,
+            "inputTokensBefore": 193870,
+            "inputTokensAfter": 136862,
+            "targetInputTokens": 141600,
+            "summarizedMessages": 55,
+            "retainedMessages": 126,
+            "usage": null,
+            "usageScope": "No attributable completed model usage for the compaction; not estimated as zero."
+          }
+        ],
+        "usage": null,
+        "usageCoverage": {
+          "completeTotal": null,
+          "reason": "Actual context compaction events are classified separately; attributable compaction usage remains unavailable."
+        }
+      },
+      "stopObservation": {
+        "status": "failed",
+        "nativeMetadataStopReason": "aborted",
+        "startedAt": "2026-10-04T04:47:37.916Z",
+        "endedAt": "2026-10-04T05:01:24.997Z",
+        "durationMs": 827081,
+        "stopInitiator": "Codex",
+        "observerStopRequested": true,
+        "batchCheckpointObserved": false,
+        "nativeCheckpointPassed": null,
+        "requestBudgetResult": "failed",
+        "wallBudgetResult": "passed",
+        "completedLimit": 30,
+        "wallLimitMs": 1200000,
+        "evidenceRef": "batch-05-t11.json",
+        "attribution": "Native terminal identity and root closure are pinned; stop attribution is root-provided and business effects require separate readback."
+      },
+      "artifactObservation": {
+        "result": "unverified",
+        "hostToolExecutionsObserved": 39,
+        "scope": "Tool-layer terminals only; checkpoint or failed lifecycle is recorded only from actual native terminal; read-only closing does not imply business acceptance; source save/readback, graph semantics, ledger predicates and business effects require independent readback."
+      },
+      "unclassifiedToolFailures": [],
+      "externalProviderTools": {
+        "observedInvocationCount": null,
+        "backendRoundTrips": null,
+        "reason": "Provider builtin tools are not inferred from host metadata or counted as backend round trips."
+      },
+      "requestedToolCoverageObservation": {
+        "observedRequestedToolCalls": 39,
+        "coveredTurns": 32,
+        "missingTurns": 1,
+        "completeRequestedTotal": null,
+        "reason": "Requested totals retain the actual coverage/missing-turn boundary; no missing turn is filled from host execution."
+      },
+      "lifecycleObservation": {
+        "finiteOriginEvents": [
+          {
+            "at": "2026-10-04T05:01:24.430Z",
+            "name": "locode.run.stop.requested",
+            "origin": null,
+            "changedKeys": []
+          }
+        ],
+        "historicalR8Cause": "unknown",
+        "historicalTraceBackfill": false
+      }
     }
   ],
   "pendingCoverage": [],
   "aggregateCoverage": {
-    "registeredTraceCount": 47,
-    "manifestRegisteredTraceCount": 47,
-    "observedTraceCount": 47,
-    "terminatedTraceCount": 44,
+    "registeredTraceCount": 48,
+    "manifestRegisteredTraceCount": 48,
+    "observedTraceCount": 48,
+    "terminatedTraceCount": 45,
     "runningTraceCount": null,
     "interruptedNonterminalTraceCount": 3,
     "allAgentTerminalsObserved": false,
     "modelRequests": {
-      "started": 745,
-      "completed": 718,
-      "failed": 25,
+      "started": 778,
+      "completed": 750,
+      "failed": 26,
       "open": 2,
       "conflictingTerminal": 0,
       "terminalWithoutStarted": 0,
@@ -22362,35 +23097,35 @@
     ]
   },
   "snapshot": {
-    "kind": "private_aggregate47_after_T09-R2_true_native_terminal",
+    "kind": "private_aggregate48_after_T11_true_native_terminal",
     "sourceMetadataFirstAt": "2026-10-03T07:18:08.343Z",
-    "sourceMetadataLastAt": "2026-10-04T04:38:08.236Z",
-    "copiedCompleteRecords": 24069,
+    "sourceMetadataLastAt": "2026-10-04T05:01:25.113Z",
+    "copiedCompleteRecords": 25146,
     "allAgentTerminalsObserved": false,
     "modelInFlightClosed": false,
     "toolInFlightClosed": false,
     "fullRunUsage": null,
-    "scopedTerminalAt": "2026-10-04T04:38:07.956Z",
-    "latestIncludedTraceId": "trace_0254c3f6-2ba8-4d89-b851-abd9e27567b6",
+    "scopedTerminalAt": "2026-10-04T05:01:24.997Z",
+    "latestIncludedTraceId": "trace_5b32209a-72bb-4b8f-8bb2-d6a576d63520",
     "pendingCoverageTraceIds": [],
-    "note": "Original46 perTrace/source objects unchanged; one actual T09-R2 true-terminal snapshot appended without old metadata reads. Historical upper/model/tool gaps remain open; snapshots must not be summed.",
+    "note": "Original47 perTrace/source objects unchanged; one actual T11 true-terminal snapshot appended without old metadata reads. Historical upper/model/tool gaps remain open; snapshots must not be summed.",
     "interventionScope": {
-      "frozenThroughId": "I87",
+      "frozenThroughId": "I88",
       "frozenCounts": {
-        "unique": 87,
-        "Codex": 79,
+        "unique": 88,
+        "Codex": 80,
         "human": 8
       },
-      "freshManifestRegisteredCount": 87,
+      "freshManifestRegisteredCount": 88,
       "outsideSnapshotIds": []
     },
     "latestIncludedModelInFlightClosed": true,
     "latestIncludedHostInFlightClosed": true
   },
   "historicalPerTracePreservation": {
-    "priorCostSummarySha256": "8bfe21d27a53fd91900844936b56d2e055f7fb94b638aec8d7e86cec47a6f721",
-    "priorCostSummaryRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary46-T09-private-20261004.json",
-    "priorCollectedAt": "2026-10-04T04:17:00.557Z",
+    "priorCostSummarySha256": "1ff0b9e7d5645a36f643a1326bd7aca96b09ff74f374b2dc4f3b4786ec18d698",
+    "priorCostSummaryRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary47-T09-R2-private-20261004.json",
+    "priorCollectedAt": "2026-10-04T04:42:30.258Z",
     "unchangedTraceIds": [
       "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
       "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
@@ -22437,7 +23172,8 @@
       "trace_a5fe237a-554f-4717-863a-d12f57b9f29e",
       "trace_ec0db970-4795-4416-9db7-6d416683c247",
       "trace_36a6aca4-801a-42f7-a096-748f63a4c96d",
-      "trace_68c36a61-3c6d-4691-aa87-3ffbb51746a7"
+      "trace_68c36a61-3c6d-4691-aa87-3ffbb51746a7",
+      "trace_0254c3f6-2ba8-4d89-b851-abd9e27567b6"
     ],
     "unchangedMetadataSources": [
       {
@@ -22623,6 +23359,10 @@
       {
         "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T09-native-metadata-20261004.jsonl",
         "sha256": "e540a4d9ccec319a522ae4a2b1fd517635a970d33f4e81f2977d1fe0cfd96311"
+      },
+      {
+        "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T09-R2-native-metadata-20261004.jsonl",
+        "sha256": "9bd5de44f72c0b5045bbf84f01382f2b02927bd253dc8ec44862547e73b5a10c"
       }
     ],
     "unchangedPerTraceObjectSha256": [
@@ -22809,12 +23549,16 @@
       {
         "traceId": "trace_68c36a61-3c6d-4691-aa87-3ffbb51746a7",
         "sha256": "9a5554211ef1627eac1212b7b69fd6163024afb3919ef075e4366b5600ac0dc3"
+      },
+      {
+        "traceId": "trace_0254c3f6-2ba8-4d89-b851-abd9e27567b6",
+        "sha256": "20344ebf8066909ffc1a4370c8af212d4b5d1e83672e3ae609404cc72cda7ce6"
       }
     ],
     "previousPreservationRecord": {
-      "priorCostSummarySha256": "6272a9caa86d8754900106855096b6bfa315761330446e4a0516b1ad21ec6cbb",
-      "priorCostSummaryRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary45-T08-R2-private-20261004.json",
-      "priorCollectedAt": "2026-10-04T03:52:35.595Z",
+      "priorCostSummarySha256": "8bfe21d27a53fd91900844936b56d2e055f7fb94b638aec8d7e86cec47a6f721",
+      "priorCostSummaryRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary46-T09-private-20261004.json",
+      "priorCollectedAt": "2026-10-04T04:17:00.557Z",
       "unchangedTraceIds": [
         "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
         "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
@@ -22860,7 +23604,8 @@
         "trace_e2fe9016-231d-4040-8480-b7f7ec7c991b",
         "trace_a5fe237a-554f-4717-863a-d12f57b9f29e",
         "trace_ec0db970-4795-4416-9db7-6d416683c247",
-        "trace_36a6aca4-801a-42f7-a096-748f63a4c96d"
+        "trace_36a6aca4-801a-42f7-a096-748f63a4c96d",
+        "trace_68c36a61-3c6d-4691-aa87-3ffbb51746a7"
       ],
       "unchangedMetadataSources": [
         {
@@ -23042,6 +23787,10 @@
         {
           "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T08-R2-native-metadata-20261004.jsonl",
           "sha256": "ab6367c843ca929e8b752bf98b49fa8ab1ee47c6978c0434e028e81f24226527"
+        },
+        {
+          "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T09-native-metadata-20261004.jsonl",
+          "sha256": "e540a4d9ccec319a522ae4a2b1fd517635a970d33f4e81f2977d1fe0cfd96311"
         }
       ],
       "unchangedPerTraceObjectSha256": [
@@ -23224,12 +23973,16 @@
         {
           "traceId": "trace_36a6aca4-801a-42f7-a096-748f63a4c96d",
           "sha256": "ba3215a60ec33ebc72cd158cf794c7b6a966dac2f9b6ef181966b4e53f0e4119"
+        },
+        {
+          "traceId": "trace_68c36a61-3c6d-4691-aa87-3ffbb51746a7",
+          "sha256": "9a5554211ef1627eac1212b7b69fd6163024afb3919ef075e4366b5600ac0dc3"
         }
       ],
       "previousPreservationRecord": {
-        "priorCostSummarySha256": "a9354da7506bdb77d4f805e8ca4de3ab4fdc5d4a2a29df5f610e8372bdd13345",
-        "priorCostSummaryRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary44-T08-T09-private-20261004.json",
-        "priorCollectedAt": "2026-10-04T03:22:43.154Z",
+        "priorCostSummarySha256": "6272a9caa86d8754900106855096b6bfa315761330446e4a0516b1ad21ec6cbb",
+        "priorCostSummaryRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary45-T08-R2-private-20261004.json",
+        "priorCollectedAt": "2026-10-04T03:52:35.595Z",
         "unchangedTraceIds": [
           "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
           "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
@@ -23274,7 +24027,8 @@
           "trace_b4b006eb-bf5e-4914-b9ca-b08fac300552",
           "trace_e2fe9016-231d-4040-8480-b7f7ec7c991b",
           "trace_a5fe237a-554f-4717-863a-d12f57b9f29e",
-          "trace_ec0db970-4795-4416-9db7-6d416683c247"
+          "trace_ec0db970-4795-4416-9db7-6d416683c247",
+          "trace_36a6aca4-801a-42f7-a096-748f63a4c96d"
         ],
         "unchangedMetadataSources": [
           {
@@ -23452,6 +24206,10 @@
           {
             "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T08-T09-native-metadata-20261004.jsonl",
             "sha256": "a7fee76c49e2cbcb345043d62b5528b56a92e259de41a56cdd8bb9b775f9e528"
+          },
+          {
+            "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T08-R2-native-metadata-20261004.jsonl",
+            "sha256": "ab6367c843ca929e8b752bf98b49fa8ab1ee47c6978c0434e028e81f24226527"
           }
         ],
         "unchangedPerTraceObjectSha256": [
@@ -23630,12 +24388,16 @@
           {
             "traceId": "trace_ec0db970-4795-4416-9db7-6d416683c247",
             "sha256": "34adb56636098881b0871da749b4438ce62988bd4cedac815d61e9d19e6ec999"
+          },
+          {
+            "traceId": "trace_36a6aca4-801a-42f7-a096-748f63a4c96d",
+            "sha256": "ba3215a60ec33ebc72cd158cf794c7b6a966dac2f9b6ef181966b4e53f0e4119"
           }
         ],
         "previousPreservationRecord": {
-          "priorCostSummarySha256": "32ba1ca414e93e907b8356a961dc14cedcf7090a6a625eebfe1394c7107060c4",
-          "priorCostSummaryRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary43-T06-T07-CLOSING-private-20261004.json",
-          "priorCollectedAt": "2026-10-04T02:55:52.891Z",
+          "priorCostSummarySha256": "a9354da7506bdb77d4f805e8ca4de3ab4fdc5d4a2a29df5f610e8372bdd13345",
+          "priorCostSummaryRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary44-T08-T09-private-20261004.json",
+          "priorCollectedAt": "2026-10-04T03:22:43.154Z",
           "unchangedTraceIds": [
             "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
             "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
@@ -23679,7 +24441,8 @@
             "trace_30c9205d-e798-4fed-bd17-113f38b9360d",
             "trace_b4b006eb-bf5e-4914-b9ca-b08fac300552",
             "trace_e2fe9016-231d-4040-8480-b7f7ec7c991b",
-            "trace_a5fe237a-554f-4717-863a-d12f57b9f29e"
+            "trace_a5fe237a-554f-4717-863a-d12f57b9f29e",
+            "trace_ec0db970-4795-4416-9db7-6d416683c247"
           ],
           "unchangedMetadataSources": [
             {
@@ -23853,6 +24616,10 @@
             {
               "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T06-T07-CLOSING-native-metadata-20261004.jsonl",
               "sha256": "6cc39f083e9cdb657a1d7f3b335962a84dd6243d060cfb33f891b2399cc36483"
+            },
+            {
+              "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T08-T09-native-metadata-20261004.jsonl",
+              "sha256": "a7fee76c49e2cbcb345043d62b5528b56a92e259de41a56cdd8bb9b775f9e528"
             }
           ],
           "unchangedPerTraceObjectSha256": [
@@ -24027,12 +24794,16 @@
             {
               "traceId": "trace_a5fe237a-554f-4717-863a-d12f57b9f29e",
               "sha256": "8e06bee96310ec05f04e9b39d578ccb2549a01bff5be792f9e865e59b0e2c482"
+            },
+            {
+              "traceId": "trace_ec0db970-4795-4416-9db7-6d416683c247",
+              "sha256": "34adb56636098881b0871da749b4438ce62988bd4cedac815d61e9d19e6ec999"
             }
           ],
           "previousPreservationRecord": {
-            "priorCostSummarySha256": "b8962fdf4670244d3ff470fb71a50156a15ca85232b8004b94fbf31bc26cfc37",
-            "priorCostSummaryRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary42-T10-R6-private-20261004.json",
-            "priorCollectedAt": "2026-10-04T02:38:01.570Z",
+            "priorCostSummarySha256": "32ba1ca414e93e907b8356a961dc14cedcf7090a6a625eebfe1394c7107060c4",
+            "priorCostSummaryRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary43-T06-T07-CLOSING-private-20261004.json",
+            "priorCollectedAt": "2026-10-04T02:55:52.891Z",
             "unchangedTraceIds": [
               "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
               "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
@@ -24075,7 +24846,8 @@
               "trace_cf1823d9-fc7b-4169-85eb-5888c82c9c30",
               "trace_30c9205d-e798-4fed-bd17-113f38b9360d",
               "trace_b4b006eb-bf5e-4914-b9ca-b08fac300552",
-              "trace_e2fe9016-231d-4040-8480-b7f7ec7c991b"
+              "trace_e2fe9016-231d-4040-8480-b7f7ec7c991b",
+              "trace_a5fe237a-554f-4717-863a-d12f57b9f29e"
             ],
             "unchangedMetadataSources": [
               {
@@ -24245,6 +25017,10 @@
               {
                 "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T10-R6-native-metadata-20261004.jsonl",
                 "sha256": "518bf4b4b0d708893a7fbb100666192e3d85bbd006dc94864e4d40671bca5eaf"
+              },
+              {
+                "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T06-T07-CLOSING-native-metadata-20261004.jsonl",
+                "sha256": "6cc39f083e9cdb657a1d7f3b335962a84dd6243d060cfb33f891b2399cc36483"
               }
             ],
             "unchangedPerTraceObjectSha256": [
@@ -24415,12 +25191,16 @@
               {
                 "traceId": "trace_e2fe9016-231d-4040-8480-b7f7ec7c991b",
                 "sha256": "a4dac144701ffb59f19a118ace88119668a453480d07a48cd9478800de986730"
+              },
+              {
+                "traceId": "trace_a5fe237a-554f-4717-863a-d12f57b9f29e",
+                "sha256": "8e06bee96310ec05f04e9b39d578ccb2549a01bff5be792f9e865e59b0e2c482"
               }
             ],
             "previousPreservationRecord": {
-              "priorCostSummarySha256": "bb663b874db3b8e6e54e45f4f4f24b78e9cfcc3ddd8f30dc6645d4ae1fe352b6",
-              "priorCostSummaryRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary41-T10-R5-private-20261004.json",
-              "priorCollectedAt": "2026-10-04T02:19:14.199Z",
+              "priorCostSummarySha256": "b8962fdf4670244d3ff470fb71a50156a15ca85232b8004b94fbf31bc26cfc37",
+              "priorCostSummaryRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary42-T10-R6-private-20261004.json",
+              "priorCollectedAt": "2026-10-04T02:38:01.570Z",
               "unchangedTraceIds": [
                 "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
                 "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
@@ -24462,7 +25242,8 @@
                 "trace_24058952-58e7-47c4-bbaa-17414d154f94",
                 "trace_cf1823d9-fc7b-4169-85eb-5888c82c9c30",
                 "trace_30c9205d-e798-4fed-bd17-113f38b9360d",
-                "trace_b4b006eb-bf5e-4914-b9ca-b08fac300552"
+                "trace_b4b006eb-bf5e-4914-b9ca-b08fac300552",
+                "trace_e2fe9016-231d-4040-8480-b7f7ec7c991b"
               ],
               "unchangedMetadataSources": [
                 {
@@ -24628,6 +25409,10 @@
                 {
                   "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T10-R5-native-metadata-20261004.jsonl",
                   "sha256": "92801eba50401beda245ac2799410714ea59c6ff7877a8d585b07b83a9087a9f"
+                },
+                {
+                  "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T10-R6-native-metadata-20261004.jsonl",
+                  "sha256": "518bf4b4b0d708893a7fbb100666192e3d85bbd006dc94864e4d40671bca5eaf"
                 }
               ],
               "unchangedPerTraceObjectSha256": [
@@ -24794,12 +25579,16 @@
                 {
                   "traceId": "trace_b4b006eb-bf5e-4914-b9ca-b08fac300552",
                   "sha256": "73fbf2556b18ac2dd9ecba3748e697e42f8cbdd4a936c06174afd85835b18aca"
+                },
+                {
+                  "traceId": "trace_e2fe9016-231d-4040-8480-b7f7ec7c991b",
+                  "sha256": "a4dac144701ffb59f19a118ace88119668a453480d07a48cd9478800de986730"
                 }
               ],
               "previousPreservationRecord": {
-                "priorCostSummarySha256": "bedfbad6f623d94259075dc70fd42b6082bf344af5f5de79e798020a6f9fa318",
-                "priorCostSummaryRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary40-T10-R4-private-20261004.json",
-                "priorCollectedAt": "2026-10-04T00:26:01.780Z",
+                "priorCostSummarySha256": "bb663b874db3b8e6e54e45f4f4f24b78e9cfcc3ddd8f30dc6645d4ae1fe352b6",
+                "priorCostSummaryRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary41-T10-R5-private-20261004.json",
+                "priorCollectedAt": "2026-10-04T02:19:14.199Z",
                 "unchangedTraceIds": [
                   "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
                   "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
@@ -24840,7 +25629,8 @@
                   "trace_d7ea472c-f137-452a-a50e-ab5b4aff06a2",
                   "trace_24058952-58e7-47c4-bbaa-17414d154f94",
                   "trace_cf1823d9-fc7b-4169-85eb-5888c82c9c30",
-                  "trace_30c9205d-e798-4fed-bd17-113f38b9360d"
+                  "trace_30c9205d-e798-4fed-bd17-113f38b9360d",
+                  "trace_b4b006eb-bf5e-4914-b9ca-b08fac300552"
                 ],
                 "unchangedMetadataSources": [
                   {
@@ -25002,6 +25792,10 @@
                   {
                     "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T10-R4-native-metadata-20261004.jsonl",
                     "sha256": "fcd1b89830e6d8dc4863de70e06ebbe674290762800dd057d93c3852b1350752"
+                  },
+                  {
+                    "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T10-R5-native-metadata-20261004.jsonl",
+                    "sha256": "92801eba50401beda245ac2799410714ea59c6ff7877a8d585b07b83a9087a9f"
                   }
                 ],
                 "unchangedPerTraceObjectSha256": [
@@ -25164,12 +25958,16 @@
                   {
                     "traceId": "trace_30c9205d-e798-4fed-bd17-113f38b9360d",
                     "sha256": "5121a34036f4cfa89e46b93a8cf08625ccddfd1c08a756bb18b5258e3741af9f"
+                  },
+                  {
+                    "traceId": "trace_b4b006eb-bf5e-4914-b9ca-b08fac300552",
+                    "sha256": "73fbf2556b18ac2dd9ecba3748e697e42f8cbdd4a936c06174afd85835b18aca"
                   }
                 ],
                 "previousPreservationRecord": {
-                  "priorCostSummarySha256": "9be48fc82df6326b426653075d5efb45c6c1195e5f2151f00f0cf026814ba170",
-                  "priorCostSummaryRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary39-T07-R2-private-20261004.json",
-                  "priorCollectedAt": "2026-10-03T21:14:47.661Z",
+                  "priorCostSummarySha256": "bedfbad6f623d94259075dc70fd42b6082bf344af5f5de79e798020a6f9fa318",
+                  "priorCostSummaryRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary40-T10-R4-private-20261004.json",
+                  "priorCollectedAt": "2026-10-04T00:26:01.780Z",
                   "unchangedTraceIds": [
                     "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
                     "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
@@ -25209,7 +26007,8 @@
                     "trace_4ed80c5e-089c-43cb-8e58-c6f3829e50ce",
                     "trace_d7ea472c-f137-452a-a50e-ab5b4aff06a2",
                     "trace_24058952-58e7-47c4-bbaa-17414d154f94",
-                    "trace_cf1823d9-fc7b-4169-85eb-5888c82c9c30"
+                    "trace_cf1823d9-fc7b-4169-85eb-5888c82c9c30",
+                    "trace_30c9205d-e798-4fed-bd17-113f38b9360d"
                   ],
                   "unchangedMetadataSources": [
                     {
@@ -25367,6 +26166,10 @@
                     {
                       "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T07-R2-native-metadata-20261004.jsonl",
                       "sha256": "1f116f61853f7c151d9ee1c665e582c29c6d72b8dc101df00d572aae1eb4209f"
+                    },
+                    {
+                      "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T10-R4-native-metadata-20261004.jsonl",
+                      "sha256": "fcd1b89830e6d8dc4863de70e06ebbe674290762800dd057d93c3852b1350752"
                     }
                   ],
                   "unchangedPerTraceObjectSha256": [
@@ -25525,12 +26328,16 @@
                     {
                       "traceId": "trace_cf1823d9-fc7b-4169-85eb-5888c82c9c30",
                       "sha256": "9f823b514e5b0e6613f31353f561a26668d3bcceeec925bbd51054d0edbde475"
+                    },
+                    {
+                      "traceId": "trace_30c9205d-e798-4fed-bd17-113f38b9360d",
+                      "sha256": "5121a34036f4cfa89e46b93a8cf08625ccddfd1c08a756bb18b5258e3741af9f"
                     }
                   ],
                   "previousPreservationRecord": {
-                    "priorCostSummarySha256": "56cfe5dc58684de42d5cb74a570d6dd446641075488676ae0aa6b62e8da6c6d4",
-                    "priorCostSummaryRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary38-T07-T06-META-private-20261004.json",
-                    "priorCollectedAt": "2026-10-03T20:41:22.308Z",
+                    "priorCostSummarySha256": "9be48fc82df6326b426653075d5efb45c6c1195e5f2151f00f0cf026814ba170",
+                    "priorCostSummaryRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary39-T07-R2-private-20261004.json",
+                    "priorCollectedAt": "2026-10-03T21:14:47.661Z",
                     "unchangedTraceIds": [
                       "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
                       "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
@@ -25569,7 +26376,8 @@
                       "trace_113c3f42-6285-456c-8579-03568bfed37f",
                       "trace_4ed80c5e-089c-43cb-8e58-c6f3829e50ce",
                       "trace_d7ea472c-f137-452a-a50e-ab5b4aff06a2",
-                      "trace_24058952-58e7-47c4-bbaa-17414d154f94"
+                      "trace_24058952-58e7-47c4-bbaa-17414d154f94",
+                      "trace_cf1823d9-fc7b-4169-85eb-5888c82c9c30"
                     ],
                     "unchangedMetadataSources": [
                       {
@@ -25723,6 +26531,10 @@
                       {
                         "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T07-T06-META-native-metadata-20261004.jsonl",
                         "sha256": "6434b1ac7fdbc4c8a54463451b4d770bcb1e8d0af138ba54faeb023b0aa8ba6f"
+                      },
+                      {
+                        "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T07-R2-native-metadata-20261004.jsonl",
+                        "sha256": "1f116f61853f7c151d9ee1c665e582c29c6d72b8dc101df00d572aae1eb4209f"
                       }
                     ],
                     "unchangedPerTraceObjectSha256": [
@@ -25877,12 +26689,16 @@
                       {
                         "traceId": "trace_24058952-58e7-47c4-bbaa-17414d154f94",
                         "sha256": "db5988a5639ac916bd779caf72edea5509fd5ce860b3dc9c4d0662eb869f21ce"
+                      },
+                      {
+                        "traceId": "trace_cf1823d9-fc7b-4169-85eb-5888c82c9c30",
+                        "sha256": "9f823b514e5b0e6613f31353f561a26668d3bcceeec925bbd51054d0edbde475"
                       }
                     ],
                     "previousPreservationRecord": {
-                      "priorCostSummarySha256": "ada39598ca40f93b5c781cf17a5a39d226643cca76c6c63298ff273383e0e737",
-                      "priorCostSummaryRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary37-T06-R2-private-20261004.json",
-                      "priorCollectedAt": "2026-10-03T20:06:20.490Z",
+                      "priorCostSummarySha256": "56cfe5dc58684de42d5cb74a570d6dd446641075488676ae0aa6b62e8da6c6d4",
+                      "priorCostSummaryRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary38-T07-T06-META-private-20261004.json",
+                      "priorCollectedAt": "2026-10-03T20:41:22.308Z",
                       "unchangedTraceIds": [
                         "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
                         "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
@@ -25920,7 +26736,8 @@
                         "trace_66c18456-054d-4fb1-b0b3-d67da500a169",
                         "trace_113c3f42-6285-456c-8579-03568bfed37f",
                         "trace_4ed80c5e-089c-43cb-8e58-c6f3829e50ce",
-                        "trace_d7ea472c-f137-452a-a50e-ab5b4aff06a2"
+                        "trace_d7ea472c-f137-452a-a50e-ab5b4aff06a2",
+                        "trace_24058952-58e7-47c4-bbaa-17414d154f94"
                       ],
                       "unchangedMetadataSources": [
                         {
@@ -26070,6 +26887,10 @@
                         {
                           "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T06-R2-native-metadata-20261004.jsonl",
                           "sha256": "51579d825791ade78d173d345cb5f87cca849c1a11ebbe77831ad9ec1b6a61f6"
+                        },
+                        {
+                          "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T07-T06-META-native-metadata-20261004.jsonl",
+                          "sha256": "6434b1ac7fdbc4c8a54463451b4d770bcb1e8d0af138ba54faeb023b0aa8ba6f"
                         }
                       ],
                       "unchangedPerTraceObjectSha256": [
@@ -26220,12 +27041,16 @@
                         {
                           "traceId": "trace_d7ea472c-f137-452a-a50e-ab5b4aff06a2",
                           "sha256": "4449f2380935684265f439cfa1dd4f79afa92beaa541fab7a0c805036cc93dee"
+                        },
+                        {
+                          "traceId": "trace_24058952-58e7-47c4-bbaa-17414d154f94",
+                          "sha256": "db5988a5639ac916bd779caf72edea5509fd5ce860b3dc9c4d0662eb869f21ce"
                         }
                       ],
                       "previousPreservationRecord": {
-                        "priorCostSummarySha256": "33139610171de3c96b51881c68c432199025b7ece0ffd903d84db8641d0a0f3a",
-                        "priorCostSummaryRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary36-T06-private-20261004.json",
-                        "priorCollectedAt": "2026-10-03T19:33:05.606Z",
+                        "priorCostSummarySha256": "ada39598ca40f93b5c781cf17a5a39d226643cca76c6c63298ff273383e0e737",
+                        "priorCostSummaryRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary37-T06-R2-private-20261004.json",
+                        "priorCollectedAt": "2026-10-03T20:06:20.490Z",
                         "unchangedTraceIds": [
                           "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
                           "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
@@ -26262,7 +27087,8 @@
                           "trace_060a67ba-1499-477c-aaa2-51e93bfacdd9",
                           "trace_66c18456-054d-4fb1-b0b3-d67da500a169",
                           "trace_113c3f42-6285-456c-8579-03568bfed37f",
-                          "trace_4ed80c5e-089c-43cb-8e58-c6f3829e50ce"
+                          "trace_4ed80c5e-089c-43cb-8e58-c6f3829e50ce",
+                          "trace_d7ea472c-f137-452a-a50e-ab5b4aff06a2"
                         ],
                         "unchangedMetadataSources": [
                           {
@@ -26408,6 +27234,10 @@
                           {
                             "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T06-native-metadata-20261004.jsonl",
                             "sha256": "d3b75dea57815711c569ea0ac3eb3722e3c05be6a40815d21bf3583ec6b234ae"
+                          },
+                          {
+                            "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T06-R2-native-metadata-20261004.jsonl",
+                            "sha256": "51579d825791ade78d173d345cb5f87cca849c1a11ebbe77831ad9ec1b6a61f6"
                           }
                         ],
                         "unchangedPerTraceObjectSha256": [
@@ -26554,12 +27384,16 @@
                           {
                             "traceId": "trace_4ed80c5e-089c-43cb-8e58-c6f3829e50ce",
                             "sha256": "faa53f76cc180b8cdfc0cadca1cd51ac01312fdf9c444dd78eb85f1361c4124d"
+                          },
+                          {
+                            "traceId": "trace_d7ea472c-f137-452a-a50e-ab5b4aff06a2",
+                            "sha256": "4449f2380935684265f439cfa1dd4f79afa92beaa541fab7a0c805036cc93dee"
                           }
                         ],
                         "previousPreservationRecord": {
-                          "priorCostSummarySha256": "22d9a625682140a992067e9b246366b06d8376eeb2af556108cd43b169673c1b",
-                          "priorCostSummaryRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary35-T10-R3-private-20261004.json",
-                          "priorCollectedAt": "2026-10-03T19:12:22.578Z",
+                          "priorCostSummarySha256": "33139610171de3c96b51881c68c432199025b7ece0ffd903d84db8641d0a0f3a",
+                          "priorCostSummaryRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary36-T06-private-20261004.json",
+                          "priorCollectedAt": "2026-10-03T19:33:05.606Z",
                           "unchangedTraceIds": [
                             "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
                             "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
@@ -26595,7 +27429,8 @@
                             "trace_031f92f3-9490-44b6-9e8b-fa8d54d535c4",
                             "trace_060a67ba-1499-477c-aaa2-51e93bfacdd9",
                             "trace_66c18456-054d-4fb1-b0b3-d67da500a169",
-                            "trace_113c3f42-6285-456c-8579-03568bfed37f"
+                            "trace_113c3f42-6285-456c-8579-03568bfed37f",
+                            "trace_4ed80c5e-089c-43cb-8e58-c6f3829e50ce"
                           ],
                           "unchangedMetadataSources": [
                             {
@@ -26737,6 +27572,10 @@
                             {
                               "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T10-R3-native-metadata-20261004.jsonl",
                               "sha256": "19e18dd49b19cca3befaabbe10846a2726e261a621c683a4d42d292f48f253cd"
+                            },
+                            {
+                              "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T06-native-metadata-20261004.jsonl",
+                              "sha256": "d3b75dea57815711c569ea0ac3eb3722e3c05be6a40815d21bf3583ec6b234ae"
                             }
                           ],
                           "unchangedPerTraceObjectSha256": [
@@ -26879,12 +27718,16 @@
                             {
                               "traceId": "trace_113c3f42-6285-456c-8579-03568bfed37f",
                               "sha256": "f62f60f71a0ca09dbfe0db8e97cf662bab490ee9e034728ee4fb97942ead2d0c"
+                            },
+                            {
+                              "traceId": "trace_4ed80c5e-089c-43cb-8e58-c6f3829e50ce",
+                              "sha256": "faa53f76cc180b8cdfc0cadca1cd51ac01312fdf9c444dd78eb85f1361c4124d"
                             }
                           ],
                           "previousPreservationRecord": {
-                            "priorCostSummarySha256": "43db6667aae0d2e63d4a476cc1aed9c0ac96c8f1a367942cb74cb22f64da0d17",
-                            "priorCostSummaryRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary34-T10-R2-private-20261004.json",
-                            "priorCollectedAt": "2026-10-03T18:45:01.215Z",
+                            "priorCostSummarySha256": "22d9a625682140a992067e9b246366b06d8376eeb2af556108cd43b169673c1b",
+                            "priorCostSummaryRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary35-T10-R3-private-20261004.json",
+                            "priorCollectedAt": "2026-10-03T19:12:22.578Z",
                             "unchangedTraceIds": [
                               "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
                               "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
@@ -26919,7 +27762,8 @@
                               "trace_af149f5a-86ed-437e-a47a-cd4830dfb08e",
                               "trace_031f92f3-9490-44b6-9e8b-fa8d54d535c4",
                               "trace_060a67ba-1499-477c-aaa2-51e93bfacdd9",
-                              "trace_66c18456-054d-4fb1-b0b3-d67da500a169"
+                              "trace_66c18456-054d-4fb1-b0b3-d67da500a169",
+                              "trace_113c3f42-6285-456c-8579-03568bfed37f"
                             ],
                             "unchangedMetadataSources": [
                               {
@@ -27057,6 +27901,10 @@
                               {
                                 "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T10-R2-native-metadata-20261004.jsonl",
                                 "sha256": "c8bb8d49f1d41e7232c567d2ec4b6b1a9158d77402d34619c04d1403e5d1d0c3"
+                              },
+                              {
+                                "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T10-R3-native-metadata-20261004.jsonl",
+                                "sha256": "19e18dd49b19cca3befaabbe10846a2726e261a621c683a4d42d292f48f253cd"
                               }
                             ],
                             "unchangedPerTraceObjectSha256": [
@@ -27195,12 +28043,16 @@
                               {
                                 "traceId": "trace_66c18456-054d-4fb1-b0b3-d67da500a169",
                                 "sha256": "d15598fa05f5dea69f6c4c0451b4cb8f271348db179afb41479aa231b9a3c532"
+                              },
+                              {
+                                "traceId": "trace_113c3f42-6285-456c-8579-03568bfed37f",
+                                "sha256": "f62f60f71a0ca09dbfe0db8e97cf662bab490ee9e034728ee4fb97942ead2d0c"
                               }
                             ],
                             "previousPreservationRecord": {
-                              "priorCostSummarySha256": "d7bbe3eb576841b17a8e6bfa59b456b043db55a4a3e84e9ad9d593c03b4e8776",
-                              "priorCostSummaryRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary33-T03-R10-private-20261004.json",
-                              "priorCollectedAt": "2026-10-03T18:22:51.464Z",
+                              "priorCostSummarySha256": "43db6667aae0d2e63d4a476cc1aed9c0ac96c8f1a367942cb74cb22f64da0d17",
+                              "priorCostSummaryRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary34-T10-R2-private-20261004.json",
+                              "priorCollectedAt": "2026-10-03T18:45:01.215Z",
                               "unchangedTraceIds": [
                                 "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
                                 "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
@@ -27234,7 +28086,8 @@
                                 "trace_819362ad-8cf3-4b48-b458-c01a70dc0290",
                                 "trace_af149f5a-86ed-437e-a47a-cd4830dfb08e",
                                 "trace_031f92f3-9490-44b6-9e8b-fa8d54d535c4",
-                                "trace_060a67ba-1499-477c-aaa2-51e93bfacdd9"
+                                "trace_060a67ba-1499-477c-aaa2-51e93bfacdd9",
+                                "trace_66c18456-054d-4fb1-b0b3-d67da500a169"
                               ],
                               "unchangedMetadataSources": [
                                 {
@@ -27368,6 +28221,10 @@
                                 {
                                   "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T03-R10-native-metadata-20261004.jsonl",
                                   "sha256": "61f47a3dc2aac44cdd8f0506e656552b4cf5f113423cc7b876a02184f7a5cbcd"
+                                },
+                                {
+                                  "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T10-R2-native-metadata-20261004.jsonl",
+                                  "sha256": "c8bb8d49f1d41e7232c567d2ec4b6b1a9158d77402d34619c04d1403e5d1d0c3"
                                 }
                               ],
                               "unchangedPerTraceObjectSha256": [
@@ -27502,12 +28359,16 @@
                                 {
                                   "traceId": "trace_060a67ba-1499-477c-aaa2-51e93bfacdd9",
                                   "sha256": "dde1c3d7ecd57e629232b1d5a96aac7d34a09f9ba7797bbbfcd7c9cd8b24356e"
+                                },
+                                {
+                                  "traceId": "trace_66c18456-054d-4fb1-b0b3-d67da500a169",
+                                  "sha256": "d15598fa05f5dea69f6c4c0451b4cb8f271348db179afb41479aa231b9a3c532"
                                 }
                               ],
                               "previousPreservationRecord": {
-                                "priorCostSummarySha256": "2545304711bf32c2f705ac8da76e8cc24581c5504fee5028f2bca8fd79b010a6",
-                                "priorCostSummaryRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary32-T03-R9-private-20261004.json",
-                                "priorCollectedAt": "2026-10-03T17:48:18.302Z",
+                                "priorCostSummarySha256": "d7bbe3eb576841b17a8e6bfa59b456b043db55a4a3e84e9ad9d593c03b4e8776",
+                                "priorCostSummaryRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary33-T03-R10-private-20261004.json",
+                                "priorCollectedAt": "2026-10-03T18:22:51.464Z",
                                 "unchangedTraceIds": [
                                   "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
                                   "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
@@ -27540,7 +28401,8 @@
                                   "trace_a7427629-5cef-4414-8cbb-80374633e04a",
                                   "trace_819362ad-8cf3-4b48-b458-c01a70dc0290",
                                   "trace_af149f5a-86ed-437e-a47a-cd4830dfb08e",
-                                  "trace_031f92f3-9490-44b6-9e8b-fa8d54d535c4"
+                                  "trace_031f92f3-9490-44b6-9e8b-fa8d54d535c4",
+                                  "trace_060a67ba-1499-477c-aaa2-51e93bfacdd9"
                                 ],
                                 "unchangedMetadataSources": [
                                   {
@@ -27670,6 +28532,10 @@
                                   {
                                     "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T03-R9-native-metadata-20261004.jsonl",
                                     "sha256": "2e136553efade3bd546c971d6630c35e33dd4cc3dca8cfa9d9b63e6601e6aa9c"
+                                  },
+                                  {
+                                    "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T03-R10-native-metadata-20261004.jsonl",
+                                    "sha256": "61f47a3dc2aac44cdd8f0506e656552b4cf5f113423cc7b876a02184f7a5cbcd"
                                   }
                                 ],
                                 "unchangedPerTraceObjectSha256": [
@@ -27800,12 +28666,16 @@
                                   {
                                     "traceId": "trace_031f92f3-9490-44b6-9e8b-fa8d54d535c4",
                                     "sha256": "4da7ea5c168b32038c701309351e8b12fb22ce14bfbac29752548840267fef77"
+                                  },
+                                  {
+                                    "traceId": "trace_060a67ba-1499-477c-aaa2-51e93bfacdd9",
+                                    "sha256": "dde1c3d7ecd57e629232b1d5a96aac7d34a09f9ba7797bbbfcd7c9cd8b24356e"
                                   }
                                 ],
                                 "previousPreservationRecord": {
-                                  "priorCostSummarySha256": "e84d0d47c4799fa9723f98056486b517ba898647e2e68c9ddb864678db5ebc89",
-                                  "priorCostSummaryRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary31-T03-R8-private-20261004.json",
-                                  "priorCollectedAt": "2026-10-03T16:40:47.585Z",
+                                  "priorCostSummarySha256": "2545304711bf32c2f705ac8da76e8cc24581c5504fee5028f2bca8fd79b010a6",
+                                  "priorCostSummaryRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary32-T03-R9-private-20261004.json",
+                                  "priorCollectedAt": "2026-10-03T17:48:18.302Z",
                                   "unchangedTraceIds": [
                                     "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
                                     "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
@@ -27837,7 +28707,8 @@
                                     "trace_4a31c167-8f51-44e1-bf30-3eae2b330de7",
                                     "trace_a7427629-5cef-4414-8cbb-80374633e04a",
                                     "trace_819362ad-8cf3-4b48-b458-c01a70dc0290",
-                                    "trace_af149f5a-86ed-437e-a47a-cd4830dfb08e"
+                                    "trace_af149f5a-86ed-437e-a47a-cd4830dfb08e",
+                                    "trace_031f92f3-9490-44b6-9e8b-fa8d54d535c4"
                                   ],
                                   "unchangedMetadataSources": [
                                     {
@@ -27963,6 +28834,10 @@
                                     {
                                       "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T03-R8-native-metadata-20261004.jsonl",
                                       "sha256": "be6f3d32f0ec74dcbb93bcfb81c57be1bacb3dc34029bc01a65efb6ada8080e2"
+                                    },
+                                    {
+                                      "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T03-R9-native-metadata-20261004.jsonl",
+                                      "sha256": "2e136553efade3bd546c971d6630c35e33dd4cc3dca8cfa9d9b63e6601e6aa9c"
                                     }
                                   ],
                                   "unchangedPerTraceObjectSha256": [
@@ -28089,12 +28964,16 @@
                                     {
                                       "traceId": "trace_af149f5a-86ed-437e-a47a-cd4830dfb08e",
                                       "sha256": "8a7ee361f544fbdd28f02e90c58477b891d2c673b6099a1a75222a18fb1e0af5"
+                                    },
+                                    {
+                                      "traceId": "trace_031f92f3-9490-44b6-9e8b-fa8d54d535c4",
+                                      "sha256": "4da7ea5c168b32038c701309351e8b12fb22ce14bfbac29752548840267fef77"
                                     }
                                   ],
                                   "previousPreservationRecord": {
-                                    "priorCostSummarySha256": "e965f6b45b1588c7c5c114d4735687ca36bc449a6532fd01685f65475cee3e07",
-                                    "priorCostSummaryRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary30-T04-R7-private-20261004.json",
-                                    "priorCollectedAt": "2026-10-03T16:24:10.815Z",
+                                    "priorCostSummarySha256": "e84d0d47c4799fa9723f98056486b517ba898647e2e68c9ddb864678db5ebc89",
+                                    "priorCostSummaryRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary31-T03-R8-private-20261004.json",
+                                    "priorCollectedAt": "2026-10-03T16:40:47.585Z",
                                     "unchangedTraceIds": [
                                       "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
                                       "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
@@ -28125,7 +29004,8 @@
                                       "trace_f598de29-e045-475b-808f-2487a79ded3e",
                                       "trace_4a31c167-8f51-44e1-bf30-3eae2b330de7",
                                       "trace_a7427629-5cef-4414-8cbb-80374633e04a",
-                                      "trace_819362ad-8cf3-4b48-b458-c01a70dc0290"
+                                      "trace_819362ad-8cf3-4b48-b458-c01a70dc0290",
+                                      "trace_af149f5a-86ed-437e-a47a-cd4830dfb08e"
                                     ],
                                     "unchangedMetadataSources": [
                                       {
@@ -28247,6 +29127,10 @@
                                       {
                                         "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T04-R7-native-metadata-20261004.jsonl",
                                         "sha256": "0137fa0d9cab28c87904da722ff3130d852c55ac99b48ca67ed681f15d32c08f"
+                                      },
+                                      {
+                                        "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T03-R8-native-metadata-20261004.jsonl",
+                                        "sha256": "be6f3d32f0ec74dcbb93bcfb81c57be1bacb3dc34029bc01a65efb6ada8080e2"
                                       }
                                     ],
                                     "unchangedPerTraceObjectSha256": [
@@ -28369,12 +29253,16 @@
                                       {
                                         "traceId": "trace_819362ad-8cf3-4b48-b458-c01a70dc0290",
                                         "sha256": "6dfa8b883d4d1eda090336189fda1edbd67b6ac565fc7531815695833f778de1"
+                                      },
+                                      {
+                                        "traceId": "trace_af149f5a-86ed-437e-a47a-cd4830dfb08e",
+                                        "sha256": "8a7ee361f544fbdd28f02e90c58477b891d2c673b6099a1a75222a18fb1e0af5"
                                       }
                                     ],
                                     "previousPreservationRecord": {
-                                      "priorCostSummarySha256": "c5d793bc3ec8098911240784f68539cf87964c25db6e5004cfac40db7073ef8a",
-                                      "priorCostSummaryRef": "D:/projects/centit/locode-platform/document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/cost-summary.json",
-                                      "priorCollectedAt": "2026-10-03T15:15:30.308Z",
+                                      "priorCostSummarySha256": "e965f6b45b1588c7c5c114d4735687ca36bc449a6532fd01685f65475cee3e07",
+                                      "priorCostSummaryRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary30-T04-R7-private-20261004.json",
+                                      "priorCollectedAt": "2026-10-03T16:24:10.815Z",
                                       "unchangedTraceIds": [
                                         "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
                                         "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
@@ -28404,7 +29292,8 @@
                                         "trace_4972ea86-05b2-4a48-96f2-1fe86929d1f3",
                                         "trace_f598de29-e045-475b-808f-2487a79ded3e",
                                         "trace_4a31c167-8f51-44e1-bf30-3eae2b330de7",
-                                        "trace_a7427629-5cef-4414-8cbb-80374633e04a"
+                                        "trace_a7427629-5cef-4414-8cbb-80374633e04a",
+                                        "trace_819362ad-8cf3-4b48-b458-c01a70dc0290"
                                       ],
                                       "unchangedMetadataSources": [
                                         {
@@ -28522,6 +29411,10 @@
                                         {
                                           "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/metadata/2026-10-03/trace_a7427629-5cef-4414-8cbb-80374633e04a.jsonl",
                                           "sha256": "518d493cbb7a3a026e894842cd57e115689602c5ee7c00d4da083049deacbb89"
+                                        },
+                                        {
+                                          "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T04-R7-native-metadata-20261004.jsonl",
+                                          "sha256": "0137fa0d9cab28c87904da722ff3130d852c55ac99b48ca67ed681f15d32c08f"
                                         }
                                       ],
                                       "unchangedPerTraceObjectSha256": [
@@ -28640,12 +29533,16 @@
                                         {
                                           "traceId": "trace_a7427629-5cef-4414-8cbb-80374633e04a",
                                           "sha256": "a9f230c928c4e1e0eddb31c6e2a38cb7b8bf751ac7be72dfbb9343829678e3dd"
+                                        },
+                                        {
+                                          "traceId": "trace_819362ad-8cf3-4b48-b458-c01a70dc0290",
+                                          "sha256": "6dfa8b883d4d1eda090336189fda1edbd67b6ac565fc7531815695833f778de1"
                                         }
                                       ],
                                       "previousPreservationRecord": {
-                                        "priorCostSummarySha256": "7edb65811de69d0f2c0fcef2c60a39de682303904b8410e69276a948a2b7d5a5",
-                                        "priorCostSummaryBackupRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary-before-T04-R6-observed-slice-7edb65811de69d0f2c0fcef2c60a39de682303904b8410e69276a948a2b7d5a5.json",
-                                        "priorCollectedAt": "2026-10-03T14:56:48.518Z",
+                                        "priorCostSummarySha256": "c5d793bc3ec8098911240784f68539cf87964c25db6e5004cfac40db7073ef8a",
+                                        "priorCostSummaryRef": "D:/projects/centit/locode-platform/document/shenbi/process/check-1003/runs/local-20261003-143730-6fb2/cost-summary.json",
+                                        "priorCollectedAt": "2026-10-03T15:15:30.308Z",
                                         "unchangedTraceIds": [
                                           "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
                                           "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
@@ -28674,7 +29571,8 @@
                                           "trace_e2ed1f3b-a769-4a30-a2eb-c89b76f7d414",
                                           "trace_4972ea86-05b2-4a48-96f2-1fe86929d1f3",
                                           "trace_f598de29-e045-475b-808f-2487a79ded3e",
-                                          "trace_4a31c167-8f51-44e1-bf30-3eae2b330de7"
+                                          "trace_4a31c167-8f51-44e1-bf30-3eae2b330de7",
+                                          "trace_a7427629-5cef-4414-8cbb-80374633e04a"
                                         ],
                                         "unchangedMetadataSources": [
                                           {
@@ -28788,6 +29686,10 @@
                                           {
                                             "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/metadata/2026-10-03/trace_4a31c167-8f51-44e1-bf30-3eae2b330de7.jsonl",
                                             "sha256": "c3dacf5e74a99e9f6eb794d43db052312c26268fbe16f300a8767a6facfede7c"
+                                          },
+                                          {
+                                            "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/metadata/2026-10-03/trace_a7427629-5cef-4414-8cbb-80374633e04a.jsonl",
+                                            "sha256": "518d493cbb7a3a026e894842cd57e115689602c5ee7c00d4da083049deacbb89"
                                           }
                                         ],
                                         "unchangedPerTraceObjectSha256": [
@@ -28902,12 +29804,16 @@
                                           {
                                             "traceId": "trace_4a31c167-8f51-44e1-bf30-3eae2b330de7",
                                             "sha256": "1ae1a3290272feedf691e29f51eb116169b058d4526131e42155b8bf8f75bd4d"
+                                          },
+                                          {
+                                            "traceId": "trace_a7427629-5cef-4414-8cbb-80374633e04a",
+                                            "sha256": "a9f230c928c4e1e0eddb31c6e2a38cb7b8bf751ac7be72dfbb9343829678e3dd"
                                           }
                                         ],
                                         "previousPreservationRecord": {
-                                          "priorCostSummarySha256": "a6e0417d1962b6fa902e177630bd3e19c12e38d4623c1fa881e59bded20ab764",
-                                          "priorCostSummaryBackupRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary-before-T04-R5-a6e0417d1962b6fa902e177630bd3e19c12e38d4623c1fa881e59bded20ab764.json",
-                                          "priorCollectedAt": "2026-10-03T14:39:11.569Z",
+                                          "priorCostSummarySha256": "7edb65811de69d0f2c0fcef2c60a39de682303904b8410e69276a948a2b7d5a5",
+                                          "priorCostSummaryBackupRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary-before-T04-R6-observed-slice-7edb65811de69d0f2c0fcef2c60a39de682303904b8410e69276a948a2b7d5a5.json",
+                                          "priorCollectedAt": "2026-10-03T14:56:48.518Z",
                                           "unchangedTraceIds": [
                                             "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
                                             "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
@@ -28935,7 +29841,8 @@
                                             "trace_5aec76c0-7b35-4b52-b02c-bcd16152d35c",
                                             "trace_e2ed1f3b-a769-4a30-a2eb-c89b76f7d414",
                                             "trace_4972ea86-05b2-4a48-96f2-1fe86929d1f3",
-                                            "trace_f598de29-e045-475b-808f-2487a79ded3e"
+                                            "trace_f598de29-e045-475b-808f-2487a79ded3e",
+                                            "trace_4a31c167-8f51-44e1-bf30-3eae2b330de7"
                                           ],
                                           "unchangedMetadataSources": [
                                             {
@@ -29045,6 +29952,10 @@
                                             {
                                               "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/metadata/2026-10-03/trace_f598de29-e045-475b-808f-2487a79ded3e.jsonl",
                                               "sha256": "b76e2ff98b2871529cd27a6fbe986060c2ec29b9f677daf270ae10a1aa4245b5"
+                                            },
+                                            {
+                                              "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/metadata/2026-10-03/trace_4a31c167-8f51-44e1-bf30-3eae2b330de7.jsonl",
+                                              "sha256": "c3dacf5e74a99e9f6eb794d43db052312c26268fbe16f300a8767a6facfede7c"
                                             }
                                           ],
                                           "unchangedPerTraceObjectSha256": [
@@ -29155,12 +30066,16 @@
                                             {
                                               "traceId": "trace_f598de29-e045-475b-808f-2487a79ded3e",
                                               "sha256": "26039cd60e3303548e216a016eabec9293a7806edc8bd7612552fcd095509c85"
+                                            },
+                                            {
+                                              "traceId": "trace_4a31c167-8f51-44e1-bf30-3eae2b330de7",
+                                              "sha256": "1ae1a3290272feedf691e29f51eb116169b058d4526131e42155b8bf8f75bd4d"
                                             }
                                           ],
                                           "previousPreservationRecord": {
-                                            "priorCostSummarySha256": "125261fde6f49601ac413d85a2f9098416a08ccc3b7296aa753f2e1550db0f51",
-                                            "priorCostSummaryBackupRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary-before-T04-R4-125261fde6f49601ac413d85a2f9098416a08ccc3b7296aa753f2e1550db0f51.json",
-                                            "priorCollectedAt": "2026-10-03T14:20:38.513Z",
+                                            "priorCostSummarySha256": "a6e0417d1962b6fa902e177630bd3e19c12e38d4623c1fa881e59bded20ab764",
+                                            "priorCostSummaryBackupRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary-before-T04-R5-a6e0417d1962b6fa902e177630bd3e19c12e38d4623c1fa881e59bded20ab764.json",
+                                            "priorCollectedAt": "2026-10-03T14:39:11.569Z",
                                             "unchangedTraceIds": [
                                               "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
                                               "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
@@ -29187,7 +30102,8 @@
                                               "trace_1b419614-c482-41f6-8bf0-23a44a6e245c",
                                               "trace_5aec76c0-7b35-4b52-b02c-bcd16152d35c",
                                               "trace_e2ed1f3b-a769-4a30-a2eb-c89b76f7d414",
-                                              "trace_4972ea86-05b2-4a48-96f2-1fe86929d1f3"
+                                              "trace_4972ea86-05b2-4a48-96f2-1fe86929d1f3",
+                                              "trace_f598de29-e045-475b-808f-2487a79ded3e"
                                             ],
                                             "unchangedMetadataSources": [
                                               {
@@ -29293,6 +30209,10 @@
                                               {
                                                 "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/metadata/2026-10-03/trace_4972ea86-05b2-4a48-96f2-1fe86929d1f3.jsonl",
                                                 "sha256": "8fd99474865bbeedebfb7e94ded0aa70005713f372bf1252491bfc5e4a866be8"
+                                              },
+                                              {
+                                                "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/metadata/2026-10-03/trace_f598de29-e045-475b-808f-2487a79ded3e.jsonl",
+                                                "sha256": "b76e2ff98b2871529cd27a6fbe986060c2ec29b9f677daf270ae10a1aa4245b5"
                                               }
                                             ],
                                             "unchangedPerTraceObjectSha256": [
@@ -29399,12 +30319,16 @@
                                               {
                                                 "traceId": "trace_4972ea86-05b2-4a48-96f2-1fe86929d1f3",
                                                 "sha256": "131b514682e690845a29775b7866580a00c7b47ab887e5c03d71280c921da397"
+                                              },
+                                              {
+                                                "traceId": "trace_f598de29-e045-475b-808f-2487a79ded3e",
+                                                "sha256": "26039cd60e3303548e216a016eabec9293a7806edc8bd7612552fcd095509c85"
                                               }
                                             ],
                                             "previousPreservationRecord": {
-                                              "priorCostSummarySha256": "7662fb03dee06af50493c2c2d2ad7797cf6eead3b5fd5f04bf8ec189bba15ae5",
-                                              "priorCostSummaryBackupRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary-before-T10-7662fb03dee06af50493c2c2d2ad7797cf6eead3b5fd5f04bf8ec189bba15ae5.json",
-                                              "priorCollectedAt": "2026-10-03T13:20:22.474Z",
+                                              "priorCostSummarySha256": "125261fde6f49601ac413d85a2f9098416a08ccc3b7296aa753f2e1550db0f51",
+                                              "priorCostSummaryBackupRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary-before-T04-R4-125261fde6f49601ac413d85a2f9098416a08ccc3b7296aa753f2e1550db0f51.json",
+                                              "priorCollectedAt": "2026-10-03T14:20:38.513Z",
                                               "unchangedTraceIds": [
                                                 "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
                                                 "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
@@ -29430,7 +30354,8 @@
                                                 "trace_21be29bc-15d5-4568-b2d5-6667863081f5",
                                                 "trace_1b419614-c482-41f6-8bf0-23a44a6e245c",
                                                 "trace_5aec76c0-7b35-4b52-b02c-bcd16152d35c",
-                                                "trace_e2ed1f3b-a769-4a30-a2eb-c89b76f7d414"
+                                                "trace_e2ed1f3b-a769-4a30-a2eb-c89b76f7d414",
+                                                "trace_4972ea86-05b2-4a48-96f2-1fe86929d1f3"
                                               ],
                                               "unchangedMetadataSources": [
                                                 {
@@ -29532,6 +30457,10 @@
                                                 {
                                                   "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/metadata/2026-10-03/trace_e2ed1f3b-a769-4a30-a2eb-c89b76f7d414.jsonl",
                                                   "sha256": "91ba2ce368bd1e7338b64a612116943c35e6f258a83db05d67e4aa583a93bfcc"
+                                                },
+                                                {
+                                                  "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/metadata/2026-10-03/trace_4972ea86-05b2-4a48-96f2-1fe86929d1f3.jsonl",
+                                                  "sha256": "8fd99474865bbeedebfb7e94ded0aa70005713f372bf1252491bfc5e4a866be8"
                                                 }
                                               ],
                                               "unchangedPerTraceObjectSha256": [
@@ -29634,12 +30563,16 @@
                                                 {
                                                   "traceId": "trace_e2ed1f3b-a769-4a30-a2eb-c89b76f7d414",
                                                   "sha256": "e4fa580c30570fcee46a7d2156a09c3f2b186768c1ac06f81db56a5ee6210447"
+                                                },
+                                                {
+                                                  "traceId": "trace_4972ea86-05b2-4a48-96f2-1fe86929d1f3",
+                                                  "sha256": "131b514682e690845a29775b7866580a00c7b47ab887e5c03d71280c921da397"
                                                 }
                                               ],
                                               "previousPreservationRecord": {
-                                                "priorCostSummarySha256": "76f75653149859bafcf9f195b188981c4226f81b6229b02f9f2a5bc0bd178f58",
-                                                "priorCostSummaryBackupRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary-before-B03-T04-R3-76f75653149859bafcf9f195b188981c4226f81b6229b02f9f2a5bc0bd178f58.json",
-                                                "priorCollectedAt": "2026-10-03T13:06:07.280Z",
+                                                "priorCostSummarySha256": "7662fb03dee06af50493c2c2d2ad7797cf6eead3b5fd5f04bf8ec189bba15ae5",
+                                                "priorCostSummaryBackupRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary-before-T10-7662fb03dee06af50493c2c2d2ad7797cf6eead3b5fd5f04bf8ec189bba15ae5.json",
+                                                "priorCollectedAt": "2026-10-03T13:20:22.474Z",
                                                 "unchangedTraceIds": [
                                                   "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
                                                   "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
@@ -29664,7 +30597,8 @@
                                                   "trace_3bd65242-cf5d-416e-8570-2c2a4d038ad4",
                                                   "trace_21be29bc-15d5-4568-b2d5-6667863081f5",
                                                   "trace_1b419614-c482-41f6-8bf0-23a44a6e245c",
-                                                  "trace_5aec76c0-7b35-4b52-b02c-bcd16152d35c"
+                                                  "trace_5aec76c0-7b35-4b52-b02c-bcd16152d35c",
+                                                  "trace_e2ed1f3b-a769-4a30-a2eb-c89b76f7d414"
                                                 ],
                                                 "unchangedMetadataSources": [
                                                   {
@@ -29762,6 +30696,10 @@
                                                   {
                                                     "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/metadata/2026-10-03/trace_5aec76c0-7b35-4b52-b02c-bcd16152d35c.jsonl",
                                                     "sha256": "0d46fe9488d7c6095a43a69715bf929ab0baa39bf178aeb002114c7634ec0e0f"
+                                                  },
+                                                  {
+                                                    "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/metadata/2026-10-03/trace_e2ed1f3b-a769-4a30-a2eb-c89b76f7d414.jsonl",
+                                                    "sha256": "91ba2ce368bd1e7338b64a612116943c35e6f258a83db05d67e4aa583a93bfcc"
                                                   }
                                                 ],
                                                 "unchangedPerTraceObjectSha256": [
@@ -29860,12 +30798,16 @@
                                                   {
                                                     "traceId": "trace_5aec76c0-7b35-4b52-b02c-bcd16152d35c",
                                                     "sha256": "4e0623996f4ef4359dd73a0f6f66659fbca8850523181a10a8126b4bb997b54e"
+                                                  },
+                                                  {
+                                                    "traceId": "trace_e2ed1f3b-a769-4a30-a2eb-c89b76f7d414",
+                                                    "sha256": "e4fa580c30570fcee46a7d2156a09c3f2b186768c1ac06f81db56a5ee6210447"
                                                   }
                                                 ],
                                                 "previousPreservationRecord": {
-                                                  "priorCostSummarySha256": "7601dc6d58e2885b21181a4e7e1bed78104dc0ab28bb2ff2c53b5415de104bf8",
-                                                  "priorCostSummaryBackupRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary-before-B03-R2-7601dc6d58e2885b21181a4e7e1bed78104dc0ab28bb2ff2c53b5415de104bf8.json",
-                                                  "priorCollectedAt": "2026-10-03T12:50:42.605Z",
+                                                  "priorCostSummarySha256": "76f75653149859bafcf9f195b188981c4226f81b6229b02f9f2a5bc0bd178f58",
+                                                  "priorCostSummaryBackupRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary-before-B03-T04-R3-76f75653149859bafcf9f195b188981c4226f81b6229b02f9f2a5bc0bd178f58.json",
+                                                  "priorCollectedAt": "2026-10-03T13:06:07.280Z",
                                                   "unchangedTraceIds": [
                                                     "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
                                                     "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
@@ -29889,7 +30831,8 @@
                                                     "trace_ae66ff58-f52b-4d91-b130-20be35d665cf",
                                                     "trace_3bd65242-cf5d-416e-8570-2c2a4d038ad4",
                                                     "trace_21be29bc-15d5-4568-b2d5-6667863081f5",
-                                                    "trace_1b419614-c482-41f6-8bf0-23a44a6e245c"
+                                                    "trace_1b419614-c482-41f6-8bf0-23a44a6e245c",
+                                                    "trace_5aec76c0-7b35-4b52-b02c-bcd16152d35c"
                                                   ],
                                                   "unchangedMetadataSources": [
                                                     {
@@ -29983,6 +30926,10 @@
                                                     {
                                                       "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/metadata/2026-10-03/trace_1b419614-c482-41f6-8bf0-23a44a6e245c.jsonl",
                                                       "sha256": "a48719072f91368b63175b4cf3590063c7346ca3f282c4580ffc6a16ad2a4e53"
+                                                    },
+                                                    {
+                                                      "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/metadata/2026-10-03/trace_5aec76c0-7b35-4b52-b02c-bcd16152d35c.jsonl",
+                                                      "sha256": "0d46fe9488d7c6095a43a69715bf929ab0baa39bf178aeb002114c7634ec0e0f"
                                                     }
                                                   ],
                                                   "unchangedPerTraceObjectSha256": [
@@ -30077,12 +31024,16 @@
                                                     {
                                                       "traceId": "trace_1b419614-c482-41f6-8bf0-23a44a6e245c",
                                                       "sha256": "146ae3b9c8a65d4df51f337fe9ae454f2bb2647a9b502600751eb5b013015445"
+                                                    },
+                                                    {
+                                                      "traceId": "trace_5aec76c0-7b35-4b52-b02c-bcd16152d35c",
+                                                      "sha256": "4e0623996f4ef4359dd73a0f6f66659fbca8850523181a10a8126b4bb997b54e"
                                                     }
                                                   ],
                                                   "previousPreservationRecord": {
-                                                    "priorCostSummarySha256": "ccfd630eda29b95abd3947597260b3959280ce22c628aa74d27ed3bfb0dd1b7b",
-                                                    "priorCostSummaryBackupRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary-before-T03-R7-ccfd630eda29b95abd3947597260b3959280ce22c628aa74d27ed3bfb0dd1b7b.json",
-                                                    "priorCollectedAt": "2026-10-03T12:40:53.364Z",
+                                                    "priorCostSummarySha256": "7601dc6d58e2885b21181a4e7e1bed78104dc0ab28bb2ff2c53b5415de104bf8",
+                                                    "priorCostSummaryBackupRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary-before-B03-R2-7601dc6d58e2885b21181a4e7e1bed78104dc0ab28bb2ff2c53b5415de104bf8.json",
+                                                    "priorCollectedAt": "2026-10-03T12:50:42.605Z",
                                                     "unchangedTraceIds": [
                                                       "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
                                                       "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
@@ -30105,7 +31056,8 @@
                                                       "trace_592c19f7-7d09-46bc-9c69-d85633d47b01",
                                                       "trace_ae66ff58-f52b-4d91-b130-20be35d665cf",
                                                       "trace_3bd65242-cf5d-416e-8570-2c2a4d038ad4",
-                                                      "trace_21be29bc-15d5-4568-b2d5-6667863081f5"
+                                                      "trace_21be29bc-15d5-4568-b2d5-6667863081f5",
+                                                      "trace_1b419614-c482-41f6-8bf0-23a44a6e245c"
                                                     ],
                                                     "unchangedMetadataSources": [
                                                       {
@@ -30195,6 +31147,10 @@
                                                       {
                                                         "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/metadata/2026-10-03/trace_21be29bc-15d5-4568-b2d5-6667863081f5.jsonl",
                                                         "sha256": "97e06f5e1e8dbe17b0ea20af56c605c7211d014efb6e63168d3c33271f97e958"
+                                                      },
+                                                      {
+                                                        "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/metadata/2026-10-03/trace_1b419614-c482-41f6-8bf0-23a44a6e245c.jsonl",
+                                                        "sha256": "a48719072f91368b63175b4cf3590063c7346ca3f282c4580ffc6a16ad2a4e53"
                                                       }
                                                     ],
                                                     "unchangedPerTraceObjectSha256": [
@@ -30285,12 +31241,16 @@
                                                       {
                                                         "traceId": "trace_21be29bc-15d5-4568-b2d5-6667863081f5",
                                                         "sha256": "29c656e5326906153cd03f226c6d58279f50a95f900eff46fa0ba746a5b35b7c"
+                                                      },
+                                                      {
+                                                        "traceId": "trace_1b419614-c482-41f6-8bf0-23a44a6e245c",
+                                                        "sha256": "146ae3b9c8a65d4df51f337fe9ae454f2bb2647a9b502600751eb5b013015445"
                                                       }
                                                     ],
                                                     "previousPreservationRecord": {
-                                                      "priorCostSummarySha256": "78d240f66e32d1c72f3d288798f20f9a475ff8837f4fe15ad8f1f9170ec8ffa3",
-                                                      "priorCostSummaryBackupRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary-before-T03-R6-78d240f66e32d1c72f3d288798f20f9a475ff8837f4fe15ad8f1f9170ec8ffa3.json",
-                                                      "priorCollectedAt": "2026-10-03T12:13:54.172Z",
+                                                      "priorCostSummarySha256": "ccfd630eda29b95abd3947597260b3959280ce22c628aa74d27ed3bfb0dd1b7b",
+                                                      "priorCostSummaryBackupRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary-before-T03-R7-ccfd630eda29b95abd3947597260b3959280ce22c628aa74d27ed3bfb0dd1b7b.json",
+                                                      "priorCollectedAt": "2026-10-03T12:40:53.364Z",
                                                       "unchangedTraceIds": [
                                                         "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
                                                         "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
@@ -30312,7 +31272,8 @@
                                                         "trace_92894072-0e18-4fa8-837a-62a3d5db6157",
                                                         "trace_592c19f7-7d09-46bc-9c69-d85633d47b01",
                                                         "trace_ae66ff58-f52b-4d91-b130-20be35d665cf",
-                                                        "trace_3bd65242-cf5d-416e-8570-2c2a4d038ad4"
+                                                        "trace_3bd65242-cf5d-416e-8570-2c2a4d038ad4",
+                                                        "trace_21be29bc-15d5-4568-b2d5-6667863081f5"
                                                       ],
                                                       "unchangedMetadataSources": [
                                                         {
@@ -30398,6 +31359,10 @@
                                                         {
                                                           "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/metadata/2026-10-03/trace_3bd65242-cf5d-416e-8570-2c2a4d038ad4.jsonl",
                                                           "sha256": "3692587a1d9367e44c9536487aca0d1662a2d92068725b311aa9d4940bbdad65"
+                                                        },
+                                                        {
+                                                          "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/metadata/2026-10-03/trace_21be29bc-15d5-4568-b2d5-6667863081f5.jsonl",
+                                                          "sha256": "97e06f5e1e8dbe17b0ea20af56c605c7211d014efb6e63168d3c33271f97e958"
                                                         }
                                                       ],
                                                       "unchangedPerTraceObjectSha256": [
@@ -30484,12 +31449,16 @@
                                                         {
                                                           "traceId": "trace_3bd65242-cf5d-416e-8570-2c2a4d038ad4",
                                                           "sha256": "d474aa7a5e781f6749c14e2e2f43a4bfd597b4bc4398981f18bc00f978560f6d"
+                                                        },
+                                                        {
+                                                          "traceId": "trace_21be29bc-15d5-4568-b2d5-6667863081f5",
+                                                          "sha256": "29c656e5326906153cd03f226c6d58279f50a95f900eff46fa0ba746a5b35b7c"
                                                         }
                                                       ],
                                                       "previousPreservationRecord": {
-                                                        "priorCostSummarySha256": "d44968abcda38f6e16c8fd9fa4eb86829b25b675c4541a4b4bf3a061e7648407",
-                                                        "priorCostSummaryBackupRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary-before-T03-R4-R5-d44968abcda38f6e16c8fd9fa4eb86829b25b675c4541a4b4bf3a061e7648407.json",
-                                                        "priorCollectedAt": "2026-10-03T11:44:11.187Z",
+                                                        "priorCostSummarySha256": "78d240f66e32d1c72f3d288798f20f9a475ff8837f4fe15ad8f1f9170ec8ffa3",
+                                                        "priorCostSummaryBackupRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary-before-T03-R6-78d240f66e32d1c72f3d288798f20f9a475ff8837f4fe15ad8f1f9170ec8ffa3.json",
+                                                        "priorCollectedAt": "2026-10-03T12:13:54.172Z",
                                                         "unchangedTraceIds": [
                                                           "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
                                                           "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
@@ -30509,7 +31478,9 @@
                                                           "trace_518fdeb9-1b5f-41bf-a7c8-8aea743779ed",
                                                           "trace_43f2e649-749e-413f-8e65-0eaddfad4379",
                                                           "trace_92894072-0e18-4fa8-837a-62a3d5db6157",
-                                                          "trace_592c19f7-7d09-46bc-9c69-d85633d47b01"
+                                                          "trace_592c19f7-7d09-46bc-9c69-d85633d47b01",
+                                                          "trace_ae66ff58-f52b-4d91-b130-20be35d665cf",
+                                                          "trace_3bd65242-cf5d-416e-8570-2c2a4d038ad4"
                                                         ],
                                                         "unchangedMetadataSources": [
                                                           {
@@ -30587,6 +31558,14 @@
                                                           {
                                                             "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/metadata/2026-10-03/trace_592c19f7-7d09-46bc-9c69-d85633d47b01.jsonl",
                                                             "sha256": "09cfa28f28c8165094a67e9c49170a5193517eb5f702405600fb5f5aa6f459bc"
+                                                          },
+                                                          {
+                                                            "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/metadata/2026-10-03/trace_ae66ff58-f52b-4d91-b130-20be35d665cf.jsonl",
+                                                            "sha256": "305782f055c63639f1a06d7ecafd7b5309b55efce75ca0dababd211a91945f39"
+                                                          },
+                                                          {
+                                                            "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/metadata/2026-10-03/trace_3bd65242-cf5d-416e-8570-2c2a4d038ad4.jsonl",
+                                                            "sha256": "3692587a1d9367e44c9536487aca0d1662a2d92068725b311aa9d4940bbdad65"
                                                           }
                                                         ],
                                                         "unchangedPerTraceObjectSha256": [
@@ -30665,12 +31644,20 @@
                                                           {
                                                             "traceId": "trace_592c19f7-7d09-46bc-9c69-d85633d47b01",
                                                             "sha256": "216cc3ff3094c23b3de2eb67a4702ca1d63782548fd064490f70061ee9f66891"
+                                                          },
+                                                          {
+                                                            "traceId": "trace_ae66ff58-f52b-4d91-b130-20be35d665cf",
+                                                            "sha256": "aaf3d56f5e716c9e9a22d9658a20faa99fd742c4a08b13d79ac871900111b4ad"
+                                                          },
+                                                          {
+                                                            "traceId": "trace_3bd65242-cf5d-416e-8570-2c2a4d038ad4",
+                                                            "sha256": "d474aa7a5e781f6749c14e2e2f43a4bfd597b4bc4398981f18bc00f978560f6d"
                                                           }
                                                         ],
                                                         "previousPreservationRecord": {
-                                                          "priorCostSummarySha256": "3abdf201c12be5dc34f1d53a6a7fe387eec03b7d51953989baebdaefcdf93180",
-                                                          "priorCostSummaryBackupRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary-before-R3-B03-3abdf201c12be5dc34f1d53a6a7fe387eec03b7d51953989baebdaefcdf93180.json",
-                                                          "priorCollectedAt": "2026-10-03T11:15:32.214Z",
+                                                          "priorCostSummarySha256": "d44968abcda38f6e16c8fd9fa4eb86829b25b675c4541a4b4bf3a061e7648407",
+                                                          "priorCostSummaryBackupRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary-before-T03-R4-R5-d44968abcda38f6e16c8fd9fa4eb86829b25b675c4541a4b4bf3a061e7648407.json",
+                                                          "priorCollectedAt": "2026-10-03T11:44:11.187Z",
                                                           "unchangedTraceIds": [
                                                             "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
                                                             "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
@@ -30688,7 +31675,9 @@
                                                             "trace_3edeef82-cb80-4a44-9ad4-de83965c3ac9",
                                                             "trace_e1dcc8a9-aea0-4570-8a81-692ed5239ede",
                                                             "trace_518fdeb9-1b5f-41bf-a7c8-8aea743779ed",
-                                                            "trace_43f2e649-749e-413f-8e65-0eaddfad4379"
+                                                            "trace_43f2e649-749e-413f-8e65-0eaddfad4379",
+                                                            "trace_92894072-0e18-4fa8-837a-62a3d5db6157",
+                                                            "trace_592c19f7-7d09-46bc-9c69-d85633d47b01"
                                                           ],
                                                           "unchangedMetadataSources": [
                                                             {
@@ -30758,6 +31747,14 @@
                                                             {
                                                               "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/metadata/2026-10-03/trace_43f2e649-749e-413f-8e65-0eaddfad4379.jsonl",
                                                               "sha256": "ada33dacdeab41ade7cb097c2e28bbff83a0da315ca69b3d7263e32a991f45be"
+                                                            },
+                                                            {
+                                                              "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/metadata/2026-10-03/trace_92894072-0e18-4fa8-837a-62a3d5db6157.jsonl",
+                                                              "sha256": "22c33dd6404a2503779d14d61afb3ff53e4d0da660e82822ac4381fc607245c7"
+                                                            },
+                                                            {
+                                                              "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/metadata/2026-10-03/trace_592c19f7-7d09-46bc-9c69-d85633d47b01.jsonl",
+                                                              "sha256": "09cfa28f28c8165094a67e9c49170a5193517eb5f702405600fb5f5aa6f459bc"
                                                             }
                                                           ],
                                                           "unchangedPerTraceObjectSha256": [
@@ -30828,12 +31825,20 @@
                                                             {
                                                               "traceId": "trace_43f2e649-749e-413f-8e65-0eaddfad4379",
                                                               "sha256": "ce9b939b1cdd5aa4b321de5b310642236c9a267e632bb8dc0cefb171c4dfc53e"
+                                                            },
+                                                            {
+                                                              "traceId": "trace_92894072-0e18-4fa8-837a-62a3d5db6157",
+                                                              "sha256": "8f255374118670260df79effd6c05e940e8eb3bd521745be3d2d2d232309a796"
+                                                            },
+                                                            {
+                                                              "traceId": "trace_592c19f7-7d09-46bc-9c69-d85633d47b01",
+                                                              "sha256": "216cc3ff3094c23b3de2eb67a4702ca1d63782548fd064490f70061ee9f66891"
                                                             }
                                                           ],
                                                           "previousPreservationRecord": {
-                                                            "priorCostSummarySha256": "a49aeb9fb460644710408d28463a498912dd53ffe2ecfe9060478687c12348f2",
-                                                            "priorCostSummaryBackupRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary-before-R2-terminal-a49aeb9fb460644710408d28463a498912dd53ffe2ecfe9060478687c12348f2.json",
-                                                            "priorCollectedAt": "2026-10-03T11:11:32.172Z",
+                                                            "priorCostSummarySha256": "3abdf201c12be5dc34f1d53a6a7fe387eec03b7d51953989baebdaefcdf93180",
+                                                            "priorCostSummaryBackupRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary-before-R3-B03-3abdf201c12be5dc34f1d53a6a7fe387eec03b7d51953989baebdaefcdf93180.json",
+                                                            "priorCollectedAt": "2026-10-03T11:15:32.214Z",
                                                             "unchangedTraceIds": [
                                                               "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
                                                               "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
@@ -30850,7 +31855,8 @@
                                                               "trace_b05a7607-7320-4a5b-8f3b-a8ae43e2549b",
                                                               "trace_3edeef82-cb80-4a44-9ad4-de83965c3ac9",
                                                               "trace_e1dcc8a9-aea0-4570-8a81-692ed5239ede",
-                                                              "trace_518fdeb9-1b5f-41bf-a7c8-8aea743779ed"
+                                                              "trace_518fdeb9-1b5f-41bf-a7c8-8aea743779ed",
+                                                              "trace_43f2e649-749e-413f-8e65-0eaddfad4379"
                                                             ],
                                                             "unchangedMetadataSources": [
                                                               {
@@ -30916,6 +31922,10 @@
                                                               {
                                                                 "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/metadata/2026-10-03/trace_518fdeb9-1b5f-41bf-a7c8-8aea743779ed.jsonl",
                                                                 "sha256": "7f84894e543b8df5e24652da7f4ff73d5a7055cb8fa4fc54d98226b014db5bb9"
+                                                              },
+                                                              {
+                                                                "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/metadata/2026-10-03/trace_43f2e649-749e-413f-8e65-0eaddfad4379.jsonl",
+                                                                "sha256": "ada33dacdeab41ade7cb097c2e28bbff83a0da315ca69b3d7263e32a991f45be"
                                                               }
                                                             ],
                                                             "unchangedPerTraceObjectSha256": [
@@ -30982,12 +31992,16 @@
                                                               {
                                                                 "traceId": "trace_518fdeb9-1b5f-41bf-a7c8-8aea743779ed",
                                                                 "sha256": "f0ee1cd1d1e766492b0a12a2722ebe96ded6430d0b8c600184dd7b321730abda"
+                                                              },
+                                                              {
+                                                                "traceId": "trace_43f2e649-749e-413f-8e65-0eaddfad4379",
+                                                                "sha256": "ce9b939b1cdd5aa4b321de5b310642236c9a267e632bb8dc0cefb171c4dfc53e"
                                                               }
                                                             ],
                                                             "previousPreservationRecord": {
-                                                              "priorCostSummarySha256": "0457a6af2f0fbceda39754d6bf85d9a216ac13b20cdd68f007fd2194a68b32d8",
-                                                              "priorCostSummaryBackupRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary-before-four-terminal-0457a6af2f0fbceda39754d6bf85d9a216ac13b20cdd68f007fd2194a68b32d8.json",
-                                                              "priorCollectedAt": "2026-10-03T10:19:11.156Z",
+                                                              "priorCostSummarySha256": "a49aeb9fb460644710408d28463a498912dd53ffe2ecfe9060478687c12348f2",
+                                                              "priorCostSummaryBackupRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary-before-R2-terminal-a49aeb9fb460644710408d28463a498912dd53ffe2ecfe9060478687c12348f2.json",
+                                                              "priorCollectedAt": "2026-10-03T11:11:32.172Z",
                                                               "unchangedTraceIds": [
                                                                 "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
                                                                 "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
@@ -31000,7 +32014,11 @@
                                                                 "trace_5224c55a-2f5b-459a-92e1-2e55434c0f76",
                                                                 "trace_f9e34d84-69dc-4a3d-ba93-474823a07a06",
                                                                 "trace_6c771f6a-120b-43be-9c18-87370c94978c",
-                                                                "trace_dfee7973-3d04-4746-ac9e-e8915cd2dcef"
+                                                                "trace_dfee7973-3d04-4746-ac9e-e8915cd2dcef",
+                                                                "trace_b05a7607-7320-4a5b-8f3b-a8ae43e2549b",
+                                                                "trace_3edeef82-cb80-4a44-9ad4-de83965c3ac9",
+                                                                "trace_e1dcc8a9-aea0-4570-8a81-692ed5239ede",
+                                                                "trace_518fdeb9-1b5f-41bf-a7c8-8aea743779ed"
                                                               ],
                                                               "unchangedMetadataSources": [
                                                                 {
@@ -31050,6 +32068,22 @@
                                                                 {
                                                                   "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/metadata/2026-10-03/trace_dfee7973-3d04-4746-ac9e-e8915cd2dcef.jsonl",
                                                                   "sha256": "35d282a8a5ee063eff04e996aa7a6f382106eba74b6c9762f289361b152f7d43"
+                                                                },
+                                                                {
+                                                                  "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/metadata/2026-10-03/trace_b05a7607-7320-4a5b-8f3b-a8ae43e2549b.jsonl",
+                                                                  "sha256": "9dbfeba21603f238ba6da13a77f655553354c9ccba3387922c966ff4cb403ed6"
+                                                                },
+                                                                {
+                                                                  "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/metadata/2026-10-03/trace_3edeef82-cb80-4a44-9ad4-de83965c3ac9.jsonl",
+                                                                  "sha256": "fa26c9c8da9bc26ab30be639fd1243167ceac55a683f6e7aab9d07ccff39167d"
+                                                                },
+                                                                {
+                                                                  "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/metadata/2026-10-03/trace_e1dcc8a9-aea0-4570-8a81-692ed5239ede.jsonl",
+                                                                  "sha256": "65784709fed55b882a91c300db7e40567d063fbf597e35fb6e78afcc61702521"
+                                                                },
+                                                                {
+                                                                  "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/metadata/2026-10-03/trace_518fdeb9-1b5f-41bf-a7c8-8aea743779ed.jsonl",
+                                                                  "sha256": "7f84894e543b8df5e24652da7f4ff73d5a7055cb8fa4fc54d98226b014db5bb9"
                                                                 }
                                                               ],
                                                               "unchangedPerTraceObjectSha256": [
@@ -31100,12 +32134,28 @@
                                                                 {
                                                                   "traceId": "trace_dfee7973-3d04-4746-ac9e-e8915cd2dcef",
                                                                   "sha256": "76b129af0f219acfbde818f89ef75c0d283f4725a81c8e701dfcc7ea4ec53fc8"
+                                                                },
+                                                                {
+                                                                  "traceId": "trace_b05a7607-7320-4a5b-8f3b-a8ae43e2549b",
+                                                                  "sha256": "14ec264947a8dd4de555b5c91c8f3805abd3afa6af89382ec41ec1a4c2ab6510"
+                                                                },
+                                                                {
+                                                                  "traceId": "trace_3edeef82-cb80-4a44-9ad4-de83965c3ac9",
+                                                                  "sha256": "848681141007ef3f4c5a9182c19cf53f1bfe522f42dcabd6b8befb80dd6fc253"
+                                                                },
+                                                                {
+                                                                  "traceId": "trace_e1dcc8a9-aea0-4570-8a81-692ed5239ede",
+                                                                  "sha256": "50fd32b5bbf677bc06a20a1462ec87385df3899230b576c0c9613a2008c2ac7d"
+                                                                },
+                                                                {
+                                                                  "traceId": "trace_518fdeb9-1b5f-41bf-a7c8-8aea743779ed",
+                                                                  "sha256": "f0ee1cd1d1e766492b0a12a2722ebe96ded6430d0b8c600184dd7b321730abda"
                                                                 }
                                                               ],
                                                               "previousPreservationRecord": {
-                                                                "priorCostSummarySha256": "ccda57a2b0b50b0d60f7a25c6da5d3f70c234b65aefc84213d094dc4081460e2",
-                                                                "priorCostSummaryBackupRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary-before-tracedfee-20261003-ccda57a2b0b50b0d60f7a25c6da5d3f70c234b65aefc84213d094dc4081460e2.json",
-                                                                "priorCollectedAt": "2026-10-03T10:18:02.347Z",
+                                                                "priorCostSummarySha256": "0457a6af2f0fbceda39754d6bf85d9a216ac13b20cdd68f007fd2194a68b32d8",
+                                                                "priorCostSummaryBackupRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary-before-four-terminal-0457a6af2f0fbceda39754d6bf85d9a216ac13b20cdd68f007fd2194a68b32d8.json",
+                                                                "priorCollectedAt": "2026-10-03T10:19:11.156Z",
                                                                 "unchangedTraceIds": [
                                                                   "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
                                                                   "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
@@ -31117,7 +32167,8 @@
                                                                   "trace_544f566a-0003-4d17-85f7-66dbaad6e2a4",
                                                                   "trace_5224c55a-2f5b-459a-92e1-2e55434c0f76",
                                                                   "trace_f9e34d84-69dc-4a3d-ba93-474823a07a06",
-                                                                  "trace_6c771f6a-120b-43be-9c18-87370c94978c"
+                                                                  "trace_6c771f6a-120b-43be-9c18-87370c94978c",
+                                                                  "trace_dfee7973-3d04-4746-ac9e-e8915cd2dcef"
                                                                 ],
                                                                 "unchangedMetadataSources": [
                                                                   {
@@ -31163,6 +32214,10 @@
                                                                   {
                                                                     "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/metadata/2026-10-03/trace_6c771f6a-120b-43be-9c18-87370c94978c.jsonl",
                                                                     "sha256": "43bfa0711254cd3db5e5e0bbef0c7ddb4c444fef8d594196eff00db2cda7ef4a"
+                                                                  },
+                                                                  {
+                                                                    "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/metadata/2026-10-03/trace_dfee7973-3d04-4746-ac9e-e8915cd2dcef.jsonl",
+                                                                    "sha256": "35d282a8a5ee063eff04e996aa7a6f382106eba74b6c9762f289361b152f7d43"
                                                                   }
                                                                 ],
                                                                 "unchangedPerTraceObjectSha256": [
@@ -31209,12 +32264,16 @@
                                                                   {
                                                                     "traceId": "trace_6c771f6a-120b-43be-9c18-87370c94978c",
                                                                     "sha256": "62e224d6df99e7798ea52cf1f6b966b57ce920c8ec4c95cb60351bdd8718f267"
+                                                                  },
+                                                                  {
+                                                                    "traceId": "trace_dfee7973-3d04-4746-ac9e-e8915cd2dcef",
+                                                                    "sha256": "76b129af0f219acfbde818f89ef75c0d283f4725a81c8e701dfcc7ea4ec53fc8"
                                                                   }
                                                                 ],
                                                                 "previousPreservationRecord": {
-                                                                  "priorCostSummarySha256": "e02cb82070410635b0685a254b5bee6c63a06d3beec2cf1e2d3e521a56d41e84",
-                                                                  "priorCostSummaryBackupRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary-before-trace6c771-20261003-e02cb82070410635b0685a254b5bee6c63a06d3beec2cf1e2d3e521a56d41e84.json",
-                                                                  "priorCollectedAt": "2026-10-03T09:44:10.814Z",
+                                                                  "priorCostSummarySha256": "ccda57a2b0b50b0d60f7a25c6da5d3f70c234b65aefc84213d094dc4081460e2",
+                                                                  "priorCostSummaryBackupRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary-before-tracedfee-20261003-ccda57a2b0b50b0d60f7a25c6da5d3f70c234b65aefc84213d094dc4081460e2.json",
+                                                                  "priorCollectedAt": "2026-10-03T10:18:02.347Z",
                                                                   "unchangedTraceIds": [
                                                                     "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
                                                                     "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
@@ -31225,7 +32284,8 @@
                                                                     "trace_c564780f-06c7-4b2a-95d4-3a755bc36476",
                                                                     "trace_544f566a-0003-4d17-85f7-66dbaad6e2a4",
                                                                     "trace_5224c55a-2f5b-459a-92e1-2e55434c0f76",
-                                                                    "trace_f9e34d84-69dc-4a3d-ba93-474823a07a06"
+                                                                    "trace_f9e34d84-69dc-4a3d-ba93-474823a07a06",
+                                                                    "trace_6c771f6a-120b-43be-9c18-87370c94978c"
                                                                   ],
                                                                   "unchangedMetadataSources": [
                                                                     {
@@ -31267,6 +32327,10 @@
                                                                     {
                                                                       "metadataRef": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\metadata\\2026-10-03\\trace_f9e34d84-69dc-4a3d-ba93-474823a07a06.jsonl",
                                                                       "sha256": "7068550bc8fa9d1d156520ffc2eed282fc33545acb351d73f2653aa4d38b5042"
+                                                                    },
+                                                                    {
+                                                                      "metadataRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/metadata/2026-10-03/trace_6c771f6a-120b-43be-9c18-87370c94978c.jsonl",
+                                                                      "sha256": "43bfa0711254cd3db5e5e0bbef0c7ddb4c444fef8d594196eff00db2cda7ef4a"
                                                                     }
                                                                   ],
                                                                   "unchangedPerTraceObjectSha256": [
@@ -31309,11 +32373,16 @@
                                                                     {
                                                                       "traceId": "trace_f9e34d84-69dc-4a3d-ba93-474823a07a06",
                                                                       "sha256": "402c77d0a2e6b0a18adb015897434b9a22ce15e135b598d16808bc5b744884f4"
+                                                                    },
+                                                                    {
+                                                                      "traceId": "trace_6c771f6a-120b-43be-9c18-87370c94978c",
+                                                                      "sha256": "62e224d6df99e7798ea52cf1f6b966b57ce920c8ec4c95cb60351bdd8718f267"
                                                                     }
                                                                   ],
                                                                   "previousPreservationRecord": {
-                                                                    "priorCostSummarySha256": "eedf916047a38edc4c563bb75f5a7f745d450c39bb9b045580b265b446d80de1",
-                                                                    "priorCollectedAt": "2026-10-03T09:36:21.900Z",
+                                                                    "priorCostSummarySha256": "e02cb82070410635b0685a254b5bee6c63a06d3beec2cf1e2d3e521a56d41e84",
+                                                                    "priorCostSummaryBackupRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary-before-trace6c771-20261003-e02cb82070410635b0685a254b5bee6c63a06d3beec2cf1e2d3e521a56d41e84.json",
+                                                                    "priorCollectedAt": "2026-10-03T09:44:10.814Z",
                                                                     "unchangedTraceIds": [
                                                                       "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
                                                                       "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
@@ -31323,22 +32392,9 @@
                                                                       "trace_e6c3a191-684d-4a67-a0a9-b8802e8796e1",
                                                                       "trace_c564780f-06c7-4b2a-95d4-3a755bc36476",
                                                                       "trace_544f566a-0003-4d17-85f7-66dbaad6e2a4",
-                                                                      "trace_5224c55a-2f5b-459a-92e1-2e55434c0f76"
+                                                                      "trace_5224c55a-2f5b-459a-92e1-2e55434c0f76",
+                                                                      "trace_f9e34d84-69dc-4a3d-ba93-474823a07a06"
                                                                     ],
-                                                                    "previousPreservationRecord": {
-                                                                      "priorCostSummarySha256": "bd406d12d711a547f39a8182c4598e364462a0f52965ff36773f0944940cfde3",
-                                                                      "priorCollectedAt": "2026-10-03T08:54:23.120Z",
-                                                                      "unchangedTraceIds": [
-                                                                        "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
-                                                                        "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
-                                                                        "trace_e7e2eb47-78f3-4ab8-a061-7012d4968b46",
-                                                                        "trace_ad1e4a26-d78c-4754-8518-df6fb8af03bd",
-                                                                        "trace_52d11151-657d-4a86-8e11-ae94476c9f39",
-                                                                        "trace_e6c3a191-684d-4a67-a0a9-b8802e8796e1",
-                                                                        "trace_c564780f-06c7-4b2a-95d4-3a755bc36476",
-                                                                        "trace_544f566a-0003-4d17-85f7-66dbaad6e2a4"
-                                                                      ]
-                                                                    },
                                                                     "unchangedMetadataSources": [
                                                                       {
                                                                         "metadataRef": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\metadata\\2026-10-03\\trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900.jsonl",
@@ -31375,6 +32431,10 @@
                                                                       {
                                                                         "metadataRef": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\metadata\\2026-10-03\\trace_5224c55a-2f5b-459a-92e1-2e55434c0f76.jsonl",
                                                                         "sha256": "28e906fa516739ea11b2d2c112aa29c5f404e6d3ecd4ef68de9121679397b11f"
+                                                                      },
+                                                                      {
+                                                                        "metadataRef": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\metadata\\2026-10-03\\trace_f9e34d84-69dc-4a3d-ba93-474823a07a06.jsonl",
+                                                                        "sha256": "7068550bc8fa9d1d156520ffc2eed282fc33545acb351d73f2653aa4d38b5042"
                                                                       }
                                                                     ],
                                                                     "unchangedPerTraceObjectSha256": [
@@ -31413,13 +32473,122 @@
                                                                       {
                                                                         "traceId": "trace_5224c55a-2f5b-459a-92e1-2e55434c0f76",
                                                                         "sha256": "48a6f72a83e5c042a9d86ab589c9d86e5df732b66520969c9330651bdd31087c"
+                                                                      },
+                                                                      {
+                                                                        "traceId": "trace_f9e34d84-69dc-4a3d-ba93-474823a07a06",
+                                                                        "sha256": "402c77d0a2e6b0a18adb015897434b9a22ce15e135b598d16808bc5b744884f4"
                                                                       }
                                                                     ],
-                                                                    "assertion": "Every historical perTrace JSON object and every historical metadata source SHA verified unchanged."
+                                                                    "previousPreservationRecord": {
+                                                                      "priorCostSummarySha256": "eedf916047a38edc4c563bb75f5a7f745d450c39bb9b045580b265b446d80de1",
+                                                                      "priorCollectedAt": "2026-10-03T09:36:21.900Z",
+                                                                      "unchangedTraceIds": [
+                                                                        "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
+                                                                        "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
+                                                                        "trace_e7e2eb47-78f3-4ab8-a061-7012d4968b46",
+                                                                        "trace_ad1e4a26-d78c-4754-8518-df6fb8af03bd",
+                                                                        "trace_52d11151-657d-4a86-8e11-ae94476c9f39",
+                                                                        "trace_e6c3a191-684d-4a67-a0a9-b8802e8796e1",
+                                                                        "trace_c564780f-06c7-4b2a-95d4-3a755bc36476",
+                                                                        "trace_544f566a-0003-4d17-85f7-66dbaad6e2a4",
+                                                                        "trace_5224c55a-2f5b-459a-92e1-2e55434c0f76"
+                                                                      ],
+                                                                      "previousPreservationRecord": {
+                                                                        "priorCostSummarySha256": "bd406d12d711a547f39a8182c4598e364462a0f52965ff36773f0944940cfde3",
+                                                                        "priorCollectedAt": "2026-10-03T08:54:23.120Z",
+                                                                        "unchangedTraceIds": [
+                                                                          "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
+                                                                          "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
+                                                                          "trace_e7e2eb47-78f3-4ab8-a061-7012d4968b46",
+                                                                          "trace_ad1e4a26-d78c-4754-8518-df6fb8af03bd",
+                                                                          "trace_52d11151-657d-4a86-8e11-ae94476c9f39",
+                                                                          "trace_e6c3a191-684d-4a67-a0a9-b8802e8796e1",
+                                                                          "trace_c564780f-06c7-4b2a-95d4-3a755bc36476",
+                                                                          "trace_544f566a-0003-4d17-85f7-66dbaad6e2a4"
+                                                                        ]
+                                                                      },
+                                                                      "unchangedMetadataSources": [
+                                                                        {
+                                                                          "metadataRef": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\metadata\\2026-10-03\\trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900.jsonl",
+                                                                          "sha256": "b7adc263149cb33b204d0ae36df153ac304eb99c1c6a9489ebb2a10ebc69e23d"
+                                                                        },
+                                                                        {
+                                                                          "metadataRef": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\metadata\\2026-10-03\\trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b.jsonl",
+                                                                          "sha256": "4d98e77e2f5d08b3b7a16d0159c4d157918e4e432b4be5ac07f63da903cd1f44"
+                                                                        },
+                                                                        {
+                                                                          "metadataRef": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\metadata\\2026-10-03\\trace_e7e2eb47-78f3-4ab8-a061-7012d4968b46.jsonl",
+                                                                          "sha256": "1c9f9a8d9811a9fa27d2405bff3b87b8de5743010cf48fb219593253fb5c4c7e"
+                                                                        },
+                                                                        {
+                                                                          "metadataRef": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\metadata\\2026-10-03\\trace_ad1e4a26-d78c-4754-8518-df6fb8af03bd.jsonl",
+                                                                          "sha256": "dbd6afe13277c95d02e34b009479c6b08bb2b3d64acbe6f22765c3f139715f8f"
+                                                                        },
+                                                                        {
+                                                                          "metadataRef": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\metadata\\2026-10-03\\trace_52d11151-657d-4a86-8e11-ae94476c9f39.jsonl",
+                                                                          "sha256": "8f6c927e3180adddc29be74283fc46de6ce826ce7a0009fe88f5390eeeefc40c"
+                                                                        },
+                                                                        {
+                                                                          "metadataRef": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\metadata\\2026-10-03\\trace_e6c3a191-684d-4a67-a0a9-b8802e8796e1.jsonl",
+                                                                          "sha256": "9486012e72670514bbb9948a30e72b3e3bd3d3052a66e19e71f0e82e51adb003"
+                                                                        },
+                                                                        {
+                                                                          "metadataRef": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\metadata\\2026-10-03\\trace_c564780f-06c7-4b2a-95d4-3a755bc36476.jsonl",
+                                                                          "sha256": "3a396933dbc1e6a6e3f945065f9cecf22ebfe221ca0d5f5e2fc48d962885f3f6"
+                                                                        },
+                                                                        {
+                                                                          "metadataRef": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\metadata\\2026-10-03\\trace_544f566a-0003-4d17-85f7-66dbaad6e2a4.jsonl",
+                                                                          "sha256": "15edb184c92c0ad4e1901ad876b2b404a696669e87cb0f7c1007bef1d207cd24"
+                                                                        },
+                                                                        {
+                                                                          "metadataRef": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\metadata\\2026-10-03\\trace_5224c55a-2f5b-459a-92e1-2e55434c0f76.jsonl",
+                                                                          "sha256": "28e906fa516739ea11b2d2c112aa29c5f404e6d3ecd4ef68de9121679397b11f"
+                                                                        }
+                                                                      ],
+                                                                      "unchangedPerTraceObjectSha256": [
+                                                                        {
+                                                                          "traceId": "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
+                                                                          "sha256": "9491f822db3ab6b54a5e2f2e8f3d279fec41331380bcfa34ea4aea40e85395b1"
+                                                                        },
+                                                                        {
+                                                                          "traceId": "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
+                                                                          "sha256": "843f586796a6f912d04d87de723b67d0297540f62bd2f2e664fdabf435e63c7a"
+                                                                        },
+                                                                        {
+                                                                          "traceId": "trace_e7e2eb47-78f3-4ab8-a061-7012d4968b46",
+                                                                          "sha256": "a30d5bbfeb59bb48617ea4cc868d4e96e199b2bcdf48f860464102dac2e65d10"
+                                                                        },
+                                                                        {
+                                                                          "traceId": "trace_ad1e4a26-d78c-4754-8518-df6fb8af03bd",
+                                                                          "sha256": "a1987af9d3d5d9e8a57d21c8f1261b4c637d481dfbf773c453cf6904521ccf9f"
+                                                                        },
+                                                                        {
+                                                                          "traceId": "trace_52d11151-657d-4a86-8e11-ae94476c9f39",
+                                                                          "sha256": "585e3d7ba5481707950e6415b2ffb2c09da08ee1f5e0fb5dea164e3a50ec3758"
+                                                                        },
+                                                                        {
+                                                                          "traceId": "trace_e6c3a191-684d-4a67-a0a9-b8802e8796e1",
+                                                                          "sha256": "e026825a9d9344674a7747c4a98817a39c6d08c36a848aa6e4bc6c7fb10997c3"
+                                                                        },
+                                                                        {
+                                                                          "traceId": "trace_c564780f-06c7-4b2a-95d4-3a755bc36476",
+                                                                          "sha256": "da85a052d908cd15e455e270c7aa3a13a05f24babdd62777b0d3122d0ffce4d1"
+                                                                        },
+                                                                        {
+                                                                          "traceId": "trace_544f566a-0003-4d17-85f7-66dbaad6e2a4",
+                                                                          "sha256": "1d56540bdd6e4e91b0748d8d29cc9a7139f1836148508c2cf56c7b940e57b2ce"
+                                                                        },
+                                                                        {
+                                                                          "traceId": "trace_5224c55a-2f5b-459a-92e1-2e55434c0f76",
+                                                                          "sha256": "48a6f72a83e5c042a9d86ab589c9d86e5df732b66520969c9330651bdd31087c"
+                                                                        }
+                                                                      ],
+                                                                      "assertion": "Every historical perTrace JSON object and every historical metadata source SHA verified unchanged."
+                                                                    },
+                                                                    "assertion": "Every historical perTrace JSON object and every historical source SHA is unchanged."
                                                                   },
                                                                   "assertion": "Every historical perTrace JSON object and every historical source SHA is unchanged."
-                                                                },
-                                                                "assertion": "Every historical perTrace JSON object and every historical source SHA is unchanged."
+                                                                }
                                                               }
                                                             }
                                                           }
@@ -31458,15 +32627,15 @@
     "reason": "Compactions remain separately counted; unavailable provider compact usage is never estimated or zero."
   },
   "interventionCounts": {
-    "unique": 87,
-    "Codex": 79,
+    "unique": 88,
+    "Codex": 80,
     "human": 8
   },
   "unreportedProviderUsageFields": [
     {
       "field": "cache_write_input_tokens",
       "coveredCompletedEvents": 0,
-      "missingCompletedEvents": 718,
+      "missingCompletedEvents": 750,
       "completeTotal": null,
       "reason": "No provider cache_write_input_tokens in captured ordinary completions. This is not an alias or estimate of cache_creation_input_tokens."
     }

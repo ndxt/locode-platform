@@ -1,0 +1,171 @@
+{
+  "kind": "T11-first-genuine-page-saved-but-native-checks-and-budget-failed",
+  "runId": "local-20261003-143730-6fb2",
+  "batchId": "B05-T11",
+  "targetId": "T11",
+  "recordedAt": "2026-10-04T05:08:20.917Z",
+  "identity": {
+    "nativeId": "76f952016774f7347f9a25",
+    "fileId": "76f952016774f7347f9a25",
+    "path": "/workspace/T11_领用申请表单.page.json",
+    "contentRevision": "137",
+    "workspaceRevision": "137",
+    "projectRevision": "149",
+    "generation": "0",
+    "publication": "unpublished",
+    "moduleId": null,
+    "moduleOwnership": "not_proven_by_DTO"
+  },
+  "source": {
+    "recordHead": "b775fba8e268264c5d51ffdb5b1b8daf4853fffa",
+    "runtimeCodeHead": "08b3dffef067a5e0f6640bd5e1085a097232a90e",
+    "unchanged74Pins": true,
+    "wrapper": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t11-current-source-version.actual-20261004-01.json",
+      "sha256": "83148120c018091fffa442356efa07f2740ec3cfad6b3f2f5066476d70d7323d"
+    }
+  },
+  "actualPrompt": {
+    "ref": "batch-05-t11.prompt.md",
+    "sha256": "ebb27f8bb2cb7e18b2390ba958ea0c04481d9a77a54e983c82fdeea3d8d9164c"
+  },
+  "terminal": {
+    "name": "agent.run.failed",
+    "source": "core.runtime",
+    "stopReason": "aborted",
+    "at": "2026-10-04T05:01:24.997Z",
+    "durationMs": 827081,
+    "rootStop": true,
+    "stopInitiator": "Codex",
+    "checkpointObserved": false
+  },
+  "observed": {
+    "ordinary": {
+      "started": 33,
+      "completed": 32,
+      "failed": 1,
+      "open": 0
+    },
+    "host": {
+      "attempts": 39,
+      "succeeded": 39,
+      "failed": 0,
+      "open": 0
+    },
+    "authorWriteCount": 1,
+    "authorWriteChars": 18630,
+    "nativeValidate": {
+      "ok": true,
+      "contractAuditFindings": 0
+    },
+    "diff": {
+      "changed": false,
+      "source": "true autosaved current draft"
+    },
+    "stageId": "locode-stage-mutcrj6w-8d6826f76249f8",
+    "firstCommit": {
+      "status": "committed",
+      "replayed": false,
+      "revision": "137"
+    },
+    "nativeFullRead": true,
+    "nativeReview": true,
+    "checks": {
+      "total": 30,
+      "failedEntries": 20,
+      "uniqueFailedPointers": 19,
+      "readback": "matched",
+      "saved": true,
+      "valid": true,
+      "checksPassed": false
+    },
+    "other17FrozenProjectionExact": true,
+    "compactions": 2,
+    "compactionUsage": null,
+    "requestBudget": "failed",
+    "completedLimit": 30,
+    "overrun": 2,
+    "wallBudget": "passed",
+    "observerDelay": "29-completed alert05:00:39.484Z to ROOTUIStop05:01:24.6Z about45seconds; Codex observation delay,not human cancellation or engine hardbudgeterror"
+  },
+  "readback": {
+    "GETs": 8,
+    "allSevenLayersStable": true,
+    "sourceSaveOnly": true,
+    "digests": {
+      "draftDigest": "50bd981be516e454ac131b73e8f935f3a2997db8009eb865725c84893e703070",
+      "draftDigestSource": "actual platform targetPublication.draftDigest",
+      "fullDTOCanonicalSHA256": "93f8c0e3959d60b78e185649ef0672b4705588e38192a5b48a6c552fcf020ef4",
+      "nativeJSONCanonicalSHA256": "7271fc1fe8d77be46ac8dcd7f7104a7bb12af5ba505c10efd805eaeb8821edbe"
+    },
+    "authorLiteralEqualsExpectedEqualsFullNativeRead": true,
+    "expectedDerivedStorageProjectionMatchesActual": {
+      "pageDefinition": true,
+      "dataStructure": true
+    }
+  },
+  "semanticFindings": [
+    {
+      "id": "T11-edit-initial-record-id",
+      "result": "failed_static",
+      "finding": "initPage legal params.id branch calls loadDetail without assigning state.recordId;loadDetail uses initially empty state.recordId as request id;own-draft edit entry therefore does not load the supplied id."
+    },
+    {
+      "id": "T11-quantity-precision",
+      "result": "unverified_runtime_risk",
+      "finding": "InputNumber precision0 may round decimals before integer validation;actual UI effect requires C02,not falsely reported as observed runtimefailure."
+    }
+  ],
+  "results": {
+    "savedReadback": "passed",
+    "nativeProgramClosing": "failed",
+    "content": "failed_static_edit_loading",
+    "businessRuntime": "unverified",
+    "pageInteraction": "unverified",
+    "wholeAcceptance": "unverified"
+  },
+  "evidence": {
+    "native": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t11-persistent-native-terminal-20261004-01.json",
+      "sha256": "441a4bd2d25912726024acde7ce6e2ad570bf1e9160d3c93b02fe789ff11dac1"
+    },
+    "metadata": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t11-raw-trace-terminal-observed-20261004-01.jsonl",
+      "sha256": "9e786169e684265d9a15b29b50e26abe71c0d4bb98ea4754ae2d7336e1d7a74f"
+    },
+    "closure": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t11-root-native-budget-stop-idle-closure-20261004-01.json",
+      "sha256": "f04bf7e747d047684250eeadc4000478ee5ec02f0dc36c8c13169df5b474eba5"
+    },
+    "screenshot": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t11-native-budget-stop-20261004-01.png",
+      "sha256": "e876c766b191e4c9518b6c81befcfaa5409e79e1f9bc3807ad659eb7995c3a90"
+    },
+    "authorProgress": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t11-native-progress-author-write-20261004-01.json",
+      "sha256": "7032732bbbb6d66591b2b80fc0298e1e4f2d534ff39075ae0f586cefdfcb7a64"
+    },
+    "fullPageReadback": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t11-single-page-readback-preparation-20261004-01/execution-20261004-01/proof.json",
+      "sha256": "0603753484ed0511df4f8aae160693e51be7a98e5a5669afd64905e72422910d"
+    },
+    "costSummary": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary48-T11-private-20261004.json",
+      "sha256": "95bb3fb10c2a0debc25636eda2f664dcc158bc8b78375cc0632598fc26d2b52f"
+    },
+    "costProof": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T11-private-cost48-proof-20261004.json",
+      "sha256": "4f11c6ef5adda57e26db48801a129fd954c2f4de9ec2e5989e0fe76fce5f5227"
+    },
+    "independentCostReview": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T11-cost48-independent-actual-review-20261004-01.json",
+      "sha256": "265b6723403b4f234a5b6db6d5307814609bca86cbde4d08ba0be2a4b0cea749"
+    },
+    "independentSourceIntentSemanticReview": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t11-source-intent-semantic-saved-projection-independent-review-20261004-01.json",
+      "sha256": "f79ac0f84b1201c86ca4728d3ef277554cb463b1037cd10a3453ee0ac5ac7a57"
+    }
+  },
+  "nextStep": "One bounded original same-ID correction for actual edit-ID defect and purpose-preserving30-check pointer revision;no old commit replay. Preserve initial failures and saveddraft. Then continue independentT12/T13/T14/T15;UI/C02 later.",
+  "denominatorsChanged": false
+}

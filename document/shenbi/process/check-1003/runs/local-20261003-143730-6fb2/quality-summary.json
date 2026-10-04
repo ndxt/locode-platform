@@ -2835,16 +2835,47 @@
     {
       "id": "T11",
       "kind": "form-page",
-      "result": "unverified",
-      "contentResult": "unverified",
+      "result": "failed",
+      "contentResult": "failed",
       "runtimeResult": "unverified",
       "requiredPublication": true,
-      "freshness": "unknown",
-      "nativeId": null,
-      "revision": null,
-      "digest": null,
-      "layerResults": [],
-      "evidenceRefs": []
+      "freshness": "current",
+      "nativeId": "76f952016774f7347f9a25",
+      "revision": "137",
+      "digest": "50bd981be516e454ac131b73e8f935f3a2997db8009eb865725c84893e703070",
+      "layerResults": [
+        {
+          "id": "T11-native-saved-readback",
+          "result": "passed",
+          "freshness": "current",
+          "scope": "Author/expected/nativeRead and rawstoredDTO projectiononly",
+          "evidenceRefs": [
+            "t11-native-save-and-edit-loading-gap-review.json"
+          ]
+        },
+        {
+          "id": "T11-edit-id-static-defect",
+          "result": "failed",
+          "freshness": "current",
+          "scope": "initPage/loadDetail state id logic",
+          "evidenceRefs": [
+            "t11-native-save-and-edit-loading-gap-review.json"
+          ]
+        },
+        {
+          "id": "T11-native-checks-and-request-budget",
+          "result": "failed",
+          "freshness": "current",
+          "scope": "20failed/19uniquecheckpointers;32>30 requests;noCheckpoint",
+          "evidenceRefs": [
+            "t11-native-save-and-edit-loading-gap-review.json"
+          ]
+        }
+      ],
+      "evidenceRefs": [
+        "t11-native-save-and-edit-loading-gap-review.json"
+      ],
+      "identityStatus": "genuine_authored_saved_unpublished"
     },
     {
       "id": "T12",
@@ -5360,7 +5391,7 @@
     "T02 same-ID native publication recovered via exact published receipt with zero new DDL; detailed comments/labels/logical enum restored. Original failed receipt, original metadata-loss review and physical probe/counter effects are retained. Full target/R03 remains unverified pending real API/server and downstream adoption evidence.",
     "Source publication is now passed/current for b96a8abc after root third push exited0; the earlier timeout observations remain historical, and this does not promote business or build results."
   ],
-  "updatedAt": "2026-10-04T04:44:12.081Z",
+  "updatedAt": "2026-10-04T05:11:53.567Z",
   "sourceIntegrityObservation": {
     "result": "passed",
     "freshness": "current",
@@ -9361,5 +9392,16 @@
     "rootStop": true,
     "stopInitiator": "Codex",
     "wholeAcceptance": "unverified"
+  },
+  "t11FirstAuthoringObservation": {
+    "result": "failed",
+    "contentResult": "failed",
+    "runtimeResult": "unverified",
+    "savedReadbackResult": "passed",
+    "nativeProgramClosing": "failed_checks",
+    "requestBudget": "failed",
+    "scope": "Saved genuine page137 with explicit edit-ID defect;whole/UI notpassed",
+    "evidenceRef": "t11-native-save-and-edit-loading-gap-review.json",
+    "evidenceSHA256": "bb7e3cad4ebc8cf928c9639b65c22f80039f2d23e45b32fe483ed26c88f3868c"
   }
 }

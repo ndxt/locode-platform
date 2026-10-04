@@ -1,3 +1,13 @@
+## 当前接续：T11 saved137，编辑加载缺口与原检查待一次修正
+
+2026-10-04 2026-10-04T05:01:24.997Z：T11真实作者ID76f952016774f7347f9a25，单Write18630chars，nativevalidate0finding、stagelocode-stage-mutcrj6w-8d6826f76249f8 FIRSTcommit/replayedfalse、全文readbackmatched；8GET两轮7层稳定，137/project149/gen0/unpub，moduleIdnull未证明模块归属。独立作者literal==expected==native全文，DTO pageDefinition/dataStructure独立lossless projection exact。
+
+静态缺口：initPage未把传入params.id设入实际loadDetail请求用的recordId（初始空/可能旧值）；precision0可能在整数rule前舍入小数，未做UI不能假报runtimefailure。30原checks失败20entries/19unique pointers，saved/valid/readbacktrue不等checks或整体pass。32completed超过30by2，29提醒到ROOTStop约45秒延迟属于Codex观察开销；actualfailedaborted，无checkpoint；39host全部closed、2compaction usageunknown。其他17冻结意图全部保持。
+
+下一步原T11同ID一次最小业务缺口和purpose-preserving检查指针修正（freshRead后作者Edit；不要重放已完成旧stage/commit），仍失败保阻碍转T12/T13/T14/T15。T09一次策略已耗尽/noWrite，不再T09R3；C02/UI和整体仍未验。来源runtime08/74pins不变。
+
+成本48：778/750/26/2请求；740attempt/739executed/706success/33failed/1历史open；input28154206/output418465/cache-read71326784，cache-creation/fullRunUsage null；88干预=80Codex+8human，旧47 exact。上一记录b775fba8e已推送，本段提交+一次push失败不阻推进。证据：[本段review](./t11-native-save-and-edit-loading-gap-review.json)。
+
 ## 当前接续：T09一次策略调整已耗尽，转T11
 
 2026-10-04 2026-10-04T04:38:07.956Z：T09仍原allocated057a729cede9/23checks/noexpected/noWrite。首轮max_tokens8192，随后ROOT/Codex正常Stop；实际2started/1completed/1failed/open0、host0、预算passed、无checkpoint。18项expected/check/history/status/reviewed保持；13项自动verification元数据变化，未声称fullitemexact。8GET未执行，业务/整体未验。

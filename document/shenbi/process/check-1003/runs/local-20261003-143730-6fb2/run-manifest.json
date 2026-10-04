@@ -187,7 +187,8 @@
       "trace_ec0db970-4795-4416-9db7-6d416683c247",
       "trace_36a6aca4-801a-42f7-a096-748f63a4c96d",
       "trace_68c36a61-3c6d-4691-aa87-3ffbb51746a7",
-      "trace_0254c3f6-2ba8-4d89-b851-abd9e27567b6"
+      "trace_0254c3f6-2ba8-4d89-b851-abd9e27567b6",
+      "trace_5b32209a-72bb-4b8f-8bb2-d6a576d63520"
     ],
     "liveOptionsEvidenceRef": "model-options.json",
     "actualSessionEvidenceRef": "batch-01.json",
@@ -1446,15 +1447,25 @@
     {
       "targetId": "T11",
       "kind": "form-page",
-      "nativeId": null,
-      "fileId": null,
-      "revision": null,
-      "digest": null,
+      "nativeId": "76f952016774f7347f9a25",
+      "fileId": "76f952016774f7347f9a25",
+      "revision": "137",
+      "digest": "50bd981be516e454ac131b73e8f935f3a2997db8009eb865725c84893e703070",
       "requiredPublication": true,
-      "contentResult": "unverified",
+      "contentResult": "failed",
       "runtimeResult": "unverified",
-      "freshness": "unknown",
-      "evidenceRefs": []
+      "freshness": "current",
+      "evidenceRefs": [
+        "batch-05-t11.json",
+        "t11-native-save-and-edit-loading-gap-review.json"
+      ],
+      "identityStatus": "genuine_authored_saved_unpublished",
+      "path": "/workspace/T11_领用申请表单.page.json",
+      "nativeSavedResult": "passed",
+      "nativeReadbackResult": "passed",
+      "nativeLedgerResult": "failed",
+      "observedModuleId": null,
+      "moduleScopeResult": "unverified"
     },
     {
       "targetId": "T12",
@@ -3322,6 +3333,98 @@
       "nextStep": "One bounded strategy exhausted; retain original T09 dependency blocker and continue independent T11 page;noT09R3 replay.",
       "reviewRef": "t09-r2-bounded-output-strategy-failure-review.json",
       "reviewSHA256": "53ad3d6508dfc2b83af376f3aa1335df93a7281d83a018c70f72ab282db98882"
+    },
+    {
+      "kind": "genuine_native_single_first_page_authoring",
+      "batchId": "B05-T11",
+      "runId": "local-20261003-143730-6fb2",
+      "sessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+      "interventionId": "I88",
+      "registeredAt": "2026-10-04T04:47:23.774Z",
+      "status": "aborted_after_native_save_with_failed_checks_and_budget_overrun",
+      "targetIds": [
+        "T11"
+      ],
+      "promptRef": "batch-05-t11.prompt.md",
+      "promptSHA256": "ebb27f8bb2cb7e18b2390ba958ea0c04481d9a77a54e983c82fdeea3d8d9164c",
+      "sourceHead": "b775fba8e268264c5d51ffdb5b1b8daf4853fffa",
+      "testedRuntimeSourceHead": "08b3dffef067a5e0f6640bd5e1085a097232a90e",
+      "sourceDigest": "0378a68d025232630144c8c0dae1fdd8ac881c3aaf05725d7ccdb6fd414066ea",
+      "budget": {
+        "maxCompletedOrdinary": 30,
+        "maxWallMinutes": 20,
+        "earlyCompleted": 20,
+        "stopExpansionCompleted": 25,
+        "earlyWallMinutes": 15
+      },
+      "preDispatchProofs": {
+        "source": {
+          "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t11-current-source-version.actual-20261004-01.json",
+          "sha256": "83148120c018091fffa442356efa07f2740ec3cfad6b3f2f5066476d70d7323d"
+        },
+        "freshNative": {
+          "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t11-predispatch-fresh-native-idle-ledger-20261004-01.json",
+          "sha256": "9592460523e95dfdca5b1daaa60b0adca6dc441944dc575be1d047e4c814befc"
+        }
+      },
+      "writeScope": "Genuine ShenBi original T11 only uniqueIDonce,completePageSchema/checks/save/fullread/verify/finalinspect/checkpoint; other17 expected/check/history frozen;noT09revision,pub/fake/businessHTTP/SQL/flowinstance/decision/permission/source/service mutations.",
+      "businessAcceptance": "unverified",
+      "wholeAcceptance": "unverified",
+      "denominatorsChanged": false,
+      "nativeTraceId": "trace_5b32209a-72bb-4b8f-8bb2-d6a576d63520",
+      "nativeRunId": "run_7811f6b2-c571-4f76-9198-a6ce4663a451",
+      "actualStartedAt": "2026-10-04T04:47:37.916Z",
+      "dispatchScreenshot": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t11-native-dispatch-20261004-01.png",
+        "sha256": "91dd1a05f5866c75060cbd06f90efb10e7c9fd23e104fb5470a1271b71290d75"
+      },
+      "nativeAllocatedId": "76f952016774f7347f9a25",
+      "allocationEvidence": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t11-native-progress-compaction-20261004-01.json",
+        "sha256": "0ec3f4d45069c5e3d994e0050837ccf1999d019f1c2f814c3d245bf4fb2581ac",
+        "toolCallId": "call_b6589c514d2f4de7afa5685d",
+        "nativeTool": "mcp__locode_id__generate",
+        "request": {
+          "value": "T11_领用申请表单"
+        },
+        "responseId": "76f952016774f7347f9a25",
+        "notAuthorWrite": true
+      },
+      "endedAt": "2026-10-04T05:01:24.997Z",
+      "nativeTerminal": {
+        "name": "agent.run.failed",
+        "source": "core.runtime",
+        "stopReason": "aborted",
+        "at": "2026-10-04T05:01:24.997Z"
+      },
+      "nativeModelRequests": {
+        "started": 33,
+        "completed": 32,
+        "failed": 1,
+        "open": 0
+      },
+      "nativeHostTools": {
+        "attempts": 39,
+        "succeeded": 39,
+        "failed": 0,
+        "open": 0
+      },
+      "rootStop": true,
+      "stopInitiator": "Codex",
+      "requestBudgetResult": "failed",
+      "wallBudgetResult": "passed",
+      "authorWrites": 1,
+      "nativeSaved": "confirmed_by_native_readback",
+      "checkpointObserved": false,
+      "stageId": "locode-stage-mutcrj6w-8d6826f76249f8",
+      "firstCommitObserved": true,
+      "checkFailures": {
+        "entries": 20,
+        "uniquePointers": 19,
+        "totalChecks": 30
+      },
+      "reviewRef": "t11-native-save-and-edit-loading-gap-review.json",
+      "reviewSHA256": "bb7e3cad4ebc8cf928c9639b65c22f80039f2d23e45b32fe483ed26c88f3868c"
     }
   ],
   "interventions": [
@@ -4060,6 +4163,19 @@
       "promptRef": "batch-04-t09-r2.prompt.md",
       "promptSHA256": "7f69f374006a7418011cd9c9de150cd03d38c0911122b4c397183d1032d4fd25",
       "scope": "Only genuine same original T09 complete legal draft Write/fresh Read/short Edit and final native save/check closing. Other17 frozen, no allocator/pub/fake/SQL/runtime/instances/decision/permissions/source writes."
+    },
+    {
+      "id": "I88",
+      "at": "2026-10-04T04:47:23.774Z",
+      "initiator": "Codex",
+      "type": "independent_single_page_first_authoring",
+      "batchId": "B05-T11",
+      "targetIds": [
+        "T11"
+      ],
+      "promptRef": "batch-05-t11.prompt.md",
+      "promptSHA256": "ebb27f8bb2cb7e18b2390ba958ea0c04481d9a77a54e983c82fdeea3d8d9164c",
+      "scope": "Genuine ShenBi original T11 only uniqueIDonce,completePageSchema/checks/save/fullread/verify/finalinspect/checkpoint; other17 expected/check/history frozen;noT09revision,pub/fake/businessHTTP/SQL/flowinstance/decision/permission/source/service mutations."
     }
   ],
   "scopeEvents": [
@@ -4224,54 +4340,54 @@
     "rawUsageCoverageRef": "cost-summary.json",
     "observedRequestEventName": "model.turn.started",
     "requestIdentityCoverageRef": "cost-summary.json",
-    "startedModelRequests": 745,
-    "failedModelRequests": 25,
+    "startedModelRequests": 778,
+    "failedModelRequests": 26,
     "unterminatedModelRequests": 2,
-    "modelInputTokens": 27089660,
-    "modelOutputTokens": 401296,
-    "cacheReadTokens": 68154688,
+    "modelInputTokens": 28154206,
+    "modelOutputTokens": 418465,
+    "cacheReadTokens": 71326784,
     "cacheWriteTokens": null,
-    "missingUsageEvents": 27,
-    "completedModelRequests": 718,
-    "toolCalls": 701,
+    "missingUsageEvents": 28,
+    "completedModelRequests": 750,
+    "toolCalls": 740,
     "requestedToolCalls": null,
-    "executedToolCalls": 700,
+    "executedToolCalls": 739,
     "rejectedOrDeferredToolCalls": 0,
     "reworkCount": null,
     "targetedParameterRetryCount": 27,
-    "codexInterventionCount": 79,
+    "codexInterventionCount": 80,
     "humanInterventionCount": 8,
     "wallTimeMs": null,
     "usageFieldCoverage": [
       {
         "field": "input_tokens",
-        "observedSubtotal": 27089660,
-        "coveredCompletedEvents": 718,
+        "observedSubtotal": 28154206,
+        "coveredCompletedEvents": 750,
         "missingCompletedEvents": 0,
         "providerFieldUnavailable": null,
-        "completeTotal": 27089660
+        "completeTotal": 28154206
       },
       {
         "field": "output_tokens",
-        "observedSubtotal": 401296,
-        "coveredCompletedEvents": 718,
+        "observedSubtotal": 418465,
+        "coveredCompletedEvents": 750,
         "missingCompletedEvents": 0,
         "providerFieldUnavailable": null,
-        "completeTotal": 401296
+        "completeTotal": 418465
       },
       {
         "field": "cache_read_input_tokens",
-        "observedSubtotal": 68154688,
-        "coveredCompletedEvents": 718,
+        "observedSubtotal": 71326784,
+        "coveredCompletedEvents": 750,
         "missingCompletedEvents": 0,
         "providerFieldUnavailable": null,
-        "completeTotal": 68154688
+        "completeTotal": 71326784
       },
       {
         "field": "cache_creation_input_tokens",
         "observedSubtotal": 0,
         "coveredCompletedEvents": 0,
-        "missingCompletedEvents": 718,
+        "missingCompletedEvents": 750,
         "providerFieldUnavailable": null,
         "completeTotal": null
       }
@@ -4288,9 +4404,9 @@
     "summaryRef": "cost-summary.json",
     "comparableFullTaskBaselineExists": false,
     "fullTaskSavingsClaim": null,
-    "snapshotCollectedAt": "2026-10-04T04:42:30.258Z",
-    "snapshotObservedThrough": "2026-10-04T04:38:08.236Z",
-    "snapshotKind": "private_aggregate47_after_T09-R2_true_native_terminal",
+    "snapshotCollectedAt": "2026-10-04T05:05:24.463Z",
+    "snapshotObservedThrough": "2026-10-04T05:01:25.113Z",
+    "snapshotKind": "private_aggregate48_after_T11_true_native_terminal",
     "fullRunUsage": null,
     "backendRoundTrips": null,
     "missingUsageEventsDefinition": "Open or failed model requests plus completed events without any observed token field; missing cache-write is per-field coverage",
@@ -4310,17 +4426,17 @@
     "permissionCoverageRef": "cost-summary.json#perTrace",
     "interventionCoverageRef": "cost-summary.json#interventionCounts",
     "latestNativeRunStatus": "aborted",
-    "latestNativeRunEndedAt": "2026-10-04T04:38:07.956Z",
+    "latestNativeRunEndedAt": "2026-10-04T05:01:24.997Z",
     "latestRunUiErrorLabel": "Stopped by user. (actual ROOT/Codex UIStop)",
     "latestRunBatchCheckpointObserved": false,
     "latestRunStatusEvidenceRef": "cost-summary.json#perTrace",
     "permissionCounterScope": "Native requested/resolved identity counts are separate from UI error labels; digest decisions are not decoded",
-    "compactionCompletions": 47,
-    "modelProxyRequests": 790,
-    "latestRunObserverPolicyRef": "batch-04-t09-r2.json",
+    "compactionCompletions": 49,
+    "modelProxyRequests": 825,
+    "latestRunObserverPolicyRef": "batch-05-t11.json",
     "latestRunCompactionUsage": null,
     "latestNativeRunStatusScope": "Latest included trace observation; missing native terminal remains unavailable, any later registered run is pending unknown, and historical orphans remain open",
-    "latestIncludedTraceId": "trace_0254c3f6-2ba8-4d89-b851-abd9e27567b6",
+    "latestIncludedTraceId": "trace_5b32209a-72bb-4b8f-8bb2-d6a576d63520",
     "traceIds": [
       "trace_f7cbf2dd-dfb7-403c-8305-a2fcb2fcf900",
       "trace_8c44067b-3cf9-4031-b3e9-c86b97452a1b",
@@ -4368,20 +4484,21 @@
       "trace_ec0db970-4795-4416-9db7-6d416683c247",
       "trace_36a6aca4-801a-42f7-a096-748f63a4c96d",
       "trace_68c36a61-3c6d-4691-aa87-3ffbb51746a7",
-      "trace_0254c3f6-2ba8-4d89-b851-abd9e27567b6"
+      "trace_0254c3f6-2ba8-4d89-b851-abd9e27567b6",
+      "trace_5b32209a-72bb-4b8f-8bb2-d6a576d63520"
     ],
-    "registeredManifestTraceCount": 47,
+    "registeredManifestTraceCount": 48,
     "pendingCoverage": [],
     "pendingCoverageRef": "cost-summary.json#pendingCoverage",
-    "summarySha256": "1ff0b9e7d5645a36f643a1326bd7aca96b09ff74f374b2dc4f3b4786ec18d698",
+    "summarySha256": "95bb3fb10c2a0debc25636eda2f664dcc158bc8b78375cc0632598fc26d2b52f",
     "interventionCounts": {
-      "unique": 87,
-      "Codex": 79,
+      "unique": 88,
+      "Codex": 80,
       "human": 8
     },
     "latestUncollectedTraceId": null,
     "cacheCreationTokens": null,
-    "toolSucceededCalls": 667,
+    "toolSucceededCalls": 706,
     "toolFailedCalls": 33,
     "unterminatedToolCalls": 1,
     "targetedParameterRetryCountDefinition": "Native tool.input.recovery_requested metadata events; not confirmed successful retries or backend calls",
@@ -4389,27 +4506,27 @@
       {
         "field": "cache_write_input_tokens",
         "coveredCompletedEvents": 0,
-        "missingCompletedEvents": 718,
+        "missingCompletedEvents": 750,
         "completeTotal": null,
         "reason": "No provider cache_write_input_tokens in captured ordinary completions. This is not an alias or estimate of cache_creation_input_tokens."
       }
     ],
     "latestRunAgentTerminalObserved": true,
     "latestRunStopInitiator": "Codex",
-    "latestRunObserverPolicyResult": "1/30 completed and189241ms/20min budgetspassed;boundedstrategy repeatedmax_tokens,noWrite;ROOT/Codex Stop,actualfailedaborted,noCheckpoint",
-    "includedTraceCount": 47,
+    "latestRunObserverPolicyResult": "32/30 completed requestbudgetfailed by2;827081ms/20min wallpassed;ROOTStop delay~45s after29alert;nativechecksfalse/noCheckpoint;savedpageonly",
+    "includedTraceCount": 48,
     "aggregateCoverage": {
-      "registeredTraceCount": 47,
-      "manifestRegisteredTraceCount": 47,
-      "observedTraceCount": 47,
-      "terminatedTraceCount": 44,
+      "registeredTraceCount": 48,
+      "manifestRegisteredTraceCount": 48,
+      "observedTraceCount": 48,
+      "terminatedTraceCount": 45,
       "runningTraceCount": null,
       "interruptedNonterminalTraceCount": 3,
       "allAgentTerminalsObserved": false,
       "modelRequests": {
-        "started": 745,
-        "completed": 718,
-        "failed": 25,
+        "started": 778,
+        "completed": 750,
+        "failed": 26,
         "open": 2,
         "conflictingTerminal": 0,
         "terminalWithoutStarted": 0,
@@ -4483,7 +4600,8 @@
       "trace_ec0db970-4795-4416-9db7-6d416683c247",
       "trace_36a6aca4-801a-42f7-a096-748f63a4c96d",
       "trace_68c36a61-3c6d-4691-aa87-3ffbb51746a7",
-      "trace_0254c3f6-2ba8-4d89-b851-abd9e27567b6"
+      "trace_0254c3f6-2ba8-4d89-b851-abd9e27567b6",
+      "trace_5b32209a-72bb-4b8f-8bb2-d6a576d63520"
     ],
     "historicalInterruptedNonterminalTraceIds": [
       "trace_52d11151-657d-4a86-8e11-ae94476c9f39"
@@ -4491,11 +4609,11 @@
     "historicalOpenToolCount": 1,
     "historicalOutstandingPermissionRequestCount": 1,
     "currentManifestInterventionsAfterSnapshot": {
-      "total": 87,
-      "Codex": 79,
+      "total": 88,
+      "Codex": 80,
       "human": 8
     },
-    "currentManifestInterventionsAfterSnapshotScope": "Exact collected cost47 frozen I87, no further registered interventions"
+    "currentManifestInterventionsAfterSnapshotScope": "Exact cost48 frozenI88;no further registeredinterventions"
   },
   "closure": {
     "localResult": "unverified",
@@ -11692,13 +11810,13 @@
     "wholeAcceptance": "unverified"
   },
   "currentRecordPublication": {
-    "previousRecordCommit": "1df23ca49aa159a98d21de448805f7b60ff5b28c",
+    "previousRecordCommit": "b775fba8e268264c5d51ffdb5b1b8daf4853fffa",
     "previousPush": "passed",
     "previousPushProof": {
-      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/generic-flow-projection-git-push-proof-1791087917989.json",
-      "sha256": "ca5e8234abc16719cb4bd1a2100e5ce9ef52261c493bb865169fd339d9d12c7b"
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/generic-flow-projection-git-push-proof-1791089151973.json",
+      "sha256": "7d3118b2b01f81640b0f68f44d4696df2f5905ab681c75140f54ca81faedb979"
     },
-    "thisSegment": "T09-R2 boundedstrategyfailure record pending commit/one ordinarypush;pushfailure doesnotblock independentT11"
+    "thisSegment": "T11 saved137/edit-id-gap/checksfailed/budgetfailed;pending recordcommit+one ordinarypush,fail doesnotblock correction/independentpages"
   },
   "t06T07ClosingObservation": {
     "result": "passed",
@@ -11745,5 +11863,16 @@
     "rootStop": true,
     "stopInitiator": "Codex",
     "wholeAcceptance": "unverified"
+  },
+  "t11FirstAuthoringObservation": {
+    "result": "failed",
+    "contentResult": "failed",
+    "runtimeResult": "unverified",
+    "savedReadbackResult": "passed",
+    "nativeProgramClosing": "failed_checks",
+    "requestBudget": "failed",
+    "scope": "Saved genuine page137 with explicit edit-ID defect;whole/UI notpassed",
+    "evidenceRef": "t11-native-save-and-edit-loading-gap-review.json",
+    "evidenceSHA256": "bb7e3cad4ebc8cf928c9639b65c22f80039f2d23e45b32fe483ed26c88f3868c"
   }
 }
