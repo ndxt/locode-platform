@@ -1,3 +1,11 @@
+## 当前检查点：T10 R4，2026-10-04T00:38:40.897Z
+
+原流程44490d9c741ab45b046911已真实FIRSTcommit并由10GET双轮确认：revision121/project133/generation0，draftDigest54d050f5…，未发布。原21检查保留，另7声明检查；其他17项冻结意图/历史未变。当前文件为 /workspace/领用审批流程.flow.json，旧账本 /workspace/T10_领用审批流程.flow.json 验证not-found，saved/valid/checks=false、readback=unknown；不得报业务通过。t10-r4-native-checkpoint-draft-and-path-review.json是最新分层判定。新stage locode-stage-mut2s1m4-839ca66b8c8ad8已FIRSTcommit，禁止重放。
+
+下一步：通用保存/显式文件rename区分业务标题与工作区文件名；保原资源和账本，不建别名/副本。再由真正ShenBi按当前合同收束原身份；T06/T07程序closing已私有准备，T08/T09、四页面及实际发布/两实例仍待执行。所有public业务分母与整体未验状态保持。当前trace30c9205d-e798-4fed-bd17-113f38b9360d已true checkpoint20模型/19host/231202ms，无在途；cost40原39逐值保持，历史2open模型/1host/3缺上层终态和43压缩usage未知不补造。
+
+本段完成后commit并attempt push；I78授权push失败不阻碍下一段，仍如实报告。前段d17实际push成功。以下历史记录完整保留。
+
 # 最新执行约定：每段提交并尝试推送，失败继续验收
 
 用户已明确授权继续原验收；每完成一段提交并尝试推送，推送失败记录真实结果后继续。I78 与 [原文授权记录](user-segment-commit-and-push-policy-20261004-01.json) 已登记。先完成已部署通用修复的本机证据登记，再恢复原 ID T10-R4；后续仍须真实 ShenBi 作者、完整读回和原定验收检查。Git 网络故障不再作为继续执行的前置阻碍，现有失败历史、成本与分母保留。

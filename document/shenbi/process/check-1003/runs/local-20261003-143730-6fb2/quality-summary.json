@@ -6,7 +6,7 @@
   "environmentId": "local-mysql-check1003-6fb2",
   "createdAt": "2026-10-03T06:38:58.2260027+00:00",
   "timezone": "Asia/Shanghai",
-  "phase": "T07-R2-committed-native-intent-source-order-repaired-business-unverified",
+  "phase": "B02-T10-R4 same-ID draft saved; old-path verification failed; generic filename/title repair and independent targets remain",
   "frozen": true,
   "localResult": "unverified",
   "freshness": "current",
@@ -5317,7 +5317,7 @@
     "T02 same-ID native publication recovered via exact published receipt with zero new DDL; detailed comments/labels/logical enum restored. Original failed receipt, original metadata-loss review and physical probe/counter effects are retained. Full target/R03 remains unverified pending real API/server and downstream adoption evidence.",
     "Source publication is now passed/current for b96a8abc after root third push exited0; the earlier timeout observations remain historical, and this does not promote business or build results."
   ],
-  "updatedAt": "2026-10-03T21:30:17.763Z",
+  "updatedAt": "2026-10-04T00:38:40.897Z",
   "sourceIntegrityObservation": {
     "result": "passed",
     "freshness": "current",
@@ -9006,6 +9006,11 @@
       "phase": "B03-T07-T06-META-autosave-static-T07-failed-runtime-unverified",
       "updatedAt": "2026-10-03T21:06:30.780Z",
       "supersededAt": "2026-10-03T21:30:17.763Z"
+    },
+    {
+      "recordedAt": "2026-10-04T00:38:40.897Z",
+      "phase": "T07-R2-committed-native-intent-source-order-repaired-business-unverified",
+      "evidenceRef": "t10-r4-native-checkpoint-draft-and-path-review.json"
     }
   ],
   "t10NativeTerminalObservation": {
@@ -9148,5 +9153,25 @@
     "sha256": "8e7e5572b9976caa932870455bf898f8fbc6b2ba4ea245319717415f281b284f",
     "result": "saved-readback-and-native-intent-gate-passed-source-order-repaired-business-atomicity-runtime-unverified-final-inspect-omitted",
     "businessAcceptance": "unverified"
+  },
+  "t10R4Observation": {
+    "evidenceRef": "t10-r4-native-checkpoint-draft-and-path-review.json",
+    "sha256": "6f579e8360e2f15e0f7661fd15a810d0cfca2ba684519f94fdd27bb0dd7a9be6",
+    "result": "unverified",
+    "identity": {
+      "nativeId": "44490d9c741ab45b046911",
+      "fileId": "44490d9c741ab45b046911",
+      "remoteId": "44490d9c741ab45b046911",
+      "contentRevision": "121",
+      "nodeRevision": "121",
+      "workspaceRevision": "121",
+      "projectRevision": "133",
+      "generation": "0",
+      "path": "/workspace/领用审批流程.flow.json",
+      "registeredLedgerPath": "/workspace/T10_领用审批流程.flow.json",
+      "pathChangedFromLedger": true
+    },
+    "nativeIntentGateResult": "failed",
+    "businessRuntime": "unverified"
   }
 }
