@@ -215,3 +215,9 @@ T03 R10 已真实 native completed / batch_checkpoint（18:16:43.456Z），7 ord
 - 每例请求窗口无截断且0API，尾窗0；启动资源事件被截断、可见autoLogin POST，因此不称整个启动窗口零写或请求总数完整。仅D draft客户端子层，A合法保存/编辑、4页、20原生例、整个R09/C02均未完成。无设计保存/业务请求/SQL/流程实例/pub/授权/源码变更。
 - privateproof de4a529526ca00b061c27fdc6138b4be3579340b81ea4b0ed478ce4aebb7358f；截图f21ff211...；独立审源/DOM/截图/cost匹配，网络/身份沿用ROOT真实CUA封存观察。cost54原字节保持，当前98=90Codex+8人工，I96/I97/I98在冻结95外。
 - 上一段f0c203ed8一次push失败SSH22超时，proof实际已核；本段commit+一次push随后进行，失败继续。接下来仅汇总完整checkpoint/恢复门，不同样重放原生Skill循环或消费2正向实例。
+
+### 当前完整检查点及下一独立发布段（2026-10-04）
+
+当前报告为 execution-checkpoint-20261004-progress.md / acceptance-progress-checkpoint-20261004.json；替代早期T09待调整的活动closure，旧报告保留历史。15/12/41/20/7/4/11/2全部分母不变，whole unverified，公司样本未闭。B04 36/30、T11 32/30、T12R2 51/30预算失败保留；cost54字节不变，I98当前98=90+8。
+
+计划§5允许独立发布：下一批B-P仅T05/T06，必须ShenBi真实预览、按返回nextAction.input确认一次、原生摘要回读；T14/T15/runtime不是这两个API的发布先决。保持原SID/18项账本/ID/settings，不修改业务源、不重放已失败页面生成或未知发布，不消费正向实例。推送超时不阻断。上一段0f61993a9实际push失败SSH22，privateproof ac2608...已ROOT全读。

@@ -6451,7 +6451,17 @@
     "closedAt": null,
     "companyOriginalStillUnclosed": true,
     "companyEvidenceImportedAsLocalPass": false,
-    "fullLongTaskCostReductionProven": false
+    "fullLongTaskCostReductionProven": false,
+    "localResult": "unverified",
+    "executionReport": {
+      "path": "execution-checkpoint-20261004-progress.md",
+      "sha256": "6e4ad6609cf683f2928e97508d65afe9bd14c6a2769e2095f4f3f12ab64cb072"
+    },
+    "progressMatrix": {
+      "path": "acceptance-progress-checkpoint-20261004.json",
+      "sha256": "fd10759f3f9b6aafa78a3d0dfff0f50cbc12e02f3b7b336b3f8f75cd90a09351"
+    },
+    "nextIndependentBatch": "B-P-T05-T06"
   },
   "notes": [
     "R5 completed at a native batch_checkpoint; its auxiliary source completeness and native binding gate passed/current.",

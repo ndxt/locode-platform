@@ -6365,9 +6365,11 @@
     "companyOriginalStageMayBeReplayed": false,
     "fullLongTaskCostReductionProven": false,
     "closedAt": null,
-    "checkpointReason": "T09 first authoring failed max_tokens with originalallocatedID/23checks/noWrite/noSave; current all closed. One bounded adjustment next, then independent pages. Whole acceptance unverified.",
-    "executionReportRef": "execution-checkpoint.md",
-    "executionReportSha256": "5fe2d14290eae52f1d932051e99a2436b50c21eb08358a811cb1185ac36a92ee"
+    "checkpointReason": "Full frozen15/12/41/20 matrix plus actual C01/C05/C02 child layers retained; wholeunverified;next independent B-P T05/T06 native publication permitted, no identicalauthoringloop replay",
+    "executionReportRef": "execution-checkpoint-20261004-progress.md",
+    "executionReportSha256": "6e4ad6609cf683f2928e97508d65afe9bd14c6a2769e2095f4f3f12ab64cb072",
+    "progressMatrixRef": "acceptance-progress-checkpoint-20261004.json",
+    "progressMatrixSha256": "fd10759f3f9b6aafa78a3d0dfff0f50cbc12e02f3b7b336b3f8f75cd90a09351"
   },
   "preparationCheckpointAt": "2026-10-03T07:00:16.891595+00:00",
   "gitPublication": {
@@ -6449,6 +6451,23 @@
       "checkpointReason": "R2 registered ledger but source remains incomplete; unrelated provider tool text and native malformed TodoWrite recovered once then Codex normalStop. Independent adapter diagnosis next.",
       "executionReportRef": "execution-checkpoint.md",
       "executionReportSha256": "5fe2d14290eae52f1d932051e99a2436b50c21eb08358a811cb1185ac36a92ee"
+    },
+    {
+      "at": "2026-10-04T08:33:35.849Z",
+      "previousClosure": {
+        "localResult": "unverified",
+        "freshness": "current",
+        "qualitySummaryRef": "quality-summary.json",
+        "handoffRef": "handoff.md",
+        "companyOriginalStillUnclosed": true,
+        "companyOriginalStageMayBeReplayed": false,
+        "fullLongTaskCostReductionProven": false,
+        "closedAt": null,
+        "checkpointReason": "T09 first authoring failed max_tokens with originalallocatedID/23checks/noWrite/noSave; current all closed. One bounded adjustment next, then independent pages. Whole acceptance unverified.",
+        "executionReportRef": "execution-checkpoint.md",
+        "executionReportSha256": "5fe2d14290eae52f1d932051e99a2436b50c21eb08358a811cb1185ac36a92ee"
+      },
+      "supersededReason": "T09oneadjustmentactuallyexhausted;laternativeandC01/C05/C02actualevidence sealed"
     }
   ],
   "costSnapshotHistory": [
@@ -15329,13 +15348,13 @@
     "wholeAcceptance": "unverified"
   },
   "currentRecordPublication": {
-    "previousRecordCommit": "f0c203ed83a163a1b0566c54f7e3139a8bf5e383",
+    "previousRecordCommit": "0f61993a95703f0cad70138c8a08dec5846fedfc",
     "previousPush": "failed_SSH_connection_timeout",
     "previousPushProof": {
-      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/generic-flow-projection-git-push-proof-1791100130101.json",
-      "sha256": "2c6a5b48a673d81a483fc4515bfa71748f0d40aaf311d9b4db08eaa89d7585bc"
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/generic-flow-projection-git-push-proof-1791101412499.json",
+      "sha256": "ac2608cc55d4a9883ed3d4ed19091535271a5583090ba3f8ae27054adb97ae16"
     },
-    "thisSegment": "C02 D-current-draft client partial13observations sealed;commit+onepush pending,failedcontinue"
+    "thisSegment": "Comprehensive resumablecheckpoint;commit+onepush pending,failedcontinue independent B-P T05/T06"
   },
   "t06T07ClosingObservation": {
     "result": "passed",
