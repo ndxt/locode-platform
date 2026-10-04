@@ -1,3 +1,11 @@
+# 当前接续：T14 无作者早停，继续 T15 与其余 C01
+
+2026-10-04T07:11:39.140Z：T14 5次真实Skill(locode-page)全部成功，但无业务Read/allocator/Write/ID/expected/checks。ROOT07:06:10.393Z正常Stop，真实error07:06:10.481Z；6started/5completed/1failed/0open，host5/0open，161410ms，预算passed/无checkpoint。1真实compaction用量unknown；18冻结目的/expected/history投影exact、14验证meta变化保持。DOM图片故事无registeredservertool因果，源Skill三exactmarker0match，原因仍unknown。详见 [t14-skill-loop-no-author-early-stop-review.json](t14-skill-loop-no-author-early-stop-review.json)。
+
+cost53 exacte80d6046/I94=86Codex8human，旧52逐值保留；累计874/834completed/38failed/2旧open、824host/823executed/790success/33failed/1旧open；input29517666/output439058/cache83219200，50comp/proxy922；creation/compact/fullRunUsage仍null。coverageLabel39不是50的usage覆盖，保持unverified注记。I93独立GET无native成本，完整15/12R/41/20/7API/4page/11field/2实例/18账本与wholepassed0不变。
+
+C01前三3canonical/static/两descriptionfindings/unpublished保持。上段64484c68b推送SSH22timeout失败，本段commit+一次push失败继续。T15v03已ROOT读过，纯Markdown真实首次作者，复用stable技能不重复启动，未生成ID/refs必须unresolved。其余C01(T06/T07/T08)入口已ROOT读实际最小diff；真正idle新窗口后采集，T09无written deferred。T12/T13/T14不原样循环重跑，T11closing/T08残余/T10绑定发布/C03C04门均保持，HTTP仅localhost。以下历史保持。
+
 # 当前接续：C01 前三 API 只读层已封，继续 T14/T15
 
 2026-10-04T07:00:03.371Z：90 GET(D39/A17/B17/U17)，48code0/42code403，workspace139/project151/gen0稳定，T03/04/05完整DTO module正确、版本95/93/78；三canonical/static通过，T03request schema和T04objList item各1个真实description finding，无severity；T05无finding。全部unpublished，ApiDoc无文档、OpenAPI未运行、MCP目录空/full403，运行授权/fake业务仍未验。完整C01/API通过0/7。详见 [c01-first-three-native-readonly-contract-review.json](c01-first-three-native-readonly-contract-review.json)。

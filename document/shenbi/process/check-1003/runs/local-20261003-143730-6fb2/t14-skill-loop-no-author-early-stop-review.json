@@ -1,0 +1,164 @@
+{
+  "kind": "native_first_approval_page_Skill_loop_early_stop_no_author_review",
+  "runId": "local-20261003-143730-6fb2",
+  "batchId": "B06-T14",
+  "targetId": "T14",
+  "path": "/workspace/T14_领用审批操作.page.json",
+  "nativeId": null,
+  "result": "unverified",
+  "businessAcceptance": "unverified",
+  "wholeAcceptance": "unverified",
+  "denominatorsChanged": false,
+  "lifecycle": {
+    "traceId": "trace_f840e297-a2d9-470c-ac5e-162810e9c815",
+    "nativeRunId": "run_16827636-36e3-47e6-b769-06599879cb2e",
+    "startedAt": "2026-10-04T07:03:29.071Z",
+    "terminal": {
+      "name": "agent.run.failed",
+      "source": "core.runtime",
+      "at": "2026-10-04T07:06:10.481Z",
+      "stopReason": "error"
+    },
+    "durationMs": 161410,
+    "rootStop": true,
+    "rootStopAt": "2026-10-04T07:06:10.393Z",
+    "stopInitiator": "Codex",
+    "requestBudgetResult": "passed",
+    "wallBudgetResult": "passed",
+    "checkpointObserved": false
+  },
+  "actualNativeProgress": {
+    "ordinary": {
+      "started": 6,
+      "completed": 5,
+      "failed": 1,
+      "open": 0
+    },
+    "hostTools": {
+      "attempts": 5,
+      "succeeded": 5,
+      "failed": 0,
+      "open": 0
+    },
+    "Skill": {
+      "locode-page": 5
+    },
+    "businessSourceReads": 0,
+    "allocators": 0,
+    "authorWrites": 0,
+    "authorEdits": 0,
+    "stages": 0,
+    "commits": 0,
+    "nativeReadbacks": 0,
+    "ledgerVerifies": 0,
+    "compactionCompletions": 1,
+    "compactionUsage": null
+  },
+  "ledger": {
+    "frozenProjectionExact": true,
+    "frozenItemCount": 18,
+    "frozenFields": [
+      "path",
+      "expected",
+      "checks",
+      "checkRevisions",
+      "requirements",
+      "requirementSource",
+      "dependsOn",
+      "dependencies",
+      "status",
+      "reviewed"
+    ],
+    "verificationMetadataChangedItems": 14,
+    "targetExpectedAbsent": true,
+    "targetChecks": 0,
+    "targetNativeIdAbsent": true,
+    "fullItemExactClaim": false
+  },
+  "providerObservation": {
+    "currentMalformedToolEvents": 0,
+    "lowerAbortAt": "2026-10-04T07:06:10.466Z",
+    "lowerAbort": "client_abort/aborted",
+    "upperFailedReason": "error",
+    "imageTextDoesNotProveRegisteredTool": true,
+    "typedProviderServerCalls": null,
+    "upstreamCause": "unknown"
+  },
+  "evidence": {
+    "dispatchPrompt": {
+      "ref": "batch-06-t14.prompt.md",
+      "sha256": "d639ba86f59be7886141eb07d1026f4a63d50ad205e5784112dbf44f6c5ab224"
+    },
+    "dispatchSource01": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t14-current-source-version.actual-20261004-01.json",
+      "sha256": "f08ccb97f475fa12a0fba572c87905e46387e2adb40d40c3746c32bf9814e33b"
+    },
+    "currentSource02": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t14-current-source-version.actual-20261004-02.json",
+      "sha256": "694757cc595ff4f32e80e607aed09c711e2efa89607c459b057e0e712270979e"
+    },
+    "freshIdle": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t14-predispatch-fresh-native-idle-ledger-20261004-01.json",
+      "sha256": "743e5eb724c361814bc52fe7a8727760f51eb958c368c8cd71c15d70bb3f34ee"
+    },
+    "persistentNative": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t14-persistent-native-terminal-20261004-01.json",
+      "sha256": "c48780d2cbf586fb4ffaee2c344eaf3d0d9f879ec4e64dd2c76bcd9167b874bc"
+    },
+    "rawMetadata": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t14-raw-trace-terminal-observed-20261004-01.jsonl",
+      "sha256": "1241265f53236d7e810dd8bad333521aacd4c3bcab1703d22dbfbd6776739962",
+      "rows": 204,
+      "bytes": 260526
+    },
+    "closure": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t14-root-native-Skill-loop-early-stop-error-idle-closure-20261004-01.json",
+      "sha256": "7923e045d88c064d1ebc9518ae00ee6a6fc54dbf33467d25fb9e9083ca440042"
+    },
+    "screenshot": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t14-native-Skill-loop-terminal-idle-20261004-01.png",
+      "sha256": "1585bf856c4e4323d63b13dd4ea98edde83b68f950a6a0c94a102be85fcf0735"
+    },
+    "cost53": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary53-T14-private-20261004.json",
+      "sha256": "e80d60466dadc03bb45a39aa162bd0e952fd21d087643453cec6ba936025ab51"
+    },
+    "costProof": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T14-private-cost53-proof-20261004.json",
+      "sha256": "a6f99e842bff10a44949621fa77bb3777a4e4745bf777df0b13bf5b1212bb4f9"
+    },
+    "sourceLoopDiagnosis": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t14-active-skill-external-image-marker-source-diagnosis-20261004-01.json",
+      "sha256": "c161cbdcf6f520deb1c335a55707bff1ee4ce4c512639b4eda8b68421c5bad0b"
+    },
+    "independentTerminal": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t14-terminal-independent-readonly-audit-20261004-01.json",
+      "sha256": "24d40260712bb8683d4090a0a1d43834be471cf988c911da1eec4b7197f3ac76"
+    },
+    "independentCost": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T14-cost53-independent-summary-prefix-arithmetic-review-20261004.json",
+      "sha256": "1fc1423e26c981160959b72b87e116cbd7674e16242b3e2c77e9da29e9f90013"
+    }
+  },
+  "operations": {
+    "metadataGET": 0,
+    "businessHTTP": 0,
+    "SQL": 0,
+    "publish": 0,
+    "instances": 0,
+    "flowBinding": 0,
+    "permissionWrites": 0,
+    "sourceChanges": 0,
+    "noNativeIdThusConditionalReadbackUnexecuted": true
+  },
+  "next": "Plan11 preserve no-author blocker/no identicalSkill-only T14 rerun.Continue genuine first T15 Markdown and independent C01;T10binding/pub/C03C04 deferred.",
+  "observedAt": "2026-10-04T07:09:56.748Z",
+  "costCoverageConcern": {
+    "pointer": "/compactionUsageCoverage/completedEvents",
+    "actualField": 39,
+    "actualCompactionTotal": 50,
+    "usageCompleteTotal": null,
+    "result": "unverified-coverage-label-not-total",
+    "historicalValuePreserved": true
+  }
+}
