@@ -1,3 +1,11 @@
+## 当前接续：T09一次策略调整已耗尽，转T11
+
+2026-10-04 2026-10-04T04:38:07.956Z：T09仍原allocated057a729cede9/23checks/noexpected/noWrite。首轮max_tokens8192，随后ROOT/Codex正常Stop；实际2started/1completed/1failed/open0、host0、预算passed、无checkpoint。18项expected/check/history/status/reviewed保持；13项自动verification元数据变化，未声称fullitemexact。8GET未执行，业务/整体未验。
+
+本段成本47：745/718/25/2请求；701attempts/700executed/667success/33failed/1历史open；input27089660/output401296/cache-read68154688/cache-creation及fullRunUsage null；87干预=79Codex+8human，旧46完整保留。上一记录1df23ca49已实际推送，本段提交后尝试一次普通push，失败继续。下一步真实ShenBi单T11草稿（私有05cf提案），不要T09R3重复，也不要root补业务JSON；随后T12/T13/T14/T15独立工作，缺依赖deferred且C03/C04保持阻碍。来源运行08/74pins无代码变化，无重建。
+
+证据：[本段review](./t09-r2-bounded-output-strategy-failure-review.json)；独立private native d6dd / cost9ec0。
+
 # 当前接续：T09 首次作者截断失败
 
 原SID/run/app身份不变。T09 `057a729cede9` 仍allocated-only、23checks、无expected/Write/保存，其他17冻结expected/check/history exact。本段真实trace68c36a61/runb54950fe于2026-10-04T04:14:50.123Z以max_tokens失败：10普通完成、6host成功、current全闭合，ROOT未Stop。4次原生max_tokens各8192输出，UI文案3不可覆盖元数据；6tool只有3次发现、apiSkill、T10全文读取和T09inspect。预算10/30、418102ms/20min通过，不能把失败运行改成checkpoint。0T09后端GET，因为未存在本段作者草稿，prepared8GET不执行。

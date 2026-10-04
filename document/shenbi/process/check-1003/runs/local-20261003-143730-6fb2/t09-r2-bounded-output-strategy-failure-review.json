@@ -1,0 +1,121 @@
+{
+  "kind": "native_T09_one_bounded_output_strategy_exhausted",
+  "runId": "local-20261003-143730-6fb2",
+  "batchId": "B04-T09-R2",
+  "targetId": "T09",
+  "recordedAt": "2026-10-04T04:43:25.140Z",
+  "identity": {
+    "nativeId": "057a729cede9",
+    "path": "/workspace/T09_领用审批驳回.api.json",
+    "fileId": null,
+    "checks": 23,
+    "expectedAbsent": true
+  },
+  "actualPrompt": {
+    "ref": "batch-04-t09-r2.prompt.md",
+    "sha256": "7f69f374006a7418011cd9c9de150cd03d38c0911122b4c397183d1032d4fd25"
+  },
+  "source": {
+    "recordHead": "1df23ca49aa159a98d21de448805f7b60ff5b28c",
+    "runtimeCodeHead": "08b3dffef067a5e0f6640bd5e1085a097232a90e",
+    "unchanged74Pins": true,
+    "wrapper": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t09-r2-current-source-version.actual-20261004-01.json",
+      "sha256": "8693e53e6cdb09ab309b88a1001ede62b237ca4c9f585fddb793e77ef6298774"
+    }
+  },
+  "terminal": {
+    "name": "agent.run.failed",
+    "source": "core.runtime",
+    "stopReason": "aborted",
+    "at": "2026-10-04T04:38:07.956Z",
+    "durationMs": 189241,
+    "rootStop": true,
+    "stopInitiator": "Codex",
+    "checkpointObserved": false
+  },
+  "observed": {
+    "ordinary": {
+      "started": 2,
+      "completed": 1,
+      "failed": 1,
+      "open": 0
+    },
+    "host": {
+      "attempts": 0,
+      "succeeded": 0,
+      "failed": 0,
+      "open": 0
+    },
+    "authorWrites": 0,
+    "backendGets": 0,
+    "maxTokensCompletions": [
+      {
+        "at": "2026-10-04T04:37:28.657Z",
+        "outputTokens": 8192
+      }
+    ],
+    "usage": {
+      "input_tokens": 151706,
+      "output_tokens": 8192,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": null
+    },
+    "requestBudget": "passed",
+    "wallBudget": "passed",
+    "all18ExpectedChecksHistoryStatusReviewedExact": true,
+    "verificationMetadataChangedOn13Items": true,
+    "noFullItemEqualityClaim": true
+  },
+  "results": {
+    "nativeAuthoring": "failed_after_bounded_strategy",
+    "nativeSaved": "unverified_not_authored",
+    "content": "unverified",
+    "businessRuntime": "unverified",
+    "wholeAcceptance": "unverified"
+  },
+  "evidence": {
+    "native": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t09-r2-persistent-native-terminal-20261004-01.json",
+      "sha256": "2bd5e231bcc6638465096aaeeb01f4ca22a47f933149cb7b614240743b37772b"
+    },
+    "rawTrace": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t09-r2-raw-trace-terminal-observed-20261004-01.jsonl",
+      "sha256": "9bd5de44f72c0b5045bbf84f01382f2b02927bd253dc8ec44862547e73b5a10c"
+    },
+    "closure": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t09-r2-root-native-output-limit-abort-idle-closure-20261004-01.json",
+      "sha256": "2857d99a5f55aff43285b7043b962ef13d6e2dc3953879a1b358d8ae64df2935"
+    },
+    "idleScreenshot": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t09-r2-native-output-limit-abort-20261004-01.png",
+      "sha256": "e837071c9a09ff951fcfc2c147889b36303c365cf9a42805967d4301979b2058"
+    },
+    "diagnosis": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t09-output-token-limit-bounded-diagnosis-20261004-01.json",
+      "sha256": "118c2ba935805c1800aae45f4294855360fd09d57c02d3e86d1049d2e8ee98c4"
+    },
+    "costSummary": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-summary47-T09-R2-private-20261004.json",
+      "sha256": "1ff0b9e7d5645a36f643a1326bd7aca96b09ff74f374b2dc4f3b4786ec18d698"
+    },
+    "costProof": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T09-R2-private-cost47-proof-20261004.json",
+      "sha256": "5bce209f90216f4e1163bf511e6bfbadfb34d1b4139401af99d22e1c2009abb2"
+    },
+    "independentNativeReview": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t09-r2-output-limit-abort-independent-review-20261004-01.json",
+      "sha256": "d6ddbe63a2a7d230dee30ad7150fc60c2f405522f6f78f9a74e806b4a6a47c76"
+    },
+    "independentCostReview": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/T09-R2-cost47-independent-actual-review-20261004-01.json",
+      "sha256": "9ec0d548f7ab635eb28bb885fdf3a414ce43ae5eca67e5de7a35ba8f47f257a2"
+    }
+  },
+  "rootPreparationFailure": {
+    "chunkId": "9f659d",
+    "reason": "Root passed incorrect collector option;argv assertion rejected before any input/output. Read actual CLI then one successful --collect 23a3b7;not extra snapshot/modelrequest."
+  },
+  "nextStep": "Plan11 one bounded strategy exhausted. Keep original T09 dependency blocked;continue independent T11 then T12/T13/T14/T15 without replaying T09 or authoring its businessJSON.",
+  "denominatorsChanged": false
+}
