@@ -331,3 +331,7 @@ run URL仍为/dde/run/{原API ID}。T05 MCP按现授权送达D/A、拒绝B/U；T
 整项C01、7API、15主目标、12要求、20原生例、4页面仍未验；既有6/41子项和11字段存储维度保持，15/12/41/20/7/4/11/预期2实例分母不变。原账本状态漂移、缺inspect/checkpoint超限、failed/unknown/预算超限及成本覆盖缺失保留。成本57冻结I108字节不变，完整usage/总节省仍null；当前干预I113=103Codex+10human，仅登记新增Codex观察，不回填旧成本。
 
 下一段P03只做20分钟有界公共故障诊断，有相关修复或可观察通道改善才派发一次真实抽验；已有T03/T04/T07成熟成果可独立推进。完整证据与离线重判refs见[p02-current-contract-review.json](p02-current-contract-review.json)。
+
+### P03 有界诊断后收束
+
+作者生成根因仍 unknown。实际 Skill 已在上下文的重复回执和保护缺口已复现，图片400不作为已证根因；五次反馈候选仅prepared，未改实际源码/服务，无模型抽验，不重派失败目标。原生三次无变化停止门保持。已有T03/T04版本现146/145需审当前漂移，T07仍124；独立发布不等待作者问题解除。详见 [P03证据](p03-authoring-blocker-review.json)。
