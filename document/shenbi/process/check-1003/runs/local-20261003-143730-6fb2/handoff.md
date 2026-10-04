@@ -284,3 +284,5 @@ I102首次捕获18GET、0fake，在错误table.columns形状处失败的原始�
 成本55 SHA 7ea1c02d8cf0d5ecdab1b2351d73e2c9eb2d432760b094913d6be4428d89abe1 原字节保持。当前103=95Codex+8人工，I100–I103在成本冻结I99之外；历史未知终态与缺usage不补。上一段7bc527331一次push因SSH22超时失败；本段提交并尝试推送，失败继续。
 
 2026-10-04 B-P MEDIA：两 API 媒体声明及原生发布通过；仅指定字段修改失败，实际额外删除两处 requestNo 描述连字符。详见 [bp-t05-t06-media-native-correction-progress.md](bp-t05-t06-media-native-correction-progress.md)；成本56/I104；下一段 C01 完整当前契约只读核验。整体业务未验、C03前置未满足。
+
+C01媒体后封存：采集器额外shadow同步门失败，独立4GET确认canonical媒体与全图/参数/fake保留；真实描述漂移仍失败。详见 [c01-after-media-canonical-readonly-progress.md](c01-after-media-canonical-readonly-progress.md)。下一段 B-P 描述恢复一次有界真作者修正，保留全部当前身份与历史失败，cost56不变/I107。

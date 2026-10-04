@@ -1,0 +1,51 @@
+{
+  "runId": "local-20261003-143730-6fb2",
+  "batchId": "C01-AFTER-MEDIA-T05-T06-RO1",
+  "interventionIds": [
+    "I105",
+    "I106",
+    "I107"
+  ],
+  "status": "stopped-full-collector-dependency-with-bounded-diagnostic-sealed",
+  "targetIds": [
+    "T05",
+    "T06"
+  ],
+  "firstAttempt": {
+    "failedObservation": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/c01-after-media-first-capture-failed-observation-20261004-01.json",
+      "sha256": "5a2c0cfb6f683d2e9c28972ef486138f32b1098626fee0029828d141f1683637"
+    },
+    "GETCount": null
+  },
+  "secondAttempt": {
+    "diagnostic": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/c01-after-media-t05-t06-readonly-execution-20261004-02/failure-diagnostic.json",
+      "sha256": "b95d3c645770db03a322e3261b11134a698e8ee677be6d1327e5137a514e5e51"
+    },
+    "GETs": 76,
+    "result": "failed-grader-extra-shadowassert"
+  },
+  "isolatedDiagnostic": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/c01-two-original-dto-media-divergence-diagnostic-20261004-01.json",
+    "sha256": "6bf6605ee733ab46a2ea4314adb762331ebc48ea07cbb71e0c59d9582b19f708",
+    "GETs": 4,
+    "fullDTOStable": true
+  },
+  "wholeAcceptance": "unverified",
+  "review": {
+    "path": "c01-after-media-canonical-readonly-review.json",
+    "sha256": "d5faf9c93ae106665272423bf8326490d6e0d7f88bbb5db8807a1fb82ecb83c3"
+  },
+  "nextBatch": "B-P-T05-T06-DESCRIPTION-DRIFT",
+  "source": {
+    "ref": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/c01-after-media-current-source-version.actual-20261004-01.json",
+    "sha256": "27e7c991b022dd1b670c29ee53674598da7844c6473716ee81605bba04fb3ca8",
+    "observedGitHEAD": "1ca073dd0b338c3b340f4f3821c4cabc34149d30"
+  },
+  "normalBusinessCalls": 0,
+  "SQLCalls": 0,
+  "publishCalls": 0,
+  "grantWrites": 0,
+  "fakeCalls": 0
+}

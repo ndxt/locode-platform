@@ -1,0 +1,335 @@
+{
+  "kind": "C01-after-media-failed-captures-and-canonical-readonly-review",
+  "result": "review_complete_extra_shadow_assertion_failed_canonical_media_and_graph_preservation_passed_description_scope_failed",
+  "at": "2026-10-04T10:37:47.477Z",
+  "evidenceRefs": {
+    "failureReview": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/c01-after-media-failed-captures-independent-review-20261004-01.json",
+      "sha256": "a24c38dbcd8d8551c2fd8672ecaed41730b7c16f5c7a124b5227bc0c9930b7ee"
+    },
+    "actual4GET": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/c01-two-original-dto-media-divergence-diagnostic-20261004-01.json",
+      "sha256": "6bf6605ee733ab46a2ea4314adb762331ebc48ea07cbb71e0c59d9582b19f708"
+    },
+    "runtimeSourceAudit": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/c01-after-media-actual-source-contract-audit-20261004-01.json",
+      "sha256": "470c9582a24db7ad73965f2a27e1d394cf9cdecb0b4ffbab4a31129080cc6a85"
+    },
+    "baselineFullDTO": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/c01-two-fake-current-observation-20261004-02/proof.json",
+      "sha256": "4b10e1773ba78dd23bbba658bdaaf3ac71b632ae026e1fab2ffd33654bcaa348"
+    }
+  },
+  "sourceRefs": [
+    {
+      "path": "D:/projects/centit/locode-platform/locode-www/vendor/claude-lib/packages/locode-mcp/src/gatewayDraft.ts",
+      "sha256": "49f98fb0ed1c390b17967bfd7829510905b95d685d2884a62fd8044c647e9981"
+    },
+    {
+      "path": "D:/projects/centit/locode-platform/locode-www/vendor/claude-lib/packages/locode-mcp/src/apiDocumentation.ts",
+      "sha256": "9a077e8c8f440004ecfb8fa52d33574fc0f2424d2b47fccabb956d5cc33a3b10"
+    },
+    {
+      "path": "D:/projects/centit/locode-platform/locode-www/vendor/claude-lib/packages/locode-mcp/src/artifactService.ts",
+      "sha256": "71a3bf11eb8218b814e73eddc8326e404011768299cd062c7cdafda08dba2357"
+    },
+    {
+      "path": "D:/projects/centit/locode-platform/locode-www/packages/editor-plugins/gateway/src/backend-flow.ts",
+      "sha256": "07278ed24e34ffa52d0c4b42d1f45d3ac5cec69db2378cbbc3617d028007290d"
+    },
+    {
+      "path": "D:/projects/centit/locode-platform/locode-platform-core/src/main/java/net/locode/platform/dde/utils/ApiDocAssembler.java",
+      "sha256": "5af2576b2387760afc6d588dd43018153765652f4515702773a57cc6916cb3a8"
+    },
+    {
+      "path": "D:/projects/centit/locode-platform/locode-platform-core/src/main/java/net/locode/platform/dde/utils/McpToolBuilder.java",
+      "sha256": "e984773b5444bcf343ae07cd384a2717fff0658bb447afb1d10dd0bc1aae7fdb"
+    },
+    {
+      "path": "D:/projects/centit/locode-platform/locode-platform-core/src/main/java/net/locode/platform/dde/engine/impl/BizOptFlowImpl.java",
+      "sha256": "1bb384165434d3308ab43abd0bddb0ba3d6a50a0140752adc32a54ad809674ed"
+    }
+  ],
+  "firstAttempt": {
+    "checkOnly": {
+      "tool": "ab5f10",
+      "exitCode": 0,
+      "HTTP": 0,
+      "result": "admission-only"
+    },
+    "actual": {
+      "tool": "02f88a",
+      "exitCode": 1,
+      "completedProof": false,
+      "GETCount": null,
+      "phase": "unknown",
+      "emptyOutputDoesNotProveZeroGET": true
+    }
+  },
+  "secondAttempt": {
+    "checkOnly": {
+      "tool": "21ba5b",
+      "exitCode": 0,
+      "result": "admission-only"
+    },
+    "actual": {
+      "tool": "69c097",
+      "exitCode": 1,
+      "GETStarted": 76,
+      "GETCompleted": 76,
+      "allHTTP200": true,
+      "businessCode0": 68,
+      "businessCode403": 8,
+      "authGETs": 12,
+      "authBodyAndHashPersisted": false,
+      "failurePhase": "target-layer-T05",
+      "errorName": "AssertionError",
+      "errorCode": "ERR_ASSERTION",
+      "sourceLine": 205,
+      "sourceAssertion": "Response200 contentType must equal application/json",
+      "assertionCopies": [
+        "/extProps/responses",
+        "/schemaProps/gatewayEditorDocument/extProps/responses"
+      ],
+      "failedCopy": "unknown-from-safe-diagnostic",
+      "actualValue": "not-recorded",
+      "fullSuccessProof": false,
+      "fullDTOOrSchemaDeliveryPassInferred": false
+    }
+  },
+  "actualDiagnostic": {
+    "rootTool": "5ff6a4",
+    "interventionId": "I107",
+    "GETs": 4,
+    "originalTargets": 2,
+    "allHTTP200Code0": true,
+    "completeContractCollectorRetried": false,
+    "currentDTOStorage": "two complete DTOs plus four double-read transport receipts; not four raw-body archives"
+  },
+  "targets": [
+    {
+      "targetId": "T05",
+      "nativeId": "1a8ad73070a8256a1e2db285ac8c7737",
+      "identity": {
+        "applicationId": "SC6FB2",
+        "topUnit": "Tydmpovh",
+        "moduleId": "TUU-VzJYL-_uUWQzXXau7A"
+      },
+      "doubleReadStable": true,
+      "currentFullDTOCanonicalSHA256": "72bb3beda670fe569c74fdbccf86d1723c2795a060a320c8869d9496c94b2fbc",
+      "baselineRawRefs": [
+        {
+          "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\c01-two-fake-current-observation-20261004-02\\raw-003.json",
+          "sha256": "d8bac5e48c8b40c940d8fdf9b905c6eb4730b1c983c212d285c53082560de52e"
+        },
+        {
+          "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\c01-two-fake-current-observation-20261004-02\\raw-035.json",
+          "sha256": "d8bac5e48c8b40c940d8fdf9b905c6eb4730b1c983c212d285c53082560de52e"
+        }
+      ],
+      "allLeafDifferences": [
+        {
+          "pointer": "/extProps/responses/0/schema/properties/requestNo/description",
+          "beforePresent": true,
+          "afterPresent": true,
+          "before": "申请单号，AI_TEST_6FB2- 前缀，全表唯一",
+          "after": "申请单号，AI_TEST_6FB2 前缀，全表唯一"
+        },
+        {
+          "pointer": "/extProps/responses/0/contentType",
+          "beforePresent": false,
+          "afterPresent": true,
+          "after": "application/json"
+        },
+        {
+          "pointer": "/lastUpdateTime",
+          "beforePresent": true,
+          "afterPresent": true,
+          "before": "2026-10-03 20:58:50",
+          "after": "2026-10-04 17:51:49"
+        },
+        {
+          "pointer": "/publishTime",
+          "beforePresent": true,
+          "afterPresent": true,
+          "before": "2026-10-04 16:36:38",
+          "after": "2026-10-04 17:52:03"
+        }
+      ],
+      "preserved": {
+        "completeExecutionGraph": true,
+        "apiDefaultParams": true,
+        "fakeData": true,
+        "completeSchemaProps": true,
+        "rawEmbeddedDocument": true
+      },
+      "canonicalResponse200": {
+        "contentType": "application/json",
+        "requestNoDescription": "申请单号，AI_TEST_6FB2 前缀，全表唯一"
+      },
+      "rawEmbeddedResponse200": {
+        "contentTypeOwnProperty": false,
+        "requestNoDescription": "申请单号，AI_TEST_6FB2- 前缀，全表唯一"
+      },
+      "effectiveConverterResponse200": {
+        "contentType": "application/json",
+        "canonicalTopExact": true,
+        "proofRef": {
+          "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/c01-after-media-actual-source-contract-audit-20261004-01.json",
+          "sha256": "470c9582a24db7ad73965f2a27e1d394cf9cdecb0b4ffbab4a31129080cc6a85"
+        }
+      },
+      "strictOnlyMediaDelta": "failed-protected-description-changed",
+      "completeC01": "unverified"
+    },
+    {
+      "targetId": "T06",
+      "nativeId": "94b84e417d5f",
+      "identity": {
+        "applicationId": "SC6FB2",
+        "topUnit": "Tydmpovh",
+        "moduleId": "TUU-VzJYL-_uUWQzXXau7A"
+      },
+      "doubleReadStable": true,
+      "currentFullDTOCanonicalSHA256": "c9e011753ca01cac2ca853af413a3fc986b049ba769d65036d58616ff3df56f5",
+      "baselineRawRefs": [
+        {
+          "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\c01-two-fake-current-observation-20261004-02\\raw-006.json",
+          "sha256": "4fb2bbafd3d1b847054d388ffd704e90ccc109b7cd650e981a99fcc61883eb14"
+        },
+        {
+          "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\c01-two-fake-current-observation-20261004-02\\raw-038.json",
+          "sha256": "4fb2bbafd3d1b847054d388ffd704e90ccc109b7cd650e981a99fcc61883eb14"
+        }
+      ],
+      "allLeafDifferences": [
+        {
+          "pointer": "/extProps/responses/0/schema/properties/requestNo/description",
+          "beforePresent": true,
+          "afterPresent": true,
+          "before": "申请单号，AI_TEST_6FB2- 前缀，全表唯一",
+          "after": "申请单号，AI_TEST_6FB2 前缀，全表唯一"
+        },
+        {
+          "pointer": "/extProps/responses/0/contentType",
+          "beforePresent": false,
+          "afterPresent": true,
+          "after": "application/json"
+        },
+        {
+          "pointer": "/lastUpdateTime",
+          "beforePresent": true,
+          "afterPresent": true,
+          "before": "2026-10-04 10:50:01",
+          "after": "2026-10-04 17:52:23"
+        },
+        {
+          "pointer": "/publishTime",
+          "beforePresent": true,
+          "afterPresent": true,
+          "before": "2026-10-04 16:36:59",
+          "after": "2026-10-04 17:52:39"
+        }
+      ],
+      "preserved": {
+        "completeExecutionGraph": true,
+        "apiDefaultParams": true,
+        "fakeData": true,
+        "completeSchemaProps": true,
+        "rawEmbeddedDocument": true
+      },
+      "canonicalResponse200": {
+        "contentType": "application/json",
+        "requestNoDescription": "申请单号，AI_TEST_6FB2 前缀，全表唯一"
+      },
+      "rawEmbeddedResponse200": {
+        "contentTypeOwnProperty": false,
+        "requestNoDescription": "申请单号，AI_TEST_6FB2- 前缀，全表唯一"
+      },
+      "effectiveConverterResponse200": {
+        "contentType": "application/json",
+        "canonicalTopExact": true,
+        "proofRef": {
+          "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/c01-after-media-actual-source-contract-audit-20261004-01.json",
+          "sha256": "470c9582a24db7ad73965f2a27e1d394cf9cdecb0b4ffbab4a31129080cc6a85"
+        }
+      },
+      "strictOnlyMediaDelta": "failed-protected-description-changed",
+      "completeC01": "unverified"
+    }
+  ],
+  "graderConclusion": {
+    "failedCopyNowIdentified": "/schemaProps/gatewayEditorDocument/extProps/responses/0/contentType",
+    "source": "v03 collector line200-205",
+    "classification": "failed-grader-extra-shadowassert",
+    "canonicalSaveContractRequiresShadowSynchronization": false,
+    "reason": "metadata merge modifies canonical top extProps; current MCP/frontend document readers overlay top extProps, ApiDocAssembler and McpToolBuilder read canonical extProps",
+    "platformSaveBugEstablished": false,
+    "originalV02AndV03FailuresPreserved": true,
+    "descriptionScopeFailureUnchanged": true
+  },
+  "boundedResults": {
+    "canonicalMediaDeclaration": "passed-current-fullDTO",
+    "protectedGraphParamsFakeData": "passed-fullDTO-double-read-comparison",
+    "authorOnlyMediaScope": "failed",
+    "DOCAndMCPCurrentDelivery": "unverified-bodies-not-preserved-by-failed-collector",
+    "permissionInvocation": "unverified",
+    "normalBusinessRuntime": "unverified",
+    "wholeAPI": "unverified",
+    "wholeAcceptancePassed": false
+  },
+  "accounting": {
+    "actualFourGETOutsideNativeCost": true,
+    "cost56FrozenIntervention104Unchanged": true,
+    "currentIntervention107OutsideSnapshot": true,
+    "newModelOrHostCosts": 0
+  },
+  "denominatorsUnchanged": {
+    "mainTargets": 15,
+    "requirements": 12,
+    "subrequirements": 41,
+    "businessCases": 20,
+    "APIs": 7,
+    "pages": 4
+  },
+  "reviewActions": {
+    "HTTP": 0,
+    "SQL": 0,
+    "native": 0,
+    "publicWrites": 0,
+    "sourceWrites": 0,
+    "credentialsRead": 0,
+    "oldTraceMetadataBodiesRead": 0
+  },
+  "auditPreparationHistory": [
+    {
+      "error": "offline archive wrapper initially treated as response body; TypeError before outputs; corrected by verifying rawResponseUtf8 and rawResponseSha256",
+      "HTTP": 0,
+      "publicWrites": 0
+    }
+  ],
+  "runId": "local-20261003-143730-6fb2",
+  "independentReview": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/c01-after-media-canonical-dto-independent-review-20261004-01.json",
+    "sha256": "9dea00d8b0453ca0cbb5cf222d80b98cc8b43f3eed4404ba40aedc8a805008d3"
+  },
+  "rootSeal": {
+    "at": "2026-10-04T10:39:40.163Z",
+    "fullRead": true,
+    "collectorDependencyStopped": true,
+    "noThirdFullCapture": true,
+    "sourceHead": "1ca073dd0b338c3b340f4f3821c4cabc34149d30",
+    "runtimeCodeHead": "08b3dffef067a5e0f6640bd5e1085a097232a90e",
+    "costSHA": "dbaee72baa4021b5562ebcbf3d3a53863efc1ae88848bcafbe6e9065ad5d65c1",
+    "costTraces": 56,
+    "costFrozenThrough": "I104",
+    "currentThrough": "I107",
+    "currentInterventions": {
+      "total": 107,
+      "Codex": 99,
+      "human": 8
+    },
+    "knownSecretVariantScan": true,
+    "toolIDTypoCorrectedOnlyInPublicSummary": true
+  }
+}

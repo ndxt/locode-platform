@@ -3487,6 +3487,25 @@
           ],
           "unintendedPointer": "/responses/0/schema/properties/requestNo/description",
           "scope": "Author save input additionally removed ASCII hyphen outside the only-media instruction."
+        },
+        {
+          "id": "C01-AFTER-MEDIA-canonical-fullDTO-media-and-protected-graph",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "c01-after-media-canonical-readonly-review.json"
+          ],
+          "nativeFullDTOCanonicalSHA256": "72bb3beda670fe569c74fdbccf86d1723c2795a060a320c8869d9496c94b2fbc",
+          "scope": "Actual fourGET double read and fullDTO diff; canonical response media/effective converter and graph/defaultParams/fakeData/schemaProps preserved; description drift remains failed; whole API/DOC/MCP unverified."
+        },
+        {
+          "id": "C01-AFTER-MEDIA-full-collector-extra-shadow-gate",
+          "result": "failed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "c01-after-media-canonical-readonly-review.json"
+          ],
+          "scope": "Collector-only unsupported raw-shadow media synchronization gate; actual failures retained; not a proven platform save defect."
         }
       ],
       "evidenceRefs": [
@@ -3494,7 +3513,8 @@
         "bp-t05-t06-native-publication-review.json",
         "c01-published-t05-t06-native-readonly-contract-review.json",
         "c01-published-t05-t06-native-fake-review.json",
-        "bp-t05-t06-media-native-correction-review.json"
+        "bp-t05-t06-media-native-correction-review.json",
+        "c01-after-media-canonical-readonly-review.json"
       ]
     },
     {
@@ -3603,6 +3623,25 @@
           ],
           "unintendedPointer": "/responses/0/schema/properties/requestNo/description",
           "scope": "Author save input additionally removed ASCII hyphen outside the only-media instruction."
+        },
+        {
+          "id": "C01-AFTER-MEDIA-canonical-fullDTO-media-and-protected-graph",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "c01-after-media-canonical-readonly-review.json"
+          ],
+          "nativeFullDTOCanonicalSHA256": "c9e011753ca01cac2ca853af413a3fc986b049ba769d65036d58616ff3df56f5",
+          "scope": "Actual fourGET double read and fullDTO diff; canonical response media/effective converter and graph/defaultParams/fakeData/schemaProps preserved; description drift remains failed; whole API/DOC/MCP unverified."
+        },
+        {
+          "id": "C01-AFTER-MEDIA-full-collector-extra-shadow-gate",
+          "result": "failed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "c01-after-media-canonical-readonly-review.json"
+          ],
+          "scope": "Collector-only unsupported raw-shadow media synchronization gate; actual failures retained; not a proven platform save defect."
         }
       ],
       "evidenceRefs": [
@@ -3611,7 +3650,8 @@
         "c01-published-t05-t06-native-readonly-contract-review.json",
         "a01-t06-b-d-minimal-api-role-preparation-review.json",
         "c01-published-t05-t06-native-fake-review.json",
-        "bp-t05-t06-media-native-correction-review.json"
+        "bp-t05-t06-media-native-correction-review.json",
+        "c01-after-media-canonical-readonly-review.json"
       ]
     },
     {
@@ -6627,16 +6667,16 @@
       "path": "acceptance-progress-checkpoint-20261004.json",
       "sha256": "fd10759f3f9b6aafa78a3d0dfff0f50cbc12e02f3b7b336b3f8f75cd90a09351"
     },
-    "nextIndependentBatch": "C01-AFTER-MEDIA-T05-T06-RO1",
+    "nextIndependentBatch": "B-P-T05-T06-DESCRIPTION-DRIFT",
     "latestProgressReport": {
-      "path": "bp-t05-t06-media-native-correction-progress.md",
-      "sha256": "fd7486765f3efb1015ae38f7ac4991c2aff0cec6786f0886bceb453405fec05d"
+      "path": "c01-after-media-canonical-readonly-progress.md",
+      "sha256": "526158867e111b9eab0a5e8d31d38d50b7fa750bee97941252e2bd90e466376c"
     },
     "latestNativePublicationEvidence": {
       "path": "bp-t05-t06-media-native-correction-review.json",
       "sha256": "b3e52e5d744aa7f37f75d567b0fea3feea3a6eb3644580bf7aa3956a5dc35bfe"
     },
-    "checkpointReason": "Media and native publication passed; strict author preservation failed on two descriptions; independent after-read and one bounded drift correction pending."
+    "checkpointReason": "Canonical JSON media and full graph preservation observed; collector shadow gate invalid; author description drift remains; bounded real-author correction next."
   },
   "notes": [
     "R5 completed at a native batch_checkpoint; its auxiliary source completeness and native binding gate passed/current.",
@@ -6658,7 +6698,7 @@
     "T02 same-ID native publication recovered via exact published receipt with zero new DDL; detailed comments/labels/logical enum restored. Original failed receipt, original metadata-loss review and physical probe/counter effects are retained. Full target/R03 remains unverified pending real API/server and downstream adoption evidence.",
     "Source publication is now passed/current for b96a8abc after root third push exited0; the earlier timeout observations remain historical, and this does not promote business or build results."
   ],
-  "updatedAt": "2026-10-04T10:18:35.878Z",
+  "updatedAt": "2026-10-04T10:39:40.169Z",
   "sourceIntegrityObservation": {
     "result": "passed",
     "freshness": "current",
@@ -11045,5 +11085,25 @@
     "unintendedDescriptionLeaves": 2,
     "wholeApiAcceptance": "unverified",
     "costTraceCount": 56
+  },
+  "c01AfterMediaCanonicalReadOnlyObservation": {
+    "batchId": "C01-AFTER-MEDIA-T05-T06-RO1",
+    "report": {
+      "path": "c01-after-media-canonical-readonly-review.json",
+      "sha256": "d5faf9c93ae106665272423bf8326490d6e0d7f88bbb5db8807a1fb82ecb83c3"
+    },
+    "progress": {
+      "path": "c01-after-media-canonical-readonly-progress.md",
+      "sha256": "526158867e111b9eab0a5e8d31d38d50b7fa750bee97941252e2bd90e466376c"
+    },
+    "firstGETCount": null,
+    "secondGETCount": 76,
+    "diagnosticGETCount": 4,
+    "graderGate": "failed-extra-shadowassert-not-required-by-canonical-only-save",
+    "canonicalMedia": "passed-current-fullDTO",
+    "fullGraphParamsFakeData": "passed-current-double-read",
+    "authorStrictMediaScope": "failed",
+    "DOC_MCP": "unverified-current-full-bodies-lost",
+    "wholeAPI": "unverified"
   }
 }
