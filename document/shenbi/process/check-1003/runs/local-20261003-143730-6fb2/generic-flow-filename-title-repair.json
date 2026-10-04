@@ -3,7 +3,7 @@
   "runId": "local-20261003-143730-6fb2",
   "interventionId": "I80",
   "registeredAt": "2026-10-04T00:55:33.420Z",
-  "result": "unverified",
+  "result": "passed_source_deployment_loaded_and_native_program_business_unverified",
   "problem": {
     "traceId": "trace_30c9205d-e798-4fed-bd17-113f38b9360d",
     "sameNativeId": "44490d9c741ab45b046911",
@@ -48,7 +48,7 @@
     "productionBuild": "passed",
     "deployment": "passed",
     "actualLoadedSource": "passed",
-    "genuineAgentRestoration": "unverified",
+    "genuineAgentRestoration": "passed_bounded_native_program",
     "businessAcceptance": "unverified",
     "loaded": "passed"
   },
@@ -627,5 +627,29 @@
   "freshPredispatchEvidence": {
     "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t10-r5-predispatch-readback-preparation-20261004-01/execution-20261004-03/proof.json",
     "sha256": "9d71e2de575d4f3dcc67895f650583ffd042e7bf23e5e8d254619a8628e6c1b7"
+  },
+  "nativeReadonlyClosingObservation": {
+    "evidenceRef": "t10-r6-native-readonly-closing-review.json",
+    "registrationFacts": {
+      "nativeId": "44490d9c741ab45b046911",
+      "path": "/workspace/T10_领用审批流程.flow.json",
+      "contentRevision": 123,
+      "projectRevision": 135,
+      "generation": 0,
+      "flowVersion": 0,
+      "published": false,
+      "nativeFullReadExpectedExact": true,
+      "original28ChecksPreserved": true,
+      "other17FrozenIntentPreserved": true,
+      "actualVerifyPassed": true,
+      "actualFinalInspectPassed": true,
+      "actualCheckpointPassed": true,
+      "checkpointReasonLength": 185,
+      "workspaceFullReadObserved": false,
+      "wholePromptCompliance": "unverified_with_disclosed_partial_workspace_Read",
+      "businessAcceptance": "unverified",
+      "wholeAcceptance": "unverified"
+    },
+    "previousR5InterruptionRetained": true
   }
 }
