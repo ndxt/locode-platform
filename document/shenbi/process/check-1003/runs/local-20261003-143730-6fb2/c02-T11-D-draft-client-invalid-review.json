@@ -1,0 +1,405 @@
+{
+  "kind": "C02-D-current-T11-draft-client-invalid-input-review",
+  "runId": "local-20261003-143730-6fb2",
+  "batchId": "C02-T11-D-DRAFT-CLIENT-RO1",
+  "interventionId": "I98",
+  "observedAt": "2026-10-04T08:01:14.700Z",
+  "result": "partial-D-draft-client-child-layer-only",
+  "C02Acceptance": "unverified",
+  "R09_01Acceptance": "unverified",
+  "wholeAcceptance": "unverified",
+  "proof": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/c02-T11-D-client-invalid-observation-proof-20261004-01.json",
+    "sha256": "de4a529526ca00b061c27fdc6138b4be3579340b81ea4b0ed478ce4aebb7358f"
+  },
+  "sourceVersion": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/c02-current-source-version.actual-20261004-01.json",
+    "sha256": "3d1799a20423adedba053e6dd562a228dc6ec5ed994ce3f150a92fef1b658d5c",
+    "actualPinsRehashed": 74
+  },
+  "T11SourceGate": {
+    "proofPath": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t01-inventory-get-only-preparation-20261004-01/execution-20261004-01/proof.json",
+    "sha256": "351e6b60e654e562badae03c376b967c86ae8af9d0231530c9b0717b66504521",
+    "fullDTOCanonicalSHA256": "b4a6a7510ea3d329334b555023236bb40d01877fd1abf44cb75dbe5e14e7bfc4",
+    "noIdInitReadInFull": true,
+    "watcherPointer": "/pageDefinition/watchers/0",
+    "savePointer": "/dataStructure/methods/handleSave",
+    "draftIsSandbox": false
+  },
+  "actor": {
+    "userCode": "Up2s66wx",
+    "topUnit": "Tydmpovh",
+    "applicationId": "SC6FB2",
+    "pageId": "76f952016774f7347f9a25",
+    "moduleId": null,
+    "currentUserCode": 0,
+    "loginInfoCode": 0,
+    "requests": {
+      "currentUser": "2100.5793",
+      "loginInfo": "2100.5794",
+      "draft": "2100.5796"
+    },
+    "realServerValidated": true,
+    "devAuthBypass": {
+      "bypass": null,
+      "queryBypass": false,
+      "credentialQueryPresent": false
+    },
+    "requestApplicationHeader": "SC6FB2"
+  },
+  "page": {
+    "loadedExistingDraft": true,
+    "workspaceContentRevision": "139",
+    "loadedFullDTOCanonicalSHA256": "b4a6a7510ea3d329334b555023236bb40d01877fd1abf44cb75dbe5e14e7bfc4",
+    "loadedExactMatchToFreshSource": true,
+    "publishTime": null,
+    "moduleOwnershipResult": "unverified",
+    "nativeClosingResult": "unverified",
+    "noDesignSave": true
+  },
+  "actualRuntimeURL": "http://localhost:8890/#/app/SC6FB2/page/76f952016774f7347f9a25?__locodePreview=draft",
+  "entryCorrection": {
+    "attemptedURL": "http://localhost:5173/applications/#/app/SC6FB2/page/76f952016774f7347f9a25?__locodePreview=draft",
+    "actualVisibleSurface": "locode shell administration applications-list instead of RuntimePageView",
+    "initialNavigationTimeout": true,
+    "correctedBySource": {
+      "portalOrigin": "http://localhost:8890",
+      "configPath": "locode-www/apps/applications/vite.config.ts",
+      "devBase": "/",
+      "hashParser": "apps/applications/src/App.tsx231-284"
+    },
+    "noFormCasesExecuted": true,
+    "networkInstrumentedBeforeWarmup": false
+  },
+  "auth": {
+    "normalExistingSessionBootstrap": true,
+    "fragmentBootstrapScrubbedByProductUseLayoutEffect": true,
+    "URLCredentialValuesInEvidence": false,
+    "rawAuthBodiesAndHeadersPersisted": false,
+    "bootstrapSource": "apps/applications/src/App.tsx125/294-344/452-462/640-647",
+    "sessionPermissionsExpanded": false,
+    "sessionsFileModified": false,
+    "CAPTCHAInteractionExecuted": false
+  },
+  "caseSummary": {
+    "observations": 13,
+    "invalidAttemptedSaves": 10,
+    "boundaryControlAttemptedSaves": 1,
+    "invalidClientSubresultsPassed": 10,
+    "codepointBoundaryControlPassed": 1,
+    "originalZeroNegativeRejectionUnverified": 2,
+    "validSaveExecuted": 0,
+    "APIStringQuantityRepresentationTest": "unverified-numeric-control-digit-input-is-number-not-JSON-string"
+  },
+  "caseResults": [
+    {
+      "id": "D-UI-quantity-missing",
+      "actor": "Up2s66wx",
+      "input": "missing",
+      "attemptedSave": true,
+      "visibleValidation": true,
+      "t03SaveRequests": 0,
+      "requests": [],
+      "networkTruncated": false,
+      "result": "passed-D-client-only",
+      "observedAt": "2026-10-04T07:57:15.540Z"
+    },
+    {
+      "id": "D-UI-quantity-fraction",
+      "observedAt": "2026-10-04T07:57:15.989Z",
+      "actor": "Up2s66wx",
+      "input": "1.5",
+      "observedControl": {
+        "ariaValueNow": "1.5",
+        "value": "1.5"
+      },
+      "attemptedSave": true,
+      "visibleValidation": true,
+      "t03SaveRequests": 0,
+      "requests": [],
+      "networkTruncated": false,
+      "result": "passed-D-client-only"
+    },
+    {
+      "id": "D-UI-itemName-empty",
+      "actor": "Up2s66wx",
+      "observedAt": "2026-10-04T07:58:00.420Z",
+      "inputField": "itemName",
+      "inputClass": "D-UI-itemName-empty",
+      "actualValueRetained": true,
+      "codepoints": 0,
+      "UTF16Units": 0,
+      "attemptedSave": true,
+      "visibleValidation": true,
+      "expectedMessage": "物品名称不能为空或全空白",
+      "t03SaveRequests": 0,
+      "requests": [],
+      "networkTruncated": false,
+      "result": "passed-D-client-only"
+    },
+    {
+      "id": "D-UI-itemName-blank",
+      "actor": "Up2s66wx",
+      "observedAt": "2026-10-04T07:58:00.816Z",
+      "inputField": "itemName",
+      "inputClass": "D-UI-itemName-blank",
+      "actualValueRetained": true,
+      "codepoints": 3,
+      "UTF16Units": 3,
+      "attemptedSave": true,
+      "visibleValidation": true,
+      "expectedMessage": "物品名称不能为空或全空白",
+      "t03SaveRequests": 0,
+      "requests": [],
+      "networkTruncated": false,
+      "result": "passed-D-client-only"
+    },
+    {
+      "id": "D-UI-itemName-129-BMP",
+      "actor": "Up2s66wx",
+      "observedAt": "2026-10-04T07:58:01.212Z",
+      "inputField": "itemName",
+      "inputClass": "D-UI-itemName-129-BMP",
+      "actualValueRetained": true,
+      "codepoints": 129,
+      "UTF16Units": 129,
+      "attemptedSave": true,
+      "visibleValidation": true,
+      "expectedMessage": "物品名称不能超过128个字符",
+      "t03SaveRequests": 0,
+      "requests": [],
+      "networkTruncated": false,
+      "result": "passed-D-client-only"
+    },
+    {
+      "id": "D-UI-itemName-129-supplementary",
+      "actor": "Up2s66wx",
+      "observedAt": "2026-10-04T07:58:01.623Z",
+      "inputField": "itemName",
+      "inputClass": "D-UI-itemName-129-supplementary",
+      "actualValueRetained": true,
+      "codepoints": 129,
+      "UTF16Units": 258,
+      "attemptedSave": true,
+      "visibleValidation": true,
+      "expectedMessage": "物品名称不能超过128个字符",
+      "t03SaveRequests": 0,
+      "requests": [],
+      "networkTruncated": false,
+      "result": "passed-D-client-only"
+    },
+    {
+      "id": "D-UI-purpose-empty",
+      "actor": "Up2s66wx",
+      "observedAt": "2026-10-04T07:58:02.063Z",
+      "inputField": "purpose",
+      "inputClass": "D-UI-purpose-empty",
+      "actualValueRetained": true,
+      "codepoints": 0,
+      "UTF16Units": 0,
+      "attemptedSave": true,
+      "visibleValidation": true,
+      "expectedMessage": "用途不能为空或全空白",
+      "t03SaveRequests": 0,
+      "requests": [],
+      "networkTruncated": false,
+      "result": "passed-D-client-only"
+    },
+    {
+      "id": "D-UI-purpose-blank",
+      "actor": "Up2s66wx",
+      "observedAt": "2026-10-04T07:58:02.517Z",
+      "inputField": "purpose",
+      "inputClass": "D-UI-purpose-blank",
+      "actualValueRetained": true,
+      "codepoints": 3,
+      "UTF16Units": 3,
+      "attemptedSave": true,
+      "visibleValidation": true,
+      "expectedMessage": "用途不能为空或全空白",
+      "t03SaveRequests": 0,
+      "requests": [],
+      "networkTruncated": false,
+      "result": "passed-D-client-only"
+    },
+    {
+      "id": "D-UI-purpose-1025-BMP",
+      "actor": "Up2s66wx",
+      "observedAt": "2026-10-04T07:58:02.935Z",
+      "inputField": "purpose",
+      "inputClass": "D-UI-purpose-1025-BMP",
+      "actualValueRetained": true,
+      "codepoints": 1025,
+      "UTF16Units": 1025,
+      "attemptedSave": true,
+      "visibleValidation": true,
+      "expectedMessage": "用途不能超过1024个字符",
+      "t03SaveRequests": 0,
+      "requests": [],
+      "networkTruncated": false,
+      "result": "passed-D-client-only"
+    },
+    {
+      "id": "D-UI-purpose-1025-supplementary",
+      "actor": "Up2s66wx",
+      "observedAt": "2026-10-04T07:58:03.355Z",
+      "inputField": "purpose",
+      "inputClass": "D-UI-purpose-1025-supplementary",
+      "actualValueRetained": true,
+      "codepoints": 1025,
+      "UTF16Units": 2050,
+      "attemptedSave": true,
+      "visibleValidation": true,
+      "expectedMessage": "用途不能超过1024个字符",
+      "t03SaveRequests": 0,
+      "requests": [],
+      "networkTruncated": false,
+      "result": "passed-D-client-only"
+    },
+    {
+      "id": "D-UI-quantity-zero-normalization",
+      "actor": "Up2s66wx",
+      "observedAt": "2026-10-04T07:58:59.192Z",
+      "input": "0",
+      "observedControl": {
+        "ariaValueNow": "1",
+        "value": "1"
+      },
+      "attemptedSave": false,
+      "reason": "Native InputNumber min1 normalized entered0 to1 on blur;withheld Save of valid normalized value;not rejection proof of original0",
+      "t03SaveRequests": 0,
+      "requests": [],
+      "networkTruncated": false,
+      "result": "unverified-original-invalid-rejection"
+    },
+    {
+      "id": "D-UI-quantity-negative-normalization",
+      "actor": "Up2s66wx",
+      "observedAt": "2026-10-04T07:58:59.307Z",
+      "input": "-1",
+      "observedControl": {
+        "ariaValueNow": "1",
+        "value": "1"
+      },
+      "attemptedSave": false,
+      "reason": "Entered-1 normalizedto1 on blur;withheld Save, originalnegative rejection unverified",
+      "t03SaveRequests": 0,
+      "requests": [],
+      "networkTruncated": false,
+      "result": "unverified-original-invalid-rejection"
+    },
+    {
+      "id": "D-UI-codepoint-valid-boundaries-with-invalid-fraction",
+      "actor": "Up2s66wx",
+      "observedAt": "2026-10-04T07:59:29.721Z",
+      "observedControls": {
+        "itemName": {
+          "UTF16Units": 256,
+          "codepoints": 128
+        },
+        "purpose": {
+          "UTF16Units": 2048,
+          "codepoints": 1024
+        },
+        "quantity": "1.5"
+      },
+      "attemptedSave": true,
+      "visibleQuantityRejection": true,
+      "noLengthRejection": true,
+      "t03SaveRequests": 0,
+      "requests": [],
+      "networkTruncated": false,
+      "result": "passed-D-client-boundary-control-only",
+      "positiveSaveExecuted": false
+    }
+  ],
+  "requestBoundary": {
+    "observedStartupAPIRequests": 10,
+    "observedStartupGET": 9,
+    "observedStartupAuthPOST": 1,
+    "completeStartupRequestCount": "unknown-truncated-assets",
+    "wholeStartupZeroWriteProof": false,
+    "all13CaseWindowsTruncated": false,
+    "caseAPIRequests": 0,
+    "caseT03SaveRequests": 0,
+    "all11AttemptedSavesBlockedInClient": true,
+    "zeroAndNegativeSaveWithheld": true,
+    "saveLogicalRoute": "/dde/run/db031ed8887b4fbe08b7d6b6d2611739",
+    "networkProofPointer": "/network",
+    "eachCaseProofPointer": "/cases",
+    "rawHeadersBodiesTokensInEvidence": false
+  },
+  "remainingClientGaps": [
+    "0 and -1 normalize to1 on blur;no submission made,original invalid rejection not proven",
+    "Quantity JSON string type not representable by native numeric UI;typing2 gives number2,not API string test",
+    "A published-page legal save/edit and list/detail/navigation unexecuted",
+    "T11 native closing and module ownership unresolved"
+  ],
+  "originalNativeSession": {
+    "sessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+    "stopButtonAbsent": true,
+    "full18LedgerExact": true,
+    "noNativeDispatch": true
+  },
+  "screenshot": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/c02-T11-D-draft-fraction-validation-zero-Save-20261004-01.png",
+    "sha256": "f21ff2111bab7ce6d8cd917dad5655ebbdb164e69b7e2629381ee4ddff89cc0c",
+    "freshVisualReviewed": true
+  },
+  "cleanup": {
+    "networkDisabled": true,
+    "ownTab7Closed": true,
+    "userOriginalTab5Preserved": true
+  },
+  "operationBoundary": {
+    "caseBusinessHTTP": 0,
+    "caseDesignWrites": 0,
+    "SQLExecuted": 0,
+    "legalBusinessSave": 0,
+    "workflowActions": 0,
+    "flowInstancesCreated": 0,
+    "publication": 0,
+    "grants": 0,
+    "nativeModelRequests": 0,
+    "nativeHostCalls": 0,
+    "sourceChanges": 0
+  },
+  "cost": {
+    "snapshotRef": "cost-summary.json",
+    "sha256": "7881b4826ed3423a847078a966cfd32b561f104efed1d84c5c341bf78261a248",
+    "frozenInterventions": 95,
+    "currentInterventions": 98,
+    "currentCodex": 90,
+    "human": 8,
+    "I96I97I98OutsideSnapshot": true,
+    "addedNativeUsage": false
+  },
+  "frozenDenominators": {
+    "targets": 15,
+    "requirements": 12,
+    "subchecks": 41,
+    "nativeCases": 20,
+    "apis": 7,
+    "pages": 4,
+    "fields": 11,
+    "instances": 2,
+    "changed": false
+  },
+  "nativeBusinessCasesPassed": 0,
+  "fullPagesPassed": 0,
+  "manualBusinessRepairMade": false,
+  "priorPush": {
+    "commit": "f0c203ed83a163a1b0566c54f7e3139a8bf5e383",
+    "result": "failed_SSH_timeout",
+    "proof": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/generic-flow-projection-git-push-proof-1791100130101.json",
+      "sha256": "2c6a5b48a673d81a483fc4515bfa71748f0d40aaf311d9b4db08eaa89d7585bc"
+    }
+  },
+  "independentAudit": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/c02-T11-D-client-invalid-independent-audit-20261004-01.json",
+    "sha256": "ef1e6490a3bb60406d1de6fd4c818b4c4410b6627e7e948de3ae9e30f133b8a4",
+    "rootFullRead": true,
+    "scope": "Sealed source/DOM/screenshot/cost review;network/auth/ledger remain ROOT actual CUA assertions,not independent replay"
+  }
+}

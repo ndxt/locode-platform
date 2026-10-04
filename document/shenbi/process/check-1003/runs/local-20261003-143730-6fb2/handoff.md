@@ -207,3 +207,11 @@ T03 R10 已真实 native completed / batch_checkpoint（18:16:43.456Z），7 ord
 - T11现有139/fullDTO稳定，module=null；无id初始化只reset/local state，真实watcher在pageDefinition.watchers，不以lifecycleProjection=null误当无初始化。接下来可条件核D draft非法输入零T03Save子层，不走编辑器预览保存、不做合法保存/流程实例。
 - cost54原字节7881b482保持，冻结95=87Codex+8人工；当前97=89+8，I96/I97在快照外，GET不是Agent usage。
 - 上一段f195c7ad1一次push失败SSH22超时，实际proof已核；本段commit+一次push随后进行，失败继续。
+
+### C02 D 现有草稿客户端段（2026-10-04）
+
+- I98：实际入口为 `http://localhost:8890/#/app/SC6FB2/page/76f952016774f7347f9a25?__locodePreview=draft`。5173/applications显示shell管理界面；依据manifest.portalOrigin/applications devbase修正。已有D会话走产品fragment-bootstrap并自动清URL，真实currentUser/loginInfo D/tenant及appHeader验证；未操作验证码，原5号IDE和18账本精确保持，临时7号tab已关。
+- 13观察/11非法或边界Save尝试：10非法字段显示校验且零T03Save，1补充字符128/1024码点边界在非法小数控制下通过。0/-1失焦变1，因此未Save，2项原非法拒绝仍未验；数字控件输入2不是API JSON字符串2检验。
+- 每例请求窗口无截断且0API，尾窗0；启动资源事件被截断、可见autoLogin POST，因此不称整个启动窗口零写或请求总数完整。仅D draft客户端子层，A合法保存/编辑、4页、20原生例、整个R09/C02均未完成。无设计保存/业务请求/SQL/流程实例/pub/授权/源码变更。
+- privateproof de4a529526ca00b061c27fdc6138b4be3579340b81ea4b0ed478ce4aebb7358f；截图f21ff211...；独立审源/DOM/截图/cost匹配，网络/身份沿用ROOT真实CUA封存观察。cost54原字节保持，当前98=90Codex+8人工，I96/I97/I98在冻结95外。
+- 上一段f0c203ed8一次push失败SSH22超时，proof实际已核；本段commit+一次push随后进行，失败继续。接下来仅汇总完整checkpoint/恢复门，不同样重放原生Skill循环或消费2正向实例。

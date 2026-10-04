@@ -1,0 +1,46 @@
+{
+  "kind": "ROOT-existing-draft-D-client-observation",
+  "batchId": "C02-T11-D-DRAFT-CLIENT-RO1",
+  "runId": "local-20261003-143730-6fb2",
+  "interventionId": "I98",
+  "registeredAt": "2026-10-04T07:49:11.072Z",
+  "completedAt": "2026-10-04T08:01:14.700Z",
+  "status": "completed-partial-client-child-layers",
+  "targetIds": [
+    "T11"
+  ],
+  "sourceHead": "f0c203ed83a163a1b0566c54f7e3139a8bf5e383",
+  "testedRuntimeSourceHead": "08b3dffef067a5e0f6640bd5e1085a097232a90e",
+  "sourceProof": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/c02-current-source-version.actual-20261004-01.json",
+    "sha256": "3d1799a20423adedba053e6dd562a228dc6ec5ed994ce3f150a92fef1b658d5c",
+    "actualPinsRehashed": 74
+  },
+  "caseSummary": {
+    "observations": 13,
+    "invalidAttemptedSaves": 10,
+    "boundaryControlAttemptedSaves": 1,
+    "invalidClientSubresultsPassed": 10,
+    "codepointBoundaryControlPassed": 1,
+    "originalZeroNegativeRejectionUnverified": 2,
+    "validSaveExecuted": 0,
+    "APIStringQuantityRepresentationTest": "unverified-numeric-control-digit-input-is-number-not-JSON-string"
+  },
+  "operationBoundary": {
+    "caseBusinessHTTP": 0,
+    "caseDesignWrites": 0,
+    "SQLExecuted": 0,
+    "legalBusinessSave": 0,
+    "workflowActions": 0,
+    "flowInstancesCreated": 0,
+    "publication": 0,
+    "grants": 0,
+    "nativeModelRequests": 0,
+    "nativeHostCalls": 0,
+    "sourceChanges": 0
+  },
+  "wholeAcceptance": "unverified",
+  "denominatorsChanged": false,
+  "evidenceRef": "c02-T11-D-draft-client-invalid-review.json",
+  "evidenceSha256": "89b15f76064e2fd87449567d8382fd027fba863a2bebd359d973fd353ea27b22"
+}

@@ -1244,7 +1244,25 @@
       "result": "unverified",
       "freshness": "unknown",
       "assertionResults": [],
-      "evidenceRefs": []
+      "evidenceRefs": [
+        "c02-T11-D-draft-client-invalid-review.json"
+      ],
+      "layerResults": [
+        {
+          "layer": "D-current-draft-client-invalid-input",
+          "result": "partial",
+          "freshness": "current",
+          "observedAt": "2026-10-04T08:01:14.700Z",
+          "caseCount": 13,
+          "invalidClientPassed": 10,
+          "boundaryControlPassed": 1,
+          "zeroNegativeRejectionUnverified": 2,
+          "T03SaveRequests": 0,
+          "wholeResult": "unverified",
+          "evidenceRef": "c02-T11-D-draft-client-invalid-review.json",
+          "evidenceSha256": "89b15f76064e2fd87449567d8382fd027fba863a2bebd359d973fd353ea27b22"
+        }
+      ]
     },
     {
       "id": "R09-02",
@@ -2942,10 +2960,19 @@
           "evidenceRefs": [
             "t11-r2-edit-save-and-unfinished-closing-review.json"
           ]
+        },
+        {
+          "layer": "D-current-draft-client-invalid-input",
+          "result": "partial",
+          "wholeResult": "unverified",
+          "evidenceRef": "c02-T11-D-draft-client-invalid-review.json",
+          "evidenceSha256": "89b15f76064e2fd87449567d8382fd027fba863a2bebd359d973fd353ea27b22",
+          "freshness": "current"
         }
       ],
       "evidenceRefs": [
-        "t11-r2-edit-save-and-unfinished-closing-review.json"
+        "t11-r2-edit-save-and-unfinished-closing-review.json",
+        "c02-T11-D-draft-client-invalid-review.json"
       ],
       "identityStatus": "genuine_same_ID_Edited_auto_saved_unpublished",
       "observationHistory": [
@@ -3521,8 +3548,194 @@
       "targetId": "T11",
       "result": "unverified",
       "freshness": "unknown",
-      "actionResults": [],
-      "evidenceRefs": []
+      "actionResults": [
+        {
+          "id": "D-UI-quantity-missing",
+          "result": "passed",
+          "resultScope": "passed-D-client-only",
+          "actorRole": "D",
+          "actorUserCode": "Up2s66wx",
+          "sourceMode": "existing-draft",
+          "observedAt": "2026-10-04T07:57:15.540Z",
+          "freshness": "current",
+          "t03SaveRequests": 0,
+          "attemptedSave": true,
+          "evidenceRef": "c02-T11-D-draft-client-invalid-review.json",
+          "evidenceSha256": "89b15f76064e2fd87449567d8382fd027fba863a2bebd359d973fd353ea27b22"
+        },
+        {
+          "id": "D-UI-quantity-fraction",
+          "result": "passed",
+          "resultScope": "passed-D-client-only",
+          "actorRole": "D",
+          "actorUserCode": "Up2s66wx",
+          "sourceMode": "existing-draft",
+          "observedAt": "2026-10-04T07:57:15.989Z",
+          "freshness": "current",
+          "t03SaveRequests": 0,
+          "attemptedSave": true,
+          "evidenceRef": "c02-T11-D-draft-client-invalid-review.json",
+          "evidenceSha256": "89b15f76064e2fd87449567d8382fd027fba863a2bebd359d973fd353ea27b22"
+        },
+        {
+          "id": "D-UI-itemName-empty",
+          "result": "passed",
+          "resultScope": "passed-D-client-only",
+          "actorRole": "D",
+          "actorUserCode": "Up2s66wx",
+          "sourceMode": "existing-draft",
+          "observedAt": "2026-10-04T07:58:00.420Z",
+          "freshness": "current",
+          "t03SaveRequests": 0,
+          "attemptedSave": true,
+          "evidenceRef": "c02-T11-D-draft-client-invalid-review.json",
+          "evidenceSha256": "89b15f76064e2fd87449567d8382fd027fba863a2bebd359d973fd353ea27b22"
+        },
+        {
+          "id": "D-UI-itemName-blank",
+          "result": "passed",
+          "resultScope": "passed-D-client-only",
+          "actorRole": "D",
+          "actorUserCode": "Up2s66wx",
+          "sourceMode": "existing-draft",
+          "observedAt": "2026-10-04T07:58:00.816Z",
+          "freshness": "current",
+          "t03SaveRequests": 0,
+          "attemptedSave": true,
+          "evidenceRef": "c02-T11-D-draft-client-invalid-review.json",
+          "evidenceSha256": "89b15f76064e2fd87449567d8382fd027fba863a2bebd359d973fd353ea27b22"
+        },
+        {
+          "id": "D-UI-itemName-129-BMP",
+          "result": "passed",
+          "resultScope": "passed-D-client-only",
+          "actorRole": "D",
+          "actorUserCode": "Up2s66wx",
+          "sourceMode": "existing-draft",
+          "observedAt": "2026-10-04T07:58:01.212Z",
+          "freshness": "current",
+          "t03SaveRequests": 0,
+          "attemptedSave": true,
+          "evidenceRef": "c02-T11-D-draft-client-invalid-review.json",
+          "evidenceSha256": "89b15f76064e2fd87449567d8382fd027fba863a2bebd359d973fd353ea27b22"
+        },
+        {
+          "id": "D-UI-itemName-129-supplementary",
+          "result": "passed",
+          "resultScope": "passed-D-client-only",
+          "actorRole": "D",
+          "actorUserCode": "Up2s66wx",
+          "sourceMode": "existing-draft",
+          "observedAt": "2026-10-04T07:58:01.623Z",
+          "freshness": "current",
+          "t03SaveRequests": 0,
+          "attemptedSave": true,
+          "evidenceRef": "c02-T11-D-draft-client-invalid-review.json",
+          "evidenceSha256": "89b15f76064e2fd87449567d8382fd027fba863a2bebd359d973fd353ea27b22"
+        },
+        {
+          "id": "D-UI-purpose-empty",
+          "result": "passed",
+          "resultScope": "passed-D-client-only",
+          "actorRole": "D",
+          "actorUserCode": "Up2s66wx",
+          "sourceMode": "existing-draft",
+          "observedAt": "2026-10-04T07:58:02.063Z",
+          "freshness": "current",
+          "t03SaveRequests": 0,
+          "attemptedSave": true,
+          "evidenceRef": "c02-T11-D-draft-client-invalid-review.json",
+          "evidenceSha256": "89b15f76064e2fd87449567d8382fd027fba863a2bebd359d973fd353ea27b22"
+        },
+        {
+          "id": "D-UI-purpose-blank",
+          "result": "passed",
+          "resultScope": "passed-D-client-only",
+          "actorRole": "D",
+          "actorUserCode": "Up2s66wx",
+          "sourceMode": "existing-draft",
+          "observedAt": "2026-10-04T07:58:02.517Z",
+          "freshness": "current",
+          "t03SaveRequests": 0,
+          "attemptedSave": true,
+          "evidenceRef": "c02-T11-D-draft-client-invalid-review.json",
+          "evidenceSha256": "89b15f76064e2fd87449567d8382fd027fba863a2bebd359d973fd353ea27b22"
+        },
+        {
+          "id": "D-UI-purpose-1025-BMP",
+          "result": "passed",
+          "resultScope": "passed-D-client-only",
+          "actorRole": "D",
+          "actorUserCode": "Up2s66wx",
+          "sourceMode": "existing-draft",
+          "observedAt": "2026-10-04T07:58:02.935Z",
+          "freshness": "current",
+          "t03SaveRequests": 0,
+          "attemptedSave": true,
+          "evidenceRef": "c02-T11-D-draft-client-invalid-review.json",
+          "evidenceSha256": "89b15f76064e2fd87449567d8382fd027fba863a2bebd359d973fd353ea27b22"
+        },
+        {
+          "id": "D-UI-purpose-1025-supplementary",
+          "result": "passed",
+          "resultScope": "passed-D-client-only",
+          "actorRole": "D",
+          "actorUserCode": "Up2s66wx",
+          "sourceMode": "existing-draft",
+          "observedAt": "2026-10-04T07:58:03.355Z",
+          "freshness": "current",
+          "t03SaveRequests": 0,
+          "attemptedSave": true,
+          "evidenceRef": "c02-T11-D-draft-client-invalid-review.json",
+          "evidenceSha256": "89b15f76064e2fd87449567d8382fd027fba863a2bebd359d973fd353ea27b22"
+        },
+        {
+          "id": "D-UI-quantity-zero-normalization",
+          "result": "unverified",
+          "resultScope": "unverified-original-invalid-rejection",
+          "actorRole": "D",
+          "actorUserCode": "Up2s66wx",
+          "sourceMode": "existing-draft",
+          "observedAt": "2026-10-04T07:58:59.192Z",
+          "freshness": "current",
+          "t03SaveRequests": 0,
+          "attemptedSave": false,
+          "evidenceRef": "c02-T11-D-draft-client-invalid-review.json",
+          "evidenceSha256": "89b15f76064e2fd87449567d8382fd027fba863a2bebd359d973fd353ea27b22"
+        },
+        {
+          "id": "D-UI-quantity-negative-normalization",
+          "result": "unverified",
+          "resultScope": "unverified-original-invalid-rejection",
+          "actorRole": "D",
+          "actorUserCode": "Up2s66wx",
+          "sourceMode": "existing-draft",
+          "observedAt": "2026-10-04T07:58:59.307Z",
+          "freshness": "current",
+          "t03SaveRequests": 0,
+          "attemptedSave": false,
+          "evidenceRef": "c02-T11-D-draft-client-invalid-review.json",
+          "evidenceSha256": "89b15f76064e2fd87449567d8382fd027fba863a2bebd359d973fd353ea27b22"
+        },
+        {
+          "id": "D-UI-codepoint-valid-boundaries-with-invalid-fraction",
+          "result": "passed",
+          "resultScope": "passed-D-client-boundary-control-only",
+          "actorRole": "D",
+          "actorUserCode": "Up2s66wx",
+          "sourceMode": "existing-draft",
+          "observedAt": "2026-10-04T07:59:29.721Z",
+          "freshness": "current",
+          "t03SaveRequests": 0,
+          "attemptedSave": true,
+          "evidenceRef": "c02-T11-D-draft-client-invalid-review.json",
+          "evidenceSha256": "89b15f76064e2fd87449567d8382fd027fba863a2bebd359d973fd353ea27b22"
+        }
+      ],
+      "evidenceRefs": [
+        "c02-T11-D-draft-client-invalid-review.json"
+      ],
+      "reason": "D current draft client child-only13observations/10invalid+1boundary passed,2zero-negative original rejection unverified;A legalsave/edit/navigation/publication/moduleownership incomplete.Whole remainsunverified."
     },
     {
       "targetId": "T12",
@@ -6260,7 +6473,7 @@
     "T02 same-ID native publication recovered via exact published receipt with zero new DDL; detailed comments/labels/logical enum restored. Original failed receipt, original metadata-loss review and physical probe/counter effects are retained. Full target/R03 remains unverified pending real API/server and downstream adoption evidence.",
     "Source publication is now passed/current for b96a8abc after root third push exited0; the earlier timeout observations remain historical, and this does not promote business or build results."
   ],
-  "updatedAt": "2026-10-04T07:48:17.648Z",
+  "updatedAt": "2026-10-04T08:09:37.004Z",
   "sourceIntegrityObservation": {
     "result": "passed",
     "freshness": "current",
@@ -10571,5 +10784,28 @@
       "native": 0,
       "sourcePublicWrites": 0
     }
+  },
+  "c02DClientObservation": {
+    "observedAt": "2026-10-04T08:01:14.700Z",
+    "actorUserCode": "Up2s66wx",
+    "actorRole": "D",
+    "T11NativeId": "76f952016774f7347f9a25",
+    "contentRevision": "139",
+    "result": "partial-client-child-only",
+    "caseSummary": {
+      "observations": 13,
+      "invalidAttemptedSaves": 10,
+      "boundaryControlAttemptedSaves": 1,
+      "invalidClientSubresultsPassed": 10,
+      "codepointBoundaryControlPassed": 1,
+      "originalZeroNegativeRejectionUnverified": 2,
+      "validSaveExecuted": 0,
+      "APIStringQuantityRepresentationTest": "unverified-numeric-control-digit-input-is-number-not-JSON-string"
+    },
+    "wholeC02": "unverified",
+    "wholeR09_01": "unverified",
+    "allBusinessDenominatorsUnchanged": true,
+    "evidenceRef": "c02-T11-D-draft-client-invalid-review.json",
+    "evidenceSha256": "89b15f76064e2fd87449567d8382fd027fba863a2bebd359d973fd353ea27b22"
   }
 }

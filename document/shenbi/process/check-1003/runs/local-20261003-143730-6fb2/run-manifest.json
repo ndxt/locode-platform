@@ -1496,7 +1496,8 @@
         "batch-05-t11.json",
         "t11-native-save-and-edit-loading-gap-review.json",
         "batch-05-t11-r2.json",
-        "t11-r2-edit-save-and-unfinished-closing-review.json"
+        "t11-r2-edit-save-and-unfinished-closing-review.json",
+        "c02-T11-D-draft-client-invalid-review.json"
       ],
       "identityStatus": "genuine_same_ID_Edited_auto_saved_unpublished",
       "path": "/workspace/T11_领用申请表单.page.json",
@@ -2127,8 +2128,194 @@
     {
       "targetId": "T11",
       "result": "unverified",
-      "actionResults": [],
-      "evidenceRefs": []
+      "actionResults": [
+        {
+          "id": "D-UI-quantity-missing",
+          "result": "passed",
+          "resultScope": "passed-D-client-only",
+          "actorRole": "D",
+          "actorUserCode": "Up2s66wx",
+          "sourceMode": "existing-draft",
+          "observedAt": "2026-10-04T07:57:15.540Z",
+          "freshness": "current",
+          "t03SaveRequests": 0,
+          "attemptedSave": true,
+          "evidenceRef": "c02-T11-D-draft-client-invalid-review.json",
+          "evidenceSha256": "89b15f76064e2fd87449567d8382fd027fba863a2bebd359d973fd353ea27b22"
+        },
+        {
+          "id": "D-UI-quantity-fraction",
+          "result": "passed",
+          "resultScope": "passed-D-client-only",
+          "actorRole": "D",
+          "actorUserCode": "Up2s66wx",
+          "sourceMode": "existing-draft",
+          "observedAt": "2026-10-04T07:57:15.989Z",
+          "freshness": "current",
+          "t03SaveRequests": 0,
+          "attemptedSave": true,
+          "evidenceRef": "c02-T11-D-draft-client-invalid-review.json",
+          "evidenceSha256": "89b15f76064e2fd87449567d8382fd027fba863a2bebd359d973fd353ea27b22"
+        },
+        {
+          "id": "D-UI-itemName-empty",
+          "result": "passed",
+          "resultScope": "passed-D-client-only",
+          "actorRole": "D",
+          "actorUserCode": "Up2s66wx",
+          "sourceMode": "existing-draft",
+          "observedAt": "2026-10-04T07:58:00.420Z",
+          "freshness": "current",
+          "t03SaveRequests": 0,
+          "attemptedSave": true,
+          "evidenceRef": "c02-T11-D-draft-client-invalid-review.json",
+          "evidenceSha256": "89b15f76064e2fd87449567d8382fd027fba863a2bebd359d973fd353ea27b22"
+        },
+        {
+          "id": "D-UI-itemName-blank",
+          "result": "passed",
+          "resultScope": "passed-D-client-only",
+          "actorRole": "D",
+          "actorUserCode": "Up2s66wx",
+          "sourceMode": "existing-draft",
+          "observedAt": "2026-10-04T07:58:00.816Z",
+          "freshness": "current",
+          "t03SaveRequests": 0,
+          "attemptedSave": true,
+          "evidenceRef": "c02-T11-D-draft-client-invalid-review.json",
+          "evidenceSha256": "89b15f76064e2fd87449567d8382fd027fba863a2bebd359d973fd353ea27b22"
+        },
+        {
+          "id": "D-UI-itemName-129-BMP",
+          "result": "passed",
+          "resultScope": "passed-D-client-only",
+          "actorRole": "D",
+          "actorUserCode": "Up2s66wx",
+          "sourceMode": "existing-draft",
+          "observedAt": "2026-10-04T07:58:01.212Z",
+          "freshness": "current",
+          "t03SaveRequests": 0,
+          "attemptedSave": true,
+          "evidenceRef": "c02-T11-D-draft-client-invalid-review.json",
+          "evidenceSha256": "89b15f76064e2fd87449567d8382fd027fba863a2bebd359d973fd353ea27b22"
+        },
+        {
+          "id": "D-UI-itemName-129-supplementary",
+          "result": "passed",
+          "resultScope": "passed-D-client-only",
+          "actorRole": "D",
+          "actorUserCode": "Up2s66wx",
+          "sourceMode": "existing-draft",
+          "observedAt": "2026-10-04T07:58:01.623Z",
+          "freshness": "current",
+          "t03SaveRequests": 0,
+          "attemptedSave": true,
+          "evidenceRef": "c02-T11-D-draft-client-invalid-review.json",
+          "evidenceSha256": "89b15f76064e2fd87449567d8382fd027fba863a2bebd359d973fd353ea27b22"
+        },
+        {
+          "id": "D-UI-purpose-empty",
+          "result": "passed",
+          "resultScope": "passed-D-client-only",
+          "actorRole": "D",
+          "actorUserCode": "Up2s66wx",
+          "sourceMode": "existing-draft",
+          "observedAt": "2026-10-04T07:58:02.063Z",
+          "freshness": "current",
+          "t03SaveRequests": 0,
+          "attemptedSave": true,
+          "evidenceRef": "c02-T11-D-draft-client-invalid-review.json",
+          "evidenceSha256": "89b15f76064e2fd87449567d8382fd027fba863a2bebd359d973fd353ea27b22"
+        },
+        {
+          "id": "D-UI-purpose-blank",
+          "result": "passed",
+          "resultScope": "passed-D-client-only",
+          "actorRole": "D",
+          "actorUserCode": "Up2s66wx",
+          "sourceMode": "existing-draft",
+          "observedAt": "2026-10-04T07:58:02.517Z",
+          "freshness": "current",
+          "t03SaveRequests": 0,
+          "attemptedSave": true,
+          "evidenceRef": "c02-T11-D-draft-client-invalid-review.json",
+          "evidenceSha256": "89b15f76064e2fd87449567d8382fd027fba863a2bebd359d973fd353ea27b22"
+        },
+        {
+          "id": "D-UI-purpose-1025-BMP",
+          "result": "passed",
+          "resultScope": "passed-D-client-only",
+          "actorRole": "D",
+          "actorUserCode": "Up2s66wx",
+          "sourceMode": "existing-draft",
+          "observedAt": "2026-10-04T07:58:02.935Z",
+          "freshness": "current",
+          "t03SaveRequests": 0,
+          "attemptedSave": true,
+          "evidenceRef": "c02-T11-D-draft-client-invalid-review.json",
+          "evidenceSha256": "89b15f76064e2fd87449567d8382fd027fba863a2bebd359d973fd353ea27b22"
+        },
+        {
+          "id": "D-UI-purpose-1025-supplementary",
+          "result": "passed",
+          "resultScope": "passed-D-client-only",
+          "actorRole": "D",
+          "actorUserCode": "Up2s66wx",
+          "sourceMode": "existing-draft",
+          "observedAt": "2026-10-04T07:58:03.355Z",
+          "freshness": "current",
+          "t03SaveRequests": 0,
+          "attemptedSave": true,
+          "evidenceRef": "c02-T11-D-draft-client-invalid-review.json",
+          "evidenceSha256": "89b15f76064e2fd87449567d8382fd027fba863a2bebd359d973fd353ea27b22"
+        },
+        {
+          "id": "D-UI-quantity-zero-normalization",
+          "result": "unverified",
+          "resultScope": "unverified-original-invalid-rejection",
+          "actorRole": "D",
+          "actorUserCode": "Up2s66wx",
+          "sourceMode": "existing-draft",
+          "observedAt": "2026-10-04T07:58:59.192Z",
+          "freshness": "current",
+          "t03SaveRequests": 0,
+          "attemptedSave": false,
+          "evidenceRef": "c02-T11-D-draft-client-invalid-review.json",
+          "evidenceSha256": "89b15f76064e2fd87449567d8382fd027fba863a2bebd359d973fd353ea27b22"
+        },
+        {
+          "id": "D-UI-quantity-negative-normalization",
+          "result": "unverified",
+          "resultScope": "unverified-original-invalid-rejection",
+          "actorRole": "D",
+          "actorUserCode": "Up2s66wx",
+          "sourceMode": "existing-draft",
+          "observedAt": "2026-10-04T07:58:59.307Z",
+          "freshness": "current",
+          "t03SaveRequests": 0,
+          "attemptedSave": false,
+          "evidenceRef": "c02-T11-D-draft-client-invalid-review.json",
+          "evidenceSha256": "89b15f76064e2fd87449567d8382fd027fba863a2bebd359d973fd353ea27b22"
+        },
+        {
+          "id": "D-UI-codepoint-valid-boundaries-with-invalid-fraction",
+          "result": "passed",
+          "resultScope": "passed-D-client-boundary-control-only",
+          "actorRole": "D",
+          "actorUserCode": "Up2s66wx",
+          "sourceMode": "existing-draft",
+          "observedAt": "2026-10-04T07:59:29.721Z",
+          "freshness": "current",
+          "t03SaveRequests": 0,
+          "attemptedSave": true,
+          "evidenceRef": "c02-T11-D-draft-client-invalid-review.json",
+          "evidenceSha256": "89b15f76064e2fd87449567d8382fd027fba863a2bebd359d973fd353ea27b22"
+        }
+      ],
+      "evidenceRefs": [
+        "c02-T11-D-draft-client-invalid-review.json"
+      ],
+      "reason": "D current draft client child-only13observations/10invalid+1boundary passed,2zero-negative original rejection unverified;A legalsave/edit/navigation/publication/moduleownership incomplete.Whole remainsunverified."
     },
     {
       "targetId": "T12",
@@ -4798,6 +4985,52 @@
       "wholeAcceptance": "unverified",
       "denominatorsChanged": false,
       "sourceInventoryRecordCount": 27
+    },
+    {
+      "kind": "ROOT-existing-draft-D-client-observation",
+      "batchId": "C02-T11-D-DRAFT-CLIENT-RO1",
+      "runId": "local-20261003-143730-6fb2",
+      "interventionId": "I98",
+      "registeredAt": "2026-10-04T07:49:11.072Z",
+      "completedAt": "2026-10-04T08:01:14.700Z",
+      "status": "completed-partial-client-child-layers",
+      "targetIds": [
+        "T11"
+      ],
+      "sourceHead": "f0c203ed83a163a1b0566c54f7e3139a8bf5e383",
+      "testedRuntimeSourceHead": "08b3dffef067a5e0f6640bd5e1085a097232a90e",
+      "sourceProof": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/c02-current-source-version.actual-20261004-01.json",
+        "sha256": "3d1799a20423adedba053e6dd562a228dc6ec5ed994ce3f150a92fef1b658d5c",
+        "actualPinsRehashed": 74
+      },
+      "caseSummary": {
+        "observations": 13,
+        "invalidAttemptedSaves": 10,
+        "boundaryControlAttemptedSaves": 1,
+        "invalidClientSubresultsPassed": 10,
+        "codepointBoundaryControlPassed": 1,
+        "originalZeroNegativeRejectionUnverified": 2,
+        "validSaveExecuted": 0,
+        "APIStringQuantityRepresentationTest": "unverified-numeric-control-digit-input-is-number-not-JSON-string"
+      },
+      "operationBoundary": {
+        "caseBusinessHTTP": 0,
+        "caseDesignWrites": 0,
+        "SQLExecuted": 0,
+        "legalBusinessSave": 0,
+        "workflowActions": 0,
+        "flowInstancesCreated": 0,
+        "publication": 0,
+        "grants": 0,
+        "nativeModelRequests": 0,
+        "nativeHostCalls": 0,
+        "sourceChanges": 0
+      },
+      "wholeAcceptance": "unverified",
+      "denominatorsChanged": false,
+      "evidenceRef": "c02-T11-D-draft-client-invalid-review.json",
+      "evidenceSha256": "89b15f76064e2fd87449567d8382fd027fba863a2bebd359d973fd353ea27b22"
     }
   ],
   "interventions": [
@@ -5661,6 +5894,17 @@
         "T11"
       ],
       "scope": "T01+identity9GET and separatelyT11 fullDraft2GET, actual sourceinventory only;no diagnosticPOST/businessHTTP/native/source/grant/publication writes;outside frozen95-intervention cost54"
+    },
+    {
+      "id": "I98",
+      "at": "2026-10-04T07:49:11.072Z",
+      "initiator": "Codex",
+      "type": "D_current_draft_client_invalid_input_network_observation",
+      "batchId": "C02-T11-D-DRAFT-CLIENT-RO1",
+      "targetIds": [
+        "T11"
+      ],
+      "scope": "Direct stored T11draft/no businessId no-id init already source-read;D real-browser auth required;invalid client Save attempts only/Network capture;no legal Save/pub/workflow/rows/instances/roles/native;outside cost54 frozen95"
     }
   ],
   "scopeEvents": [
@@ -15085,13 +15329,13 @@
     "wholeAcceptance": "unverified"
   },
   "currentRecordPublication": {
-    "previousRecordCommit": "f195c7ad11ec4f687a35284b657f81abd9793918",
+    "previousRecordCommit": "f0c203ed83a163a1b0566c54f7e3139a8bf5e383",
     "previousPush": "failed_SSH_connection_timeout",
     "previousPushProof": {
-      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/generic-flow-projection-git-push-proof-1791099628419.json",
-      "sha256": "0e9193c4a1cbf242f145e169b33704e8f42e4001468dd81fafcd7a54f11c19c2"
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/generic-flow-projection-git-push-proof-1791100130101.json",
+      "sha256": "2c6a5b48a673d81a483fc4515bfa71748f0d40aaf311d9b4db08eaa89d7585bc"
     },
-    "thisSegment": "C05 sourceinventory27 and T11readonly gate sealed;commit+onepush pending,failedcontinue"
+    "thisSegment": "C02 D-current-draft client partial13observations sealed;commit+onepush pending,failedcontinue"
   },
   "t06T07ClosingObservation": {
     "result": "passed",
@@ -15448,5 +15692,28 @@
       "native": 0,
       "sourcePublicWrites": 0
     }
+  },
+  "c02DClientObservation": {
+    "observedAt": "2026-10-04T08:01:14.700Z",
+    "actorUserCode": "Up2s66wx",
+    "actorRole": "D",
+    "T11NativeId": "76f952016774f7347f9a25",
+    "contentRevision": "139",
+    "result": "partial-client-child-only",
+    "caseSummary": {
+      "observations": 13,
+      "invalidAttemptedSaves": 10,
+      "boundaryControlAttemptedSaves": 1,
+      "invalidClientSubresultsPassed": 10,
+      "codepointBoundaryControlPassed": 1,
+      "originalZeroNegativeRejectionUnverified": 2,
+      "validSaveExecuted": 0,
+      "APIStringQuantityRepresentationTest": "unverified-numeric-control-digit-input-is-number-not-JSON-string"
+    },
+    "wholeC02": "unverified",
+    "wholeR09_01": "unverified",
+    "allBusinessDenominatorsUnchanged": true,
+    "evidenceRef": "c02-T11-D-draft-client-invalid-review.json",
+    "evidenceSha256": "89b15f76064e2fd87449567d8382fd027fba863a2bebd359d973fd353ea27b22"
   }
 }
