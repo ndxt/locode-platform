@@ -3139,7 +3139,7 @@ export class LocodeArtifactService {
           docType: existing?.docType ?? defaultDocumentType(artifact.input.fileType),
         };
       }
-      const path = resolveArtifactPathInfo(artifact);
+      const path = resolveArtifactPathInfo(artifact, existing, nodes);
       let parentId = existing?.parentId ?? null;
       if (artifact.path || !existing) {
         const result = ensureManifestDirectories(nodes, path.directories, now);
@@ -3159,12 +3159,16 @@ export class LocodeArtifactService {
         ...(isDocumentArtifact(artifact.input.fileType)
           ? { docType: artifact.input.docType ?? defaultDocumentType(artifact.input.fileType) }
           : {}),
-        name: artifact.name,
+        name: path.fileName,
         parentId,
         remoteId: artifact.fileId,
         createdAt: existing?.createdAt ?? now,
         updatedAt: now,
       };
+      if (hasSiblingCanonicalName(nodes, parentId, node, node.id))
+        throw new Error(
+          `ARTIFACT_PATH_CONFLICT: Workspace path already exists: ${artifact.path ?? path.fileName}`,
+        );
       let effectiveArtifact = artifact;
       if (artifact.input.fileType === REACT_PAGE_FILE_TYPE && existing) {
         const previous = await this.readArtifactDraft('/page/info/draft/', artifact.fileId);
@@ -3344,7 +3348,7 @@ export class LocodeArtifactService {
     if (operation.action === 'rename' && source) {
       const newName = normalizeString(operation.newName);
       if (!newName) throw new Error('newName is required for rename.');
-      if (source.type === 'file' && options.persistDrafts !== false) {
+      if (source.type === 'file' && source.fileType !== 'flow' && options.persistDrafts !== false) {
         drafts.set(
           source.id,
           await this.buildCopiedOrRenamedFileDraft(
@@ -3430,17 +3434,17 @@ export class LocodeArtifactService {
     };
 
     for (const { artifact, result } of artifacts) {
-      const pathInfo = resolveArtifactPathInfo(artifact);
-      const directoryResult = ensureManifestDirectories(manifest.nodes, pathInfo.directories, now);
-      const existingFile = directoryResult.nodes.find(
+      const existingFile = manifest.nodes.find(
         (node): node is SharedFileTreeFileNode =>
           node.type === 'file' &&
           (node.id === artifact.fileId || node.remoteId === artifact.fileId),
       );
+      const pathInfo = resolveArtifactPathInfo(artifact, existingFile, manifest.nodes);
+      const directoryResult = ensureManifestDirectories(manifest.nodes, pathInfo.directories, now);
       const lastUpdateTime = isRecord(result) ? firstString(result, ['lastUpdateTime']) : undefined;
       const remoteUpdatedAt = normalizeTimestamp(lastUpdateTime);
       const fileNode: SharedFileTreeFileNode = {
-        id: artifact.fileId,
+        id: existingFile?.id ?? artifact.fileId,
         type: 'file',
         fileType: artifact.input.fileType,
         name: pathInfo.fileName,
@@ -3452,6 +3456,17 @@ export class LocodeArtifactService {
         ...(lastUpdateTime ? { lastUpdateTime } : {}),
         ...(remoteUpdatedAt !== undefined ? { remoteUpdatedAt } : {}),
       };
+      if (
+        hasSiblingCanonicalName(
+          directoryResult.nodes,
+          fileNode.parentId,
+          fileNode,
+          existingFile?.id,
+        )
+      )
+        throw new Error(
+          `ARTIFACT_PATH_CONFLICT: Workspace path already exists: ${artifact.path ?? pathInfo.fileName}`,
+        );
       manifest = {
         ...manifest,
         nodes: [
@@ -6595,18 +6610,50 @@ function normalizeTimestamp(value: unknown): number | undefined {
   return undefined;
 }
 
-function resolveArtifactPathInfo(artifact: StagedArtifact): {
-  directories: string[];
-  fileName: string;
-} {
-  const normalizedPath = artifact.path?.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
-  if (!normalizedPath) return { directories: [], fileName: artifact.name };
-  const parts = normalizedPath.split('/').filter(Boolean);
-  if (parts.length === 0) return { directories: [], fileName: artifact.name };
-  return {
-    directories: parts.slice(0, -1),
-    fileName: artifact.name || nameFromPath(parts.at(-1)) || parts.at(-1) || artifact.fileId,
-  };
+/** Workspace location is independent of the authored business title. */
+function resolveArtifactPathInfo(
+  artifact: StagedArtifact,
+  existing?: SharedFileTreeFileNode,
+  nodes: SharedFileTreeNode[] = [],
+): { directories: string[]; fileName: string } {
+  const explicitPath = artifact.input.path ?? artifact.path;
+  if (explicitPath === undefined) {
+    const directories = new Map(
+      nodes
+        .filter((node): node is SharedFileTreeDirectoryNode => node.type === 'directory')
+        .map((node) => [node.id, node]),
+    );
+    return {
+      directories: existing ? directoryNamesFor(existing.parentId, directories) : [],
+      fileName: existing?.name ?? artifact.name,
+    };
+  }
+  const rawPath = explicitPath.replace(/\\/g, '/');
+  if (
+    rawPath.endsWith('/') ||
+    rawPath.split('/').some((part) => part === '.' || part === '..' || part.includes('\0'))
+  )
+    throw new Error(
+      'ARTIFACT_PATH_INVALID: Supply an exact file path without traversal or a trailing slash.',
+    );
+  const normalizedPath = normalizeArtifactDisplayPath(rawPath)?.path;
+  if (!normalizedPath) throw new Error('ARTIFACT_PATH_INVALID: File path is empty.');
+  const parts = normalizedPath.split('/');
+  const leaf = parts.at(-1)!;
+  const extension = artifactFileName('', artifact.input.fileType);
+  if (!leaf.endsWith(extension))
+    throw new Error(`ARTIFACT_PATH_INVALID: File path must end with ${extension}.`);
+  const fileName = leaf.slice(0, -extension.length);
+  if (!fileName.trim() || !isValidFileOperationName(fileName))
+    throw new Error('ARTIFACT_PATH_INVALID: File name is empty or invalid.');
+  if (existing) {
+    const currentPath = normalizeArtifactDisplayPath(buildSharedNodePath(existing, nodes))?.path;
+    if (currentPath !== normalizedPath)
+      throw new Error(
+        'ARTIFACT_PATH_CONFLICT: The path does not identify this saved file. Use an explicit file move or rename first.',
+      );
+  }
+  return { directories: parts.slice(0, -1), fileName };
 }
 
 function ensureManifestDirectories(

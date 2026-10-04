@@ -664,7 +664,7 @@ export function flowGraphToDocument({
     type: FLOW_DOCUMENT_TYPE,
     attrs: {
       ...attrs,
-      // Graph editing and file rename explicitly choose the root name as authority.
+      // Graph editing keeps the authored business name as authority; filenames are separate.
       flowName: name,
     },
     nodes: realNodes.map((node) => ({

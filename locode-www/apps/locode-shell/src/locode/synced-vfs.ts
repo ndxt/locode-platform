@@ -90,7 +90,6 @@ import {
 import {
   assertWorkflowFlowSaveIntent,
   bindWorkflowFlowSaveIntent,
-  rekeyWorkflowFlowIntent,
   validatePageStaticDocument,
   type PageSchema,
 } from '@shenbi/schema';
@@ -5855,8 +5854,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       await this.ensureWorkspaceSyncReady(projectId);
     const original = await this.baseVfs.getNode(projectId, nodeId);
     if (original?.name === newName) return original;
-    // Renaming a business file also saves its draft name. Hydrate before making
-    // it dirty so a metadata-only file cannot become permanently unreadable.
+    // Rename changes the workspace filename, not the authored business title.
+    // Hydrate first so the pending file remains readable and its body stays intact.
     if (
       original?.type === 'file' &&
       isSharedFileType(original.fileType) &&
@@ -5864,21 +5863,15 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     ) {
       await this.readFile(projectId, nodeId);
     }
-    let renamedFlowContent: Record<string, unknown> | undefined;
     if (original?.type === 'file' && original.fileType === 'flow') {
       const source = assertWorkflowFlowSaveIntent(await this.baseVfs.readFile(projectId, nodeId));
-      renamedFlowContent = rekeyWorkflowFlowIntent(source, {
-        id: String(source.id),
-        name: newName,
-      });
-      const moduleId = (renamedFlowContent.attrs as Record<string, unknown>).moduleId;
+      const moduleId = (source.attrs as Record<string, unknown>).moduleId;
       if (typeof moduleId !== 'string' || !moduleId.trim())
         throw new Error(
           'FLOW_MODULE_REQUIRED /attrs/moduleId: Autosave requires the actual business owner before rename.',
         );
     }
     const renamedNode = await this.baseVfs.rename(projectId, nodeId, newName, { trackSync: true });
-    if (renamedFlowContent) await this.baseVfs.writeFile(projectId, nodeId, renamedFlowContent);
     if (isLocalOnlyNode(renamedNode)) {
       return renamedNode;
     }

@@ -222,7 +222,7 @@ export function FlowEditor({
     () =>
       createDefaultFlowDocument(
         fileId ?? documentSchema?.id ?? 'flow',
-        fileName ?? documentSchema?.name ?? '工作流程',
+        documentSchema?.name ?? (fileName ? stripFlowFileExtension(fileName) : '工作流程'),
       ),
     [documentSchema?.id, documentSchema?.name, fileId, fileName],
   );
@@ -353,7 +353,7 @@ export function FlowEditor({
       return stripVolatileFlowFields(
         flowGraphToDocument({
           id: fileId ?? history.document.id,
-          name: fileName ?? history.document.name,
+          name: history.document.name,
           attrs: nextAttrs,
           layout: history.document.layout,
           sourceDocument: history.document,
@@ -367,7 +367,7 @@ export function FlowEditor({
         }),
       );
     },
-    [fileId, fileName, flowStoreKey, history.document],
+    [fileId, flowStoreKey, history.document],
   );
 
   useEffect(() => {
@@ -1158,7 +1158,7 @@ export function FlowEditor({
       }
     }
     const flowName =
-      (fileName ? stripFlowFileExtension(fileName) : '') || history.document.name || flowCode;
+      history.document.name || (fileName ? stripFlowFileExtension(fileName) : '') || flowCode;
     void commandAccess.execute('workbench.openView', {
       viewId: 'workflow.instances',
       label: `「${flowName}」流程实例`,

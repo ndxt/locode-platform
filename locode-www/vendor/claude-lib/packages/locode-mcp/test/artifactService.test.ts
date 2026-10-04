@@ -3634,6 +3634,7 @@ test('LocodeArtifactService validates, stages, and commits page/api/flow drafts'
   assert.deepEqual(flowJsonDesc?.transList, [
     {
       transId: 'edge-start-end',
+      editorTransId: 'edge-start-end',
       startNodeId: 'node-start',
       endNodeId: 'node-end',
       editorLayout: flowDoc.edges[0]!.layout,
@@ -3641,6 +3642,7 @@ test('LocodeArtifactService validates, stages, and commits page/api/flow drafts'
   ]);
   assert.deepEqual(flowJsonDesc?.nodeList?.[0], {
     nodeId: 'node-start',
+    editorLabel: '开始',
     nodeName: '开始',
     nodeCode: 'node-start',
     nodeType: 'A',

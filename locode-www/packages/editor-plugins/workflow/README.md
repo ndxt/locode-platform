@@ -65,8 +65,12 @@ the native JSON. A field the current transport cannot preserve is retained in au
 and rejected with its pointer before saving, rather than dropped to make readback match. Open attrs and declared groups/stages/roles/organizes/variables
 remain in flowJsonDesc even when layout is absent. Null, blank, false and zero are supplied values.
 
-Root name is the business name authority. Explicit editor rename updates name and attrs.flowName
-together. Workflow files authored by an Agent still supply their actual module; direct writers
+Root name is the business name authority and a title edit updates name and attrs.flowName
+together. The workspace filename/path is separate: ordinary save preserves it, and an explicit
+file rename or Move preserves the flow's business title. A new file's explicit path determines
+its filename; a saved file's path must identify its current native workspace object. Copying a
+flow creates a new identity and retains its explicit business-title rekey contract.
+Workflow files authored by an Agent still supply their actual module; direct writers
 may bind an omitted attrs.moduleId from an already resolved actual owner. A supplied different
 module or flow ID is rejected. Unknown attrs stay in flowJsonDesc.attrs, rather than overriding
 protected FlowInfo metadata.

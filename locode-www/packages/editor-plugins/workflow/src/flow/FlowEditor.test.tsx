@@ -24,6 +24,71 @@ function createPluginContext(execute: ReturnType<typeof vi.fn>): PluginContext {
 }
 
 describe('FlowEditor', () => {
+  it('keeps the authored business title through filename changes and working-document save', async () => {
+    const initial = createDefaultFlowDocument('flow-filename-title', 'Business title');
+    initial.nodes.splice(1, 0, {
+      id: 'task',
+      type: 'commonly',
+      x: 120,
+      y: 260,
+      properties: { nodeName: 'Task', nodeCode: 'task', nodeType: 'C', optCode: 'NO' },
+    });
+    initial.edges = [
+      { id: 'to-task', startNodeId: 'start-1', endNodeId: 'task', properties: {} },
+      { id: 'to-end', startNodeId: 'task', endNodeId: 'end-1', properties: {} },
+    ];
+    const provider = new RendererDocumentProvider({ fileId: initial.id, fileType: 'flow' });
+    const view = render(
+      <FlowEditor
+        fileId={initial.id}
+        fileName="Stable filename"
+        documentSchema={initial}
+        documentContext={provider}
+      />,
+    );
+    await waitFor(() =>
+      expect(provider.getWorkingDocument()).toMatchObject({
+        name: 'Business title',
+        attrs: { flowName: 'Business title' },
+      }),
+    );
+    view.rerender(
+      <FlowEditor
+        fileId={initial.id}
+        fileName="Renamed filename"
+        documentSchema={initial}
+        documentContext={provider}
+      />,
+    );
+    await waitFor(() =>
+      expect(provider.getWorkingDocument()).toMatchObject({
+        name: 'Business title',
+        attrs: { flowName: 'Business title' },
+      }),
+    );
+    await act(async () =>
+      provider.replaceWorkingDocument({
+        ...initial,
+        attrs: { ...initial.attrs, flowDesc: 'Changed description' },
+      }),
+    );
+    await act(async () => provider.save());
+    expect(provider.getDocument()).toMatchObject({
+      name: 'Business title',
+      attrs: { flowName: 'Business title', flowDesc: 'Changed description' },
+    });
+    const renamedBusiness = {
+      ...initial,
+      name: 'New business title',
+      attrs: { ...initial.attrs, flowName: 'New business title' },
+    };
+    await act(async () => provider.replaceWorkingDocument(renamedBusiness));
+    await act(async () => provider.save());
+    expect(provider.getDocument()).toMatchObject({
+      name: 'New business title',
+      attrs: { flowName: 'New business title' },
+    });
+  });
   it('retains attrs-only import history when the actual host echoes its native decoded document', async () => {
     const initial = backendFormatToFlowDocument(
       {

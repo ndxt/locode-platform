@@ -430,7 +430,8 @@
         "sha256": "cc6ad6436bdb97ae8fd217acd33b2b807956c359185967e3633419ab92bcae6c"
       },
       "finalReviewRef": "generic-flow-projection-repair-final-review.json"
-    }
+    },
+    "genericFlowFilenameTitleRepairRef": "generic-flow-filename-title-repair.json"
   },
   "actors": [
     {
@@ -3446,6 +3447,15 @@
       "registeredAt": "2026-10-04T00:18:17.998Z",
       "action": "One bounded genuine ShenBi author revision and full save-intent verification of original T10 after deployed generic lossless projection; original failure history retained",
       "evidenceRef": "batch-02-t10-r4.json"
+    },
+    {
+      "id": "I80",
+      "initiator": "Codex",
+      "kind": "generic-flow-workspace-filename-title-separation",
+      "registeredAt": "2026-10-04T00:55:33.420Z",
+      "action": "Repair generic saved-file path and explicit flow filename rename semantics; preserve authored business title, same native identity, original failure and frozen ledger. No Codex business implementation.",
+      "evidenceRef": "generic-flow-filename-title-repair.json",
+      "denominatorsChanged": false
     }
   ],
   "scopeEvents": [
@@ -3862,7 +3872,7 @@
     ],
     "historicalOpenToolCount": 1,
     "historicalOutstandingPermissionRequestCount": 1,
-    "currentManifestInterventionsAfterSnapshot": 79,
+    "currentManifestInterventionsAfterSnapshot": 80,
     "currentManifestInterventionsAfterSnapshotScope": "Actual registered interventions retained; later changes are outside this frozen cost snapshot"
   },
   "closure": {

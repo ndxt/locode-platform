@@ -436,7 +436,7 @@ test('menu commits invalidate context and completed replay skips outer map bindi
   assert.equal(f.requests.length, count);
 });
 
-test('legacy module repair targets only exact same-application aliases and preserves explicit ownership', async () => {
+test('unconfirmed retired module ownership is rejected without automatic mapping or writes', async () => {
   const f = fixture();
   const api: LocodeArtifactInput = apiInput();
   for (const moduleId of ['app1_files', 'app1_flow']) {
@@ -444,16 +444,18 @@ test('legacy module repair targets only exact same-application aliases and prese
       { ...api, moduleId },
       { ...api, content: { ...api.content, meta: { moduleId } } },
     ]) {
+      const original = structuredClone(input);
       const validated = await f.service.validateArtifactsWithContext([input]);
-      assert.equal(validated.ok, true, JSON.stringify(validated));
+      assert.equal(validated.ok, false, JSON.stringify(validated));
+      assert.ok(validated.issues.some((issue) => issue.code === 'LOCODE_LEGACY_INTERNAL_MODULE'));
       assert.equal(
-        validated.issues.find((issue) => issue.code === 'LOCODE_LEGACY_INTERNAL_MODULE_REPAIRED')
-          ?.severity,
-        'warning',
+        validated.issues.some((issue) => issue.code === 'LOCODE_LEGACY_INTERNAL_MODULE_REPAIRED'),
+        false,
       );
       const stage = await f.service.stageArtifacts([input]);
-      assert.equal(stage.ok, true, JSON.stringify(stage));
-      assert.equal(stage.artifacts[0]?.moduleId, 'app1_common');
+      assert.equal(stage.ok, false, JSON.stringify(stage));
+      assert.equal(stage.stageId, undefined);
+      assert.deepEqual(input, original);
     }
   }
   assert.equal(f.writes().length, 0);
@@ -480,6 +482,34 @@ test('legacy module repair targets only exact same-application aliases and prese
   );
   assert.equal((await f.repository.get('unreviewed-stage'))?.preparedRequest, undefined);
   assert.equal(f.writes().length, 0);
+});
+
+test('only a verified native common module can supply current API repair ownership', async () => {
+  for (const moduleId of ['app1_files', 'app1_flow']) {
+    for (const inherited of [false, true]) {
+      const f = fixture();
+      Object.assign(f.modules[0]!, { moduleId: 'native-common-id', moduleType: 'C' });
+      if (inherited)
+        f.drafts.set('api1', { optApiId: 'api1', optName: 'API', applicationId: 'app1', moduleId });
+      else f.drafts.delete('api1');
+      const input = inherited ? apiInput() : { ...apiInput(), moduleId };
+      const original = structuredClone(input);
+      const validated = await f.service.validateArtifactsWithContext([input]);
+      assert.equal(validated.ok, true, JSON.stringify(validated));
+      assert.equal(
+        validated.issues.find((issue) => issue.code === 'LOCODE_LEGACY_INTERNAL_MODULE_REPAIRED')
+          ?.severity,
+        'warning',
+        JSON.stringify({ moduleId, inherited, validated }),
+      );
+      const stage = await f.service.stageArtifacts([input]);
+      assert.equal(stage.ok, true, JSON.stringify(stage));
+      assert.equal(stage.artifacts[0]?.moduleId, 'native-common-id');
+      assert.equal(stage.artifacts[0]?.fileId, 'api1');
+      assert.deepEqual(input, original);
+      assert.equal(f.writes().length, 0);
+    }
+  }
 });
 
 function apiInput(): LocodeArtifactInput {
@@ -531,31 +561,46 @@ test('plan update keeps docType when inventory discovery fails', async () => {
   assert.equal(f.writes()[0]!.body.operations[0].draft.docType, 'plan');
 });
 
-test('context validation repairs inherited legacy module without rewriting explicit ownership', async () => {
+test('unconfirmed inherited retired ownership requires explicit current business ownership', async () => {
   const f = fixture();
+  f.modules.push({ moduleId: 'business', applicationId: 'app1', moduleName: '业务' });
   f.drafts.set('api1', {
     optApiId: 'api1',
     optName: 'API',
     applicationId: 'app1',
     moduleId: 'app1_files',
   });
-  const inherited = await f.service.validateArtifactsWithContext([apiInput()]);
-  assert.equal(
-    inherited.issues.find((issue) => issue.code === 'LOCODE_LEGACY_INTERNAL_MODULE_REPAIRED')
-      ?.severity,
-    'warning',
+  const input = apiInput();
+  const original = structuredClone(input);
+  const inherited = await f.service.validateArtifactsWithContext([input]);
+  assert.equal(inherited.ok, false, JSON.stringify(inherited));
+  assert.ok(
+    inherited.issues.some(
+      (issue) =>
+        issue.code === 'ARTIFACT_COMMON_MODULE_MISSING' &&
+        issue.target === 'moduleId' &&
+        issue.severity === 'error',
+    ),
     JSON.stringify(inherited),
   );
-  const stage = await f.service.stageArtifacts([apiInput()]);
-  assert.equal(stage.ok, true, JSON.stringify(stage));
-  assert.equal(stage.artifacts[0]?.moduleId, 'app1_common');
-  const explicit = await f.service.validateArtifactsWithContext([
-    { ...apiInput(), moduleId: 'business' },
-  ]);
+  const rejected = await f.service.stageArtifacts([input]);
+  assert.equal(rejected.ok, false, JSON.stringify(rejected));
+  assert.equal(rejected.stageId, undefined);
+  assert.deepEqual(input, original);
+  const selected = { ...input, moduleId: 'business' };
+  const selectedOriginal = structuredClone(selected);
+  const explicit = await f.service.validateArtifactsWithContext([selected]);
+  assert.equal(explicit.ok, true, JSON.stringify(explicit));
   assert.equal(
     explicit.issues.some((issue) => issue.code === 'LOCODE_LEGACY_INTERNAL_MODULE'),
     false,
   );
+  const stage = await f.service.stageArtifacts([selected]);
+  assert.equal(stage.ok, true, JSON.stringify(stage));
+  assert.equal(stage.artifacts[0]?.moduleId, 'business');
+  assert.equal(stage.artifacts[0]?.fileId, 'api1');
+  assert.deepEqual(selected, selectedOriginal);
+  assert.equal(f.drafts.get('api1')?.moduleId, 'app1_files');
   assert.equal(f.writes().length, 0);
 });
 
