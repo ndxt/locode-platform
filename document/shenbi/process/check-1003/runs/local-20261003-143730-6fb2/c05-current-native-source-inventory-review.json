@@ -1,0 +1,412 @@
+{
+  "kind": "C05-current-native-ontology-source-inventory-and-T11-preview-source-gate",
+  "runId": "local-20261003-143730-6fb2",
+  "batchId": "C05-T01-INVENTORY-RO1",
+  "interventionId": "I97",
+  "observedAt": "2026-10-04T07:42:19.973Z",
+  "result": "passed-current-source-inventory-only",
+  "wholeAcceptance": "unverified",
+  "C05Acceptance": "unverified",
+  "proof": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/t01-inventory-get-only-preparation-20261004-01/execution-20261004-01/proof.json",
+    "sha256": "351e6b60e654e562badae03c376b967c86ae8af9d0231530c9b0717b66504521"
+  },
+  "sourceVersion": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/c05-current-source-version.actual-20261004-01.json",
+    "sha256": "9f114bcc9693a73c33c1f668fe2c7a1da39435a83c65d37dd2754714b90dd04d",
+    "currentRecordHead": "f195c7ad11ec4f687a35284b657f81abd9793918",
+    "testedRuntimeHead": "08b3dffef067a5e0f6640bd5e1085a097232a90e",
+    "sourcePinsRehashed": 74,
+    "noRebuildOrLoadedRefreshClaim": true
+  },
+  "freshIdle": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/c05-root-fresh-native-idle-20261004-01.json",
+    "sha256": "40756925515d4cb9623fbcaeeb8fadaebf53a40c48a003666ed3162bedfa33c7"
+  },
+  "identity": {
+    "runId": "local-20261003-143730-6fb2",
+    "fileId": "2f74afb64ba84b3e95df12af9533ee41",
+    "ontologyId": "shenbi_check1003_6fb2_request",
+    "app": "SC6FB2",
+    "moduleId": "TUU-VzJYL-_uUWQzXXau7A",
+    "topUnit": "Tydmpovh",
+    "userCode": "Up2s66wx"
+  },
+  "stable": {
+    "wholeOntologySourceAndWorkspace": true,
+    "T11FullDTO": true,
+    "allGETHttp200Code0": true
+  },
+  "operations": {
+    "GET": 11,
+    "T01IdentityAndOntologyGET": 9,
+    "T11DependencyGET": 2,
+    "diagnosticPOST": 0,
+    "businessHTTP": 0,
+    "SQL": 0,
+    "native": 0,
+    "sourcePublicWrites": 0
+  },
+  "ontology": {
+    "fileId": "2f74afb64ba84b3e95df12af9533ee41",
+    "ontologyId": "shenbi_check1003_6fb2_request",
+    "version": {
+      "number": 17,
+      "state": "draft",
+      "baseVersion": 16
+    },
+    "workspaceContentRevision": "24",
+    "source": {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\t01-inventory-get-only-preparation-20261004-01\\execution-20261004-01/full-ontology-source.json",
+      "sha256": "d38e9a469cafb60fca83fd710f695213055b051cfdf5f00741473f29bad3230b"
+    },
+    "schema": {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\t01-inventory-get-only-preparation-20261004-01\\execution-20261004-01/full-canonical-schema.json",
+      "sha256": "cebf5bd74d42de6f5abaf61596e76630cbc3bfde075190e30f1ff78092a24d81"
+    },
+    "sourceDigestMatchesRecordedT01": true,
+    "inventoryRecordCount": 27,
+    "counts": {
+      "objects": 1,
+      "properties": 11,
+      "actions": 7,
+      "groups": 2,
+      "valueTypes": 2,
+      "lifecycles": 1,
+      "policies": 3,
+      "links": 0
+    },
+    "elements": [
+      {
+        "pointer": "/objects/0",
+        "id": "obj.requisition",
+        "sha256": "93c19b52b09840f5f068172a6f382fc2d5ced0829347723cd4319acbeac2c6f0",
+        "sourceInventoryResult": "passed",
+        "semanticAdoptionResult": "unverified",
+        "realDownstreamReferencesResult": "unverified",
+        "result": "unverified"
+      },
+      {
+        "pointer": "/objects/0/properties/0",
+        "id": "id",
+        "sha256": "f2d751f10b089bb6e8c21805e39289ca3d6062141bdf116ea1425d01e90a0fab",
+        "sourceInventoryResult": "passed",
+        "semanticAdoptionResult": "unverified",
+        "realDownstreamReferencesResult": "unverified",
+        "result": "unverified"
+      },
+      {
+        "pointer": "/objects/0/properties/1",
+        "id": "requestNo",
+        "sha256": "4f0bde8e16530f9d5ab16306c25bb5ad965df53b4dcf808045c0dce3b96b7b4b",
+        "sourceInventoryResult": "passed",
+        "semanticAdoptionResult": "unverified",
+        "realDownstreamReferencesResult": "unverified",
+        "result": "unverified"
+      },
+      {
+        "pointer": "/objects/0/properties/2",
+        "id": "itemName",
+        "sha256": "cc4262ea039aa037312a9f2ee6b5fe14aa3dcbb3ee2054cc9d03a14ce9ca1e94",
+        "sourceInventoryResult": "passed",
+        "semanticAdoptionResult": "unverified",
+        "realDownstreamReferencesResult": "unverified",
+        "result": "unverified"
+      },
+      {
+        "pointer": "/objects/0/properties/3",
+        "id": "quantity",
+        "sha256": "ec8bfe91bb3039cf1d00a817987608f1f6403f49db28fae2af89da83615aa7ad",
+        "sourceInventoryResult": "passed",
+        "semanticAdoptionResult": "unverified",
+        "realDownstreamReferencesResult": "unverified",
+        "result": "unverified"
+      },
+      {
+        "pointer": "/objects/0/properties/4",
+        "id": "purpose",
+        "sha256": "11f0563d20b586ecce13ec73eab7b560a2996ec9b72fbdb14cb3c7bf1bd6ea4d",
+        "sourceInventoryResult": "passed",
+        "semanticAdoptionResult": "unverified",
+        "realDownstreamReferencesResult": "unverified",
+        "result": "unverified"
+      },
+      {
+        "pointer": "/objects/0/properties/5",
+        "id": "applicantId",
+        "sha256": "fc4f0b0e0e9279609f3aafcd13a6702968d8b00ebc059b08d1febabd7083e543",
+        "sourceInventoryResult": "passed",
+        "semanticAdoptionResult": "unverified",
+        "realDownstreamReferencesResult": "unverified",
+        "result": "unverified"
+      },
+      {
+        "pointer": "/objects/0/properties/6",
+        "id": "createdAt",
+        "sha256": "1059fab536b981ad022814883a3373275f13ee05945dcb7226c4134c394b39eb",
+        "sourceInventoryResult": "passed",
+        "semanticAdoptionResult": "unverified",
+        "realDownstreamReferencesResult": "unverified",
+        "result": "unverified"
+      },
+      {
+        "pointer": "/objects/0/properties/7",
+        "id": "status",
+        "sha256": "fc503abe3cf158fde2c6b62730bce869fd82269ccd3efdb7811328057793041a",
+        "sourceInventoryResult": "passed",
+        "semanticAdoptionResult": "unverified",
+        "realDownstreamReferencesResult": "unverified",
+        "result": "unverified"
+      },
+      {
+        "pointer": "/objects/0/properties/8",
+        "id": "flowInstId",
+        "sha256": "d2bf6ac0b10e50e691d46989f2acab5c1ff9d1bb93bcfc9051ce5dc7b76d3f26",
+        "sourceInventoryResult": "passed",
+        "semanticAdoptionResult": "unverified",
+        "realDownstreamReferencesResult": "unverified",
+        "result": "unverified"
+      },
+      {
+        "pointer": "/objects/0/properties/9",
+        "id": "decision",
+        "sha256": "4b251fb27965787532a22ac9b53671f21cb859274ee2f377710ec707393dd4a9",
+        "sourceInventoryResult": "passed",
+        "semanticAdoptionResult": "unverified",
+        "realDownstreamReferencesResult": "unverified",
+        "result": "unverified"
+      },
+      {
+        "pointer": "/objects/0/properties/10",
+        "id": "reviewedAt",
+        "sha256": "e99270649af7b4b771be2ce23b6f39996f6aef821b33ac745b8e9ecb2b907ae1",
+        "sourceInventoryResult": "passed",
+        "semanticAdoptionResult": "unverified",
+        "realDownstreamReferencesResult": "unverified",
+        "result": "unverified"
+      },
+      {
+        "pointer": "/actions/0",
+        "id": "act.requisition.save",
+        "sha256": "97293fdd0dff2a996a3fd437c5f163ba6795a248f413185d8e7292ac8d4966d8",
+        "sourceInventoryResult": "passed",
+        "semanticAdoptionResult": "unverified",
+        "realDownstreamReferencesResult": "unverified",
+        "result": "unverified"
+      },
+      {
+        "pointer": "/actions/1",
+        "id": "act.requisition.listMine",
+        "sha256": "b20913dba066a47fb1d1d68e3e7703ef3af78d3a75418a436fe58f3a7749b79f",
+        "sourceInventoryResult": "passed",
+        "semanticAdoptionResult": "unverified",
+        "realDownstreamReferencesResult": "unverified",
+        "result": "unverified"
+      },
+      {
+        "pointer": "/actions/2",
+        "id": "act.requisition.getMine",
+        "sha256": "c4d69b2f9060bd8ecbf33d3bdc9c5e828a780cbc7a3b3c7309005ce58bd16782",
+        "sourceInventoryResult": "passed",
+        "semanticAdoptionResult": "unverified",
+        "realDownstreamReferencesResult": "unverified",
+        "result": "unverified"
+      },
+      {
+        "pointer": "/actions/3",
+        "id": "act.requisition.getForReview",
+        "sha256": "cb1f72c8b03ca71e27d2dffdc000c23f233956bd6133b1fc6cfd3a75bb26fee1",
+        "sourceInventoryResult": "passed",
+        "semanticAdoptionResult": "unverified",
+        "realDownstreamReferencesResult": "unverified",
+        "result": "unverified"
+      },
+      {
+        "pointer": "/actions/4",
+        "id": "act.requisition.submit",
+        "sha256": "dd26041f1b5e068124b8b366111cc6c9f57f8fb5be719b9bf2fd2f66d7c91111",
+        "sourceInventoryResult": "passed",
+        "semanticAdoptionResult": "unverified",
+        "realDownstreamReferencesResult": "unverified",
+        "result": "unverified"
+      },
+      {
+        "pointer": "/actions/5",
+        "id": "act.requisition.approve",
+        "sha256": "a6574eacf3b707d2f18d74c7fb739f665784395e3da71c95e21ef14928db1ba7",
+        "sourceInventoryResult": "passed",
+        "semanticAdoptionResult": "unverified",
+        "realDownstreamReferencesResult": "unverified",
+        "result": "unverified"
+      },
+      {
+        "pointer": "/actions/6",
+        "id": "act.requisition.reject",
+        "sha256": "debcb8dc8cdca8fe4b408587a577d387b4e424134c59950a29e16861721a5785",
+        "sourceInventoryResult": "passed",
+        "semanticAdoptionResult": "unverified",
+        "realDownstreamReferencesResult": "unverified",
+        "result": "unverified"
+      },
+      {
+        "pointer": "/groups/0",
+        "id": "grp.request",
+        "sha256": "81f818dfe271b5597845ac1662457b071ab33638d9a54edca99d6dd487a73cc4",
+        "sourceInventoryResult": "passed",
+        "semanticAdoptionResult": "unverified",
+        "realDownstreamReferencesResult": "unverified",
+        "result": "unverified"
+      },
+      {
+        "pointer": "/groups/1",
+        "id": "grp.review",
+        "sha256": "edc7508e62d54b3a15cd6a19d54618ef9d78582da5aa942209ac836f57d9edb5",
+        "sourceInventoryResult": "passed",
+        "semanticAdoptionResult": "unverified",
+        "realDownstreamReferencesResult": "unverified",
+        "result": "unverified"
+      },
+      {
+        "pointer": "/valueTypes/0",
+        "id": "vt.request.status",
+        "sha256": "571889110999efe3b743650932a492bdbc7c2999c782166c38aa0da2aba9f4dc",
+        "sourceInventoryResult": "passed",
+        "semanticAdoptionResult": "unverified",
+        "realDownstreamReferencesResult": "unverified",
+        "result": "unverified"
+      },
+      {
+        "pointer": "/valueTypes/1",
+        "id": "vt.request.decision",
+        "sha256": "357e3f8879d735f886b9f384a41efa21a7093976f877901411c3c4fa185b8094",
+        "sourceInventoryResult": "passed",
+        "semanticAdoptionResult": "unverified",
+        "realDownstreamReferencesResult": "unverified",
+        "result": "unverified"
+      },
+      {
+        "pointer": "/lifecycles/0",
+        "id": "lc.requisition",
+        "sha256": "f31b21705d60ca2fefafcd3f13678021034a06e029f8ed6527219f0bdff9de36",
+        "sourceInventoryResult": "passed",
+        "semanticAdoptionResult": "unverified",
+        "realDownstreamReferencesResult": "unverified",
+        "result": "unverified"
+      },
+      {
+        "pointer": "/policies/0",
+        "id": "pol.requisition.owner.write",
+        "sha256": "d4e3c80363e961b0060b8e715ece4b91c233a45d87e38116ee55ae5bfb5d5538",
+        "sourceInventoryResult": "passed",
+        "semanticAdoptionResult": "unverified",
+        "realDownstreamReferencesResult": "unverified",
+        "result": "unverified"
+      },
+      {
+        "pointer": "/policies/1",
+        "id": "pol.requisition.owner.read",
+        "sha256": "f46fa0a88c5279369800bc7dae0f415d93040e3e3100421944b4198932d6c31e",
+        "sourceInventoryResult": "passed",
+        "semanticAdoptionResult": "unverified",
+        "realDownstreamReferencesResult": "unverified",
+        "result": "unverified"
+      },
+      {
+        "pointer": "/policies/2",
+        "id": "pol.requisition.reviewer.read",
+        "sha256": "313f214f09bd4d28ea44943b25b15cf54e0e589c1b9a28f4ff28874b4760e1d4",
+        "sourceInventoryResult": "passed",
+        "semanticAdoptionResult": "unverified",
+        "realDownstreamReferencesResult": "unverified",
+        "result": "unverified"
+      }
+    ],
+    "lifecycleNestedInventory": {
+      "states": 4,
+      "transitions": 3,
+      "scope": "Retained in full lifecycle record;not additional27-record denominator elements"
+    },
+    "denominatorBasis": "Actual current source top-level arrayrecords + objectproperties;27 source records newly itemized, version17 is not denominator. No semantic adopted/pass inferred.",
+    "provenanceCounts": {
+      "objects": 1,
+      "properties": 11,
+      "actions": 7,
+      "lifecycles": 1
+    },
+    "semanticAdoptionResult": "unverified",
+    "manualApprovalRequired": false,
+    "publicationRequired": false,
+    "businessExecutionRequired": false,
+    "notRequiredBasis": "acceptance-plan.md sections2 and8 allow design draft, require semantic adoption and real references; do not require ontology business execution/publication or fabricate approval.",
+    "stabilityWorkspace": {
+      "workspaceRevision": "139",
+      "projectRevision": "151",
+      "generatedRevision": "0",
+      "ontologyContentRevision": "24"
+    }
+  },
+  "T11SourceDependency": {
+    "pageId": "76f952016774f7347f9a25",
+    "applicationId": "SC6FB2",
+    "topUnit": "Tydmpovh",
+    "moduleId": null,
+    "workspaceContentRevision": "139",
+    "fullDTOJsonSHA256": "704580608234584c7b0f5a91369976a973889ff1bf75fc6dbc78a2b75142c564",
+    "fullDTOCanonicalSHA256": "b4a6a7510ea3d329334b555023236bb40d01877fd1abf44cb75dbe5e14e7bfc4",
+    "stable": true,
+    "published": false,
+    "publishTime": null,
+    "actualInitPointer": "/dataStructure/methods/initPage",
+    "actualWatcherPointer": "/pageDefinition/watchers/0",
+    "actualSavePointer": "/dataStructure/methods/handleSave",
+    "noIdInitBranch": "resetForm and local setState only;loadDetail GET only selected for valid nonempty params.id;T03 POST is onFinish handleSave,not automatic no-id initialization",
+    "draftIsSandbox": false,
+    "loaderNotBlockedByNullModule": true,
+    "logicalOwnershipResult": "unverified",
+    "UIExecuted": false,
+    "zeroSaveRequestResult": "unverified",
+    "sourceCaptureProjectionCaveat": "collector lifecycleProjection=null is absent dataStructure.lifecycle;actual automatic watcher exists in pageDefinition.watchers;fullDTO is authoritative.",
+    "directDraftURL": "http://localhost:5173/applications/#/app/SC6FB2/page/76f952016774f7347f9a25?__locodePreview=draft",
+    "previewPlan": "Conditional D current-browser-auth and Network-before-navigation;use direct stored draft URL,avoid editor preparePreview design save;invalid only,no positive business rows/instances;not A C02/full4page pass.",
+    "authPreparation": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/c02-c05-existing-evidence-minimum-gates-20261004-01/c02-draft-preview-auth-and-invalid-sublayer.json",
+      "sha256": "4b06eff15738e6ea9f38a8c8eca62ecce4ece15bb86e816e71f8819f0e053401"
+    },
+    "publicationStatusBasis": "Known saved139 unpublished source;fresh publishTime remains null;no new publication endpoint requested"
+  },
+  "T15MappingResult": "unverified-no-native-Markdown-authoring",
+  "costBoundary": {
+    "frozenCostRef": "cost-summary.json",
+    "sha256": "7881b4826ed3423a847078a966cfd32b561f104efed1d84c5c341bf78261a248",
+    "snapshotInterventions": 95,
+    "currentInterventions": 97,
+    "currentCodexInterventions": 89,
+    "humanInterventions": 8,
+    "GETNotNativeModelOrHostCost": true,
+    "costBytesUnchanged": true
+  },
+  "denominatorsChanged": false,
+  "sourceInventoryDenominatorAdditionOnly": 27,
+  "mainTargets": 15,
+  "requirements": 12,
+  "subchecks": 41,
+  "nativeCases": 20,
+  "apis": 7,
+  "pages": 4,
+  "fields": 11,
+  "plannedFlowInstances": 2,
+  "wholePassCount": 0,
+  "priorPush": {
+    "commit": "f195c7ad11ec4f687a35284b657f81abd9793918",
+    "result": "failed_SSH_timeout",
+    "proof": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/generic-flow-projection-git-push-proof-1791099628419.json",
+      "sha256": "0e9193c4a1cbf242f145e169b33704e8f42e4001468dd81fafcd7a54f11c19c2"
+    }
+  },
+  "independentAudit": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/c05-t01-inventory-readonly-independent-audit-20261004-01.json",
+    "sha256": "fc6287c2deff7fc389de003b26ed909e5aecc0434b2840cc05018a58dcbaf638",
+    "rootFullRead": true
+  }
+}
