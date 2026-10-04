@@ -1,3 +1,11 @@
+# 当前接续：C01 第二组只读层封存，继续 C05 来源清点与可达 C02子层
+
+2026-10-04T07:32:30.365Z：T06/T07/T08真实90GET(D39/A17/B17/U17)48code0/42code403，workspace139/project151/gen0稳定，原ID/module正确、版本124/124/135。3canonical/static通过，T06 audit0；T07/T08 requestBody.schema各1description finding，无severity。全部unpub/ApiDoc403/OpenAPI未转换/MCP空目录full403，fake/运行授权保持未验；T08原必要守卫缺口不被static覆盖。详见 [c01-second-three-native-readonly-contract-review.json](c01-second-three-native-readonly-contract-review.json)。
+
+两个C01段合计180GET、6distinct API草稿canonical/static层有证据，完整API通过0/7；T09 allocated未Write，没有第7可读正文。T06/T07旧作者与最新closing分列；T08 manifest /batches/42 nativeTraceId只做collector projection，原entry SHA/字段保留不伪历史traceIds。最初check582918因ROOTconfig种类与旧assert不匹配，HTTP0；单行helperv02后check8f60ac/collect0ebfe6成功。cost54 exact7881b482/I95=87+8保持，当前I96=88+8在快照外，GET不加native成本。所有冻结分母/wholepassed0保持。
+
+上段39e5848c1推送SSH22timeout失败，本段commit+一次push失败继续。T15 actual已闭/noMD/ID，T12/T13/T14无页/T11unpubclosing缺；按plan11不原样无限续跑。随后纯GET C05 ontology当前全文/真实库存（17不是分母），不代T15映射；C02直接草稿runtime只能D客户端子层，先真读T11 lifecycle并记录请求，不能把draftflag当业务沙箱。C03/C04缺绑定发布/决策源，保原两实例预算不提前消耗。HTTP仅localhost。以下历史保持。
+
 # 当前接续：T15 无作者早停，继续独立 C01/C05 与可达 C02子层
 
 2026-10-04T07:23:57.453Z：T15实际12started/10completed/2failed/0open，10host全部Skill(locode)成功、无源Read/Write/ID/expected/checks，247337ms预算通过。第一lower07:16:33.078真实MODEL_MALFORMED_TOOL_CALL/候选TodoWrite+Skill2/outputLimitfalse/dropped2不算host；第二lowerclient_abort，ROOT07:18:13.872正常Stop→nativeerror07:18:13.975，无checkpoint。18冻结投影exact、14验证meta变化分开。没有真正映射，不以模型思考/图像故事推作者或servertool。详见 [t15-skill-loop-no-author-early-stop-review.json](t15-skill-loop-no-author-early-stop-review.json)。
