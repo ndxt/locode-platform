@@ -781,6 +781,10 @@
         "workspaceNodeIds": [],
         "result": "confirmed",
         "businessArtifactsCreatedByPreparation": 0
+      },
+      "t06ApiPermissionRef": {
+        "path": "a01-t06-b-d-minimal-api-role-preparation-review.json",
+        "sha256": "59202251f3deb48306625a2dde4c1f2b4c1ec3e4cf853b27e8ce7e309253da95"
       }
     },
     "databasePreparation": {
@@ -2085,12 +2089,22 @@
           ],
           "scope": "Real document delivery / full OAS structural check / role-specific MCP; media gap and T06 fixture grant gap; fake/runtime/whole API unverified",
           "wholeApiAcceptance": "unverified"
+        },
+        {
+          "id": "A01-T06-B-D-minimal-fixture-API-grant",
+          "result": "passed",
+          "freshness": "current",
+          "evidenceRefs": [
+            "a01-t06-b-d-minimal-api-role-preparation-review.json"
+          ],
+          "scope": "A01 fixture preparation only; exact current B/D grant, no business/Agent/fake/MCP pass inferred"
         }
       ],
       "evidenceRefs": [
         "c01-second-three-native-readonly-contract-review.json",
         "bp-t05-t06-native-publication-review.json",
-        "c01-published-t05-t06-native-readonly-contract-review.json"
+        "c01-published-t05-t06-native-readonly-contract-review.json",
+        "a01-t06-b-d-minimal-api-role-preparation-review.json"
       ]
     },
     {
@@ -5158,6 +5172,14 @@
       "evidenceRefs": [
         "c01-published-t05-t06-native-readonly-contract-review.json"
       ]
+    },
+    {
+      "id": "A01-T06-B-D-MINIMAL-API-ROLE",
+      "recordRef": "a01-t06-b-d-minimal-api-role-preparation-review.json",
+      "result": "passed-fixture-preparation-only",
+      "evidenceRefs": [
+        "a01-t06-b-d-minimal-api-role-preparation-review.json"
+      ]
     }
   ],
   "interventions": [
@@ -6058,6 +6080,17 @@
         "T06"
       ],
       "scope": "CurrentpublicationdoubleGET/fullDTO/actualApiDoc4roles/OASmemory/MCP A B U rolecataloganddetail only;no fake/runtime/pub/grant/SQL/native calls"
+    },
+    {
+      "id": "I101",
+      "at": "2026-10-04T09:04:23.267Z",
+      "initiator": "Codex",
+      "type": "A01_minimum_T06_B_D_API_fixture_permission_preparation",
+      "batchId": "A01-T06-B-D-MINIMAL-API-ROLE",
+      "targetIds": [
+        "T06"
+      ],
+      "scope": "Only new SC6FB2 fixture B/D roles, one A/null grant each for T06, native GET/CAS PUT max1/readback; preserve other A/M and A/U; no business/native/fake/SQL/pub"
     }
   ],
   "scopeEvents": [
@@ -6529,14 +6562,14 @@
     "progressMatrixRef": "acceptance-progress-checkpoint-20261004.json",
     "progressMatrixSha256": "fd10759f3f9b6aafa78a3d0dfff0f50cbc12e02f3b7b336b3f8f75cd90a09351",
     "latestProgressReport": {
-      "path": "c01-published-t05-t06-readonly-progress.md",
-      "sha256": "766c4178791c928aefc5af764aaa39a5297b509ffee87a77d86c255d3734baa2"
+      "path": "a01-t06-b-d-minimal-api-role-progress.md",
+      "sha256": "8a82069d0bc16d47e1a0c77728ffe0a00ae58ff4df06973c6396d8418eea22ae"
     },
     "latestNativePublicationEvidence": {
       "path": "bp-t05-t06-native-publication-review.json",
       "sha256": "c1f1a3cd16baaa55df6189adde868b0496167683ec1f217647473329933be4c2"
     },
-    "nextIndependentBatch": "A01-T06-minimum-API-grant-then-C01-fake"
+    "nextIndependentBatch": "C01-PUBLISHED-T05-T06-FAKE1"
   },
   "preparationCheckpointAt": "2026-10-03T07:00:16.891595+00:00",
   "gitPublication": {
@@ -16205,7 +16238,17 @@
     "observedAt": "2026-10-04T08:48:06.497Z",
     "apiWholePassed": 0,
     "publicationPassed": 2,
-    "standardResponseMediaCompletePassed": 0
+    "standardResponseMediaCompletePassed": 0,
+    "permissionGapSupersededBy": {
+      "path": "a01-t06-b-d-minimal-api-role-preparation-review.json",
+      "sha256": "59202251f3deb48306625a2dde4c1f2b4c1ec3e4cf853b27e8ce7e309253da95"
+    }
   },
-  "updatedAt": "2026-10-04T08:59:26.700Z"
+  "updatedAt": "2026-10-04T09:12:59.431Z",
+  "a01T06MinimumApiRolePreparationObservation": {
+    "path": "a01-t06-b-d-minimal-api-role-preparation-review.json",
+    "sha256": "59202251f3deb48306625a2dde4c1f2b4c1ec3e4cf853b27e8ce7e309253da95",
+    "result": "passed-fixture-preparation-only",
+    "observedAt": "2026-10-04T09:07:51.487Z"
+  }
 }
