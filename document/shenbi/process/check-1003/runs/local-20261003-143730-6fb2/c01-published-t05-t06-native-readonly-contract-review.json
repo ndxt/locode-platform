@@ -1,0 +1,365 @@
+{
+  "schemaVersion": 1,
+  "kind": "c01_published_two_api_readonly_layer_review",
+  "runId": "local-20261003-143730-6fb2",
+  "batchId": "C01-PUBLISHED-T05-T06-RO1",
+  "interventionId": "I100",
+  "result": "unverified",
+  "observedAt": "2026-10-04T08:48:06.146Z",
+  "completedAt": "2026-10-04T08:48:06.497Z",
+  "scope": {
+    "applicationId": "SC6FB2",
+    "moduleId": "TUU-VzJYL-_uUWQzXXau7A",
+    "topUnit": "Tydmpovh"
+  },
+  "currentSourceVersion": {
+    "ref": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/c01-published-t05-t06-current-source-version.actual-20261004-01.json",
+    "sha256": "24acedc39796c8dd6368ee4d2ebd2bf3c588e4a4db81cf6e8af2ef3be1e32007",
+    "observedGitHEAD": "acf246212ece808ee4f7337a77821e69174f77ed"
+  },
+  "evidenceRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/c01-published-t05-t06-readonly-execution-20261004-01/proof.json",
+  "evidenceSha256": "d8dacfe96af491cb398a43b0e2bfeb279f66e2e8fb7c57ae6e6116606625ca99",
+  "collector": {
+    "ref": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/c01-published-t05-t06-readonly-contract-preparation-20261004-01/capture-published-two-readonly-v01.mjs",
+    "sha256": "b599e8f2045f53996cd4f2c6a7d1cd6931d9c1274f9a0f781c0571236bd994ce",
+    "configRef": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/c01-published-t05-t06-readonly-contract-preparation-20261004-01/capture-config.root-go.actual-20261004-01.json",
+    "configSha256": "3406a67a5f985ab49c6fc89fa3e754b5f5060afd8a150ff99c81df5591bfc33c"
+  },
+  "independentReview": {
+    "ref": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/c01-published-t05-t06-independent-subresults-review-20261004-01.json",
+    "sha256": "77972834718b489b6271af65efce1d63468df973674f4bdde31656f4ec34fcdb",
+    "scope": "passed-bounded-observation-review-with-explicit-permission-and-media-gaps"
+  },
+  "denominators": {
+    "targets": 15,
+    "requirements": 12,
+    "subchecks": 41,
+    "nativeCases": 20,
+    "apis": 7,
+    "pages": 4,
+    "fields": 11,
+    "positiveInstances": 2
+  },
+  "coverage": {
+    "selectedApis": 2,
+    "unselectedApis": 5,
+    "actualGET": 71,
+    "publicationDoubleReadPassed": 2,
+    "nativeDocumentDeliveryObservedTargets": 2,
+    "nativeDocumentDeliveryObservedActorsPerTarget": 4,
+    "fullOASMetaSchemaStructuralPassed": 2,
+    "standardResponseMediaSchemaCompletePassed": 0,
+    "mcpPositiveRoleDeliveryTargets": 1,
+    "completeApiAcceptancePassed": 0
+  },
+  "boundaries": {
+    "stableWorkspace": true,
+    "stablePermissionInventory": true,
+    "stableUserRoles": {
+      "developer": true,
+      "applicant": true,
+      "approver": true,
+      "unauthorized": true
+    },
+    "stableMcpCatalogs": {
+      "applicant": true,
+      "approver": true,
+      "unauthorized": true
+    },
+    "fakeCalls": 0,
+    "normalBusinessRuntimeCalls": 0,
+    "sqlCalls": 0,
+    "publishCalls": 0,
+    "permissionWrites": 0,
+    "flowWrites": 0,
+    "zeroBusinessWritesProof": "Not asserted from this GET-only segment; fake before/after still needed."
+  },
+  "layers": [
+    {
+      "targetId": "T05",
+      "nativeId": "1a8ad73070a8256a1e2db285ac8c7737",
+      "sourcePointer": "/layers/0",
+      "currentRevision": "78",
+      "nativePublicationDigest": "c61cce6065fc723fd9b534015ca9fb28482ea0a9f755b819ef89d1d5c5d84c8e",
+      "canonicalStaticAudit": "passed-current-selected-draft-and-zero-findings",
+      "publishedDigestDoubleRead": "passed",
+      "documents": {
+        "developer": {
+          "doubleReadExact": true,
+          "nativeHTTP": 200,
+          "nativeBusinessCode": 0,
+          "consumerOAS": "3.0.3",
+          "fullDocumentMetaSchema": "passed-structural-only",
+          "warnings": [
+            "响应 200 尚未声明媒体类型"
+          ],
+          "response200HasContent": false
+        },
+        "applicant": {
+          "doubleReadExact": true,
+          "nativeHTTP": 200,
+          "nativeBusinessCode": 0,
+          "consumerOAS": "3.0.3",
+          "fullDocumentMetaSchema": "passed-structural-only",
+          "warnings": [
+            "响应 200 尚未声明媒体类型"
+          ],
+          "response200HasContent": false
+        },
+        "approver": {
+          "doubleReadExact": true,
+          "nativeHTTP": 200,
+          "nativeBusinessCode": 0,
+          "consumerOAS": "3.0.3",
+          "fullDocumentMetaSchema": "passed-structural-only",
+          "warnings": [
+            "响应 200 尚未声明媒体类型"
+          ],
+          "response200HasContent": false
+        },
+        "unauthorized": {
+          "doubleReadExact": true,
+          "nativeHTTP": 200,
+          "nativeBusinessCode": 0,
+          "consumerOAS": "3.0.3",
+          "fullDocumentMetaSchema": "passed-structural-only",
+          "warnings": [
+            "响应 200 尚未声明媒体类型"
+          ],
+          "response200HasContent": false
+        }
+      },
+      "mcp": {
+        "applicant": {
+          "catalogCompleteAndStable": true,
+          "catalogPresence": true,
+          "fullToolObserved": true,
+          "httpStatusBeforeAfter": [
+            200,
+            200
+          ],
+          "businessCodeBeforeAfter": [
+            0,
+            0
+          ],
+          "directoryFullAgreement": true,
+          "explicitApiRoleGrantObserved": true,
+          "matchingGrantCount": 1,
+          "definitionDigest": "1692ae9b3494d3a5006feadab36f9296a8e528f51ee1d5508e67aec221045c2a",
+          "schemaDelivery": {
+            "observed": true,
+            "identity": true,
+            "inputSchema": true,
+            "outputSchema": true,
+            "inputBindings": true,
+            "projectionComparable": true,
+            "projectionLimitation": null,
+            "definitionDigest": "1692ae9b3494d3a5006feadab36f9296a8e528f51ee1d5508e67aec221045c2a",
+            "definitionDigestAlgorithm": "native ApiDefinitionDigest v2",
+            "digestComparedToPublication": false,
+            "allErrorResponsesRepresentedByMcp": false,
+            "executionEffectsVerified": false,
+            "runtimePermission": "unverified"
+          },
+          "invocationPermission": "unverified-not-executed"
+        },
+        "approver": {
+          "catalogCompleteAndStable": true,
+          "catalogPresence": false,
+          "fullToolObserved": false,
+          "httpStatusBeforeAfter": [
+            200,
+            200
+          ],
+          "businessCodeBeforeAfter": [
+            403,
+            403
+          ],
+          "directoryFullAgreement": true,
+          "explicitApiRoleGrantObserved": false,
+          "matchingGrantCount": 0,
+          "definitionDigest": null,
+          "schemaDelivery": null,
+          "invocationPermission": "unverified-not-executed"
+        },
+        "unauthorized": {
+          "catalogCompleteAndStable": true,
+          "catalogPresence": false,
+          "fullToolObserved": false,
+          "httpStatusBeforeAfter": [
+            200,
+            200
+          ],
+          "businessCodeBeforeAfter": [
+            403,
+            403
+          ],
+          "directoryFullAgreement": true,
+          "explicitApiRoleGrantObserved": false,
+          "matchingGrantCount": 0,
+          "definitionDigest": null,
+          "schemaDelivery": null,
+          "invocationPermission": "unverified-not-executed"
+        }
+      },
+      "developerTargetApiGrantObserved": true,
+      "fake": "unverified",
+      "businessRuntime": "unverified",
+      "wholeApi": "unverified"
+    },
+    {
+      "targetId": "T06",
+      "nativeId": "94b84e417d5f",
+      "sourcePointer": "/layers/1",
+      "currentRevision": "124",
+      "nativePublicationDigest": "db7df0303dd2fb65e01f461e78c3d707cc9a3c0d7bb7057bdbe0b66605299c68",
+      "canonicalStaticAudit": "passed-current-selected-draft-and-zero-findings",
+      "publishedDigestDoubleRead": "passed",
+      "documents": {
+        "developer": {
+          "doubleReadExact": true,
+          "nativeHTTP": 200,
+          "nativeBusinessCode": 0,
+          "consumerOAS": "3.0.3",
+          "fullDocumentMetaSchema": "passed-structural-only",
+          "warnings": [
+            "响应 200 尚未声明媒体类型"
+          ],
+          "response200HasContent": false
+        },
+        "applicant": {
+          "doubleReadExact": true,
+          "nativeHTTP": 200,
+          "nativeBusinessCode": 0,
+          "consumerOAS": "3.0.3",
+          "fullDocumentMetaSchema": "passed-structural-only",
+          "warnings": [
+            "响应 200 尚未声明媒体类型"
+          ],
+          "response200HasContent": false
+        },
+        "approver": {
+          "doubleReadExact": true,
+          "nativeHTTP": 200,
+          "nativeBusinessCode": 0,
+          "consumerOAS": "3.0.3",
+          "fullDocumentMetaSchema": "passed-structural-only",
+          "warnings": [
+            "响应 200 尚未声明媒体类型"
+          ],
+          "response200HasContent": false
+        },
+        "unauthorized": {
+          "doubleReadExact": true,
+          "nativeHTTP": 200,
+          "nativeBusinessCode": 0,
+          "consumerOAS": "3.0.3",
+          "fullDocumentMetaSchema": "passed-structural-only",
+          "warnings": [
+            "响应 200 尚未声明媒体类型"
+          ],
+          "response200HasContent": false
+        }
+      },
+      "mcp": {
+        "applicant": {
+          "catalogCompleteAndStable": true,
+          "catalogPresence": false,
+          "fullToolObserved": false,
+          "httpStatusBeforeAfter": [
+            200,
+            200
+          ],
+          "businessCodeBeforeAfter": [
+            403,
+            403
+          ],
+          "directoryFullAgreement": true,
+          "explicitApiRoleGrantObserved": false,
+          "matchingGrantCount": 0,
+          "definitionDigest": null,
+          "schemaDelivery": null,
+          "invocationPermission": "unverified-not-executed"
+        },
+        "approver": {
+          "catalogCompleteAndStable": true,
+          "catalogPresence": false,
+          "fullToolObserved": false,
+          "httpStatusBeforeAfter": [
+            200,
+            200
+          ],
+          "businessCodeBeforeAfter": [
+            403,
+            403
+          ],
+          "directoryFullAgreement": true,
+          "explicitApiRoleGrantObserved": false,
+          "matchingGrantCount": 0,
+          "definitionDigest": null,
+          "schemaDelivery": null,
+          "invocationPermission": "unverified-not-executed"
+        },
+        "unauthorized": {
+          "catalogCompleteAndStable": true,
+          "catalogPresence": false,
+          "fullToolObserved": false,
+          "httpStatusBeforeAfter": [
+            200,
+            200
+          ],
+          "businessCodeBeforeAfter": [
+            403,
+            403
+          ],
+          "directoryFullAgreement": true,
+          "explicitApiRoleGrantObserved": false,
+          "matchingGrantCount": 0,
+          "definitionDigest": null,
+          "schemaDelivery": null,
+          "invocationPermission": "unverified-not-executed"
+        }
+      },
+      "developerTargetApiGrantObserved": false,
+      "fake": "unverified",
+      "businessRuntime": "unverified",
+      "wholeApi": "unverified"
+    }
+  ],
+  "gaps": [
+    "Both native response200 metadata omit contentType. Consumer preserves schema/example as x-locode-schema/x-locode-example and emits warning; full OAS structural metaschema passes, but standard response content/media schema completeness is not proved.",
+    "T06 has no matching POWER_TYPE=A grant for B (nor D/A/U); B expected reviewer MCP eligibility is therefore a current fixture-permission gap. All A/B/U full-tool responses are explicit business403 and complete catalogs omit T06. Module-role grants alone are not API grants.",
+    "All four same-tenant actors can read both API docs, including U. This is current document policy, not API invocation grant; T05 A delivery plus B/U explicit MCP denial is only metadata-role observation.",
+    "Fake payload/null/calendar/zero-business-write and actual business invocation/runtime authorization remain unverified; completeApiAcceptance stays0 of7."
+  ],
+  "credentialBoundary": {
+    "actualCaptureAuthTransport": "Private user-session x-auth-token only; values were not read, printed or copied by this audit. Source read-api.mjs:637-641.",
+    "plainApiKeyOrM2MSignature": "Not used by these71GET; no plainapikey credential or M2M signing/hash acceptance is established. MCP headers are platform-owned, not author-generated inputSchema fields.",
+    "digestSeparation": [
+      "Native ApiPublicationDigest draft/published digests compare only with each other and frozen preview.",
+      "Native MCP ApiDefinitionDigest v2 directory/full digest1692... for T05 is separate; not equated to publication digest.",
+      "responseUtf8Sha256 records capture bytes; full DTO canonical SHA and sourceSHA remain separate evidence types."
+    ],
+    "knownTokenScanner": "Collector reports passed-before-persistence; this audit verifies source/results, does not reopen private credential stores."
+  },
+  "costBoundary": {
+    "costSnapshot": 55,
+    "costSHA256": "7ea1c02d8cf0d5ecdab1b2351d73e2c9eb2d432760b094913d6be4428d89abe1",
+    "frozenInterventions": 99,
+    "frozenCodex": 91,
+    "frozenHuman": 8,
+    "currentInterventions": 100,
+    "currentCodex": 92,
+    "currentHuman": 8,
+    "newGETNotNativeAgentUsage": true
+  },
+  "sourceBoundary": {
+    "recordHead": "acf246212ece808ee4f7337a77821e69174f77ed",
+    "runtimeCodeHead": "08b3dffef067a5e0f6640bd5e1085a097232a90e",
+    "pins": 74,
+    "sourceChanged": false,
+    "restart": false,
+    "newTests": false
+  },
+  "nextStep": "Seal current media/permission gaps; plan A01 minimum local T06 B+D API test-fixture grants, preserving A/U and other resources; independent fake runtime capture; response media correction only by genuine ShenBi."
+}

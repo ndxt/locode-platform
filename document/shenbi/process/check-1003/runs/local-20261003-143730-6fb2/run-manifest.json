@@ -2008,11 +2008,22 @@
           "draftDigest": "c61cce6065fc723fd9b534015ca9fb28482ea0a9f755b819ef89d1d5c5d84c8e",
           "publishedDigest": "c61cce6065fc723fd9b534015ca9fb28482ea0a9f755b819ef89d1d5c5d84c8e",
           "scope": "native publicationonly;wholeAPI/businessruntime remainsunverified"
+        },
+        {
+          "id": "C01-PUBLISHED-RO1-native-doc-OAS-MCP",
+          "result": "partial",
+          "freshness": "current",
+          "evidenceRefs": [
+            "c01-published-t05-t06-native-readonly-contract-review.json"
+          ],
+          "scope": "Real document delivery / full OAS structural check / role-specific MCP; media gap and T06 fixture grant gap; fake/runtime/whole API unverified",
+          "wholeApiAcceptance": "unverified"
         }
       ],
       "evidenceRefs": [
         "c01-first-three-native-readonly-contract-review.json",
-        "bp-t05-t06-native-publication-review.json"
+        "bp-t05-t06-native-publication-review.json",
+        "c01-published-t05-t06-native-readonly-contract-review.json"
       ]
     },
     {
@@ -2064,11 +2075,22 @@
           "draftDigest": "db7df0303dd2fb65e01f461e78c3d707cc9a3c0d7bb7057bdbe0b66605299c68",
           "publishedDigest": "db7df0303dd2fb65e01f461e78c3d707cc9a3c0d7bb7057bdbe0b66605299c68",
           "scope": "native publicationonly;wholeAPI/businessruntime remainsunverified"
+        },
+        {
+          "id": "C01-PUBLISHED-RO1-native-doc-OAS-MCP",
+          "result": "partial",
+          "freshness": "current",
+          "evidenceRefs": [
+            "c01-published-t05-t06-native-readonly-contract-review.json"
+          ],
+          "scope": "Real document delivery / full OAS structural check / role-specific MCP; media gap and T06 fixture grant gap; fake/runtime/whole API unverified",
+          "wholeApiAcceptance": "unverified"
         }
       ],
       "evidenceRefs": [
         "c01-second-three-native-readonly-contract-review.json",
-        "bp-t05-t06-native-publication-review.json"
+        "bp-t05-t06-native-publication-review.json",
+        "c01-published-t05-t06-native-readonly-contract-review.json"
       ]
     },
     {
@@ -5128,6 +5150,14 @@
       },
       "runtimeAcceptance": "unverified",
       "actualStartedAt": "2026-10-04T08:36:04.777Z"
+    },
+    {
+      "id": "C01-PUBLISHED-T05-T06-RO1",
+      "recordRef": "batch-07-c01-published-two-api-readonly.json",
+      "result": "unverified",
+      "evidenceRefs": [
+        "c01-published-t05-t06-native-readonly-contract-review.json"
+      ]
     }
   ],
   "interventions": [
@@ -6016,6 +6046,18 @@
       "promptRef": "batch-p-t05-t06-publish.prompt.md",
       "promptSHA256": "5a9ab758d71486f8ea0a3e85fcfbeb7cfd7f50da7d20aa816fb42e779354fb06",
       "scope": "Genuine native freshpublishpreview/returnedexactnextAction.input once/readback/checkpoint only;no authorWrite/Edit/Move/IDs/stage/businessruntime/fake/SQL/flow/pages/grants"
+    },
+    {
+      "id": "I100",
+      "at": "2026-10-04T08:47:52.629Z",
+      "initiator": "Codex",
+      "type": "independent_published_two_API_GET_contract_observation",
+      "batchId": "C01-PUBLISHED-T05-T06-RO1",
+      "targetIds": [
+        "T05",
+        "T06"
+      ],
+      "scope": "CurrentpublicationdoubleGET/fullDTO/actualApiDoc4roles/OASmemory/MCP A B U rolecataloganddetail only;no fake/runtime/pub/grant/SQL/native calls"
     }
   ],
   "scopeEvents": [
@@ -6466,11 +6508,11 @@
     "historicalOpenToolCount": 1,
     "historicalOutstandingPermissionRequestCount": 1,
     "currentManifestInterventionsAfterSnapshot": {
-      "total": 99,
-      "Codex": 91,
+      "total": 100,
+      "Codex": 92,
       "human": 8
     },
-    "currentManifestInterventionsAfterSnapshotScope": "cost55 frozenI99,current99;I96I97I98 interven counted only,no addednativeusage from theirHTTP/UI"
+    "currentManifestInterventionsAfterSnapshotScope": "I100 GET contractobservation beyondcost55 frozenI99;no newnativeusage"
   },
   "closure": {
     "localResult": "unverified",
@@ -6487,13 +6529,14 @@
     "progressMatrixRef": "acceptance-progress-checkpoint-20261004.json",
     "progressMatrixSha256": "fd10759f3f9b6aafa78a3d0dfff0f50cbc12e02f3b7b336b3f8f75cd90a09351",
     "latestProgressReport": {
-      "path": "bp-t05-t06-publication-progress.md",
-      "sha256": "0dc150b139114c97762f641d4f8c996958f5ab52bca8cd8c2d22f11aef3dd49d"
+      "path": "c01-published-t05-t06-readonly-progress.md",
+      "sha256": "766c4178791c928aefc5af764aaa39a5297b509ffee87a77d86c255d3734baa2"
     },
     "latestNativePublicationEvidence": {
       "path": "bp-t05-t06-native-publication-review.json",
       "sha256": "c1f1a3cd16baaa55df6189adde868b0496167683ec1f217647473329933be4c2"
-    }
+    },
+    "nextIndependentBatch": "A01-T06-minimum-API-grant-then-C01-fake"
   },
   "preparationCheckpointAt": "2026-10-03T07:00:16.891595+00:00",
   "gitPublication": {
@@ -16154,5 +16197,15 @@
     "allBusinessDenominatorsUnchanged": true,
     "evidenceRef": "c02-T11-D-draft-client-invalid-review.json",
     "evidenceSha256": "89b15f76064e2fd87449567d8382fd027fba863a2bebd359d973fd353ea27b22"
-  }
+  },
+  "c01PublishedTwoReadonlyObservation": {
+    "path": "c01-published-t05-t06-native-readonly-contract-review.json",
+    "sha256": "a22b7d2c63a57672cfcbb69b419889678cc56e062044d0664007e16d3194cf50",
+    "batchId": "C01-PUBLISHED-T05-T06-RO1",
+    "observedAt": "2026-10-04T08:48:06.497Z",
+    "apiWholePassed": 0,
+    "publicationPassed": 2,
+    "standardResponseMediaCompletePassed": 0
+  },
+  "updatedAt": "2026-10-04T08:59:26.700Z"
 }

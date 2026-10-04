@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "runId": "local-20261003-143730-6fb2",
+  "batchId": "C01-PUBLISHED-T05-T06-RO1",
+  "interventionId": "I100",
+  "kind": "independent-readonly-not-native-authoring",
+  "selectedTargets": [
+    "T05",
+    "T06"
+  ],
+  "result": "unverified",
+  "actualGET": 71,
+  "prompt": null,
+  "nativeTraceCreated": false,
+  "evidence": {
+    "path": "c01-published-t05-t06-native-readonly-contract-review.json",
+    "sha256": "a22b7d2c63a57672cfcbb69b419889678cc56e062044d0664007e16d3194cf50"
+  },
+  "currentSourceVersion": {
+    "ref": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/c01-published-t05-t06-current-source-version.actual-20261004-01.json",
+    "sha256": "24acedc39796c8dd6368ee4d2ebd2bf3c588e4a4db81cf6e8af2ef3be1e32007",
+    "observedGitHEAD": "acf246212ece808ee4f7337a77821e69174f77ed"
+  },
+  "wholeAcceptance": "unverified",
+  "costSnapshot": 55,
+  "nextBatch": "A01-T06-minimum-API-grant"
+}
