@@ -95,6 +95,7 @@ framework:
     leak-detection-threshold: 60000
     validation-query: select 1
   cache-redis:
+    enabled: false
     host: 192.168.134.250
     port: 31729
     password: aescbc:EoY+lSH+AfBMQTKsN4IPSg==
@@ -112,7 +113,7 @@ framework:
     max-try-times: 5                    # 登录失败最大尝试次数，-1=不限制；超过则锁定账号
     lock-minutes: 15                    # 账号锁定时长（分钟）
   session-redis:
-    enabled: true # false 时使用 ${framework.app.file-db-dir}/locode-sessions H2 文件数据库
+    enabled: false # false 时使用 ${framework.app.file-db-dir}/locode-sessions H2 文件数据库
     host: 192.168.134.250
     port: 31729
     password: aescbc:EoY+lSH+AfBMQTKsN4IPSg==

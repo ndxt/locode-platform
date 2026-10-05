@@ -3611,6 +3611,31 @@
             "path": "batch-16-p03-t11-action-context-guidance-probe.json",
             "sha256": "c058af0f693411d06524f359803ef126a362d610bde3bedeb043c6def6d19408"
           }
+        },
+        {
+          "kind": "current-draft156-module-only-probe-layer",
+          "result": "unverified",
+          "draftRevision": "156",
+          "draftDigest": "b27e12ecc85ffdb54f9f814b0b6fb358301bbb388ba09519d124aaa2f70dfcde",
+          "publishedRevision": "139",
+          "bodyRootModuleId": "TUU-VzJYL-_uUWQzXXau7A",
+          "rawOuterModuleId": null,
+          "moduleOwnershipGatePassed": false,
+          "prior155ParameterFixPreserved": true,
+          "publishedBehaviorChanged": false,
+          "ordinaryCompleted": 17,
+          "maxOrdinary": 15,
+          "requestBudgetPassed": false,
+          "unchangedSkillReturns": 13,
+          "stopAfterThirdDelayMs": 141651,
+          "inspectMissing": true,
+          "authorCheckpointAbsent": true,
+          "fullLedgerExact": false,
+          "wholePagePassed": false,
+          "evidence": {
+            "path": "batch-17-p18-t11-module-only-guidance-probe.json",
+            "sha256": "bf15f6be6fb1449fb8db5877ea36430c32c3b24aba60edf9be215df39488a5f2"
+          }
         }
       ],
       "evidenceRefs": [
@@ -3679,6 +3704,20 @@
         "change": "previous draft -> published; business page interaction unverified",
         "evidenceRef": "p11-current-published-artifacts-review.json",
         "publicationProvenance": "human-group-statement-no-invented-per-target-tool-receipt"
+      },
+      "currentDraftVersion": {
+        "revision": "156",
+        "digest": "b27e12ecc85ffdb54f9f814b0b6fb358301bbb388ba09519d124aaa2f70dfcde",
+        "moduleOwnershipGatePassed": false,
+        "bodyRootModuleId": "TUU-VzJYL-_uUWQzXXau7A",
+        "rawOuterModuleId": null,
+        "publishedRevision": "139",
+        "publishedDigest": "1f25e0d885d0aaae5100d8358275300fcc120d4136b84bb4335462d68cf63cb3",
+        "changedDraftNotPublished": true,
+        "evidence": {
+          "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p18-T11-independent-final-module-readback.v02.actual-20261005-01.json",
+          "sha256": "b31d300dac449c3c3605afc1b58ed201c9fe6defa4db684fd0efa200adac6257"
+        }
       }
     },
     {
@@ -7658,23 +7697,23 @@
       "path": "acceptance-progress-checkpoint-20261004.json",
       "sha256": "fd10759f3f9b6aafa78a3d0dfff0f50cbc12e02f3b7b336b3f8f75cd90a09351"
     },
-    "nextIndependentBatch": "Keep native owner-query/FOREIGN/B/U unverified; no new fixtures or multirow behavior inferred. Finish supported module-metadata guidance review and actualGo before one originalSID module-only repair; currentP18 prepared only, not dispatched.",
+    "nextIndependentBatch": "Close this bounded local probe as unfinished, then ROOT may execute the already authorized company source-DB/H2-session/cache-false restart only after fresh intendedDBidentity/globalRUNNINGcount0, prescribed successful builds/install, correctPID and actualUserD/TestOnt01 localhost login gates. No repeated native Skill loop or unproven recovery-clear patch; source configuration/secrets not read by documentation registration.",
     "latestProgressReport": {
-      "path": "p16-p17-current-local-unfinished-report.md",
-      "sha256": "18fad3ff4ff8583adad7e45946c3fe88b6ace479423bd1a963c45d70ea51ea74"
+      "path": "p18-current-unfinished-report.md",
+      "sha256": "18436298e975a5705a178647cc78f6b409a90b3e17902f159b33056acdb493e2"
     },
     "latestNativePublicationEvidence": {
       "path": "bp-t05-t06-description-drift-native-correction-review.json",
       "sha256": "a17e8a4b0e13235ab0ca20a4aa89668fe23398009e9342f16bf694197804be96"
     },
-    "checkpointReason": "I145 R05-01 completecurrentownedN1only accepted8/41; nativelegal1/20,0parents,scope1row11qty5/0flows. P16draft155 behavior saved butmoduleNULL/pub139 unchanged; legalembeddedpaths-only andROOTcontractmisreference corrected. reason169>150/missinginspect/fullledgerexactunknown retained; realdelta63costclosed alone. P18onlyprepared/noGo/noTrace64; originalplan uncompleted, localfirst.",
+    "checkpointReason": "I148 trueTrace64 module-onlydraft156bodyrootTUUVsaved butrawouterNULL/pub139unchanged;13unchangedSkill/no stagecommit/inspect/authorcheckpoint,17>15 requestbudget failed/normalStop late141651ms; fullledgerexactfalse. Cost64onlyclosed withmissingcoverageunknown, current8/41/native1/20/0parents/1row11qty5/0flow. Recovery-statehypothesis unsupported/no genericfix/no nextnative. Company authorizedrestart onlyprepared requiresfreshDBidentity/RUNNING0/builds/install/actualUserDTestOnt01 login; originalplanunfinished.",
     "priorityExecutionPlan": {
       "path": "../../acceptance-priority-plan-20261004.md",
       "sha256": "807a89532a9c94392e04495fc4db61367a2842caea18bbdc8a91945c38e52eb2"
     },
     "priorityCheckpoint": {
       "path": "priority-plan-checkpoint-20261004.json",
-      "sha256": "0f78a86276e266ae30141f751b6e2c7fa0efff73be9014f699b331b5d14fad95"
+      "sha256": "fbfe3f40cce9ee511bd14dfbc6c729bfef45557847123a872793e2a21b7b7937"
     },
     "originalAcceptanceComplete": false,
     "companyRecoveryEvidence": {
@@ -7701,19 +7740,28 @@
         "beforeIntervention": "I145",
         "recordedAt": "2026-10-05T02:48:37.424Z",
         "value": "I141 original A real-form DRAFT_EDIT create/edit+independentreadback accepted R04-01/legal-draft only; current7/41,1/20 and0parents. Complete scope1ownedrow11qty5/0flows. Reopen GETmissingid800 stoppedzeroPOST; narrow action-context guidance improvement underway before true authorrepair. Local-first, no newGo/model/Trace, no companyswitch."
+      },
+      {
+        "beforeIntervention": "I148",
+        "recordedAt": "2026-10-05T03:19:06.210Z",
+        "value": "I145 R05-01 completecurrentownedN1only accepted8/41; nativelegal1/20,0parents,scope1row11qty5/0flows. P16draft155 behavior saved butmoduleNULL/pub139 unchanged; legalembeddedpaths-only andROOTcontractmisreference corrected. reason169>150/missinginspect/fullledgerexactunknown retained; realdelta63costclosed alone. P18onlyprepared/noGo/noTrace64; originalplan uncompleted, localfirst."
       }
     ],
     "latestCurrentContinuationReport": {
-      "path": "p16-p17-current-local-unfinished-report.json",
-      "sha256": "9320ef966873170966fdfb548e94cb7b18eaf6c405d1df8b093e0e9d328cc834",
+      "path": "p18-current-unfinished-report.json",
+      "sha256": "9145637f96b77a9e912f78fb523fecdc7efb276447c1ac8da864fd450ac040a4",
       "markdown": {
-        "path": "p16-p17-current-local-unfinished-report.md",
-        "sha256": "18fad3ff4ff8583adad7e45946c3fe88b6ace479423bd1a963c45d70ea51ea74"
+        "path": "p18-current-unfinished-report.md",
+        "sha256": "18436298e975a5705a178647cc78f6b409a90b3e17902f159b33056acdb493e2"
       }
     },
     "latestProgressReportHistoricalBeforeI141": {
       "path": "p07-current-unfinished-report.md",
       "sha256": "ac44dcda04acbaff207a86b7f13af58cef15673d45214bf1697759d4616a0286"
+    },
+    "latestNativeProbeEvidence": {
+      "path": "batch-17-p18-t11-module-only-guidance-probe.json",
+      "sha256": "bf15f6be6fb1449fb8db5877ea36430c32c3b24aba60edf9be215df39488a5f2"
     }
   },
   "notes": [
@@ -7736,7 +7784,7 @@
     "T02 same-ID native publication recovered via exact published receipt with zero new DDL; detailed comments/labels/logical enum restored. Original failed receipt, original metadata-loss review and physical probe/counter effects are retained. Full target/R03 remains unverified pending real API/server and downstream adoption evidence.",
     "Source publication is now passed/current for b96a8abc after root third push exited0; the earlier timeout observations remain historical, and this does not promote business or build results."
   ],
-  "updatedAt": "2026-10-05T02:48:37.424Z",
+  "updatedAt": "2026-10-05T03:19:06.210Z",
   "sourceIntegrityObservation": {
     "result": "passed",
     "freshness": "current",
@@ -14337,12 +14385,12 @@
     "sha256": "ef4b172fe2f7edc62c276f558d1a66a469b59396da6c71683d7566054826ae13"
   },
   "currentInterventionAggregate": {
-    "through": "I145",
-    "total": 145,
-    "codex": 125,
+    "through": "I148",
+    "total": 148,
+    "codex": 128,
     "human": 20
   },
-  "currentTraceIdentityCount": 63,
+  "currentTraceIdentityCount": 64,
   "wholeAcceptance": "unverified",
   "p16P17CurrentUnfinishedReportObservation": {
     "recordedAt": "2026-10-05T02:48:37.424Z",
@@ -14380,5 +14428,324 @@
       "sha256": "ef4b172fe2f7edc62c276f558d1a66a469b59396da6c71683d7566054826ae13"
     },
     "SnapshotScope": "private-pre-registration-inputs-plus-delta-not-sharedfilehash"
+  },
+  "p18CurrentT11ModuleOnlyGuidanceProbeObservation": {
+    "kind": "p18-original-SID-single-target-module-only-terminal-observation",
+    "recordedAt": "2026-10-05T03:12:14.143Z",
+    "observedAt": "2026-10-05T03:07:31.535Z",
+    "interventionIds": [
+      "I146",
+      "I147",
+      "I148"
+    ],
+    "counts": {
+      "through": "I148",
+      "total": 148,
+      "codex": 128,
+      "human": 20
+    },
+    "status": "native-failed-interrupted-body-module-saved-outer-module-null-skill-loop-budget-failed",
+    "evidence": {
+      "path": "batch-17-p18-t11-module-only-guidance-probe.json",
+      "sha256": "bf15f6be6fb1449fb8db5877ea36430c32c3b24aba60edf9be215df39488a5f2"
+    },
+    "sourceHead": "237f77a6f43ae7fc1cf9ecff35ebe26301f01c03",
+    "commonGuidanceCommit": "9095d1cbb46048967eb430ccde09b3ff38d0bbc9",
+    "primaryGuidanceHotLoaded": false,
+    "explicitNativePromptFragmentLoaded": true,
+    "currentT11": {
+      "ref": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p18-T11-independent-final-module-readback.v02.actual-20261005-01.json",
+        "sha256": "b31d300dac449c3c3605afc1b58ed201c9fe6defa4db684fd0efa200adac6257"
+      },
+      "result": "module-ownership-gate-failed",
+      "draftRevision": 156,
+      "draftDigest": "b27e12ecc85ffdb54f9f814b0b6fb358301bbb388ba09519d124aaa2f70dfcde",
+      "bodyRootModuleId": "TUU-VzJYL-_uUWQzXXau7A",
+      "rawOuterModuleId": null,
+      "rawOuterOwnershipGatePassed": false,
+      "revision155ParameterFixAndRemainingBodyPreserved": true,
+      "publishedRevision": 139,
+      "publishedDigest": "1f25e0d885d0aaae5100d8358275300fcc120d4136b84bb4335462d68cf63cb3",
+      "publishedUnchanged": true,
+      "observerV01IncorrectFieldFindingRetained": true,
+      "observerCorrection": "The helper field is combinedSHA; prior assertion read nonexistent combinedSha256. This v02 validates digest type and compares actual complete scopes."
+    },
+    "native": {
+      "traceId": "trace_df189416-cfc6-4033-b3bb-99668e4cf054",
+      "nativeRunId": "run_dabad017-7f95-465d-8dc7-9884f18bfdc1",
+      "startedAt": "2026-10-05T02:51:02.413Z",
+      "startSources": {
+        "bridgeLocodeRunStarted": "2026-10-05T02:51:02.412Z",
+        "coreAgentRunStarted": "2026-10-05T02:51:02.413Z",
+        "uiDispatchRelayed": "2026-10-05T02:51:02Z"
+      },
+      "terminal": {
+        "name": "agent.run.failed",
+        "at": "2026-10-05T02:58:11.580Z",
+        "source": "core.runtime",
+        "sourceSequence": 219,
+        "stopReason": "interrupted"
+      },
+      "ordinaryCompleted": 17,
+      "ordinaryFailed": 2,
+      "ordinaryOpen": 0,
+      "Read3Edit1Skill13": true,
+      "noStageCommit": true,
+      "budget": {
+        "maxCompletedOrdinary": 15,
+        "maxWallMinutes": 10,
+        "completedOrdinaryActual": 17,
+        "overCompletedOrdinaryBy": 2,
+        "requestResult": "failed",
+        "wallMs": 429167,
+        "wallResult": "passed",
+        "failedRequestsCountedAsCompleted": false,
+        "threeUnchangedSkillStopGate": "failed-late-stop",
+        "actualNormalStopClickAt": "2026-10-05T02:58:11.257Z",
+        "thirdActualUnchangedSkillResultAt": "2026-10-05T02:55:49.606Z",
+        "delayAfterThirdResultMs": 141651
+      },
+      "ledger": {
+        "items": 18,
+        "withinBatchFullLedgerExact": false,
+        "historicalLedgerStateDriftNotClosed": true,
+        "inspectMissing": true,
+        "authorCheckpointAbsent": true,
+        "exactLedgerComparisonScope": "Full items including metadata; count18 does not prove unchanged state"
+      },
+      "freshWholeSessionClosure": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p18-fresh-original-session-cost-admission-closure.actual-20261005-01.json",
+        "sha256": "02c14323d187911411fd72a2265ecba18209dfa19d88d38327bb08ad11828dd6"
+      }
+    },
+    "scope": {
+      "businessRows": 1,
+      "workflowInstances": 0,
+      "id": "11",
+      "quantity": 5,
+      "completeBusinessAndFlowScopeUnchanged": true,
+      "before": "b73086931d6125bf894cd807fad01efb644f5bb3e2323e25d65c1f4f1d5e6a51",
+      "after": "b73086931d6125bf894cd807fad01efb644f5bb3e2323e25d65c1f4f1d5e6a51",
+      "businessComplete": true,
+      "flowsComplete": true,
+      "businessCount": 1,
+      "flowCount": 0
+    },
+    "currentPasses": {
+      "subchecks": 8,
+      "total41": 41,
+      "nativeCases": 1,
+      "total20": 20,
+      "parentItems": 0,
+      "fieldStorageDimension": 11
+    },
+    "newModelDispatchesBeyondThisProbe": 0,
+    "newBusinessWrites": 0,
+    "newFlows": 0,
+    "newPublications": 0,
+    "costClosurePending": false,
+    "costCollectorExecuted": true,
+    "freshWholeSessionClosurePending": false,
+    "recoveryStateDiagnostic": {
+      "evidence": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p18-directed-Skill-recovery-clear-state-review.actual-20261005-01.json",
+        "sha256": "e8cd2a462acdbcf18c09ed512ac105809de61e2af1c41c6cfa28aed483a43954"
+      },
+      "status": "hypothesis-not-supported-no-reproducible-generic-repair",
+      "conclusion": "Not supported by observed core runtime state; both recovery groups complete, the recovery choice marker disappears, and subsequent advertised tools return from one to 22. No new narrow source defect was reproduced.",
+      "providerWireProjectionIndependentlyRead": false,
+      "image400CausalStatus": "unknown",
+      "newSourceFixApplied": false,
+      "noDuplicateRecoveryClear": true,
+      "noUnchangedNativeRedispatch": true
+    },
+    "nextNecessaryAction": "Close this bounded local probe as unfinished, then ROOT may execute the already authorized company source-DB/H2-session/cache-false restart only after fresh intendedDBidentity/globalRUNNINGcount0, prescribed successful builds/install, correctPID and actualUserD/TestOnt01 localhost login gates. No repeated native Skill loop or unproven recovery-clear patch; source configuration/secrets not read by documentation registration.",
+    "historyBeforeCost64Closure": {
+      "costClosurePending": true,
+      "costCollectorExecuted": false,
+      "recordedAt": "2026-10-05T03:19:06.210Z"
+    },
+    "updatedAt": "2026-10-05T03:19:06.210Z",
+    "costIncrement64": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-increment64-p18-T11-module-only-trace_df189416-cfc6-4033-b3bb-99668e4cf054.json",
+      "sha256": "43be395c34e514f39e899504ddd7213b0fbd097afff2cdada7394ed256bb2afd"
+    },
+    "actualCostGo": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p18-T11-module-only-cost64.root-go.actual-20261005-01.json",
+      "sha256": "23b47b3442dceaff7b721b76a944c03de417539f837962c36aded1f31f9de5de"
+    },
+    "costSummary": {
+      "ref": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-increment64-p18-T11-module-only-trace_df189416-cfc6-4033-b3bb-99668e4cf054.json",
+        "sha256": "43be395c34e514f39e899504ddd7213b0fbd097afff2cdada7394ed256bb2afd"
+      },
+      "actualRootGo": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p18-T11-module-only-cost64.root-go.actual-20261005-01.json",
+        "sha256": "23b47b3442dceaff7b721b76a944c03de417539f837962c36aded1f31f9de5de"
+      },
+      "incrementOrdinal": 64,
+      "traceId": "trace_df189416-cfc6-4033-b3bb-99668e4cf054",
+      "newTraceOnly": true,
+      "ordinaryStarted": 19,
+      "ordinaryCompleted": 17,
+      "ordinaryFailed": 2,
+      "ordinaryOpen": 0,
+      "hostToolsSuccessful": 17,
+      "hostToolsOpen": 0,
+      "toolBreakdown": {
+        "Read": 3,
+        "Edit": 1,
+        "Skill": 13
+      },
+      "nativeWallTimeMs": 429167,
+      "compactionCompleted": 0,
+      "completedOrdinaryUsage": {
+        "input_tokens": 408140,
+        "output_tokens": 1477,
+        "cache_read_input_tokens": 2293696,
+        "cache_creation_input_tokens": null
+      },
+      "failedAndOpenUsage": null,
+      "requestTurnsMissing": 3,
+      "requestedToolCalls": null,
+      "backendRoundTrips": null,
+      "providerBuiltinToolInvocations": null,
+      "cacheCreationMissingCompleted": 17,
+      "fullRunUsage": null,
+      "savingsPercent": null,
+      "engineUsageAddedToOrdinaryUsage": false,
+      "aggregateRecomputed": false,
+      "old57Through63Repackaged": false
+    },
+    "companyNextPreparation": {
+      "status": "company-source-two-flags-edited-runtime-restart-still-prepared",
+      "userAuthorization": "Prior user requested original application.yaml developmentDB, H2session, disableRedis and restart; local-first phase completed as bounded observations, originalacceptance remainsunfinished",
+      "sourceYamlReadByThisRegistration": false,
+      "sourceYamlSecretOutputOrHash": false,
+      "currentLocalBackendPID": 34504,
+      "companyBackendStarted": false,
+      "serviceRestarted": false,
+      "companyHTTPLoginObserved": false,
+      "companyActor": "UserD",
+      "companyApplication": "TestOnt01",
+      "newShenbiSession": false,
+      "originalLocalIdentityAndFixturesNotCompanyEvidence": true,
+      "startupRisk": "ApplicationVersion operation recovery startup can update globally RUNNING operations; prior readonly count is historical, not a concurrency guarantee",
+      "freshGlobalRunCountGate": {
+        "required": true,
+        "expectedRUNNING": 0,
+        "actualCurrentCount": null,
+        "existingCompany3SELECTPreflightHistoricalOnly": true
+      },
+      "necessaryExecutionOrder": [
+        "Fresh readonly intendeddevelopmentDBidentity and globalRUNNINGcount0 before actualrestart; ifRUNNING!=0 retain originaloperations and stopthatstartup",
+        "Verify correct oldPID/config/JDK17; stoponlyproperbackend; offline core/reactorforceinstall thenbackendforcepackage; locode-www frozen-lockfileinstall; allsuccessbeforehiddenstart",
+        "Use originalauthorizeddevelopmentDB, H2session, twoRedisflagsfalse and originalsecretsmemory-only; no configuration print/hash/defaultDBguess; no removed5180IM",
+        "After actualstartup verify localhostlogin/proxy/runtimeidentity and genuineUserD/TestOnt01 then targeted originalunknown/ESunfinishedlayers; never pretendlocalSC6FB2/companyidentity"
+      ],
+      "additionalUserApprovalInvented": false,
+      "noAutomaticReplayOfOriginalUnknownApprovalOrThirdInstance": true,
+      "authorizedFlagSemantics": [
+        "sessionRedisEnabled",
+        "cacheRedisEnabled"
+      ],
+      "sourceConfigurationFlagsChangedByROOT": {
+        "evidence": {
+          "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p19-company-source-config-flags-admission.actual-20261005-01.json",
+          "sha256": "833c4c8fa638f8e080889f18b6d5f10f1ffc34b504d57e91718c8acfc33cdf45"
+        },
+        "observedAt": "2026-10-05T03:16:03.238Z",
+        "sessionRedisEnabled": false,
+        "cacheRedisEnabled": false,
+        "otherValuesMemoryDeepEqual": true,
+        "runtimeChanged": false,
+        "secretConfigurationReadOrHashedByThisRegistration": false
+      },
+      "rootReportedTCPReachable": {
+        "atRelayed": "03:14:43",
+        "milliseconds": 321,
+        "VPNRedial": false,
+        "actualObservationByThisDocumentRegistration": false
+      }
+    }
+  },
+  "costIncrement64": {
+    "ref": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-increment64-p18-T11-module-only-trace_df189416-cfc6-4033-b3bb-99668e4cf054.json",
+      "sha256": "43be395c34e514f39e899504ddd7213b0fbd097afff2cdada7394ed256bb2afd"
+    },
+    "actualRootGo": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p18-T11-module-only-cost64.root-go.actual-20261005-01.json",
+      "sha256": "23b47b3442dceaff7b721b76a944c03de417539f837962c36aded1f31f9de5de"
+    },
+    "incrementOrdinal": 64,
+    "traceId": "trace_df189416-cfc6-4033-b3bb-99668e4cf054",
+    "newTraceOnly": true,
+    "ordinaryStarted": 19,
+    "ordinaryCompleted": 17,
+    "ordinaryFailed": 2,
+    "ordinaryOpen": 0,
+    "hostToolsSuccessful": 17,
+    "hostToolsOpen": 0,
+    "toolBreakdown": {
+      "Read": 3,
+      "Edit": 1,
+      "Skill": 13
+    },
+    "nativeWallTimeMs": 429167,
+    "compactionCompleted": 0,
+    "completedOrdinaryUsage": {
+      "input_tokens": 408140,
+      "output_tokens": 1477,
+      "cache_read_input_tokens": 2293696,
+      "cache_creation_input_tokens": null
+    },
+    "failedAndOpenUsage": null,
+    "requestTurnsMissing": 3,
+    "requestedToolCalls": null,
+    "backendRoundTrips": null,
+    "providerBuiltinToolInvocations": null,
+    "cacheCreationMissingCompleted": 17,
+    "fullRunUsage": null,
+    "savingsPercent": null,
+    "engineUsageAddedToOrdinaryUsage": false,
+    "aggregateRecomputed": false,
+    "old57Through63Repackaged": false
+  },
+  "p18CurrentUnfinishedReportObservation": {
+    "kind": "current-P18-unfinished-delta-report",
+    "recordedAt": "2026-10-05T03:19:06.210Z",
+    "evidence": {
+      "path": "p18-current-unfinished-report.json",
+      "sha256": "9145637f96b77a9e912f78fb523fecdc7efb276447c1ac8da864fd450ac040a4",
+      "markdown": {
+        "path": "p18-current-unfinished-report.md",
+        "sha256": "18436298e975a5705a178647cc78f6b409a90b3e17902f159b33056acdb493e2"
+      }
+    },
+    "currentCounts": {
+      "through": "I148",
+      "total": 148,
+      "codex": 128,
+      "human": 20
+    },
+    "currentPasses": {
+      "subchecks": 8,
+      "totalSubchecks": 41,
+      "nativeCases": 1,
+      "totalNativeCases": 20,
+      "parentTargets": 0,
+      "parentRequirements": 0,
+      "wholeAPIs": 0,
+      "wholePages": 0,
+      "storageDimensionFields": 11
+    },
+    "currentTraceIdentities": 64,
+    "originalPlanCompleted": false,
+    "immutableFullMatrixBase": {
+      "path": "p16-p17-current-local-unfinished-report.json",
+      "sha256": "9320ef966873170966fdfb548e94cb7b18eaf6c405d1df8b093e0e9d328cc834"
+    }
   }
 }
