@@ -499,6 +499,7 @@ export interface WorkspaceHostState {
   shellGenerationReason: string;
   notifyGenerationLock: () => boolean;
   withProjectReplacement: (generation: string, action: () => Promise<unknown>) => Promise<unknown>;
+  reloadWorkspace: (reload: () => void, beforeReload?: () => void) => Promise<void>;
   filesystemService?: PluginFileSystemService | undefined;
   handleSaveGuarded: () => Promise<void>;
   handleUndoGuarded: () => void;
@@ -757,6 +758,15 @@ export function useWorkspaceHost({
   const [rendererContentVersion, setRendererContentVersion] = useState(0);
   const [projectReplacementBusy, setProjectReplacementBusy] = useState(false);
   const projectReplacementBusyRef = useRef(false);
+  const [workspaceReloadBusy, setWorkspaceReloadBusy] = useState(false);
+  const workspaceReloadStateRef = useRef({
+    shellDirty: shellSnapshot.isDirty,
+    documentDirty: activeDocument?.state.isDirty === true,
+  });
+  workspaceReloadStateRef.current = {
+    shellDirty: shellSnapshot.isDirty,
+    documentDirty: activeDocument?.state.isDirty === true,
+  };
   const savingFileIdsRef = useRef(savingFileIds);
   savingFileIdsRef.current = savingFileIds;
   const protectionRefreshRef = useRef<(() => void) | undefined>(undefined);
@@ -1316,11 +1326,13 @@ export function useWorkspaceHost({
     (projectReplacementBusy ||
       Boolean(activeShellTab?.isGenerating) ||
       isFileTabUnavailable(activeShellTab));
-  const shellGenerationReason = projectReplacementBusy
-    ? '正在替换项目工作区，请等待操作回执与目录刷新完成。'
-    : isFileTabUnavailable(activeShellTab)
-      ? '文件内容尚未加载完成，请加载成功后操作。'
-      : (activeShellTab?.readOnlyReason ?? messages.generationLockReasonFallback);
+  const shellGenerationReason = workspaceReloadBusy
+    ? '正在检查工作区同步状态，请等待重新加载完成。'
+    : projectReplacementBusy
+      ? '正在替换项目工作区，请等待操作回执与目录刷新完成。'
+      : isFileTabUnavailable(activeShellTab)
+        ? '文件内容尚未加载完成，请加载成功后操作。'
+        : (activeShellTab?.readOnlyReason ?? messages.generationLockReasonFallback);
 
   useEffect(() => {
     if (
@@ -2719,6 +2731,73 @@ export function useWorkspaceHost({
     setFileExplorerFocusedId((previous) => (previous === nextFocusedId ? previous : nextFocusedId));
   }, []);
 
+  const reloadWorkspace = useCallback(
+    async (reload: () => void, beforeReload?: () => void): Promise<void> => {
+      if (appMode !== 'shell' || !vfsInitialized || vfsInitializationFailed || !vfs.getSyncDetails)
+        throw new Error('当前工作区尚不能核对同步状态，请等待加载完成后重试');
+      if (projectReplacementBusyRef.current) throw new Error('项目工作区正在处理，请稍后重试');
+      const scope = recoveryScopeRef.current;
+      const assertClean = () => {
+        if (scope !== recoveryScopeRef.current) throw new Error('当前项目已切换，请在新工作区操作');
+        if (
+          tabManager
+            .getTabs()
+            .some(
+              (tab) =>
+                tab.isDirty ||
+                tab.isGenerating ||
+                (tab.kind === 'file' && tab.loadState === 'loading'),
+            ) ||
+          fileEditor.sessions?.getDirtyFileIds?.().length ||
+          savingFileIdsRef.current.size ||
+          scope.recoveringFileIds.size ||
+          workspaceReloadStateRef.current.shellDirty ||
+          workspaceReloadStateRef.current.documentDirty
+        )
+          throw new Error('工作区存在未保存或正在处理的内容，请先保存并完成处理后重新加载');
+      };
+      assertClean();
+      projectReplacementBusyRef.current = true;
+      setProjectReplacementBusy(true);
+      setWorkspaceReloadBusy(true);
+      try {
+        const details = await vfs.getSyncDetails(activeProjectId);
+        assertClean();
+        const summary = details.summary;
+        if (
+          details.operations.length ||
+          details.conflicts.length ||
+          details.fileIssues?.length ||
+          summary.pending ||
+          summary.syncing ||
+          summary.conflicts ||
+          summary.failed ||
+          summary.recoveryRequired
+        )
+          throw new Error(
+            '工作区存在待同步、冲突或待恢复内容，请先在文件面板处理同步问题后重新加载',
+          );
+        // A clean editor may be blocked on an obsolete or missing generation.
+        // Reopening establishes a new editor; never relabel its old requests.
+        beforeReload?.();
+        reload();
+      } finally {
+        projectReplacementBusyRef.current = false;
+        setProjectReplacementBusy(false);
+        setWorkspaceReloadBusy(false);
+      }
+    },
+    [
+      activeProjectId,
+      appMode,
+      fileEditor.sessions,
+      tabManager,
+      vfs,
+      vfsInitialized,
+      vfsInitializationFailed,
+    ],
+  );
+
   const withProjectReplacement = useCallback(
     async (generation: string, action: () => Promise<unknown>): Promise<unknown> => {
       if (!vfsInitialized || vfsInitializationFailed || !vfs.withProjectReplacement)
@@ -2810,6 +2889,7 @@ export function useWorkspaceHost({
     shellGenerationReason,
     notifyGenerationLock,
     withProjectReplacement,
+    reloadWorkspace,
     filesystemService,
     handleSaveGuarded,
     handleUndoGuarded,

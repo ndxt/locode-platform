@@ -22,6 +22,7 @@ export const PROJECT_VERSION_COMMANDS = {
   recover: 'locode.projectVersion.recover',
   retry: 'locode.projectVersion.retry',
   dismiss: 'locode.projectVersion.dismiss',
+  reloadWorkspace: 'locode.projectVersion.reloadWorkspace',
 } as const;
 
 export type VersionRecord = Record<string, unknown>;

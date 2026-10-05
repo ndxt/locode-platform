@@ -31,7 +31,11 @@ JSON renderer 跨文件历史通过 AppShell 的 `getRendererHistory` / `setRend
 
 ## 当前稳定宿主边界
 
+`usePluginContext` 按宿主实际能力透传可选的 `backend.captureProjectGeneration`，调用时读取最新宿主实现，保留 BIGINT 字符串及版本守卫异常。不支持该能力的宿主保持缺失，插件不能伪造项目代数或跳过版本保护。
+
 `useWorkspaceHost.withProjectReplacement` 兑现原生 VFS 的干净项目替换能力：检查所有 dirty 标签及会话、加载和保存状态，冻结画布操作；VFS以原代数冻结并执行版本请求、原子重建缓存后，宿主关闭旧资源标签与历史并保留工作台。实际存储、outbox 及回执核对由 VFS 实现；缺此能力的宿主明确拒绝导入。
+
+`useWorkspaceHost.reloadWorkspace` 为版本工作台提供干净编辑器重载：冻结操作并核对全部标签、会话、保存/恢复状态和持久同步队列，等待期间再次核对项目作用域与本地改动，最后执行宿主的原操作跟踪检查和页面重载。纯项目代数阻塞且没有待处理内容时可重新进入工作区；未保存、待同步、冲突或恢复内容必须先处理。不清缓存、不重置后台计数，也不为旧任务改写代数。
 
 `editor-ui` 当前只承接三类职责：
 

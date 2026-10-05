@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { PageSchema } from '@shenbi/schema';
+import { projectWriteHeaders, type PluginBackendService } from '@shenbi/editor-plugin-api';
 import { usePluginContext } from './use-plugin-context';
 
 function createSchema(name: string): PageSchema {
@@ -9,6 +10,22 @@ function createSchema(name: string): PageSchema {
     name,
     body: [],
   };
+}
+
+function renderBackendContext(backend: PluginBackendService) {
+  return renderHook(
+    (props: { backend: PluginBackendService }) =>
+      usePluginContext({
+        schema: createSchema('initial'),
+        selectedNode: undefined,
+        selectedNodeId: undefined,
+        replaceSchema: vi.fn(),
+        patchSelectedNode: {},
+        executeCommand: vi.fn(),
+        backend: props.backend,
+      }),
+    { initialProps: { backend } },
+  );
 }
 
 describe('usePluginContext', () => {
@@ -113,6 +130,84 @@ describe('usePluginContext', () => {
     rerender({ applicationId: 'app-2' });
 
     expect(result.current.backend?.applicationId).toBe('app-2');
+  });
+
+  it('backend 项目代数可用于插件受保护请求且保留 BIGINT 字符串', () => {
+    const generation = '9007199254740993';
+    const captureProjectGeneration = vi.fn(() => generation);
+    const request = vi.fn();
+    const { result } = renderBackendContext({
+      applicationId: 'app-1',
+      captureProjectGeneration,
+      request,
+    });
+
+    expect(projectWriteHeaders(result.current.backend?.captureProjectGeneration?.())).toEqual({
+      'X-Project-Generation': generation,
+    });
+    expect(captureProjectGeneration).toHaveBeenCalledOnce();
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('backend 同作用域回调更新后已有插件桥接使用最新项目代数实现', () => {
+    const firstCapture = vi.fn(() => '7');
+    const nextCapture = vi.fn(() => '8');
+    const backend: PluginBackendService = {
+      applicationId: 'app-1',
+      topUnit: 'tenant-1',
+      userCode: 'user-1',
+      captureProjectGeneration: firstCapture,
+      request: vi.fn(),
+    };
+    const { result, rerender } = renderBackendContext(backend);
+    const bridgedBackend = result.current.backend;
+    expect(bridgedBackend?.captureProjectGeneration?.()).toBe('7');
+
+    rerender({ backend: { ...backend, captureProjectGeneration: nextCapture } });
+
+    expect(result.current.backend).toBe(bridgedBackend);
+    expect(bridgedBackend?.captureProjectGeneration?.()).toBe('8');
+    expect(firstCapture).toHaveBeenCalledOnce();
+    expect(nextCapture).toHaveBeenCalledOnce();
+  });
+
+  it('backend 未提供项目代数能力时保持缺失并响应能力增减', () => {
+    const backend: PluginBackendService = { applicationId: 'app-1', request: vi.fn() };
+    const { result, rerender } = renderBackendContext(backend);
+
+    expect(result.current.backend?.captureProjectGeneration).toBeUndefined();
+    expect(() => projectWriteHeaders(result.current.backend?.captureProjectGeneration?.())).toThrow(
+      '项目版本上下文尚未加载',
+    );
+
+    rerender({ backend: { ...backend, captureProjectGeneration: () => '7' } });
+    expect(result.current.backend?.captureProjectGeneration?.()).toBe('7');
+
+    rerender({ backend });
+    expect(result.current.backend?.captureProjectGeneration).toBeUndefined();
+  });
+
+  it.each([
+    'PROJECT_GENERATION_REQUIRED',
+    'PROJECT_GENERATION_CHANGED',
+    'PROJECT_GENERATION_NOT_READY',
+  ])('backend 项目代数守卫异常 %s 原样透传', (code) => {
+    const error = Object.assign(new Error('项目版本不可操作'), { code });
+    const { result } = renderBackendContext({
+      applicationId: 'app-1',
+      captureProjectGeneration: () => {
+        throw error;
+      },
+      request: vi.fn(),
+    });
+
+    let caught: unknown;
+    try {
+      result.current.backend?.captureProjectGeneration?.();
+    } catch (thrown) {
+      caught = thrown;
+    }
+    expect(caught).toBe(error);
   });
 
   it('filesystem create/delete options 会透传到宿主实现', async () => {

@@ -71,6 +71,7 @@ export function usePluginContext(options: UsePluginContextOptions): PluginContex
   const hasFilesystemStopDebugSession = Boolean(options.filesystem?.stopDebugSession);
   const hasFilesystemQueryFileOptions = Boolean(options.filesystem?.queryFileOptions);
   const hasBackend = Boolean(options.backend);
+  const hasBackendCaptureProjectGeneration = Boolean(options.backend?.captureProjectGeneration);
   const backendApplicationId = options.backend?.applicationId;
   const backendTopUnit = options.backend?.topUnit;
   const backendUserCode = options.backend?.userCode;
@@ -186,6 +187,11 @@ export function usePluginContext(options: UsePluginContextOptions): PluginContex
           : {}),
         ...(backendRef.current?.topUnit ? { topUnit: backendRef.current.topUnit } : {}),
         ...(backendRef.current?.userCode ? { userCode: backendRef.current.userCode } : {}),
+        ...(hasBackendCaptureProjectGeneration
+          ? {
+              captureProjectGeneration: () => backendRef.current!.captureProjectGeneration!(),
+            }
+          : {}),
         request: (path, requestOptions) => backendRef.current!.request(path, requestOptions),
       };
     }
@@ -196,6 +202,7 @@ export function usePluginContext(options: UsePluginContextOptions): PluginContex
     backendTopUnit,
     backendUserCode,
     hasBackend,
+    hasBackendCaptureProjectGeneration,
     hasDialogs,
     hasFilesystem,
     hasFilesystemListTree,

@@ -415,6 +415,17 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
         setHistory(versionRows(commits));
       } else if (tab === 'releases') await loadReleases(isCurrent);
     });
+  const reloadWorkspace = () =>
+    working(async () => {
+      if (!appId || operation) return;
+      try {
+        await invoke(COMMANDS.reloadWorkspace);
+      } catch (failure) {
+        throw new Error(
+          `重新加载工作区失败：${failure instanceof Error ? failure.message : '请检查连接后重试'}`,
+        );
+      }
+    });
   React.useEffect(() => {
     setStatus(undefined);
     setHistory([]);
@@ -505,6 +516,12 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
   const body = (
     <>
       {error && <Alert showIcon type="error" title={error} />}
+      <Alert
+        showIcon
+        type="info"
+        title="项目版本上下文"
+        description="打开工作区时自动读取当前项目版本上下文。遇到“尚未加载”提示时，请先保存未保存内容并处理同步问题，再使用“重新加载工作区”。此操作重新读取上下文，保留项目内容与版本历史；“刷新”仅更新版本列表。"
+      />
       {operation && (
         <Card size="small" title="操作结果">
           <Space direction="vertical" style={{ width: '100%' }}>
@@ -881,9 +898,17 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
           <GitBranch size={20} />
           <h1>版本与发布</h1>
         </div>
-        <Button icon={<RefreshCw size={14} />} loading={busy} onClick={() => void refresh()}>
-          刷新
-        </Button>
+        <Space>
+          <Button icon={<RefreshCw size={14} />} loading={busy} onClick={() => void refresh()}>
+            刷新
+          </Button>
+          <Button
+            disabled={!appId || busy || Boolean(operation)}
+            onClick={() => void reloadWorkspace()}
+          >
+            重新加载工作区
+          </Button>
+        </Space>
       </header>
       {!appId ? <Empty description="请先选择项目" /> : <Spin spinning={busy}>{body}</Spin>}
       <Modal

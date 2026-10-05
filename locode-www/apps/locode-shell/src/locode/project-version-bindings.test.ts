@@ -22,6 +22,65 @@ describe('version host commands', () => {
     return value;
   };
 
+  it('reopens a clean editor through the host without writing project counters or Git', async () => {
+    const api = client();
+    const reloadWorkspace = vi.fn(async (beforeReload: () => void) => beforeReload());
+    const bindings = createProjectVersionCommandBindings({
+      client: api,
+      applicationId: 'B',
+      reloadWorkspace,
+    });
+    await expect(bindings[IDS.reloadWorkspace]!()).resolves.toEqual({ reloading: true });
+    expect(reloadWorkspace).toHaveBeenCalledExactlyOnceWith(expect.any(Function));
+    expect(api.request).not.toHaveBeenCalled();
+    expect(localStorage.length).toBe(0);
+  });
+
+  it('refuses reload when the host has no clean-workspace reload capability', async () => {
+    const api = client();
+    const bindings = createProjectVersionCommandBindings({ client: api, applicationId: 'B' });
+    await expect(bindings[IDS.reloadWorkspace]!()).rejects.toThrow('不支持重新加载工作区');
+    expect(api.request).not.toHaveBeenCalled();
+  });
+
+  it('keeps an unfinished version operation and refuses reload before asking the host', async () => {
+    const api = client();
+    const original = JSON.stringify({ kind: 'restore', command: { idempotencyKey: 'original' } });
+    localStorage.setItem('locode:project-version:B', original);
+    const reloadWorkspace = vi.fn(async () => undefined);
+    const bindings = createProjectVersionCommandBindings({
+      client: api,
+      applicationId: 'B',
+      reloadWorkspace,
+    });
+    await expect(bindings[IDS.reloadWorkspace]!()).rejects.toThrow('核对原操作');
+    expect(reloadWorkspace).not.toHaveBeenCalled();
+    expect(api.request).not.toHaveBeenCalled();
+    expect(localStorage.getItem('locode:project-version:B')).toBe(original);
+  });
+
+  it('rechecks the operation tracker immediately before reload and preserves a newly started request', async () => {
+    const api = client();
+    const original = JSON.stringify({
+      kind: 'snapshot',
+      command: { idempotencyKey: 'new-original' },
+    });
+    const reload = vi.fn();
+    const bindings = createProjectVersionCommandBindings({
+      client: api,
+      applicationId: 'B',
+      reloadWorkspace: async (beforeReload) => {
+        localStorage.setItem('locode:project-version:B', original);
+        beforeReload();
+        reload();
+      },
+    });
+    await expect(bindings[IDS.reloadWorkspace]!()).rejects.toThrow('核对原操作');
+    expect(reload).not.toHaveBeenCalled();
+    expect(api.request).not.toHaveBeenCalled();
+    expect(localStorage.getItem('locode:project-version:B')).toBe(original);
+  });
+
   it('persists the exact command before transport and recovers the original key after timeout', async () => {
     const api = client();
     vi.mocked(api.request).mockImplementation(async () => {

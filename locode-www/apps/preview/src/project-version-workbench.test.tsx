@@ -76,6 +76,7 @@ describe('project version workbench', () => {
       pending?: unknown;
       list?: (released: boolean) => Promise<unknown>;
       release?: () => Promise<unknown>;
+      reloadWorkspace?: () => Promise<unknown>;
     } = {},
     applicationId = 'independent-release-project',
   ) {
@@ -92,6 +93,7 @@ describe('project version workbench', () => {
         return command === IDS.release && options.release ? options.release() : releaseReceipt;
       }
       if (command === IDS.dismiss) return { dismissed: true };
+      if (command === IDS.reloadWorkspace) return options.reloadWorkspace?.();
       throw new Error(command);
     });
     return {
@@ -113,6 +115,78 @@ describe('project version workbench', () => {
       expect(execute.mock.calls.filter(([command]) => command === IDS.release)).toHaveLength(1),
     );
   }
+
+  it('delegates workspace recovery to the host without treating a list refresh as a workspace reload', async () => {
+    const { context, execute } = releaseHost();
+    render(<VersionWorkbenchView pluginContext={context} />);
+    const reload = screen.getByRole('button', { name: '重新加载工作区' });
+    await waitFor(() => expect(reload).toBeEnabled());
+    expect(screen.getByText(/打开工作区时自动读取当前项目版本上下文/)).toBeInTheDocument();
+    execute.mockClear();
+    fireEvent.click(reload);
+    await waitFor(() => expect(execute).toHaveBeenCalledWith(IDS.reloadWorkspace, undefined));
+    await waitFor(() => expect(reload).toBeEnabled());
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('工作区重新加载成功')).not.toBeInTheDocument();
+    execute.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: /^刷\s*新$/ }));
+    await waitFor(() => expect(execute).toHaveBeenCalledWith(IDS.history, undefined));
+    expect(execute.mock.calls.some(([command]) => command === IDS.reloadWorkspace)).toBe(false);
+  });
+
+  it('keeps the working form when the host rejects a workspace reload and shows the repair reason', async () => {
+    const { context, execute } = releaseHost({
+      reloadWorkspace: async () => {
+        throw new Error('工作区存在未保存内容，请先保存或导出备份');
+      },
+    });
+    render(<VersionWorkbenchView pluginContext={context} />);
+    const reload = screen.getByRole('button', { name: '重新加载工作区' });
+    await waitFor(() => expect(reload).toBeEnabled());
+    fireEvent.change(screen.getByPlaceholderText('本次保存说明'), {
+      target: { value: '仍需保留的编辑说明' },
+    });
+    fireEvent.click(reload);
+    await screen.findByText('重新加载工作区失败：工作区存在未保存内容，请先保存或导出备份');
+    expect(screen.getByPlaceholderText('本次保存说明')).toHaveValue('仍需保留的编辑说明');
+    expect(execute.mock.calls.filter(([command]) => command === IDS.reloadWorkspace)).toHaveLength(
+      1,
+    );
+    expect(execute.mock.calls.some(([command]) => command === IDS.dismiss)).toBe(false);
+    expect(reload).toBeEnabled();
+  });
+
+  it('blocks workspace reload until the original version operation is handled', async () => {
+    const { context, execute } = releaseHost({
+      pending: { ...releaseReceipt, state: 'UNKNOWN' },
+    });
+    render(<VersionWorkbenchView pluginContext={context} />);
+    await screen.findByText(releaseReceipt.operationId);
+    const reload = screen.getByRole('button', { name: '重新加载工作区' });
+    expect(reload).toBeDisabled();
+    fireEvent.click(reload);
+    expect(execute.mock.calls.some(([command]) => command === IDS.reloadWorkspace)).toBe(false);
+    expect(screen.getByRole('button', { name: '核对原操作' })).toBeEnabled();
+  });
+
+  it('disables workspace reload while its host guard is running', async () => {
+    let complete!: () => void;
+    const delayed = new Promise<void>((resolve) => {
+      complete = resolve;
+    });
+    const { context, execute } = releaseHost({ reloadWorkspace: () => delayed });
+    render(<VersionWorkbenchView pluginContext={context} />);
+    const reload = screen.getByRole('button', { name: '重新加载工作区' });
+    await waitFor(() => expect(reload).toBeEnabled());
+    fireEvent.click(reload);
+    await waitFor(() => expect(reload).toBeDisabled());
+    fireEvent.click(reload);
+    expect(execute.mock.calls.filter(([command]) => command === IDS.reloadWorkspace)).toHaveLength(
+      1,
+    );
+    await act(async () => complete());
+    await waitFor(() => expect(reload).toBeEnabled());
+  });
 
   it('refreshes release rows after one successful release and again after explicitly completing its receipt', async () => {
     const { context, execute } = releaseHost();

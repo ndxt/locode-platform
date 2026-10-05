@@ -16,6 +16,31 @@ import {
 } from './model-edit';
 
 type Json = Record<string, unknown>;
+type ProjectGenerationErrorCode =
+  | 'PROJECT_GENERATION_REQUIRED'
+  | 'PROJECT_GENERATION_NOT_READY'
+  | 'PROJECT_GENERATION_CHANGED';
+function projectGenerationErrorCode(cause: unknown): ProjectGenerationErrorCode | undefined {
+  if (!record(cause)) return undefined;
+  // Local capture errors carry code directly; backend business errors retain it
+  // inside payload.data.object. Recovery must follow the code, not translated text.
+  const payload = record(cause.payload) ? cause.payload : undefined;
+  const data = record(payload?.data) ? payload.data : payload;
+  const details = record(data?.object) ? data.object : data;
+  for (const code of [cause.code, details?.code])
+    if (
+      code === 'PROJECT_GENERATION_REQUIRED' ||
+      code === 'PROJECT_GENERATION_NOT_READY' ||
+      code === 'PROJECT_GENERATION_CHANGED'
+    )
+      return code;
+  return undefined;
+}
+const PROJECT_GENERATION_RECOVERY: Record<ProjectGenerationErrorCode, string> = {
+  PROJECT_GENERATION_REQUIRED: '当前工作区尚未建立项目版本上下文。',
+  PROJECT_GENERATION_NOT_READY: '当前工作区的项目版本上下文尚未完成初始化。',
+  PROJECT_GENERATION_CHANGED: '项目已导入或恢复，当前工作区的版本上下文和旧技术检查已失效。',
+};
 interface Diagnostic {
   severity: 'error' | 'warning' | 'info';
   code: string;
@@ -101,6 +126,7 @@ export function ModelReview({
   onBusy,
   onReveal,
   onRefresh,
+  onOpenVersionWorkbench,
   onRender,
   loadSources,
   onRevealExternal,
@@ -116,6 +142,7 @@ export function ModelReview({
   onBusy: (busy: boolean) => void;
   onReveal?: ((target: string) => void) | undefined;
   onRefresh?: (() => Promise<void>) | undefined;
+  onOpenVersionWorkbench?: (() => void | Promise<void>) | undefined;
   loadSources?: (() => Promise<ModelSource[]>) | undefined;
   onRevealExternal?: ((fileId: string, target?: string) => void) | undefined;
   onRender?: (view: React.ReactNode, count?: number, status?: string) => void;
@@ -127,6 +154,9 @@ export function ModelReview({
   const [pending, setPending] = useState(false);
   const [expanded, setExpanded] = useState(Boolean(onRender));
   const [error, setError] = useState('');
+  const [generationError, setGenerationError] = useState<ProjectGenerationErrorCode>();
+  const [versionOpening, setVersionOpening] = useState(false);
+  const [versionNavigationError, setVersionNavigationError] = useState('');
   const [receipt, setReceipt] = useState<Json>();
   const [acknowledged, setAcknowledged] = useState(false);
   const [message, setMessage] = useState('');
@@ -213,6 +243,9 @@ export function ModelReview({
     setCheckpoint(undefined);
     setReceipt(undefined);
     setError('');
+    setGenerationError(undefined);
+    setVersionOpening(false);
+    setVersionNavigationError('');
     setAcknowledged(false);
     setMessage('');
     setPublished(undefined);
@@ -237,6 +270,9 @@ export function ModelReview({
     setWarnConfirmed(false);
     setAcknowledged(false);
     setError('');
+    setGenerationError(undefined);
+    setVersionOpening(false);
+    setVersionNavigationError('');
     setMessage('');
     setPending(false);
     onBusy(false);
@@ -284,6 +320,9 @@ export function ModelReview({
     setPending(true);
     onBusy(true);
     setError('');
+    setGenerationError(undefined);
+    setVersionOpening(false);
+    setVersionNavigationError('');
     setMessage('');
     if (action === 'check') {
       setCheckpoint(undefined);
@@ -383,8 +422,10 @@ export function ModelReview({
       if (!active()) return;
       if (!record(workspace) || typeof workspace.revision !== 'string')
         throw new Error('workspace 修订信息不完整');
-      if (workspace.generation !== expectedGeneration)
-        throw new Error('项目版本已变化，请重新打开工作区后进行技术检查');
+      if (projectWriteHeaders(workspace.generation)['X-Project-Generation'] !== expectedGeneration)
+        throw Object.assign(new Error('项目版本已变化，请重新打开工作区后进行技术检查'), {
+          code: 'PROJECT_GENERATION_CHANGED',
+        });
       const nodes =
         record(workspace) && workspace.applicationId === applicationId && record(workspace.fileTree)
           ? workspace.fileTree.nodes
@@ -459,9 +500,16 @@ export function ModelReview({
       );
       if (!active()) return;
       if (
+        record(workspaceAfter) &&
+        projectWriteHeaders(workspaceAfter.generation)['X-Project-Generation'] !==
+          expectedGeneration
+      )
+        throw Object.assign(new Error('校验期间项目版本已变化，请重新打开工作区后进行技术检查'), {
+          code: 'PROJECT_GENERATION_CHANGED',
+        });
+      if (
         !record(workspaceAfter) ||
         workspaceAfter.applicationId !== applicationId ||
-        workspaceAfter.generation !== expectedGeneration ||
         workspaceAfter.revision !== workspace.revision
       )
         throw new Error('校验期间 workspace 已变化，请重新技术检查');
@@ -479,6 +527,14 @@ export function ModelReview({
     } catch (cause) {
       if (active()) {
         setCheckpoint(undefined);
+        const generationCode = projectGenerationErrorCode(cause);
+        setGenerationError(generationCode);
+        if (generationCode) {
+          setReceipt(undefined);
+          setPublished(undefined);
+          setAcknowledged(false);
+          setWarnConfirmed(false);
+        }
         setError(
           (action === 'submit'
             ? '评审提交未确认，请先刷新后台状态核实：'
@@ -493,6 +549,23 @@ export function ModelReview({
         setPending(false);
         onBusy(false);
       }
+    }
+  };
+
+  const openVersionWorkbench = async () => {
+    if (!onOpenVersionWorkbench || versionOpening) return;
+    const id = requestId.current;
+    setVersionOpening(true);
+    setVersionNavigationError('');
+    try {
+      await onOpenVersionWorkbench();
+    } catch (cause) {
+      if (id === requestId.current)
+        setVersionNavigationError(
+          `打开版本与发布失败：${cause instanceof Error ? cause.message : '请从项目入口重新进入工作区'}`,
+        );
+    } finally {
+      if (id === requestId.current) setVersionOpening(false);
     }
   };
 
@@ -667,6 +740,25 @@ export function ModelReview({
             提交设计评审时依次完成暂存与确认并自动同步远端。
           </p>
           {error && <p role="alert">{error}</p>}
+          {error && generationError && (
+            <div>
+              <p>
+                {PROJECT_GENERATION_RECOVERY[generationError]}
+                请先等待工作区同步完成；如有待同步文件或冲突，先处理并保留本地修改，再从项目列表重新进入此项目工作区。重新打开模型后，再执行技术检查。
+                {onOpenVersionWorkbench && '也可通过“版本与发布”中的“重新加载工作区”完成重新进入。'}
+              </p>
+              {onOpenVersionWorkbench && (
+                <Button
+                  size="small"
+                  loading={versionOpening}
+                  onClick={() => void openVersionWorkbench()}
+                >
+                  打开版本与发布
+                </Button>
+              )}
+              {versionNavigationError && <p role="status">{versionNavigationError}</p>}
+            </div>
+          )}
           {message && <p role="status">{message}</p>}
           {checkpoint && !receipt && !storedApproved && (
             <>

@@ -162,6 +162,7 @@ import {
 type LocodeAdminCommandHandler = (payload?: unknown) => unknown | Promise<unknown>;
 
 export interface LocodeAdminCommandBindingsInput {
+  reloadWorkspace?: ((beforeReload: () => void) => Promise<void>) | undefined;
   withProjectReplacement?:
     | ((generation: string, action: () => Promise<unknown>) => Promise<unknown>)
     | undefined;
@@ -642,6 +643,7 @@ export function createLocodeAdminCommandBindings({
   locodeDatabaseCommandContext,
   locodeFlowCommandContext,
   withProjectReplacement,
+  reloadWorkspace,
 }: LocodeAdminCommandBindingsInput): LocodeAdminCommandBindings {
   const databaseHostApplicationId = locodeDatabaseHost?.applicationId ?? '';
   const databaseHostTopUnit = locodeDatabaseHost?.topUnit ?? '';
@@ -654,6 +656,7 @@ export function createLocodeAdminCommandBindings({
           client: locodeDatabaseApiClient,
           applicationId: databaseHostApplicationId,
           withProjectReplacement,
+          reloadWorkspace,
         })
       : {}),
     [LOCODE_AGENT_RUNTIME_MODEL_OPTIONS_COMMAND_ID]: () => listLocodeAgentRuntimeModelOptions(),

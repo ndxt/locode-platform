@@ -111,19 +111,174 @@ describe('model review checkpoint', () => {
     });
   });
   it('rejects a newer workspace generation without replacing the original editor baseline', async () => {
+    const onRefresh = vi.fn(async () => {});
     const app = setup(
       backendWith({
         '/app/workspace/app/snapshot': { ...snapshot, generation: '9007199254740994' },
       }),
+      { onRefresh },
     );
     check();
     expect((await screen.findByRole('alert')).textContent).toContain('项目版本已变化');
+    expect(screen.getByText(/项目已导入或恢复/).textContent).toContain('先处理并保留本地修改');
     expect(app.backend.captureProjectGeneration()).toBe('9007199254740993');
+    expect(onRefresh).not.toHaveBeenCalled();
     expect(
-      app.backend.request.mock.calls.some(
-        ([path]) => path.includes('/stage/') || path.includes('/approve/'),
+      app.backend.request.mock.calls.some(([path]) =>
+        /\/(validate|stage|approve|publish)\//.test(path),
       ),
     ).toBe(false);
+  });
+  it.each([
+    ['PROJECT_GENERATION_REQUIRED', '尚未建立项目版本上下文'],
+    ['PROJECT_GENERATION_NOT_READY', '项目版本上下文尚未完成初始化'],
+  ])(
+    'explains %s before sending any technical check or review request',
+    async (code, explanation) => {
+      const originalError = Object.assign(new Error('宿主加载失败的原始说明'), { code });
+      const backend = backendWith();
+      backend.captureProjectGeneration = () => {
+        throw originalError;
+      };
+      const onRefresh = vi.fn(async () => {});
+      const app = setup(backend, { onRefresh });
+      check();
+      expect((await screen.findByRole('alert')).textContent).toContain(originalError.message);
+      expect(screen.getByText(new RegExp(explanation)).textContent).toContain('等待工作区同步完成');
+      expect(screen.getByText(new RegExp(explanation)).textContent).toContain(
+        '重新进入此项目工作区',
+      );
+      expect(app.backend.request).not.toHaveBeenCalled();
+      expect(onRefresh).not.toHaveBeenCalled();
+      expect(screen.queryByRole('button', { name: '提交设计评审' })).toBeNull();
+    },
+  );
+  it('explains an absent capture capability and resumes only after a new explicit check', async () => {
+    const backend = backendWith();
+    const app = setup(backend, {
+      backend: { ...backend, captureProjectGeneration: undefined } as PluginBackendService,
+    });
+    check();
+    expect((await screen.findByRole('alert')).textContent).toContain('项目版本上下文尚未加载');
+    expect(screen.getByText(/尚未建立项目版本上下文/)).toBeTruthy();
+    expect(backend.request).not.toHaveBeenCalled();
+    app.rerender(<ModelReview {...app.props} backend={backend as PluginBackendService} />);
+    expect(backend.request).not.toHaveBeenCalled();
+    check();
+    await screen.findByText(/此修订没有诊断/);
+    expect(screen.queryByText(/尚未建立项目版本上下文/)).toBeNull();
+  });
+  it('recognizes the backend generation code without matching its translated message', async () => {
+    const rejection = Object.assign(new Error('The captured generation is obsolete'), {
+      code: 700,
+      payload: { code: 700, data: { object: { code: 'PROJECT_GENERATION_CHANGED' } } },
+    });
+    const app = setup(backendWith({ '/app/ontology/draft/revisions/app/sales': rejection }));
+    check();
+    expect((await screen.findByRole('alert')).textContent).toContain(rejection.message);
+    expect(screen.getByText(/项目已导入或恢复/).textContent).toContain('旧技术检查已失效');
+    expect(app.backend.request.mock.calls.map(([path]) => path)).toEqual([
+      '/app/ontology/draft/revisions/app/sales',
+    ]);
+    expect(screen.queryByRole('button', { name: '提交设计评审' })).toBeNull();
+  });
+  it('stops before validation when the workspace snapshot has no project generation', async () => {
+    const app = setup(
+      backendWith({ '/app/workspace/app/snapshot': { ...snapshot, generation: undefined } }),
+    );
+    check();
+    await screen.findByRole('alert');
+    expect(screen.getByText(/尚未建立项目版本上下文/)).toBeTruthy();
+    expect(screen.queryByText(/项目已导入或恢复/)).toBeNull();
+    expect(
+      app.backend.request.mock.calls.some(([path]) =>
+        /\/(validate|stage|approve|publish)\//.test(path),
+      ),
+    ).toBe(false);
+  });
+  it('discards check results when the project generation changes during validation', async () => {
+    let snapshotReads = 0;
+    const app = setup(
+      backendWith({
+        '/app/workspace/app/snapshot': () => ({
+          ...snapshot,
+          generation: ++snapshotReads === 1 ? snapshot.generation : '9007199254740994',
+        }),
+      }),
+    );
+    check();
+    expect((await screen.findByRole('alert')).textContent).toContain('校验期间项目版本已变化');
+    expect(screen.getByText(/项目已导入或恢复/)).toBeTruthy();
+    expect(screen.queryByText(/此修订没有诊断/)).toBeNull();
+    expect(screen.queryByRole('button', { name: '提交设计评审' })).toBeNull();
+    expect(
+      app.backend.request.mock.calls.some(([path]) => /\/(stage|approve|publish)\//.test(path)),
+    ).toBe(false);
+  });
+  it('stops review approval after a backend generation rejection without retrying or refreshing', async () => {
+    const rejection = Object.assign(new Error('Old project generation rejected'), {
+      payload: { data: { object: { code: 'PROJECT_GENERATION_CHANGED' } } },
+    });
+    const onRefresh = vi.fn(async () => {});
+    const app = setup(backendWith({ '/app/ontology/draft/stage/app/sales': rejection }), {
+      onRefresh,
+    });
+    check();
+    await screen.findByText(/此修订没有诊断/);
+    await fillReview();
+    fireEvent.click(submitButton());
+    expect((await screen.findByRole('alert')).textContent).toContain(rejection.message);
+    expect(screen.getByText(/项目已导入或恢复/)).toBeTruthy();
+    expect(
+      app.backend.request.mock.calls.filter(([path]) => path.includes('/stage/')),
+    ).toHaveLength(1);
+    expect(app.backend.request.mock.calls.some(([path]) => path.includes('/approve/'))).toBe(false);
+    expect(onRefresh).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: '提交设计评审' })).toBeNull();
+  });
+  it('opens the version workbench without refreshing or retrying the failed check', async () => {
+    const onOpenVersionWorkbench = vi.fn(async () => {});
+    const onRefresh = vi.fn(async () => {});
+    const backend = backendWith();
+    backend.captureProjectGeneration = () => {
+      throw Object.assign(new Error('加载版本失败'), { code: 'PROJECT_GENERATION_NOT_READY' });
+    };
+    const app = setup(backend, { onOpenVersionWorkbench, onRefresh });
+    expect(screen.queryByRole('button', { name: '打开版本与发布' })).toBeNull();
+    check();
+    const button = await screen.findByRole('button', { name: '打开版本与发布' });
+    fireEvent.click(button);
+    await waitFor(() => expect(onOpenVersionWorkbench).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole('alert').textContent).toContain('加载版本失败');
+    expect(app.backend.request).not.toHaveBeenCalled();
+    expect(onRefresh).not.toHaveBeenCalled();
+  });
+  it('keeps the original context error visible when version navigation fails', async () => {
+    const onOpenVersionWorkbench = vi.fn(async () => {
+      throw new Error('当前宿主未打开版本页面');
+    });
+    const backend = backendWith();
+    backend.captureProjectGeneration = () => {
+      throw Object.assign(new Error('原始版本上下文错误'), { code: 'PROJECT_GENERATION_REQUIRED' });
+    };
+    setup(backend, { onOpenVersionWorkbench });
+    check();
+    fireEvent.click(await screen.findByRole('button', { name: '打开版本与发布' }));
+    await screen.findByText('打开版本与发布失败：当前宿主未打开版本页面');
+    expect(screen.getByRole('alert').textContent).toContain('原始版本上下文错误');
+    expect(screen.getByText(/尚未建立项目版本上下文/)).toBeTruthy();
+    expect(backend.request).not.toHaveBeenCalled();
+  });
+  it('does not offer version recovery for unrelated errors containing generation wording', async () => {
+    const onOpenVersionWorkbench = vi.fn(async () => {});
+    setup(backendWith({ '/app/ontology/draft/revisions/app/sales': new Error('项目版本已变化') }), {
+      onOpenVersionWorkbench,
+    });
+    check();
+    await screen.findByRole('alert');
+    expect(screen.queryByText(/项目已导入或恢复/)).toBeNull();
+    expect(screen.queryByRole('button', { name: '打开版本与发布' })).toBeNull();
+    expect(onOpenVersionWorkbench).not.toHaveBeenCalled();
   });
   it('checks nothing automatically after a save; the technical check is a click', async () => {
     const app = setup();
@@ -859,6 +1014,22 @@ describe('model publication', () => {
     });
     // Both the review submit and the publication sync the backend body.
     expect(onRefresh).toHaveBeenCalledTimes(2);
+  });
+
+  it('invalidates the approved receipt when publication rejects the old project generation', async () => {
+    const rejection = Object.assign(new Error('发布任务的项目版本已过期'), {
+      payload: { data: { object: { code: 'PROJECT_GENERATION_CHANGED' } } },
+    });
+    const app = approvedSetup({ '/app/ontology/publish/app/sales': rejection });
+    check();
+    await confirmReview();
+    fireEvent.click(publishButton());
+    expect((await screen.findByRole('alert')).textContent).toContain(rejection.message);
+    expect(screen.getByText(/项目已导入或恢复/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '发布新版本' })).toBeNull();
+    expect(
+      app.backend.request.mock.calls.filter(([path]) => path.includes('/publish/')),
+    ).toHaveLength(1);
   });
 
   it('requires warning acknowledgement from the checked list before publishing', async () => {

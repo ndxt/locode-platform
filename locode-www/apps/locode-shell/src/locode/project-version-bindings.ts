@@ -16,6 +16,8 @@ type Context = {
   withProjectReplacement?:
     | ((generation: string, action: () => Promise<unknown>) => Promise<unknown>)
     | undefined;
+  /** Reopen a clean editor after rechecking the original operation tracker. */
+  reloadWorkspace?: ((beforeReload: () => void) => Promise<void>) | undefined;
 };
 
 function record(value: unknown): RecordValue {
@@ -47,6 +49,7 @@ export function createProjectVersionCommandBindings({
   client,
   applicationId,
   withProjectReplacement,
+  reloadWorkspace,
 }: Context): Record<string, (payload?: unknown) => Promise<unknown>> {
   const encodedId = encodeURIComponent(applicationId);
   const git = `/app/git/${encodedId}`,
@@ -230,6 +233,15 @@ export function createProjectVersionCommandBindings({
     };
   };
   return {
+    [IDS.reloadWorkspace]: async () => {
+      if (!reloadWorkspace) throw new Error('当前宿主不支持重新加载工作区');
+      const assertNoPending = () => {
+        if (readPending()) throw new Error('版本操作尚未结束，请先核对原操作并完成处理后重新加载');
+      };
+      assertNoPending();
+      await reloadWorkspace(assertNoPending);
+      return { reloading: true };
+    },
     [IDS.status]: () => client.request(`${git}/status`),
     [IDS.history]: () => client.request(`${git}/commits`, { query: { limit: 30 } }),
     [IDS.commit]: (payload) =>

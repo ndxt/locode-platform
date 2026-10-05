@@ -5,6 +5,7 @@ import {
   exportPageApiProjectZip,
   TabManager,
   type EditorStateSnapshot,
+  type WorkspaceSyncDetails,
 } from '@shenbi/editor-core';
 import type { PageSchema } from '@shenbi/schema';
 import { useWorkspaceHost, WorkspaceHostImportValidationError } from './useWorkspaceHost';
@@ -95,9 +96,265 @@ function renderWorkspaceHost(options: Parameters<typeof useWorkspaceHost>[0]) {
   return renderHook(() => useWorkspaceHost(options));
 }
 
+function cleanSyncDetails(): WorkspaceSyncDetails {
+  return {
+    summary: {
+      mode: 'v2',
+      revision: '1',
+      pending: 0,
+      syncing: 0,
+      failed: 0,
+      conflicts: 0,
+      recoveryRequired: 0,
+      online: true,
+    },
+    operations: [],
+    conflicts: [],
+    fileIssues: [],
+  };
+}
+
+function renderWorkspaceReload(getSyncDetails = vi.fn(async () => cleanSyncDetails())) {
+  Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: {} });
+  const workspaceFiles = createWorkspaceFileState();
+  useFileWorkspaceMock.mockReturnValue(workspaceFiles);
+  const tabManager = new TabManager();
+  tabManager.openTab('page-1', {
+    fileName: 'Page 1',
+    filePath: '/page-1.page',
+    fileType: 'page',
+    isDirty: false,
+  });
+  const history = { current: 'saved body', undoStack: ['old body'], redoStack: [] };
+  tabManager.saveHistorySnapshot('page-1', history);
+  const sessions = new DocumentSessionManager();
+  sessions.ensureSession({
+    fileId: 'inactive',
+    fileType: 'md',
+    content: 'saved note',
+    dirty: false,
+  });
+  const execute = vi.fn();
+  const vfs = {
+    ...createVfs(),
+    getSyncDetails,
+    captureProjectGeneration: vi.fn(() => {
+      throw new Error('PROJECT_GENERATION_CHANGED');
+    }),
+    flushPendingChanges: vi.fn(),
+  };
+  const options: Parameters<typeof useWorkspaceHost>[0] = {
+    appMode: 'shell',
+    activeProjectId: 'project-1',
+    activeScenarioSnapshot: createSnapshot('scenario'),
+    consumePendingMigration: () => null,
+    fileEditor: { commands: { execute }, sessions },
+    shellSnapshot: { ...createSnapshot('shell'), currentFileId: 'page-1' },
+    tabManager,
+    vfs,
+    createEmptySchema: () => createSchema('empty'),
+    messages: createMessages(),
+    notifications: { warning: vi.fn(), error: vi.fn(), success: vi.fn() },
+  };
+  const view = renderHook(({ options }) => useWorkspaceHost(options), {
+    initialProps: { options },
+  });
+  return { ...view, options, vfs, tabManager, sessions, history, execute, workspaceFiles };
+}
+
 describe('useWorkspaceHost', () => {
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it('reloads a clean generation-blocked workspace after the version guard without mutating local content', async () => {
+    const details = cleanSyncDetails();
+    details.summary.blocked = { code: 'PROJECT_GENERATION_CHANGED', message: '项目版本变化' };
+    const view = renderWorkspaceReload(vi.fn(async () => details));
+    await waitFor(() => expect(view.result.current.vfsInitialized).toBe(true));
+    view.vfs.getSyncDetails.mockClear();
+    const calls: string[] = [];
+    const beforeReload = vi.fn(() => calls.push('version guard'));
+    const reload = vi.fn(() => calls.push('reload'));
+
+    await act(async () => {
+      await view.result.current.reloadWorkspace(reload, beforeReload);
+    });
+
+    expect(calls).toEqual(['version guard', 'reload']);
+    expect(view.vfs.getSyncDetails).toHaveBeenCalledExactlyOnceWith('project-1');
+    expect(view.vfs.captureProjectGeneration).not.toHaveBeenCalled();
+    expect(view.vfs.flushPendingChanges).not.toHaveBeenCalled();
+    expect(view.vfs.writeFile).not.toHaveBeenCalled();
+    expect(view.workspaceFiles.handleSave).not.toHaveBeenCalled();
+    expect(view.execute).not.toHaveBeenCalledWith('tab.close', expect.anything());
+    expect(view.tabManager.getHistorySnapshot('page-1')).toBe(view.history);
+    expect(view.sessions.getSession('inactive')?.workingContent).toBe('saved note');
+  });
+
+  it('keeps an inactive unsaved session intact and refuses reload before checking the remote state', async () => {
+    const view = renderWorkspaceReload();
+    await waitFor(() => expect(view.result.current.vfsInitialized).toBe(true));
+    view.vfs.getSyncDetails.mockClear();
+    view.sessions.updateWorkingContent('inactive', 'unsaved note', true);
+    const reload = vi.fn();
+
+    await expect(view.result.current.reloadWorkspace(reload)).rejects.toThrow('未保存');
+
+    expect(view.vfs.getSyncDetails).not.toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
+    expect(view.sessions.getSession('inactive')).toMatchObject({
+      dirty: true,
+      persistedContent: 'saved note',
+      workingContent: 'unsaved note',
+    });
+    expect(view.tabManager.getHistorySnapshot('page-1')).toBe(view.history);
+  });
+
+  it.each(['pending', 'syncing', 'failed', 'conflicts', 'recoveryRequired'] as const)(
+    'refuses reload when the saved workspace still has %s content',
+    async (status) => {
+      const details = cleanSyncDetails();
+      details.summary[status] = 1;
+      const view = renderWorkspaceReload(vi.fn(async () => details));
+      await waitFor(() => expect(view.result.current.vfsInitialized).toBe(true));
+      const reload = vi.fn();
+      const beforeReload = vi.fn();
+
+      await act(async () => {
+        await expect(view.result.current.reloadWorkspace(reload, beforeReload)).rejects.toThrow(
+          '待同步、冲突或待恢复',
+        );
+      });
+
+      expect(reload).not.toHaveBeenCalled();
+      expect(beforeReload).not.toHaveBeenCalled();
+      expect(view.vfs.flushPendingChanges).not.toHaveBeenCalled();
+      expect(view.tabManager.getHistorySnapshot('page-1')).toBe(view.history);
+    },
+  );
+
+  it.each(['operation', 'conflict', 'recovery issue'])(
+    'refuses reload for an uncategorized %s even when summary counters are zero',
+    async (kind) => {
+      const details = cleanSyncDetails();
+      if (kind === 'operation') {
+        details.operations.push({
+          id: 'unknown-result',
+          aggregateIds: ['page-1'],
+          state: 'sending',
+          attempts: 1,
+          nextAttemptAt: 0,
+          createdAt: 1,
+          updatedAt: 1,
+        });
+      } else if (kind === 'conflict') {
+        details.conflicts.push({
+          id: 'conflict-1',
+          projectId: 'project-1',
+          fileId: 'page-1',
+          operationId: '',
+          reason: '内容冲突',
+          createdAt: 1,
+        });
+      } else {
+        details.fileIssues!.push({
+          fileId: 'page-1',
+          code: 'LOCAL_CONTENT_RECOVERY',
+          message: '需要保留本地内容',
+          localContentAvailable: true,
+          remoteIdentityKnown: true,
+        });
+      }
+      const view = renderWorkspaceReload(vi.fn(async () => details));
+      await waitFor(() => expect(view.result.current.vfsInitialized).toBe(true));
+      const reload = vi.fn();
+
+      await act(async () => {
+        await expect(view.result.current.reloadWorkspace(reload)).rejects.toThrow('待恢复');
+      });
+
+      expect(reload).not.toHaveBeenCalled();
+      expect(view.vfs.flushPendingChanges).not.toHaveBeenCalled();
+      expect(view.sessions.getSession('inactive')?.workingContent).toBe('saved note');
+    },
+  );
+
+  it.each(['project switched', 'new unsaved edit'])(
+    'rejects a late clean synchronization result after %s',
+    async (change) => {
+      let resolveDetails!: (details: WorkspaceSyncDetails) => void;
+      const response = new Promise<WorkspaceSyncDetails>((resolve) => {
+        resolveDetails = resolve;
+      });
+      const view = renderWorkspaceReload();
+      await waitFor(() => expect(view.result.current.vfsInitialized).toBe(true));
+      view.vfs.getSyncDetails.mockImplementationOnce(() => response);
+      const reload = vi.fn();
+      const beforeReload = vi.fn();
+      let task!: Promise<void>;
+      act(() => {
+        task = view.result.current.reloadWorkspace(reload, beforeReload);
+      });
+      await waitFor(() => expect(view.vfs.getSyncDetails).toHaveBeenCalled());
+      if (change === 'project switched') {
+        view.rerender({ options: { ...view.options, activeProjectId: 'project-2' } });
+      } else {
+        view.sessions.updateWorkingContent('inactive', 'late local edit', true);
+      }
+
+      await act(async () => {
+        resolveDetails(cleanSyncDetails());
+        await expect(task).rejects.toThrow(change === 'project switched' ? '已切换' : '未保存');
+      });
+
+      expect(reload).not.toHaveBeenCalled();
+      expect(beforeReload).not.toHaveBeenCalled();
+      if (change === 'new unsaved edit') {
+        expect(view.sessions.getSession('inactive')?.workingContent).toBe('late local edit');
+      }
+    },
+  );
+
+  it('keeps the workspace usable after synchronization inspection fails without attempting reload', async () => {
+    const error = new Error('同步状态读取失败');
+    const getSyncDetails = vi.fn(async () => cleanSyncDetails());
+    const view = renderWorkspaceReload(getSyncDetails);
+    await waitFor(() => expect(view.result.current.vfsInitialized).toBe(true));
+    getSyncDetails.mockRejectedValueOnce(error);
+    const reload = vi.fn();
+    const beforeReload = vi.fn();
+
+    await act(async () => {
+      await expect(view.result.current.reloadWorkspace(reload, beforeReload)).rejects.toBe(error);
+    });
+
+    expect(reload).not.toHaveBeenCalled();
+    expect(beforeReload).not.toHaveBeenCalled();
+    expect(view.tabManager.getHistorySnapshot('page-1')).toBe(view.history);
+    await act(async () => {
+      await view.result.current.reloadWorkspace(reload, beforeReload);
+    });
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it('lets a version operation with an unverified result prevent reload and preserves its guard error', async () => {
+    const view = renderWorkspaceReload();
+    await waitFor(() => expect(view.result.current.vfsInitialized).toBe(true));
+    const error = new Error('版本操作结果尚未核对');
+    const beforeReload = vi.fn(() => {
+      throw error;
+    });
+    const reload = vi.fn();
+
+    await act(async () => {
+      await expect(view.result.current.reloadWorkspace(reload, beforeReload)).rejects.toBe(error);
+    });
+
+    expect(beforeReload).toHaveBeenCalledOnce();
+    expect(reload).not.toHaveBeenCalled();
+    expect(view.sessions.getSession('inactive')?.workingContent).toBe('saved note');
+    expect(view.tabManager.getHistorySnapshot('page-1')).toBe(view.history);
   });
 
   it('refuses inactive dirty sessions before the replacement action and closes clean file tabs after adoption', async () => {

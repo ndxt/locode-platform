@@ -2230,6 +2230,9 @@ function PreviewShellAppContent({
         locodeDatabaseHost: stableLocodeDatabaseHost,
         locodeDatabaseCommandContext,
         locodeFlowCommandContext,
+        reloadWorkspace: async (beforeReload) => {
+          await workspaceState.reloadWorkspace(() => window.location.reload(), beforeReload);
+        },
         withProjectReplacement: async (generation, action) => {
           const receipt = await workspaceState.withProjectReplacement(generation, action);
           if (
@@ -2254,6 +2257,7 @@ function PreviewShellAppContent({
       locodeDatabaseCommandContext,
       locodeFlowCommandContext,
       workspaceState.withProjectReplacement,
+      workspaceState.reloadWorkspace,
     ],
   );
 

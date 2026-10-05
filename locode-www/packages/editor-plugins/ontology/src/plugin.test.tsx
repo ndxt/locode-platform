@@ -68,6 +68,47 @@ describe('ontology studio plugin', () => {
       expect(execute).toHaveBeenCalledWith('workspace.refreshRemote');
     },
   );
+  it('routes version-context recovery through the existing workbench command', async () => {
+    const execute = vi.fn(async () => {});
+    const request = vi.fn(async () => {});
+    const plugin = createOntologyStudioPlugin();
+    render(
+      <>
+        {plugin.contributes!.bottomPanelTabs![1]!.render({
+          file: { id: 'model', type: 'ontology' },
+        })}
+        {plugin.contributes!.canvasRenderers![0]!.render({
+          file: { id: 'model', isDirty: false },
+          content: {
+            $schema: 'locode.business-ontology/v1',
+            objects: [],
+            scope: { applicationId: 'app', moduleId: 'module', topUnit: 'unit' },
+          },
+          surface: {},
+          environment: {
+            pluginContext: {
+              commands: { execute },
+              backend: {
+                applicationId: 'app',
+                topUnit: 'unit',
+                request,
+                captureProjectGeneration: () => {
+                  throw Object.assign(new Error('项目版本上下文尚未加载'), {
+                    code: 'PROJECT_GENERATION_REQUIRED',
+                  });
+                },
+              },
+            },
+          },
+        } as unknown as CanvasRendererRenderContext)}
+      </>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '技术检查' }));
+    fireEvent.click(await screen.findByRole('button', { name: '打开版本与发布' }));
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(execute).toHaveBeenCalledWith('workbench.openView', { viewId: 'project-version' });
+    expect(request).not.toHaveBeenCalled();
+  });
   it('edits model files without a separate navigation entry', () => {
     const plugin = createOntologyStudioPlugin();
     expect(plugin.contributes?.activityBarItems ?? []).toEqual([]);

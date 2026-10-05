@@ -360,6 +360,10 @@ export function ModelEditor({
     )
       throw new Error('当前宿主未完成远端同步，请通过文件同步入口刷新后再校验');
   }, [commands, doc.commitEdit]);
+  const openVersionWorkbench = useCallback(async () => {
+    doc.commitEdit();
+    await commands?.execute?.('workbench.openView', { viewId: 'project-version' });
+  }, [commands, doc.commitEdit]);
   return (
     <div className="ontology-editor ontology-ui">
       {creationError && (
@@ -435,6 +439,7 @@ export function ModelEditor({
         onBusy={setBusy}
         onReveal={onReveal}
         onRefresh={commands?.execute ? refresh : undefined}
+        onOpenVersionWorkbench={commands?.execute ? openVersionWorkbench : undefined}
       />
       {dialog && model && (
         <ModelDialogs
