@@ -18,7 +18,9 @@
 
 原生对象转归档文本的统一出口使用 `JSON.toJSONString(obj, JSONWriter.Feature.WriteMapNullValue, JSONWriter.Feature.PrettyFormat)`，UTF-8 多行缩进；manifest 同样输出可逐行比较的 JSON。字段内已保存的 Markdown、源码或 JSON 字符串不被额外解析、排版或换行归一化。Git 与 ZIP 对形成的 BODY byte[] 原样传递，不反复序列化。portableKey、contentDigest 和计划 fingerprint 继续使用紧凑 canonical JSON，不作为文件正文。
 
-在线编辑器“导出 JSON”及本地编辑文件 ZIP 使用当前编辑文档格式，对象使用 `JSON.stringify(value, null, 2)`；Markdown、React 源码按原文下载。它们不是数据库原生项目版本包，不能代替正式发布 ZIP；原生 Git 归档也不取消正常画布编辑与保存转换。表/元数据 HTTP JSON 响应、数据库内嵌正文与比较/摘要序列化，不属于文件导出排版范围。
+项目包导入、导出统一由“版本与发布”工作台处理，使用数据库原生项目包；IDE 工具栏不提供前端 VFS 编辑文件 ZIP 打包入口。CURRENT 开发包采集后端已保存内容，导出前须保存编辑内容并完成工作区同步；浏览器本地待同步或冲突内容不属于后端快照。
+
+在线编辑器的单文件“导出 JSON”使用当前编辑文档格式，对象使用 `JSON.stringify(value, null, 2)`；Markdown、React 源码继续按原文下载。单文件导出不替代数据库原生项目包；原生 Git 归档也不取消正常画布编辑与保存转换。表/元数据 HTTP JSON 响应、数据库内嵌正文与比较/摘要序列化，不属于文件导出排版范围。
 
 ## 读取、完整性与选择
 

@@ -20,8 +20,6 @@ import {
   Download,
   Monitor,
   Gitlab,
-  PackageCheck,
-  PackageOpen,
   PlugZap,
   Braces,
   Skull,
@@ -217,12 +215,6 @@ interface TitleBarProps {
   onOpenDocuments?: (() => void) | undefined;
   /** Called when user clicks the user/avatar area */
   onOpenUserSettings?: (() => void) | undefined;
-  /** Called when user imports a project package */
-  onImportProject?:
-    | ((event: React.ChangeEvent<HTMLInputElement>) => void | Promise<void>)
-    | undefined;
-  /** Called when user exports the current project package */
-  onExportProject?: (() => void | Promise<void>) | undefined;
   /** Called when user opens the current application's Swagger docs */
   onOpenSwaggerDocs?: (() => void) | undefined;
   /** Called when user clicks Codex MCP setup */
@@ -287,8 +279,6 @@ export function TitleBar({
   documentsUrl,
   onOpenDocuments,
   onOpenUserSettings,
-  onImportProject,
-  onExportProject,
   onOpenSwaggerDocs,
   onOpenCodexMcpSetup,
   codexMcpStatus,
@@ -306,7 +296,6 @@ export function TitleBar({
   const dropdownRef = useRef<HTMLDivElement>(null);
   const languageDropdownRef = useRef<HTMLDivElement>(null);
   const projectDropdownRef = useRef<HTMLDivElement>(null);
-  const projectZipInputRef = useRef<HTMLInputElement>(null);
   const isTenantSwitcher = switcherVariant === 'tenant';
   const activeProject = [...(projectList ?? []), ...(tenantApplications ?? [])].find(
     (project) => project.id === activeProjectId,
@@ -452,7 +441,10 @@ export function TitleBar({
         {showTenantChipLeading ? tenantChip : null}
 
         {/* Project Switcher Dropdown */}
-        <div className="flex min-w-0 shrink-[2] items-center h-full gap-2 pl-2" ref={projectDropdownRef}>
+        <div
+          className="flex min-w-0 shrink-[2] items-center h-full gap-2 pl-2"
+          ref={projectDropdownRef}
+        >
           <div className="relative z-10 flex min-w-0 items-center">
             <button
               className="flex min-w-0 items-center gap-2 px-2.5 py-1.5 rounded bg-transparent hover:bg-[rgba(255,255,255,0.08)] transition-colors cursor-pointer"
@@ -806,16 +798,6 @@ export function TitleBar({
       <div className="flex-1 text-center text-[11px] text-text-secondary font-medium"></div>
 
       <div className="flex shrink-0 items-center gap-2 relative">
-        {onImportProject ? (
-          <input
-            ref={projectZipInputRef}
-            type="file"
-            accept=".zip,application/zip"
-            className="hidden"
-            style={{ display: 'none' }}
-            onChange={onImportProject}
-          />
-        ) : null}
         {onOpenFileSearch ? (
           <TooltipButton
             label={t('titleBar.openFileSearch')}
@@ -823,26 +805,6 @@ export function TitleBar({
             className="p-1.5 rounded transition-colors text-text-secondary hover:text-text-primary hover:bg-bg-panel"
           >
             <Search size={16} />
-          </TooltipButton>
-        ) : null}
-        {onImportProject ? (
-          <TooltipButton
-            label={t('titleBar.importProjectPackage')}
-            onClick={() => projectZipInputRef.current?.click()}
-            className="p-1.5 rounded transition-colors text-text-secondary hover:text-text-primary hover:bg-bg-panel"
-          >
-            <PackageOpen size={16} />
-          </TooltipButton>
-        ) : null}
-        {onExportProject ? (
-          <TooltipButton
-            label={t('titleBar.exportProjectPackage')}
-            onClick={() => {
-              void onExportProject();
-            }}
-            className="p-1.5 rounded transition-colors text-text-secondary hover:text-text-primary hover:bg-bg-panel"
-          >
-            <PackageCheck size={16} />
           </TooltipButton>
         ) : null}
         {onOpenSwaggerDocs ? (

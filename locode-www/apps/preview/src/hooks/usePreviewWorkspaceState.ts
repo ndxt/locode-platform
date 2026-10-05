@@ -43,10 +43,6 @@ export function usePreviewWorkspaceState({
     return {
       confirmClose: (message: string) =>
         dialogsRef.current?.confirmClose?.(message) ?? Promise.resolve(true),
-      confirmProjectImportOverwrite: (message: string) =>
-        dialogsRef.current?.confirmProjectImportOverwrite?.(message) ??
-        dialogsRef.current?.confirmClose?.(message) ??
-        Promise.resolve(true),
       promptFileName: (defaultName: string) =>
         dialogsRef.current?.promptFileName?.(defaultName) ?? Promise.resolve(null),
     };
@@ -63,11 +59,6 @@ export function usePreviewWorkspaceState({
       importMissingBody: previewT('import.missingBody'),
       importSuccess: previewT('import.success'),
       importReadError: previewT('import.readError'),
-      projectExportSuccess: previewT('projectExport.success'),
-      projectExportFailed: previewT('projectExport.failed'),
-      projectImportOverwriteConfirm: previewT('projectImport.overwriteConfirm'),
-      projectImportSuccess: previewT('projectImport.success'),
-      projectImportFailed: previewT('projectImport.failed'),
       generationLockReasonFallback: 'AI 正在生成此页面，当前页为只读预览。',
       statusNoActiveFile: filesT('status.noActiveFile'),
       statusUnsavedShort: filesT('status.unsavedShort'),

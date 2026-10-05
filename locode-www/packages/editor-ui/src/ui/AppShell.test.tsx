@@ -3398,8 +3398,6 @@ describe('AppShell', () => {
         userName="杨准生"
         userTenantRoleName="租户管理员"
         onOpenDocuments={onOpenDocuments}
-        onImportProject={vi.fn()}
-        onExportProject={vi.fn()}
         onOpenSwaggerDocs={vi.fn()}
         onOpenCodexMcpSetup={vi.fn()}
       >

@@ -186,10 +186,6 @@ interface AppShellProps {
   toolbarExtra?: React.ReactNode;
   applicationActions?: React.ReactNode;
   showRuntimePageButton?: boolean | undefined;
-  onImportProject?:
-    | ((event: React.ChangeEvent<HTMLInputElement>) => void | Promise<void>)
-    | undefined;
-  onExportProject?: (() => void | Promise<void>) | undefined;
   onOpenSwaggerDocs?: (() => void) | undefined;
   onOpenCodexMcpSetup?: (() => void) | undefined;
   codexMcpStatus?: CodexMcpStatus | undefined;
@@ -935,8 +931,6 @@ export function AppShell({
   toolbarExtra,
   applicationActions,
   showRuntimePageButton = true,
-  onImportProject,
-  onExportProject,
   onOpenSwaggerDocs,
   onOpenCodexMcpSetup,
   codexMcpStatus,
@@ -4608,8 +4602,6 @@ export function AppShell({
         documentsUrl={resolvedDocumentsUrl}
         onOpenDocuments={handleOpenDocuments}
         onOpenUserSettings={isAdminWorkbenchMode ? handleOpenUserSettings : undefined}
-        onImportProject={isAdminWorkbenchMode ? undefined : onImportProject}
-        onExportProject={isAdminWorkbenchMode ? undefined : onExportProject}
         onOpenSwaggerDocs={isAdminWorkbenchMode ? undefined : onOpenSwaggerDocs}
         onOpenCodexMcpSetup={isAdminWorkbenchMode ? undefined : onOpenCodexMcpSetup}
         codexMcpStatus={isAdminWorkbenchMode ? undefined : codexMcpStatus}

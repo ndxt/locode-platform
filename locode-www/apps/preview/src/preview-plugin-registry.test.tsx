@@ -76,8 +76,6 @@ function createContext(appMode: 'shell' | 'scenarios'): PreviewPluginFactoryCont
     handleRenameNode: vi.fn(),
     handleMoveNode: vi.fn(),
     handleImportJSONFile: vi.fn(async () => undefined),
-    handleExportProjectZip: vi.fn(async () => undefined),
-    handleImportProjectZip: vi.fn(async () => undefined),
   } as unknown as PreviewWorkspaceState;
 
   const project = {

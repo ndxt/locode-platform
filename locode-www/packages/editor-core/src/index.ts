@@ -9,7 +9,6 @@ export * from './adapters/file-storage';
 export * from './adapters/virtual-fs';
 export * from './adapters/indexeddb-fs';
 export * from './adapters/fs-tree-utils';
-export * from './project-zip';
 export * from './tab-manager';
 export * from './document-session';
 export * from './document-provider';

@@ -3767,7 +3767,6 @@ function PreviewShellAppContent({
           },
           [fileEditor.sessions],
         )}
-        onImportProject={workspaceState.handleImportProjectZip}
         applicationActions={
           <>
             {previewApplicationId ? (
@@ -3792,7 +3791,6 @@ function PreviewShellAppContent({
           </>
         }
         showRuntimePageButton={!publicationEnabled}
-        onExportProject={workspaceState.handleExportProjectZip}
         onOpenCodexMcpSetup={
           canShowCodexMcpSetup ? () => setShowCodexMcpSetupDialog(true) : undefined
         }

@@ -354,8 +354,6 @@
     "restoreAuxiliaryPanel": "Dock {{label}}",
     "openCommandPalette": "Open Command Palette",
     "openFileSearch": "Search Files (Ctrl+Shift+F)",
-    "importProjectPackage": "Import Project Package",
-    "exportProjectPackage": "Export Project Package",
     "codexMcpSetup": "Locode MCP Setup",
     "codexMcpConnected": "Locode MCP Connected",
     "codexMcpActive": "Locode MCP calling: {{toolName}}",
