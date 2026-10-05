@@ -1,3 +1,17 @@
+# 当前交接 2026-10-05（I152）
+
+公司UserD原两MCP single200/code403与有效58排除两ID、Rpw57xz326+public对各Rt1nu6k7tu A交集0独审通过，仅负向权限层，不推正向同源/普通businessdeny/所有用户失败。新8890验证tab产品getter/setter/bootstrap复用原受保护正常免登token，UserDUux不变/无新授权/密码/CAPTCHA，秘密不输出/落文件，原开发tab未reload/goto。正式Swagger只原详情/本人列表两目标展开呈现已观察，65目录/7VE组非全验证，媒体未声明/文件树fallback警告保留。
+
+后台37676/JDK17/source323316/JAR994b未重启。4请求线程卡主MySQLvalidation/query/autocommit定向诊断保留，TCP非协议；GoHEAD失败0SQL、TCPtimeout0SQL、cachedVPN重连后新物理JDBC3SELECT成功/globalRUNNING0/原TestOntscope/rollback，非并发保证/VPN唯一根因/老Hikari全恢复。后续多个GET成功而publication-status20s仍timeout，不写全readiness通过。Go观察HEAD922f567...非runtime加载版本。
+
+四原正式pageDefinition均HTTP200/code604尚未发布，module草稿query0/appdoc13无mapping候选只目录范围，不能推删除/整应用不存在。下一段P22定向原4pageId草稿/归属/发布门及权威mapping内容/采纳回执，不手补业务JSON/SQL。原companyterminal-update缺真实7API update/reopen入口、stageunknown/已决两实例不重放/第三实例。P20原两row/11metadataCols/UserB-node-ES/targetscope2只读层为历史已封，不重验冒本轮执行。
+
+I152=152/131Codex21human、Trace64，无新模型/成本/业务/流程/授权/验收通过。最后local8/41/legal1/20/全部parent0/11字段仅存储层，原15/12/41/20/7/4/11/18/预期2实例保持，公司19/20历史不晋级。T11rawmoduleNULL/pub139、T14真实context/T08bind-agreeB-error/失败生成改善门、历史ledger/inspect/checkpoint/unknown/cost缺覆盖保留，无相关改善不重派。[P21当前完整未完成报告](p21-company-current-unfinished-report.md) / [机器报告](p21-company-current-unfinished-report.json)引用I145/P18/P20冻结矩阵；原SID/旧tab未保存字节不伪fresh保全，原计划仍未完成。
+
+---
+
+下文I151及以前为冻结历史，最新以本I152段/P21报告为准。
+
 # 当前交接 2026-10-05（I151）
 
 公司UserD正常验证码登录已真实完成，Uuxbgvbt六身份入口一致/8GET全200-code0；loginInfo.topUnit=system与TestOnt01/Toftxj8v模块开发权限分层保留。正常浏览器token免登获明确授权，秘密不落证据/不再输出或hash；首次debug输出事故保留。后台37676/JDK17/source323316/JAR994b实际运行，文档HEAD00393bf84另列，不冒充本地SC6运行验收。

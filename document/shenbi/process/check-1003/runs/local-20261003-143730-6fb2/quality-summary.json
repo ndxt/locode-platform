@@ -7697,23 +7697,23 @@
       "path": "acceptance-progress-checkpoint-20261004.json",
       "sha256": "fd10759f3f9b6aafa78a3d0dfff0f50cbc12e02f3b7b336b3f8f75cd90a09351"
     },
-    "nextIndependentBatch": "公司terminal-create-update缺原固定7API真实更新/重开业务入口；应由真正作者提供相关业务合同/入口后定向验证，不以管理PUT/SQL/create或终态submit替代。 当前UserD MCP目标描述不可见，保留权限合同下空可见集证据；需要同目标合法可见描述才能验证同源，不新增授权或推所有用户失败。 本地依赖失败生成须先有最窄可复现公共修复或相关合同改善，再在原SID/原模型有界抽验；当前P18无改善，不续派失败批次/不重放unknown或原已决流程。",
+    "nextIndependentBatch": "P22仅定向读取原4个页面ID的真实草稿/归属及正式发布状态，先解释模块草稿0与四definition604；publication-status20s超时须保留，不能metadata恢复推全readiness。 P22定位原映射的真实权威文档/内容或既有采纳回执；13项应用目录无mapping候选不是整体不存在，不能手补业务JSON/SQL凑生成验收。 两个目标MCP正向描述需要原合法可见角色/既有目标合同证据，当前UserD A交集0已解释；不任意扩权或换actor冒充UserD结果。 原company terminal-create-update仍缺固定7API中的更新/重开业务入口，不用管理PUT/SQL/create/终态submit替代；unknown stage与已决agree/reject不重放，不第三实例。 本地失败生成无相关可复现公共修复/合同改善，不原样重派；原T11rawmoduleNULL/pub139、T14首次真实context、T08绑定/agree-B/error及历史inspect/ledger/checkpoint/成本缺口保持。",
     "latestProgressReport": {
-      "path": "p20-company-current-unfinished-report.md",
-      "sha256": "fdd6fc180fee65dbf5f7b0b1581706afa75d1198d197407a37a10489094051f3"
+      "path": "p21-company-current-unfinished-report.md",
+      "sha256": "5a32d0660830cb6faa2d7c269d008e296da26b0516944dc8013a7d46c42d02cc"
     },
     "latestNativePublicationEvidence": {
       "path": "bp-t05-t06-description-drift-native-correction-review.json",
       "sha256": "a17e8a4b0e13235ab0ca20a4aa89668fe23398009e9342f16bf694197804be96"
     },
-    "checkpointReason": "I151 genuinecompanyUserDnormalCAPTCHA/sixidentity+twoDocs8GET passed; originalfolder138nodes visible/currentSID318/18length&updatedmatches (historicalexactIDsseparate); exact originalagree/reject/UserB ESreceipts/targetflowScope2 plus currentUserDmanagementtwo11fieldrows/11metadataColumns independentlypassed. Twoactuallocalhost8890ESMApiDocpresentation/OpenAPIpureconsumer passed only2targets; warningsretained/noformalUI/all65/businesspermissions. MCPauthorized0 targetdescriptorsunverified; unknownstillunknown/terminalupdateentryabsent. Originallocalprecompany8/41/native1/20/0parents, Trace64/cost64only/noSQL/businessdecisions/thirdflow/newnative/fullacceptance.",
+    "checkpointReason": "I152 currentUserD2targetMCPnegative intersections0/HTTP200code403 and normal savedtoken/newportal formalSwagger2targetUI observed only; directory65/fallback/mediawarnings retained. Primary4threads MySQLprotocol socketwaits diagnosed, HEAD0SQL/TCP0SQL preserved; cachedVPN reconnect then newphysical3SELECT observed/globalRUNNING0, nobackend restart/fullHikari/uniquecause inference. Current4formalpages604unpublished/modulequery0/appdoc13nomappingcandidate only directory scope; publicationstatus20s timeout retained/P22exactdraft-mappingnext. Local8of41/nativelegal1of20/0parents/company19of20historical/Trace64/cost64/no newbusiness, decisions, models or wholeacceptance.",
     "priorityExecutionPlan": {
       "path": "../../acceptance-priority-plan-20261004.md",
       "sha256": "807a89532a9c94392e04495fc4db61367a2842caea18bbdc8a91945c38e52eb2"
     },
     "priorityCheckpoint": {
       "path": "priority-plan-checkpoint-20261004.json",
-      "sha256": "62b6a629971f84bcc3ee7a5281263f8c6863537edb42bce9b912e8e4026e7af2"
+      "sha256": "0668fd584db42d5301a14364f0ef15f1d7381d1071899e79590fcae80ac7cd62"
     },
     "originalAcceptanceComplete": false,
     "companyRecoveryEvidence": {
@@ -7755,14 +7755,19 @@
         "beforeIntervention": "I151",
         "recordedAt": "2026-10-05T04:24:10.714Z",
         "value": "I149 authorizedcompanysourceDBswitch actualdeployed37676/JDK17/source323/JAR994/H2poolstart; 3requiredcommands exit0, observerUTF8-onlycorrection/no repeat andv03hiddenstart true; dependencyv02/4moduleGET specificlayers. UserDnormalidentity/proxy8GET/business notpassed; userreportedfilevisibility/originalSIDpoststart readonlypending, originaltabs notclaimedpreserved. Localprior8/41/legal1/20/0parents/Trace64 retained aspre-companyscope; no newcost/native/wholeacceptance."
+      },
+      {
+        "beforeIntervention": "I152",
+        "recordedAt": "2026-10-05T05:23:38.427Z",
+        "value": "I151 genuinecompanyUserDnormalCAPTCHA/sixidentity+twoDocs8GET passed; originalfolder138nodes visible/currentSID318/18length&updatedmatches (historicalexactIDsseparate); exact originalagree/reject/UserB ESreceipts/targetflowScope2 plus currentUserDmanagementtwo11fieldrows/11metadataColumns independentlypassed. Twoactuallocalhost8890ESMApiDocpresentation/OpenAPIpureconsumer passed only2targets; warningsretained/noformalUI/all65/businesspermissions. MCPauthorized0 targetdescriptorsunverified; unknownstillunknown/terminalupdateentryabsent. Originallocalprecompany8/41/native1/20/0parents, Trace64/cost64only/noSQL/businessdecisions/thirdflow/newnative/fullacceptance."
       }
     ],
     "latestCurrentContinuationReport": {
-      "path": "p20-company-current-unfinished-report.json",
-      "sha256": "30e3c127b4c97d71a721e9f36ad8161d989f588d216e0e3ed1e9dac56fcbe8ae",
+      "path": "p21-company-current-unfinished-report.json",
+      "sha256": "daea1e7515ef7342300f43d0e711eea3f57fd2414fa001db36280f9ae8b53af9",
       "markdown": {
-        "path": "p20-company-current-unfinished-report.md",
-        "sha256": "fdd6fc180fee65dbf5f7b0b1581706afa75d1198d197407a37a10489094051f3"
+        "path": "p21-company-current-unfinished-report.md",
+        "sha256": "5a32d0660830cb6faa2d7c269d008e296da26b0516944dc8013a7d46c42d02cc"
       }
     },
     "latestProgressReportHistoricalBeforeI141": {
@@ -7795,7 +7800,7 @@
     "T02 same-ID native publication recovered via exact published receipt with zero new DDL; detailed comments/labels/logical enum restored. Original failed receipt, original metadata-loss review and physical probe/counter effects are retained. Full target/R03 remains unverified pending real API/server and downstream adoption evidence.",
     "Source publication is now passed/current for b96a8abc after root third push exited0; the earlier timeout observations remain historical, and this does not promote business or build results."
   ],
-  "updatedAt": "2026-10-05T04:24:10.714Z",
+  "updatedAt": "2026-10-05T05:23:38.427Z",
   "sourceIntegrityObservation": {
     "result": "passed",
     "freshness": "current",
@@ -14396,9 +14401,9 @@
     "sha256": "ef4b172fe2f7edc62c276f558d1a66a469b59396da6c71683d7566054826ae13"
   },
   "currentInterventionAggregate": {
-    "through": "I151",
-    "total": 151,
-    "codex": 130,
+    "through": "I152",
+    "total": 152,
+    "codex": 131,
     "human": 21
   },
   "currentTraceIdentityCount": 64,
@@ -15795,5 +15800,460 @@
     "originalPlanComplete": false,
     "finalSupplementsPending": false,
     "currentSpecificCompanyReadonlyClosureComplete": true
+  },
+  "p21CompanyCurrentMilestoneObservation": {
+    "kind": "p21-company-current-narrow-milestone-observation",
+    "recordedAt": "2026-10-05T05:23:38.427Z",
+    "currentCounts": {
+      "through": "I152",
+      "total": 152,
+      "codex": 131,
+      "human": 21
+    },
+    "currentTraceIdentities": 64,
+    "applicationId": "TestOnt01",
+    "topUnit": "Toftxj8v",
+    "moduleId": "9608a7606877b2452a1cdc",
+    "actor": {
+      "loginName": "UserD",
+      "userCode": "Uuxbgvbt"
+    },
+    "currentMCP": {
+      "negativePermissionPassed": true,
+      "singleTwoHTTP200Code403": true,
+      "effectiveApiAllowlistCount": 58,
+      "targetsBothExcluded": true,
+      "userTenantRoles": [
+        "Rpw57xz326"
+      ],
+      "automaticPublicRoleIncluded": true,
+      "bothTargetARoleCodes": [
+        "Rt1nu6k7tu"
+      ],
+      "bothCalculatedRoleIntersections": [
+        [],
+        []
+      ],
+      "positiveTargetDescriptorSameSource": null,
+      "ordinaryBusinessDenyNotInferred": true,
+      "noAllUserMCPFailureInferred": true,
+      "noPermissionsChanged": true,
+      "evidenceRefs": [
+        {
+          "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p21-company-UserD-target-MCP-permission-readback.actual-20261005-01.json",
+          "sha256": "5eda97b27e64f03233f59fb5cea2e35cfce4c97d548a6a9675f924b6e2d9879c"
+        },
+        {
+          "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p21-company-UserD-target-MCP-permission-independent-review.actual-20261005-01.json",
+          "sha256": "6f72a529c7bd0fee1f9b8497b65d05ceb74b2260656b10d72001c572d0d101a6"
+        }
+      ]
+    },
+    "portalNormalSavedToken": {
+      "productFunctions": [
+        "getLocodeAutoLoginCredential",
+        "setLocodeAutoLoginCredential",
+        "setLocodeBootstrapAuth"
+      ],
+      "existingCredentialReusedUnchanged": true,
+      "normalBackendRestoredIdentity": {
+        "loginName": "UserD",
+        "loginType": "P",
+        "normalProtectedCredentialPersisted": true,
+        "protectedUserCodeMatches": true,
+        "userCode": "Uuxbgvbt"
+      },
+      "sourceIdentity": {
+        "status": 200,
+        "code": 0,
+        "loginName": "UserD",
+        "userCode": "Uuxbgvbt"
+      },
+      "noTokenContentsOrFile": true,
+      "noNewPrivilege": true,
+      "noPasswordEnteredOrCaptchaSolved": true,
+      "onlyNewVerificationTabReloaded": true,
+      "noOriginalAuthorTabNavigation": true,
+      "incorrectRawStorageKeyProbePreservedNonAuthoritative": true,
+      "evidence": {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p21-company-portal-saved-UserD-token-restore.actual-20261005-01.json",
+        "sha256": "30a5f029c95b23beb1057fe6b4887823d4e7ac440ff359d00a17bc3d50a2441d"
+      }
+    },
+    "formalSwaggerUI": {
+      "observedAt": "2026-10-05T05:16:26.078Z",
+      "url": "http://localhost:8890/swagger/TestOnt01",
+      "scope": "exactly-two-original-targets-actual-formal-UI",
+      "targets": [
+        {
+          "id": "d6f05a9de92ef7e83de493",
+          "method": "GET",
+          "gateway": "/dde/gateway/TestOnt01/ve-req/detail",
+          "route": "/ve-req/detail",
+          "parameters": [
+            "id"
+          ],
+          "required": [
+            "id"
+          ],
+          "requestBody": "none",
+          "response200": "schema presentation observed",
+          "mediaWarning": "response200 media type undeclared"
+        },
+        {
+          "id": "6ee970ec815ef310114b71",
+          "method": "GET",
+          "gateway": "/dde/gateway/TestOnt01/ve-req/my-list",
+          "route": "/ve-req/my-list",
+          "parameters": [
+            "itemName",
+            "status",
+            "pageNo",
+            "pageSize",
+            "sort",
+            "order"
+          ],
+          "required": [],
+          "requestBody": "none",
+          "response200": "schema presentation observed",
+          "mediaWarning": "response200 media type undeclared"
+        }
+      ],
+      "displayedDirectoryCount": 65,
+      "VEGroupCount": 7,
+      "all65Validation": false,
+      "fileTreeFallbackWarning": "文件树读取失败，接口按正式元数据中的模块分组",
+      "undeclaredMediaWarningsRetained": true,
+      "actualESMConsumerAlreadyPassedInHistoricalP20": true,
+      "noBusinessGatewayRunFake": true,
+      "noNativeModel": true,
+      "evidenceRefs": [
+        {
+          "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p21-company-formal-Swagger-two-targets.actual-20261005-01.json",
+          "sha256": "21ce7d264c9e05216f5f7147698123dfff75609857efe8b18f3f816d709c16a7"
+        },
+        {
+          "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p21-company-formal-Swagger-two-targets.actual-20261005-01.png",
+          "sha256": "2df4e06704b1a980eb5807d9e4e78cb5d58a3aabf5c7743ecf7e506aeb48672b"
+        }
+      ]
+    },
+    "primaryMetadataRecovery": {
+      "diagnosisWindow": {
+        "startedAt": "2026-10-05T04:52:28.000Z",
+        "finishedAt": "2026-10-05T05:01:03Z",
+        "limitMinutes": 20
+      },
+      "backendPID": 37676,
+      "oldRequestThreadsWaitingInMySQLProtocol": [
+        {
+          "name": "http-nio-8080-exec-5",
+          "phase": "PoolBase.isConnectionDead -> Statement.execute validation; NativeProtocol.readMessage",
+          "socketRead": "timedRead"
+        },
+        {
+          "name": "http-nio-8080-exec-11",
+          "phase": "PoolBase.isConnectionDead -> Statement.execute validation; NativeProtocol.readMessage",
+          "socketRead": "timedRead"
+        },
+        {
+          "name": "http-nio-8080-exec-15",
+          "phase": "ApplicationResourcesDao.listResourceApps:31 -> ClientPreparedStatement.executeQuery",
+          "socketRead": "untimed NioSocketImpl.implRead"
+        },
+        {
+          "name": "http-nio-8080-exec-19",
+          "phase": "DataSourceTransactionManager.doBegin -> HikariProxyConnection.setAutoCommit -> ConnectionImpl.setAutoCommit",
+          "socketRead": "untimed NioSocketImpl.implRead"
+        }
+      ],
+      "JavaDeadlockOOMOrPoolExhaustionNotEstablished": true,
+      "VPNAsUniqueRootCauseNotEstablished": true,
+      "oldHikariAllThreadsRecoveredNotEstablished": true,
+      "actualProtocol": {
+        "startedAt": "2026-10-05T05:07:34.992689600Z",
+        "endedAt": "2026-10-05T05:07:44.339391500Z",
+        "SELECTAttempts": 3,
+        "allObserved": true,
+        "identity": {
+          "databaseName": "locodetest",
+          "hostname": "mysql8-7d7c77d5c-vkqlk",
+          "port": 3306,
+          "transactionReadOnly": 1,
+          "operationTableCount": 1,
+          "requiredColumnCount": 24,
+          "currentUserMatchesConfiguredUsername": true
+        },
+        "schemaAvailable": true,
+        "globalRUNNING": 0,
+        "TestOnt01Scope": [
+          {
+            "applicationId": "TestOnt01",
+            "topUnit": "Toftxj8v",
+            "projectIdentity": "1DBvOfOKQgy8pnMmUL93cg",
+            "projectRevision": 1,
+            "generation": 1
+          }
+        ],
+        "rollbackReadOnlyTransaction": true,
+        "noBackendStartedByProbe": true,
+        "newPhysicalMySQLConnectionOnly": true,
+        "noConcurrencyGuarantee": true,
+        "evidence": {
+          "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\company-original-jdbc-preparation-20261004-01\\company-startup-fixed-readonly-preflight.actual-20261005-05.json",
+          "sha256": "2dda3acf5052cc29134148c99d446faeb1a6f4b027464cbad25cc6c632dd3b7a"
+        }
+      },
+      "operationalHistory": {
+        "GoV01HeadMismatchBeforeJavaAndSQL": true,
+        "GoV01SELECTAttempts": 0,
+        "GoV02TCPTimeoutBeforeSQL": true,
+        "GoV02SELECTAttempts": 0,
+        "VPNDisconnectNoConnectionExit0": true,
+        "VPNReconnectExit0CachedCredentialsNoSecret": true,
+        "GoV03ExecutedFreshThreeSELECTOnly": true,
+        "evidenceRefs": [
+          {
+            "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p21-company-fresh-jdbc-three-select.root-go.actual-20261005-01.json",
+            "sha256": "c724a477dbc827e0d69b9d44b41b7531f8536f2802a639707f319421b1e4364e"
+          },
+          {
+            "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p21-company-fresh-jdbc-three-select.root-go.v02.actual-20261005-01.json",
+            "sha256": "205d0f995d388664a693ed900d5ae1fb6c09ce34da9770dd68240a9b0be5f852"
+          },
+          {
+            "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p21-company-fresh-jdbc-three-select.root-go.v03.actual-20261005-01.json",
+            "sha256": "448aa66f6f7b944afda4ed2d6e88abac1c4a658d3d55a3cb6ef8a0e242a5e1df"
+          },
+          {
+            "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\company-original-jdbc-preparation-20261004-01\\company-startup-fixed-readonly-preflight.tcp-failure.actual-20261005-04.json",
+            "sha256": "50a1d3077350a51354cb37d1835a944e27ff5c7c71a98c240803773c40f1753e"
+          }
+        ]
+      },
+      "multipleGETsAfterReconnectSucceeded": true,
+      "fullReadinessPassed": false,
+      "publicationStatusStillTimedOut": true,
+      "clientPublicationStatusDeadlineMsRelayedByROOT": 20000,
+      "backendRestart": false,
+      "evidence": {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p21-primary-metadata-pool-readonly-diagnosis.actual-20261005-01.json",
+        "sha256": "de77b80c23d8953c28c96e1efaecd55bb0bd3706633c375a3bb3f3bdb6e3862f"
+      }
+    },
+    "originalFourPages": {
+      "observedAt": "2026-10-05T05:18:25.766Z",
+      "formalDefinitions": [
+        {
+          "pageId": "6f947b7dd41af055cd4fd39061a87283",
+          "route": "/page/info/definition/6f947b7dd41af055cd4fd39061a87283",
+          "httpStatus": 200,
+          "code": 604,
+          "currentResult": "not-published-formal-definition-unavailable"
+        },
+        {
+          "pageId": "5cbf395fd649f6a735b064c721fda2ff",
+          "route": "/page/info/definition/5cbf395fd649f6a735b064c721fda2ff",
+          "httpStatus": 200,
+          "code": 604,
+          "currentResult": "not-published-formal-definition-unavailable"
+        },
+        {
+          "pageId": "89cf8e132eedeacdc8d7c5c6f178d33d",
+          "route": "/page/info/definition/89cf8e132eedeacdc8d7c5c6f178d33d",
+          "httpStatus": 200,
+          "code": 604,
+          "currentResult": "not-published-formal-definition-unavailable"
+        },
+        {
+          "pageId": "5cc6abd2fcd4cb53a98579457cfe3bae",
+          "route": "/page/info/definition/5cc6abd2fcd4cb53a98579457cfe3bae",
+          "httpStatus": 200,
+          "code": 604,
+          "currentResult": "not-published-formal-definition-unavailable"
+        }
+      ],
+      "allFourFormalDefinitionsUnpublished": true,
+      "pagesDeletedInference": false,
+      "moduleDraftGET": {
+        "route": "/page/info/draft/module/9608a7606877b2452a1cdc",
+        "httpStatus": 200,
+        "code": 0,
+        "returnedCount": 0,
+        "onlyExactModuleQueryScope": true
+      },
+      "applicationDocumentDirectory": {
+        "route": "/app/document/list/TestOnt01?moduleId=9608a7606877b2452a1cdc",
+        "httpStatus": 200,
+        "code": 0,
+        "returnedCount": 13,
+        "moduleQueryParameterNotTreatedAsActualFilter": true,
+        "mappingCandidateFoundInThisDirectory": false,
+        "wholeMappingAbsenceInferred": false,
+        "wholePageDraftAbsenceInferred": false
+      },
+      "publicationStatus": {
+        "route": "/page/info/publication-status?applicationId=TestOnt01",
+        "outcome": "client-timeout-no-complete-current-publication-status",
+        "earlierTimeouts": [
+          {
+            "route": "/page/info/draft/module/9608a7606877b2452a1cdc",
+            "outcome": "rejected",
+            "reason": "TimeoutError: The operation was aborted due to timeout"
+          },
+          {
+            "route": "/page/info/publication-status?applicationId=TestOnt01",
+            "outcome": "rejected",
+            "reason": "TimeoutError: The operation was aborted due to timeout"
+          },
+          {
+            "route": "/app/document/list/TestOnt01?moduleId=9608a7606877b2452a1cdc",
+            "outcome": "rejected",
+            "reason": "TimeoutError: The operation was aborted due to timeout"
+          }
+        ],
+        "publishedStatusNotGuessed": true
+      },
+      "runtimePageInteractionPassesAdded": 0,
+      "mappingOrAdoptionPassesAdded": 0,
+      "evidence": {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p21-company-page-metadata-current-readback.actual-20261005-01.json",
+        "sha256": "02272d33fb69710a9ddea6764fed97373847373446f01922e729e16a7e9f6ac6"
+      }
+    },
+    "runtimeBoundary": {
+      "loadedBackendSourceHead": "323316c3b3f8ba56da78de9f8cb2dd783f429b75",
+      "loadedJarSha256": "994b9442c8b559440347e6fe7be6659f66070a3387329c075d24a8835698b106",
+      "backendPID": 37676,
+      "JDK": 17,
+      "restarted": false,
+      "docsSourceHEADObservedAtGo": "922f567cca601cfcf1498ad52606a9990ecac870",
+      "observedGoAt": "2026-10-05T05:07:22.236Z",
+      "docsSourceHEADNotLoadedRuntimeEvidence": true,
+      "companyDatabaseH2NoRedisAuthorizationAndP19DeploymentPreserved": true,
+      "configurationOrCredentialsNotPrintedHashedSaved": true
+    },
+    "localAcceptanceBoundary": {
+      "lastAcceptedLocalPasses": {
+        "subchecksPassed": 8,
+        "totalSubchecks": 41,
+        "nativeCasesPassed": 1,
+        "totalNativeCases": 20,
+        "passedNativeCase": "legal-draft",
+        "parentTargetsPassed": 0,
+        "parentRequirementsPassed": 0,
+        "wholeAPIsPassed": 0,
+        "wholePagesPassed": 0,
+        "storageDimensionFieldsPassed": 11,
+        "observedBeforeCompanyDatabaseSwitch": true,
+        "companyResultsNotLocalPasses": true
+      },
+      "observedBeforeCompanySwitch": true,
+      "companyTwoFlowsNotLocalExpectedTwo": true,
+      "frozenDenominatorsUnchanged": true,
+      "noNewLocalOrParentPasses": true,
+      "originalSIDStoredProofFromP20NotFreshlyRecollected": true,
+      "oldSC6TabAbsenceCauseUnknown": true,
+      "unsavedContentExactnessUnverified": true
+    },
+    "newModels": 0,
+    "newTraceIds": [],
+    "newCostIncrement": false,
+    "oldCost57Through64Unchanged": true,
+    "totalTaskUsageSavingsNotRecomputed": true,
+    "newBusinessWrites": 0,
+    "newFlowInstances": 0,
+    "newDecisionActions": 0,
+    "noPermissionChanges": true,
+    "newAcceptancePasses": 0,
+    "originalLocalPlanComplete": false,
+    "wholeCompanyAcceptanceComplete": false,
+    "companyNative19Of20HistoricalNotPromoted": true,
+    "evidenceRefs": {
+      "MCPCurrent": {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p21-company-UserD-target-MCP-permission-readback.actual-20261005-01.json",
+        "sha256": "5eda97b27e64f03233f59fb5cea2e35cfce4c97d548a6a9675f924b6e2d9879c"
+      },
+      "MCPIndependent": {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p21-company-UserD-target-MCP-permission-independent-review.actual-20261005-01.json",
+        "sha256": "6f72a529c7bd0fee1f9b8497b65d05ceb74b2260656b10d72001c572d0d101a6"
+      },
+      "portalTokenRestore": {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p21-company-portal-saved-UserD-token-restore.actual-20261005-01.json",
+        "sha256": "30a5f029c95b23beb1057fe6b4887823d4e7ac440ff359d00a17bc3d50a2441d"
+      },
+      "formalSwaggerUI": {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p21-company-formal-Swagger-two-targets.actual-20261005-01.json",
+        "sha256": "21ce7d264c9e05216f5f7147698123dfff75609857efe8b18f3f816d709c16a7"
+      },
+      "formalSwaggerPNG": {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p21-company-formal-Swagger-two-targets.actual-20261005-01.png",
+        "sha256": "2df4e06704b1a980eb5807d9e4e78cb5d58a3aabf5c7743ecf7e506aeb48672b"
+      },
+      "freshProtocol05": {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\company-original-jdbc-preparation-20261004-01\\company-startup-fixed-readonly-preflight.actual-20261005-05.json",
+        "sha256": "2dda3acf5052cc29134148c99d446faeb1a6f4b027464cbad25cc6c632dd3b7a"
+      },
+      "tcpFailure04": {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\company-original-jdbc-preparation-20261004-01\\company-startup-fixed-readonly-preflight.tcp-failure.actual-20261005-04.json",
+        "sha256": "50a1d3077350a51354cb37d1835a944e27ff5c7c71a98c240803773c40f1753e"
+      },
+      "primaryPoolDiagnosis": {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p21-primary-metadata-pool-readonly-diagnosis.actual-20261005-01.json",
+        "sha256": "de77b80c23d8953c28c96e1efaecd55bb0bd3706633c375a3bb3f3bdb6e3862f"
+      },
+      "currentPageReadback": {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p21-company-page-metadata-current-readback.actual-20261005-01.json",
+        "sha256": "02272d33fb69710a9ddea6764fed97373847373446f01922e729e16a7e9f6ac6"
+      },
+      "protocolRootGoV01": {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p21-company-fresh-jdbc-three-select.root-go.actual-20261005-01.json",
+        "sha256": "c724a477dbc827e0d69b9d44b41b7531f8536f2802a639707f319421b1e4364e"
+      },
+      "protocolRootGoV02": {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p21-company-fresh-jdbc-three-select.root-go.v02.actual-20261005-01.json",
+        "sha256": "205d0f995d388664a693ed900d5ae1fb6c09ce34da9770dd68240a9b0be5f852"
+      },
+      "protocolRootGoV03": {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p21-company-fresh-jdbc-three-select.root-go.v03.actual-20261005-01.json",
+        "sha256": "448aa66f6f7b944afda4ed2d6e88abac1c4a658d3d55a3cb6ef8a0e242a5e1df"
+      }
+    },
+    "nextNecessaryActions": [
+      "P22仅定向读取原4个页面ID的真实草稿/归属及正式发布状态，先解释模块草稿0与四definition604；publication-status20s超时须保留，不能metadata恢复推全readiness。",
+      "P22定位原映射的真实权威文档/内容或既有采纳回执；13项应用目录无mapping候选不是整体不存在，不能手补业务JSON/SQL凑生成验收。",
+      "两个目标MCP正向描述需要原合法可见角色/既有目标合同证据，当前UserD A交集0已解释；不任意扩权或换actor冒充UserD结果。",
+      "原company terminal-create-update仍缺固定7API中的更新/重开业务入口，不用管理PUT/SQL/create/终态submit替代；unknown stage与已决agree/reject不重放，不第三实例。",
+      "本地失败生成无相关可复现公共修复/合同改善，不原样重派；原T11rawmoduleNULL/pub139、T14首次真实context、T08绑定/agree-B/error及历史inspect/ledger/checkpoint/成本缺口保持。"
+    ],
+    "evidence": {
+      "path": "p21-company-current-unfinished-report.json",
+      "sha256": "daea1e7515ef7342300f43d0e711eea3f57fd2414fa001db36280f9ae8b53af9",
+      "markdown": {
+        "path": "p21-company-current-unfinished-report.md",
+        "sha256": "5a32d0660830cb6faa2d7c269d008e296da26b0516944dc8013a7d46c42d02cc"
+      }
+    }
+  },
+  "p21CompanyCurrentUnfinishedReportObservation": {
+    "recordedAt": "2026-10-05T05:23:38.427Z",
+    "currentCounts": {
+      "through": "I152",
+      "total": 152,
+      "codex": 131,
+      "human": 21
+    },
+    "currentTraceIdentities": 64,
+    "evidence": {
+      "path": "p21-company-current-unfinished-report.json",
+      "sha256": "daea1e7515ef7342300f43d0e711eea3f57fd2414fa001db36280f9ae8b53af9",
+      "markdown": {
+        "path": "p21-company-current-unfinished-report.md",
+        "sha256": "5a32d0660830cb6faa2d7c269d008e296da26b0516944dc8013a7d46c42d02cc"
+      }
+    },
+    "localPassesUnchanged": true,
+    "originalPlanComplete": false,
+    "currentNarrowCompanyMilestoneOnly": true
   }
 }
