@@ -38,6 +38,7 @@ export interface CreateLocodeAgentPluginOptions {
     | undefined;
   enabledAgentEngines?: AgentEngineId[] | undefined;
   defaultAgentEngineId?: AgentEngineId | undefined;
+  headerTrailingActionSlot?: React.ReactNode | undefined;
 }
 
 export function createLocodeAgentPlugin(

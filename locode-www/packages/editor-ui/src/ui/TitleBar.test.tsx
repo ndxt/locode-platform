@@ -274,7 +274,6 @@ describe('TitleBar', () => {
       showContextInfo: false,
       showWorkbenchControls: false,
       onOpenDocuments: vi.fn(),
-      onClearLocalDatabases: vi.fn(),
     });
 
     expect(screen.getByText('南大先腾')).toBeInTheDocument();
@@ -317,102 +316,23 @@ describe('TitleBar', () => {
     expect(onOpenUserSettings).toHaveBeenCalledTimes(1);
   });
 
-  it('shows Locode MCP setup outside the workbench-only controls', () => {
-    const onOpenCodexMcpSetup = vi.fn();
-    renderTitleBar({
-      showWorkbenchControls: false,
-      onOpenCodexMcpSetup,
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Locode MCP 配置' }));
-
-    expect(onOpenCodexMcpSetup).toHaveBeenCalledTimes(1);
-  });
-
   it('keeps project package actions out of the title bar', () => {
-    const onOpenCodexMcpSetup = vi.fn();
     const { container } = renderTitleBar({
       showWorkbenchControls: false,
-      onOpenCodexMcpSetup,
     });
 
     expect(screen.queryByRole('button', { name: '导入项目包' })).toBeNull();
     expect(screen.queryByRole('button', { name: '导出项目包' })).toBeNull();
     expect(container.querySelector('input[type="file"]')).toBeNull();
-    const mcpButton = screen.getByRole('button', { name: 'Locode MCP 配置' });
-    expect(mcpButton.querySelector('.lucide-plug-zap')).not.toBeNull();
-
-    fireEvent.click(mcpButton);
-    expect(onOpenCodexMcpSetup).toHaveBeenCalledTimes(1);
   });
 
-  it('shows Locode MCP setup as connected when a recent heartbeat exists', () => {
-    const onOpenCodexMcpSetup = vi.fn();
-    renderTitleBar({
-      showWorkbenchControls: false,
-      onOpenCodexMcpSetup,
-      codexMcpConnected: true,
-    });
-
-    const button = screen.getByRole('button', { name: 'Locode MCP 已连接' });
-    expect(button).toHaveStyle({
-      color: '#15803d',
-      background: 'rgba(34, 197, 94, 0.12)',
-      outline: '1px solid rgba(34, 197, 94, 0.45)',
-    });
-    expect(button).not.toHaveClass('animate-pulse');
-    const led = button.querySelector('.locode-mcp-led');
-    expect(led).not.toBeNull();
-    expect(led).not.toHaveClass('locode-mcp-led--active');
-
-    fireEvent.click(button);
-
-    expect(onOpenCodexMcpSetup).toHaveBeenCalledTimes(1);
-  });
-
-  it('shows Locode MCP setup as active when a tool call was seen recently', () => {
-    const onOpenCodexMcpSetup = vi.fn();
-    renderTitleBar({
-      showWorkbenchControls: false,
-      onOpenCodexMcpSetup,
-      codexMcpStatus: {
-        connected: true,
-        active: true,
-        lastSeenAt: '2026-06-17T10:00:00.000Z',
-        lastToolName: 'mcp__locode_context__get',
-      },
-    });
-
-    const button = screen.getByRole('button', {
-      name: 'Locode MCP 正在调用：mcp__locode_context__get',
-    });
-    expect(button).not.toHaveClass('animate-pulse');
-    expect(button).toHaveStyle({
-      color: '#15803d',
-      background: 'rgba(34, 197, 94, 0.12)',
-      outline: '1px solid rgba(34, 197, 94, 0.45)',
-    });
-    expect(button.style.boxShadow).toBe('');
-    const led = button.querySelector('.locode-mcp-led');
-    expect(led).not.toBeNull();
-    expect(led).toHaveClass('locode-mcp-led--active');
-
-    fireEvent.click(button);
-
-    expect(onOpenCodexMcpSetup).toHaveBeenCalledTimes(1);
-  });
-
-  it('renders the global file search button before Locode MCP setup and opens on click', () => {
+  it('renders the global file search button and opens on click', () => {
     const onOpenFileSearch = vi.fn();
-    const { container } = renderTitleBar({
+    renderTitleBar({
       onOpenFileSearch,
-      onOpenCodexMcpSetup: vi.fn(),
     });
 
     const fileSearchButton = screen.getByRole('button', { name: '搜索文件（Ctrl+Shift+F）' });
-    const mcpButton = screen.getByRole('button', { name: 'Locode MCP 配置' });
-    const allButtons = Array.from(container.querySelectorAll('button'));
-    expect(allButtons.indexOf(fileSearchButton)).toBeLessThan(allButtons.indexOf(mcpButton));
     expect(fileSearchButton.querySelector('.lucide-search')).not.toBeNull();
 
     fireEvent.click(fileSearchButton);

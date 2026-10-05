@@ -3189,6 +3189,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
           sessions,
           canManageSessions: Boolean(host && !running && !hasActiveSubagentRuns(subagentRuns)),
         }}
+        headerTrailingActionSlot={options.headerTrailingActionSlot}
         headerActionSlot={
           host ? (
             <MobileAgentPairingControl

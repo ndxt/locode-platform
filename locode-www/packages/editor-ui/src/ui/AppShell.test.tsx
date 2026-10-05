@@ -3399,7 +3399,6 @@ describe('AppShell', () => {
         userTenantRoleName="租户管理员"
         onOpenDocuments={onOpenDocuments}
         onOpenSwaggerDocs={vi.fn()}
-        onOpenCodexMcpSetup={vi.fn()}
       >
         <div>Content</div>
       </AppShell>,

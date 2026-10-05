@@ -36,6 +36,7 @@ import {
   Pencil,
   RefreshCw,
   RotateCcw,
+  Skull,
   Trash2,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -152,6 +153,7 @@ export interface FileExplorerProps {
   sharedFileTreeInspectionError?: string | undefined;
   onInspectSharedFileTree?: (() => Promise<SharedFileTreeInspectionResult | undefined>) | undefined;
   onSyncSharedFileTree?: ((mode: SharedFileTreeSyncMode) => void | Promise<void>) | undefined;
+  onClearLocalDatabases?: (() => void | Promise<void>) | undefined;
   recoveryWorkspaceId?: string | undefined;
   recoveryApplicationName?: string | undefined;
   onInspectRemoteFiles?: WorkspaceReconciliationProps['onInspectRemoteFiles'];
@@ -213,6 +215,7 @@ type VisibleTreeRow =
 type SelectionKind = 'normal' | 'recycle';
 
 const RECYCLE_ROOT_ID = '__locode_recycle_bin__';
+const SHARED_FILE_TREE_SYNC_DROPDOWN_WIDTH = 453;
 const RECYCLE_STATUS_PREFIX = `${RECYCLE_ROOT_ID}:status:`;
 
 function getExplorerNodeKind(node: ExplorerTreeNode | null | undefined): ExplorerNodeKind {
@@ -734,6 +737,7 @@ function SharedFileTreeSyncDropdown({
   onSelect,
   onRecoverFiles,
   onViewLocalConflict,
+  onClearLocalDatabases,
   onClose,
   triggerRef,
   t,
@@ -754,9 +758,10 @@ function SharedFileTreeSyncDropdown({
   onOpenSyncRecovery?: ((fileId?: string) => void) | undefined;
   onResolveWorkspaceConflict?: ConflictResolver | undefined;
   confirmAction?: ((message: string) => boolean | Promise<boolean>) | undefined;
-  onSelect: (mode: SharedFileTreeSyncMode) => void;
+  onSelect?: ((mode: SharedFileTreeSyncMode) => void) | undefined;
   onRecoverFiles: () => void;
   onViewLocalConflict?: ((conflictId: string) => void) | undefined;
+  onClearLocalDatabases?: (() => void | Promise<void>) | undefined;
   onClose: () => void;
   triggerRef: React.RefObject<HTMLButtonElement | null>;
   t: (key: string, _def: string, values?: Record<string, string | number>) => string;
@@ -882,8 +887,8 @@ function SharedFileTreeSyncDropdown({
       ref={ref}
       style={{
         position: 'fixed',
-        zIndex: 50,
-        width: 680,
+        zIndex: 2000,
+        width: SHARED_FILE_TREE_SYNC_DROPDOWN_WIDTH,
         maxWidth: 'calc(100vw - 24px)',
         maxHeight: `calc(100dvh - ${top + 12}px)`,
         overflowY: 'auto',
@@ -893,7 +898,10 @@ function SharedFileTreeSyncDropdown({
         padding: '6px 0',
         boxShadow: '0 4px 16px rgba(0,0,0,0.4)',
         top,
-        left: Math.max(12, Math.min(left, window.innerWidth - 692)),
+        left: Math.max(
+          12,
+          Math.min(left, window.innerWidth - SHARED_FILE_TREE_SYNC_DROPDOWN_WIDTH - 12),
+        ),
       }}
     >
       {onRefreshWorkspaceSync ? (
@@ -1168,9 +1176,9 @@ function SharedFileTreeSyncDropdown({
       {items.map((item) => (
         <MenuItemBtn
           key={item.mode}
-          disabled={syncing || conflictsBusy}
+          disabled={!onSelect || syncing || conflictsBusy}
           onClick={() => {
-            onSelect(item.mode);
+            onSelect?.(item.mode);
             onClose();
           }}
         >
@@ -1184,7 +1192,7 @@ function SharedFileTreeSyncDropdown({
         </MenuItemBtn>
       ))}
       <MenuItemBtn
-        disabled={syncing || conflictsBusy}
+        disabled={!onSelect || syncing || conflictsBusy}
         onClick={() => {
           onRecoverFiles();
           onClose();
@@ -1193,6 +1201,25 @@ function SharedFileTreeSyncDropdown({
         <CloudDownload size={14} style={{ color: 'var(--color-text-secondary)' }} />
         <span>{t('reconciliation.title', '检查目录与后台一致性')}</span>
       </MenuItemBtn>
+      {onClearLocalDatabases ? (
+        <>
+          <div
+            role="separator"
+            style={{ height: 1, margin: '4px 0', background: 'var(--color-border-ide)' }}
+          />
+          <MenuItemBtn
+            danger
+            disabled={syncing || conflictsBusy || Boolean(syncActionId)}
+            onClick={() => {
+              onClose();
+              void onClearLocalDatabases();
+            }}
+          >
+            <Skull size={14} style={{ color: 'var(--color-danger)' }} />
+            <span>{t('sync.clearLocalDatabases', '清除本地数据库')}</span>
+          </MenuItemBtn>
+        </>
+      ) : null}
     </div>
   );
 }
@@ -2549,6 +2576,7 @@ export function FileExplorer({
   sharedFileTreeInspectionError,
   onInspectSharedFileTree,
   onSyncSharedFileTree,
+  onClearLocalDatabases,
   recoveryWorkspaceId,
   recoveryApplicationName,
   onInspectRemoteFiles,
@@ -4009,7 +4037,7 @@ export function FileExplorer({
                 title={t('toolbar.newFolder')}
                 onClick={() => startCreating(null, 'directory')}
               />
-              {onSyncSharedFileTree ? (
+              {onSyncSharedFileTree || onClearLocalDatabases ? (
                 <ToolbarBtn
                   icon={syncingSharedFileTree ? Loader2 : CloudCog}
                   title={t('toolbar.syncManifest')}
@@ -4266,7 +4294,7 @@ export function FileExplorer({
       )}
 
       {/* ── Shared file tree manifest sync dropdown ── */}
-      {!readOnly && onSyncSharedFileTree && syncDropdownOpen && (
+      {!readOnly && (onSyncSharedFileTree || onClearLocalDatabases) && syncDropdownOpen && (
         <SharedFileTreeSyncDropdown
           key={recoveryWorkspaceId}
           tree={tree}
@@ -4285,7 +4313,10 @@ export function FileExplorer({
           onOpenSyncRecovery={onOpenSyncRecovery}
           onResolveWorkspaceConflict={onResolveWorkspaceConflict}
           confirmAction={confirmDelete}
-          onSelect={(mode) => void handleSharedFileTreeSync(mode)}
+          onSelect={
+            onSyncSharedFileTree ? (mode) => void handleSharedFileTreeSync(mode) : undefined
+          }
+          onClearLocalDatabases={onClearLocalDatabases}
           onRecoverFiles={() => setRecoveryDialogWorkspace(recoveryWorkspaceId ?? '')}
           onViewLocalConflict={
             onReadLocalConflictFile

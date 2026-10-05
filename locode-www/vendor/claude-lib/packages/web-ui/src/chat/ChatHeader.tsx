@@ -53,6 +53,7 @@ export function ChatHeader({
   onDeleteSession,
   onShowDebug,
   headerActionSlot,
+  headerTrailingActionSlot,
 }: {
   engineId: AgentEngineId;
   engineOptions: import('./chatPanelTypes.js').ChatEngineOption[];
@@ -85,6 +86,7 @@ export function ChatHeader({
   onDeleteSession(sessionId: string): void;
   onShowDebug(): void;
   headerActionSlot?: ReactNode;
+  headerTrailingActionSlot?: ReactNode;
 }) {
   const { t } = useTranslation('agentChat');
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -146,6 +148,7 @@ export function ChatHeader({
           >
             <Eraser size={15} />
           </button>
+          {headerTrailingActionSlot}
           <button
             className="icon-button subtle-button"
             onClick={onShowDebug}

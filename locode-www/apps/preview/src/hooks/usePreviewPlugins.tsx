@@ -62,6 +62,8 @@ interface UsePreviewPluginsOptions {
   canvas: PreviewCanvasState;
   locode?: import('../preview-types').PreviewPluginFactoryContext['locode'];
   mcpActivityController?: import('@shenbi/editor-plugin-mcp-activity').McpActivityController;
+  agentHeaderTrailingActionSlot?: import('react').ReactNode | undefined;
+  onClearLocalDatabases?: import('@shenbi/editor-plugin-files').FileExplorerProps['onClearLocalDatabases'];
 }
 
 /**
@@ -101,6 +103,8 @@ export function usePreviewPlugins({
   canvas,
   locode,
   mcpActivityController,
+  agentHeaderTrailingActionSlot,
+  onClearLocalDatabases,
 }: UsePreviewPluginsOptions) {
   // Store rapidly-changing objects in refs so plugin manifests stay stable.
   // Plugin render / execute closures use proxies over these refs to always
@@ -238,11 +242,12 @@ export function usePreviewPlugins({
 
   // Stable ref for the files host adapter — updated each render.
   const filesHostAdapterRef = useRef<FilesHostAdapter>(
-    createWorkspaceFilesHostAdapter(workspace, { problemCountByFileId }),
+    createWorkspaceFilesHostAdapter(workspace, { problemCountByFileId, onClearLocalDatabases }),
   );
   filesHostAdapterRef.current = createWorkspaceFilesHostAdapter(workspace, {
     problemCountByFileId,
     extraFileNodeMeta,
+    onClearLocalDatabases,
   });
 
   // Only recreate plugins when truly structural properties change:
@@ -334,6 +339,7 @@ export function usePreviewPlugins({
       vfs,
       locode,
       mcpActivityController,
+      agentHeaderTrailingActionSlot,
       services,
       commands: {
         executeAppCommand,
@@ -373,6 +379,7 @@ export function usePreviewPlugins({
     locode?.topUnit,
     locode?.userCode,
     mcpActivityController,
+    agentHeaderTrailingActionSlot,
     vfs,
     gitlabSyncAdapter,
     adminHostAdapters,

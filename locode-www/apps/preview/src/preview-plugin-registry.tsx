@@ -540,6 +540,7 @@ function createLocodeAgentManifest(context: PreviewPluginFactoryContext) {
       context.workspace.vfsInitialized && !context.workspace.vfsInitializationFailed,
     refreshWorkspace: () => context.workspace.refreshFsTree(),
     subscribeWorkspaceChanges: context.workspaceEvents?.subscribeWorkspaceChanges,
+    headerTrailingActionSlot: context.agentHeaderTrailingActionSlot,
   });
 }
 

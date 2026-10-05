@@ -111,6 +111,7 @@ export function createWorkspaceFilesHostAdapter(
   options?: {
     problemCountByFileId?: Record<string, number> | undefined;
     extraFileNodeMeta?: FileExplorerProps['renderNodeMeta'];
+    onClearLocalDatabases?: FileExplorerProps['onClearLocalDatabases'];
   },
 ): FilesHostAdapter {
   const activeFileTab = workspace.tabSnapshot.tabs.find(
@@ -119,6 +120,7 @@ export function createWorkspaceFilesHostAdapter(
   const activeFileId = activeFileTab?.fileId;
   return {
     explorerProps: {
+      onClearLocalDatabases: options?.onClearLocalDatabases,
       tree: workspace.fsTree,
       treeLoadState: workspace.vfsInitializationFailed
         ? 'error'

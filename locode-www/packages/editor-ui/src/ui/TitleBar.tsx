@@ -20,9 +20,7 @@ import {
   Download,
   Monitor,
   Gitlab,
-  PlugZap,
   Braces,
-  Skull,
   CircleHelp,
   Building2,
   FolderOpen,
@@ -55,14 +53,6 @@ export interface TenantDropdownItem {
 }
 
 export type TitleBarSwitcherVariant = 'project' | 'tenant';
-
-export interface CodexMcpStatus {
-  connected: boolean;
-  active: boolean;
-  lastSeenAt?: string | undefined;
-  lastActivityAt?: string | undefined;
-  lastToolName?: string | undefined;
-}
 
 function getProjectStatusMeta(status?: ProjectSyncStatus): {
   label: string;
@@ -207,8 +197,6 @@ interface TitleBarProps {
   onNewProject?: (() => void) | undefined;
   /** Clone Repository action */
   onCloneRepository?: (() => void) | undefined;
-  /** Clear local IndexedDB data */
-  onClearLocalDatabases?: (() => void) | undefined;
   /** URL to open user-facing IDE documents */
   documentsUrl?: string | undefined;
   /** Called when user clicks the documents help button */
@@ -217,12 +205,6 @@ interface TitleBarProps {
   onOpenUserSettings?: (() => void) | undefined;
   /** Called when user opens the current application's Swagger docs */
   onOpenSwaggerDocs?: (() => void) | undefined;
-  /** Called when user clicks Codex MCP setup */
-  onOpenCodexMcpSetup?: (() => void) | undefined;
-  /** Detailed external Codex MCP connection/activity state */
-  codexMcpStatus?: CodexMcpStatus | undefined;
-  /** Whether an external Codex MCP client has a recent Locode heartbeat */
-  codexMcpConnected?: boolean | undefined;
 }
 
 export function TitleBar({
@@ -275,14 +257,10 @@ export function TitleBar({
   onSwitchProject,
   onNewProject,
   onCloneRepository,
-  onClearLocalDatabases,
   documentsUrl,
   onOpenDocuments,
   onOpenUserSettings,
   onOpenSwaggerDocs,
-  onOpenCodexMcpSetup,
-  codexMcpStatus,
-  codexMcpConnected = false,
 }: TitleBarProps) {
   const { t } = useTranslation('editorUi');
   const [failedAvatarUrl, setFailedAvatarUrl] = useState<string>();
@@ -309,29 +287,6 @@ export function TitleBar({
     ? { background: '#2b727b', color: 'rgba(255,255,255,0.85)' }
     : getProjectInitialStyle(activeProjectName);
   const visibleTenantApplications = tenantApplications?.slice(0, 5) ?? [];
-  const effectiveCodexMcpStatus: CodexMcpStatus = codexMcpStatus ?? {
-    connected: codexMcpConnected,
-    active: false,
-  };
-  const isCodexMcpConnected = effectiveCodexMcpStatus.connected || codexMcpConnected;
-  const codexMcpLastToolName = effectiveCodexMcpStatus.lastToolName?.trim();
-  const isCodexMcpActive =
-    isCodexMcpConnected && effectiveCodexMcpStatus.active && Boolean(codexMcpLastToolName);
-  const codexMcpLabel = isCodexMcpActive
-    ? t('titleBar.codexMcpActive', {
-        toolName: codexMcpLastToolName,
-      })
-    : isCodexMcpConnected
-      ? t('titleBar.codexMcpConnected')
-      : t('titleBar.codexMcpSetup');
-  const codexMcpButtonStyle: React.CSSProperties | undefined = isCodexMcpConnected
-    ? {
-        color: '#15803d',
-        background: 'rgba(34, 197, 94, 0.12)',
-        outline: '1px solid rgba(34, 197, 94, 0.45)',
-      }
-    : undefined;
-
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
@@ -816,23 +771,6 @@ export function TitleBar({
             <Braces size={16} />
           </TooltipButton>
         ) : null}
-        {onOpenCodexMcpSetup ? (
-          <TooltipButton
-            label={codexMcpLabel}
-            onClick={onOpenCodexMcpSetup}
-            className="relative p-1.5 rounded transition-colors text-text-secondary hover:text-text-primary hover:bg-bg-panel"
-            style={codexMcpButtonStyle}
-          >
-            <PlugZap size={16} />
-            {isCodexMcpConnected ? (
-              <span
-                aria-hidden="true"
-                className={`locode-mcp-led ${isCodexMcpActive ? 'locode-mcp-led--active' : ''}`}
-              />
-            ) : null}
-          </TooltipButton>
-        ) : null}
-
         {onOpenDocuments || documentsUrl ? (
           <TooltipButton
             label={t('titleBar.openDocuments')}
@@ -939,16 +877,6 @@ export function TitleBar({
             >
               {isMaximized ? <Minimize size={16} /> : <Maximize size={16} />}
             </TooltipButton>
-
-            {onClearLocalDatabases ? (
-              <TooltipButton
-                label={t('titleBar.clearLocalDatabases')}
-                onClick={onClearLocalDatabases}
-                className="p-1.5 rounded transition-colors text-red-400 hover:text-red-300 hover:bg-red-500/12"
-              >
-                <Skull size={16} />
-              </TooltipButton>
-            ) : null}
 
             <div className="relative" ref={languageDropdownRef}>
               <TooltipButton

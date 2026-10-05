@@ -2,6 +2,7 @@ export * from './ui/AppShell';
 export * from './ui/Sidebar';
 export * from './ui/Inspector';
 export * from './ui/TitleBar';
+export * from './ui/CodexMcpSetupButton';
 export * from './ui/ActivityBar';
 export * from './ui/ActivityBarBadge';
 export * from './ui/Console';

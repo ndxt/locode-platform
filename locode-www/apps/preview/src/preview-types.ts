@@ -138,6 +138,7 @@ export interface PreviewPluginFactoryContext {
     isSystemAdmin?: boolean;
   };
   mcpActivityController?: McpActivityController | undefined;
+  agentHeaderTrailingActionSlot?: import('react').ReactNode | undefined;
   services: PreviewServiceContainer;
   workspaceEvents?: PreviewWorkspaceEvents | undefined;
   commands: {

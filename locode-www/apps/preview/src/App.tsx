@@ -2,7 +2,15 @@ import { readWorkspaceConflictComparison } from './workspace-conflict-comparison
 import { WorkspaceRecoveryPanel } from './components/WorkspaceRecoveryPanel';
 import { resolveFileIdentity, requireRuntimeFileId } from '@shenbi/editor-core';
 import { waitForFileOpenPaint } from './utils/wait-for-file-open-paint';
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import {
+  createElement,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+} from 'react';
 import * as antd from 'antd';
 import { Eye } from 'lucide-react';
 import { validatePageStaticDocument, type PageSchema } from '@shenbi/schema';
@@ -100,6 +108,7 @@ import { PreviewCanvasStage } from './components/PreviewCanvasStage';
 import { PreviewToolbar } from './components/PreviewToolbar';
 import { fetchFigmaUrlImportSource } from './figma-url-import';
 import { CodexMcpSetupDialog } from './locode/CodexMcpSetupDialog';
+import { CODEX_MCP_SETUP_ACTION, CodexMcpSetupControlContext } from './locode/CodexMcpSetupControl';
 import type { LocodeMcpTargetApplicationInput } from './locode/codex-mcp-setup';
 import {
   canSchemaNodeAcceptCanvasChildren,
@@ -979,6 +988,16 @@ function PreviewShellAppContent({
     return mcpActivityController.subscribe(updateSnapshot);
   }, [mcpActivityController]);
   const canShowCodexMcpSetup = showCodexMcpSetup;
+  const handleOpenCodexMcpSetup = useCallback(() => setShowCodexMcpSetupDialog(true), []);
+  const codexMcpSetupControl = useMemo(
+    () => ({
+      enabled: canShowCodexMcpSetup,
+      status: codexMcpStatus,
+      connected: codexMcpConnected,
+      onOpen: handleOpenCodexMcpSetup,
+    }),
+    [canShowCodexMcpSetup, codexMcpStatus, codexMcpConnected, handleOpenCodexMcpSetup],
+  );
   const currentProjectTopUnit = topUnit ?? projectState.activeProjectConfig?.topUnit;
   const handleOpenDocuments = useCallback(() => {
     if (onOpenDocuments) {
@@ -3362,7 +3381,33 @@ function PreviewShellAppContent({
     [subscribeLocodeWorkspaceChanges],
   );
 
+  const handleClearLocalDatabases = useCallback(async () => {
+    const ok = await dialogConfirm(
+      '确认清除本地数据库？这会删除所有本地 IndexedDB 项目数据和项目注册表，且不可恢复。确认后页面会自动刷新。',
+    );
+    if (!ok) {
+      return;
+    }
+    const projects = await loadProjectList();
+    const knownProjectIds = Array.from(
+      new Set(
+        projects.flatMap((project) => {
+          const ids = [project.id, project.vfsProjectId];
+          return ids.filter(
+            (value): value is string => typeof value === 'string' && value.length > 0,
+          );
+        }),
+      ),
+    );
+    await clearAllPreviewIndexedDatabases(knownProjectIds);
+    messageApi.success('本地数据库已清除，正在刷新页面');
+    window.setTimeout(() => {
+      window.location.href = window.location.pathname;
+    }, 300);
+  }, [dialogConfirm, messageApi]);
+
   const plugins = usePreviewPlugins({
+    onClearLocalDatabases: handleClearLocalDatabases,
     extraFileNodeMeta: publicationEnabled
       ? (node) => {
           if (!isPublishableResourceType(node.fileType)) return null;
@@ -3384,6 +3429,7 @@ function PreviewShellAppContent({
     vfs,
     locode: stableLocodeDatabaseHost,
     executeAppCommand,
+    agentHeaderTrailingActionSlot: CODEX_MCP_SETUP_ACTION,
     services,
     workspace: workspaceState,
     workspaceEvents: locodeWorkspaceEvents,
@@ -3426,33 +3472,11 @@ function PreviewShellAppContent({
     setShowWelcomeOverride(true);
     setWelcomeInitialMode('open');
   }, []);
-  const handleClearLocalDatabases = useCallback(async () => {
-    const ok = await dialogConfirm(
-      '确认清除本地数据库？这会删除所有本地 IndexedDB 项目数据和项目注册表，且不可恢复。确认后页面会自动刷新。',
-    );
-    if (!ok) {
-      return;
-    }
-    const projects = await loadProjectList();
-    const knownProjectIds = Array.from(
-      new Set(
-        projects.flatMap((project) => {
-          const ids = [project.id, project.vfsProjectId];
-          return ids.filter(
-            (value): value is string => typeof value === 'string' && value.length > 0,
-          );
-        }),
-      ),
-    );
-    await clearAllPreviewIndexedDatabases(knownProjectIds);
-    messageApi.success('本地数据库已清除，正在刷新页面');
-    window.setTimeout(() => {
-      window.location.href = window.location.pathname;
-    }, 300);
-  }, [dialogConfirm, messageApi]);
   const forcedOpenDialogId = resolveForcedOpenDialogId(activeSchema, canvasState.breadcrumbItems);
 
-  return (
+  return createElement(
+    CodexMcpSetupControlContext.Provider,
+    { value: codexMcpSetupControl },
     <ConnectionProvider
       enabled={Boolean(imBackendRequest)}
       request={imBackendRequest}
@@ -3514,7 +3538,6 @@ function PreviewShellAppContent({
         onSwitchProject={disableProjectChrome ? undefined : handleSwitchProject}
         onNewProject={disableProjectChrome ? undefined : handleCreateProject}
         onCloneRepository={disableProjectChrome ? undefined : handleCloneRepository}
-        onClearLocalDatabases={handleClearLocalDatabases}
         documentsUrl={resolvedDocumentsUrl}
         onOpenDocuments={handleOpenDocuments}
         {...(initialWorkbenchModeId ? { initialWorkbenchModeId } : {})}
@@ -3725,11 +3748,6 @@ function PreviewShellAppContent({
           </>
         }
         showRuntimePageButton={!publicationEnabled}
-        onOpenCodexMcpSetup={
-          canShowCodexMcpSetup ? () => setShowCodexMcpSetupDialog(true) : undefined
-        }
-        codexMcpStatus={canShowCodexMcpSetup ? codexMcpStatus : undefined}
-        codexMcpConnected={canShowCodexMcpSetup ? codexMcpConnected : false}
         toolbarExtra={
           <div className="flex items-center gap-2">
             <PreviewToolbar
@@ -4009,7 +4027,7 @@ function PreviewShellAppContent({
             }
           />
         )}
-    </ConnectionProvider>
+    </ConnectionProvider>,
   );
 }
 

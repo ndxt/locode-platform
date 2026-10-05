@@ -148,6 +148,7 @@ Inspector 请求可携带 `minCanvasWidth`。`useInspectorSpacePolicy` 计算当
 ## 应用操作与文件元信息扩展
 
 `AppShell.applicationActions` 在应用名称附近提供常驻展示插槽。
+`CodexMcpSetupButton` 接收宿主的打开回调与 MCP 连接、工具活动状态，提供插头图标、浮动提示和连接指示灯；配置弹窗与实时状态采集由应用持有。
 `AppShell.onOpenTenantWorkbench` 由宿主提供返回当前租户工作台的回调，仅应用编辑器模式的租户名称使用；不扩展插件协议。
 `showRuntimePageButton` 可关闭默认运行入口，由宿主 `toolbarExtra` 提供领域操作。
 `createWorkspaceFilesHostAdapter` 的 `extraFileNodeMeta` 与现有云图标等元信息组合，不替换同步提示。

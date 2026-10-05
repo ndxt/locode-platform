@@ -22,6 +22,9 @@
 
 内置聊天关闭固定上下文摘要和事件数量文本，保留上下文计数、压缩及 `/context` 功能；浮动/停靠按钮由 editor-ui 标题栏呈现在最左侧。
 
+宿主可通过 `CreateLocodeAgentPluginOptions.headerTrailingActionSlot` 在 Debug 前注入操作。
+Locode 的 MCP 接入按钮在此展示并复用宿主配置弹窗及实时连接状态；手机接入保留在会话操作之前。
+
 调试抽屉通过 `chat.debug.visibility` 通知宿主可见性。后台周期读取仅在运行中且
 抽屉打开时启用，并在上一轮结束后安排下一轮，避免慢查询堆积；关闭抽屉不关闭
 Trace 采集或清理历史。有限 Trace 查询按索引逐条读取，只保留排序所需的结果窗口，

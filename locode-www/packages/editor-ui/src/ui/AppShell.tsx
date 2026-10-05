@@ -123,12 +123,7 @@ import {
   clampFloatingAuxiliaryPanelBounds,
   type FloatingAuxiliaryPanelBounds,
 } from './FloatingAuxiliaryPanelFrame';
-import type {
-  CodexMcpStatus,
-  ProjectDropdownItem,
-  TenantDropdownItem,
-  TitleBarSwitcherVariant,
-} from './TitleBar';
+import type { ProjectDropdownItem, TenantDropdownItem, TitleBarSwitcherVariant } from './TitleBar';
 import { NewProjectWizard, type ProjectCategory } from './NewProjectWizard';
 import { SchemaJsonViewer } from './SchemaJsonViewer';
 import { resolvePublicAssetCssUrl } from './publicAssetUrl';
@@ -187,9 +182,6 @@ interface AppShellProps {
   applicationActions?: React.ReactNode;
   showRuntimePageButton?: boolean | undefined;
   onOpenSwaggerDocs?: (() => void) | undefined;
-  onOpenCodexMcpSetup?: (() => void) | undefined;
-  codexMcpStatus?: CodexMcpStatus | undefined;
-  codexMcpConnected?: boolean | undefined;
   activityBarProps?: ActivityBarProps;
   sidebarProps?: SidebarProps;
   inspectorProps?: InspectorProps;
@@ -328,8 +320,6 @@ interface AppShellProps {
   onNewProject?: (() => void) | undefined;
   /** Clone Repository action from the TitleBar dropdown */
   onCloneRepository?: (() => void) | undefined;
-  /** Clear local IndexedDB data from the TitleBar */
-  onClearLocalDatabases?: (() => void) | undefined;
   /** Called when user creates a new project from the wizard */
   onCreateProject?: ((categoryId: string, templateId: string) => void) | undefined;
   /** Custom project categories for the new project wizard */
@@ -932,9 +922,6 @@ export function AppShell({
   applicationActions,
   showRuntimePageButton = true,
   onOpenSwaggerDocs,
-  onOpenCodexMcpSetup,
-  codexMcpStatus,
-  codexMcpConnected = false,
   activityBarProps,
   sidebarProps,
   inspectorProps,
@@ -1004,7 +991,6 @@ export function AppShell({
   onSwitchProject,
   onNewProject,
   onCloneRepository,
-  onClearLocalDatabases,
   onCreateProject,
   projectCategories,
   onOpenRuntimePage,
@@ -4598,14 +4584,10 @@ export function AppShell({
         onSwitchProject={onSwitchProject}
         onNewProject={onNewProject}
         onCloneRepository={onCloneRepository}
-        onClearLocalDatabases={onClearLocalDatabases}
         documentsUrl={resolvedDocumentsUrl}
         onOpenDocuments={handleOpenDocuments}
         onOpenUserSettings={isAdminWorkbenchMode ? handleOpenUserSettings : undefined}
         onOpenSwaggerDocs={isAdminWorkbenchMode ? undefined : onOpenSwaggerDocs}
-        onOpenCodexMcpSetup={isAdminWorkbenchMode ? undefined : onOpenCodexMcpSetup}
-        codexMcpStatus={isAdminWorkbenchMode ? undefined : codexMcpStatus}
-        codexMcpConnected={isAdminWorkbenchMode ? false : codexMcpConnected}
       />
 
       {/* Main Container */}
