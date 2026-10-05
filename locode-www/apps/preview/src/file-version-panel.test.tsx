@@ -221,14 +221,44 @@ afterEach(async () => {
 });
 
 describe('single object version panel', () => {
-  it('contributes the contextual tab before other plugin tabs after built-in file resources', () => {
+  it('contributes the permanent version tab for every file type', () => {
     const contribution = createProjectVersionPlugin().contributes?.bottomPanelTabs?.[0];
     expect(contribution).toMatchObject({
       id: 'file-version',
       label: '版本管理',
-      order: -100,
-      fileTypes: ['page', 'mobile', 'api', 'flow', 'md', 'db', 'ontology', 'document'],
+      order: 100,
     });
+    expect(contribution?.fileTypes).toBeUndefined();
+  });
+
+  it('keeps the version tab safe without an active file or for an unsupported file type', () => {
+    const { execute, context } = host();
+    const emptyContext = { ...context };
+    delete emptyContext.file;
+    const view = render(<FileVersionPanel context={emptyContext} />);
+    expect(screen.getByText('请打开需要管理版本的设计文件')).toBeInTheDocument();
+    expect(execute).not.toHaveBeenCalled();
+    view.rerender(
+      <FileVersionPanel context={{ ...context, file: { ...context.file!, type: 'react-page' } }} />,
+    );
+    expect(screen.getByText('当前文件类型暂不支持单文件版本操作')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '导出当前内容' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '从 JSON 导入' })).not.toBeInTheDocument();
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it('does not preview a history response after the active file becomes unsupported', async () => {
+    const { execute, context } = host();
+    const view = render(<FileVersionPanel context={context} />);
+    await act(async () => {
+      view.rerender(
+        <FileVersionPanel
+          context={{ ...context, file: { ...context.file!, type: 'react-page' } }}
+        />,
+      );
+    });
+    expect(screen.getByText('当前文件类型暂不支持单文件版本操作')).toBeInTheDocument();
+    expect(execute.mock.calls.map(([command]) => command)).toEqual([IDS.history]);
   });
 
   it('automatically reads the newest object commit and downloads exact historic text or fresh unsaved current text', async () => {

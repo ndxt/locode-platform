@@ -16,8 +16,7 @@ export function createProjectVersionPlugin() {
         {
           id: FILE_VERSION_PANEL_ID,
           label: '版本管理',
-          order: -100,
-          fileTypes: ['page', 'mobile', 'api', 'flow', 'md', 'db', 'ontology', 'document'],
+          order: 100,
           render: (context) => (
             <FileVersionPanel
               key={`${context.environment?.pluginContext?.backend?.applicationId}:${context.file?.id}`}

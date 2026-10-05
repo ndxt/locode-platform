@@ -42,7 +42,6 @@ export class OntologySessionStore {
       fields?: React.ReactNode;
       review?: React.ReactNode;
       count?: number | undefined;
-      status?: string | undefined;
     }
   >();
   private badgeListeners = new Set<() => void>();
@@ -56,21 +55,14 @@ export class OntologySessionStore {
   private active = true;
   getPanel = (key: string, tab: 'fields' | 'review') => this.panels.get(key)?.[tab] ?? null;
   getReviewCount = (key: string) => this.panels.get(key)?.count;
-  getReviewStatus = (key: string) => this.panels.get(key)?.status;
-  setPanel(
-    key: string,
-    tab: 'fields' | 'review',
-    content: React.ReactNode,
-    count?: number,
-    status?: string,
-  ) {
+  setPanel(key: string, tab: 'fields' | 'review', content: React.ReactNode, count?: number) {
     const previous = this.panels.get(key);
     this.panels.set(key, {
       ...this.panels.get(key),
       [tab]: content,
-      ...(tab === 'review' ? { count, status } : {}),
+      ...(tab === 'review' ? { count } : {}),
     });
-    if (tab === 'review' && (previous?.count !== count || previous?.status !== status))
+    if (tab === 'review' && previous?.count !== count)
       this.badgeListeners.forEach((listener) => listener());
     this.inspectorListeners.forEach((listener) => listener());
   }

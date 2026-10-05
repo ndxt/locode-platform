@@ -282,17 +282,6 @@
   display: block;
   overflow-wrap: anywhere;
 }
-.ontology-graph-issues {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  max-width: 320px;
-  padding: 8px 12px;
-  border: 1px solid var(--border-ide);
-  border-radius: 6px;
-  background: var(--bg-panel);
-  font-size: 11px;
-}
 .ontology-layout-status {
   position: absolute;
   left: 12px;

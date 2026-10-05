@@ -11,9 +11,7 @@ import type {
   BottomPanelTabContribution,
   BottomPanelTabRenderContext,
 } from '@shenbi/editor-plugin-api';
-import { isDiagnosticPresentationEnabled } from '../diagnostics/diagnostic-presentation';
-
-const builtins = new Set(['problems', 'output', 'debug', 'terminal', 'resources']);
+import { getConsoleTabIds } from '../ui/console-tabs';
 
 /** Workspace/open-file UI state only; document editing stays in the owning renderer. */
 export function useBottomPanel({
@@ -42,7 +40,7 @@ export function useBottomPanel({
     const cleanups = contributions.map((tab) => tab.subscribe?.(notify));
     return () => cleanups.forEach((cleanup) => cleanup?.());
   }, [contributions]);
-  const tabs = useMemo(
+  const applicableContributions = useMemo(
     () =>
       contributions.filter(
         (tab) =>
@@ -52,19 +50,19 @@ export function useBottomPanel({
       ),
     [contributions, context, revision],
   );
+  const tabIds = useMemo(
+    () => getConsoleTabIds(context.file?.type, applicableContributions),
+    [context.file?.type, applicableContributions],
+  );
+  const tabs = useMemo(
+    () => applicableContributions.filter((tab) => tabIds.includes(tab.id)),
+    [applicableContributions, tabIds],
+  );
   const savedTab = state.workspace === workspaceId ? state.tabs[key] : undefined;
-  const showProblems = isDiagnosticPresentationEnabled(context.file?.type);
-  const activeTab =
-    savedTab &&
-    (showProblems || savedTab !== 'problems') &&
-    (builtins.has(savedTab) || tabs.some((tab) => tab.id === savedTab))
-      ? savedTab
-      : showProblems
-        ? 'problems'
-        : 'debug';
+  const activeTab = savedTab && tabIds.includes(savedTab) ? savedTab : tabIds[0]!;
   const activeContribution = tabs.find((tab) => tab.id === activeTab);
-  const current = useRef({ context, activeContribution });
-  current.current = { context, activeContribution };
+  const current = useRef({ context, activeContribution, tabIds });
+  current.current = { context, activeContribution, tabIds };
   useLayoutEffect(() => {
     if (!visible) return;
     const owner = { context, activeContribution };
@@ -85,25 +83,18 @@ export function useBottomPanel({
   const select = useCallback(
     (id: string) => {
       const owner = current.current;
+      if (!owner.tabIds.includes(id)) return;
       owner.activeContribution?.onDeactivate?.(owner.context);
-      const nextId =
-        id === 'problems' && !isDiagnosticPresentationEnabled(owner.context.file?.type)
-          ? 'debug'
-          : id;
       setState((previous) => ({
         workspace: workspaceId,
-        tabs: { ...(previous.workspace === workspaceId ? previous.tabs : {}), [key]: nextId },
+        tabs: { ...(previous.workspace === workspaceId ? previous.tabs : {}), [key]: id },
       }));
     },
     [workspaceId, key],
   );
-  const availableTabs = useRef(tabs);
-  availableTabs.current = tabs;
   const request = useCallback(
     (id: string) => {
-      if (id === 'problems' && !isDiagnosticPresentationEnabled(current.current.context.file?.type))
-        return;
-      if (!builtins.has(id) && !availableTabs.current.some((tab) => tab.id === id)) return;
+      if (!current.current.tabIds.includes(id)) return;
       select(id);
       show();
     },

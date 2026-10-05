@@ -9,6 +9,47 @@ async function open(page: Page) {
 const viewportTransform = (page: Page) =>
   page.locator('.ontology-flow .react-flow__viewport').getAttribute('style');
 
+test('model issues follow unsaved content in the console and leave the canvas clear', async ({
+  page,
+}, testInfo) => {
+  await open(page);
+  await page.getByTitle('申请数量 · quantity · 点击编辑').click();
+  const panel = page.getByTestId('host-bottom-panel');
+  await expect(panel.getByRole('tab', { name: '校验与发布', exact: true })).toBeVisible();
+  await panel.getByRole('tab', { name: /^问题/ }).click();
+  await expect(page.locator('.ontology-graph-issues')).toHaveCount(0);
+  const original = await source(page);
+  const current = structuredClone(original);
+  current.links[0].to = 'missingObject';
+  const json = page.getByRole('textbox', { name: '文档 JSON' });
+  await json.fill(JSON.stringify(current, null, 2));
+  await expect(
+    panel.getByText('关系 申请明细 的端点不存在或不唯一', { exact: true }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: '返回模型画布' }).click();
+  await expect(page.locator('.ontology-graph-issues')).toHaveCount(0);
+  await expect(page.getByText(/^模型问题/)).toHaveCount(0);
+  expect(
+    (await panel.getByRole('tab').allTextContents()).map((label) =>
+      label.replace(/\s*\d+$/, '').trim(),
+    ),
+  ).toEqual(['问题', '字段', '校验与发布', '终端', '文件资源', '版本管理']);
+  await page.screenshot({ path: testInfo.outputPath('ontology-console-problems.png') });
+  await page.getByText('第二个模型', { exact: true }).click();
+  await expect(panel.getByText('关系 申请明细 的端点不存在或不唯一', { exact: true })).toHaveCount(
+    0,
+  );
+  await page.getByText('库存本体论', { exact: true }).click();
+  await expect(
+    panel.getByText('关系 申请明细 的端点不存在或不唯一', { exact: true }),
+  ).toBeVisible();
+  await source(page);
+  await json.fill(JSON.stringify(original, null, 2));
+  await expect(panel.getByText('关系 申请明细 的端点不存在或不唯一', { exact: true })).toHaveCount(
+    0,
+  );
+});
+
 test('field editing, shared history, JSON and file switches retain context', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -130,7 +171,7 @@ test('creates fields, actions and permissions from an empty object, then binds a
   );
   const input = panel.getByRole('grid').locator('input:not([type=checkbox])');
   await input.fill('仓位');
-  await page.getByRole('tab', { name: /^模型校验与评审/ }).click();
+  await page.getByRole('tab', { name: /^校验与发布/ }).click();
   await page.getByRole('tab', { name: '字段', exact: true }).click();
   await expect(panel.getByRole('gridcell', { name: '仓位', exact: true })).toBeVisible();
   await panel.getByRole('button', { name: '关闭底部面板' }).click();

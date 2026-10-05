@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { Console } from './Console';
 import { useExecutionStore } from '../store/executionStore';
@@ -15,6 +15,7 @@ describe('Console plugin tabs', () => {
       maximized: true,
       onMaximizedChange: maximize,
       onClose: close,
+      activeFile: { fileId: 'a', fileType: 'ontology' },
       panelContext: { file: { id: 'a', type: 'ontology' } },
       tabs: [
         { id: 'fields', label: '字段', badgeCount: () => 3, render: () => <div>对象字段内容</div> },
@@ -32,5 +33,92 @@ describe('Console plugin tabs', () => {
     expect(close).toHaveBeenCalledOnce();
     rerender(<Console {...props} maximized={false} />);
     expect(screen.getByTestId('host-bottom-panel').style.zIndex).toBe('');
+  });
+
+  it.each([
+    ['page', ['问题', '调试', '终端', '文件资源', '版本管理']],
+    ['mobile', ['问题', '调试', '终端', '文件资源', '版本管理']],
+    ['react-page', ['问题', '调试', '终端', '文件资源', '版本管理']],
+    ['api', ['问题', '日志与状态', '调试', '终端', '文件资源', '版本管理']],
+    ['flow', ['问题', '终端', '文件资源', '版本管理']],
+    ['ontology', ['问题', '字段', '校验与发布', '终端', '文件资源', '版本管理']],
+    ['md', ['终端', '文件资源', '版本管理']],
+    ['document', ['终端', '文件资源', '版本管理']],
+  ])('shows the requested console tabs in order for %s files', (fileType, labels) => {
+    useExecutionStore.setState({ isRunning: false, lastResult: null });
+    render(
+      <Console
+        activeFile={{ fileId: 'a', fileType: fileType as string }}
+        tabs={[
+          { id: 'file-version', label: '版本管理', order: 100, render: () => null },
+          {
+            id: 'ontology-review',
+            label: '校验与发布',
+            order: 20,
+            fileTypes: ['ontology'],
+            render: () => null,
+          },
+          {
+            id: 'ontology-fields',
+            label: '字段',
+            order: 10,
+            fileTypes: ['ontology'],
+            render: () => null,
+          },
+        ]}
+      />,
+    );
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent?.replace(/\d+$/, ''))).toEqual(
+      labels,
+    );
+  });
+
+  it('does not activate hidden debug tabs on execution or focus requests after a file switch', () => {
+    useExecutionStore.setState({ isRunning: false, lastResult: null });
+    const select = vi.fn();
+    const { rerender } = render(
+      <Console activeFile={{ fileId: 'a', fileType: 'api' }} selectedTab="output" />,
+    );
+    rerender(
+      <Console
+        activeFile={{ fileId: 'b', fileType: 'md' }}
+        selectedTab="output"
+        onSelectTab={select}
+        debugFocusTick={1}
+        problemFocusTick={1}
+      />,
+    );
+    act(() => useExecutionStore.setState({ isRunning: true }));
+    expect(screen.getByRole('tab', { name: '终端' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('tab', { name: '调试' })).not.toBeInTheDocument();
+    expect(select).not.toHaveBeenCalled();
+    act(() => useExecutionStore.setState({ isRunning: false }));
+  });
+
+  it('does not replay a previous focus request or execution when restoring another file tab', () => {
+    useExecutionStore.setState({ isRunning: false, lastResult: null });
+    const firstSelect = vi.fn();
+    const nextSelect = vi.fn();
+    const { rerender } = render(
+      <Console
+        activeFile={{ fileId: 'a', fileType: 'page' }}
+        onSelectTab={firstSelect}
+        problemFocusTick={1}
+        debugFocusTick={1}
+      />,
+    );
+    act(() => useExecutionStore.setState({ isRunning: true }));
+    rerender(
+      <Console
+        activeFile={{ fileId: 'b', fileType: 'page' }}
+        onSelectTab={nextSelect}
+        selectedTab="resources"
+        problemFocusTick={1}
+        debugFocusTick={1}
+      />,
+    );
+    expect(screen.getByRole('tab', { name: '文件资源' })).toHaveAttribute('aria-selected', 'true');
+    expect(nextSelect).not.toHaveBeenCalled();
+    act(() => useExecutionStore.setState({ isRunning: false }));
   });
 });

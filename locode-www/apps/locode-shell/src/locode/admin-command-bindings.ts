@@ -649,6 +649,29 @@ export function createLocodeAdminCommandBindings({
   const databaseHostTopUnit = locodeDatabaseHost?.topUnit ?? '';
   const flowTopUnit = locodeFlowCommandContext?.topUnit ?? '';
   const flowApplicationId = locodeFlowCommandContext?.applicationId ?? '';
+  const projectFileLibraryId = databaseHostApplicationId;
+  const projectFileFolders = new Set([databaseHostApplicationId]);
+
+  const getProjectFileClient = () => {
+    if (!locodeDatabaseApiClient || !projectFileLibraryId) throw new Error('文件库未连接');
+    return locodeDatabaseApiClient;
+  };
+  const assertProjectFolder = (value: unknown) => {
+    getProjectFileClient();
+    if (typeof value !== 'string' || !projectFileFolders.has(value)) {
+      throw new Error('只能操作当前项目文件库的文件夹');
+    }
+    return value;
+  };
+  const readProjectFile = async (value: unknown) => {
+    const client = getProjectFileClient();
+    if (typeof value !== 'string' || !value) throw new Error('请选择文件');
+    const file = await client.request(`/file/info/file/${encodeURIComponent(value)}`);
+    if (!isPlainRecord(file) || file.libraryId !== projectFileLibraryId) {
+      throw new Error('只能操作当前项目文件库中的文件');
+    }
+    return file;
+  };
 
   return {
     ...(locodeDatabaseApiClient && databaseHostApplicationId
@@ -688,51 +711,50 @@ export function createLocodeAdminCommandBindings({
     },
 
     [LOCODE_PROJECT_FILE_COMMAND_IDS.loadLibrary]: async () => {
-      if (!locodeDatabaseApiClient || !databaseHostApplicationId) return {};
-      const result = await locodeDatabaseApiClient.request(
+      const result = await getProjectFileClient().request(
         `/file/info/library/${encodeURIComponent(databaseHostApplicationId)}`,
       );
-      return isPlainRecord(result)
-        ? {
-            ...result,
-            libraryId:
-              typeof result.libraryId === 'string' && result.libraryId.trim()
-                ? result.libraryId.trim()
-                : databaseHostApplicationId,
-            folderId:
-              typeof result.folderId === 'string' && result.folderId.trim()
-                ? result.folderId.trim()
-                : typeof result.rootFolderId === 'string' && result.rootFolderId.trim()
-                  ? result.rootFolderId.trim()
-                  : databaseHostApplicationId,
-          }
-        : {
-            libraryId: databaseHostApplicationId,
-            folderId: databaseHostApplicationId,
-          };
+      if (
+        !isPlainRecord(result) ||
+        typeof result.libraryId !== 'string' ||
+        !result.libraryId.trim()
+      ) {
+        throw new Error('后台返回的文件库信息缺少文件库 ID');
+      }
+      if (result.libraryId !== projectFileLibraryId) {
+        throw new Error('后台返回的文件库不属于当前项目');
+      }
+      const library = { ...result, libraryId: result.libraryId, folderId: result.libraryId };
+      projectFileFolders.add(library.folderId);
+      return library;
     },
     [LOCODE_PROJECT_FILE_COMMAND_IDS.listFolder]: async (payload: unknown) => {
-      if (!locodeDatabaseApiClient || !databaseHostApplicationId) return [];
+      const client = getProjectFileClient();
       const p = isPlainRecord(payload) ? payload : {};
-      const folderId = String(p.folderId ?? databaseHostApplicationId);
-      const folders = await locodeDatabaseApiClient.request(
-        `/file/info/folder/${encodeURIComponent(folderId)}/sub`,
+      const folderId = assertProjectFolder(p.folderId ?? projectFileLibraryId);
+      const folders = await client.request(`/file/info/folder/${encodeURIComponent(folderId)}/sub`);
+      const files = await client.request(`/file/info/folder/${encodeURIComponent(folderId)}/files`);
+      if (!Array.isArray(folders) || !Array.isArray(files)) {
+        throw new Error('后台返回的文件目录或文件列表格式错误');
+      }
+      const normalizedFolders = folders.filter(
+        (folder) => isPlainRecord(folder) && folder.libraryId === projectFileLibraryId,
       );
-      const files =
-        folderId === databaseHostApplicationId
-          ? []
-          : await locodeDatabaseApiClient.request(
-              `/file/info/folder/${encodeURIComponent(folderId)}/files`,
-            );
-      const normalizedFolders = Array.isArray(folders) ? folders : [];
-      const normalizedFiles = Array.isArray(files) ? files : [];
+      const normalizedFiles = files.filter(
+        (file) => isPlainRecord(file) && file.libraryId === projectFileLibraryId,
+      );
+      for (const folder of normalizedFolders) {
+        if (typeof folder.folderId === 'string' && folder.folderId) {
+          projectFileFolders.add(folder.folderId);
+        }
+      }
       const filesWithUrls = await Promise.all(
         normalizedFiles.map(async (file) => {
           if (!isPlainRecord(file)) {
             return file;
           }
           const fileId = String(file.fileId ?? '').trim();
-          const fileName = String(file.fileName ?? file.name ?? '').trim();
+          const fileName = String(file.fileName ?? '');
           if (!fileId) {
             return file;
           }
@@ -747,114 +769,113 @@ export function createLocodeAdminCommandBindings({
       return [...normalizedFolders, ...filesWithUrls];
     },
     [LOCODE_PROJECT_FILE_COMMAND_IDS.createFolder]: (payload: unknown) => {
-      if (!locodeDatabaseApiClient) return {};
+      const client = getProjectFileClient();
       const p = isPlainRecord(payload) ? payload : {};
-      return locodeDatabaseApiClient.request('/file/info/folder', {
+      const parentFolder = assertProjectFolder(p.parentFolderId ?? projectFileLibraryId);
+      return client.request('/file/info/folder', {
         method: 'POST',
         body: {
-          libraryId: databaseHostApplicationId,
-          parentFolder: p.parentFolderId ?? databaseHostApplicationId,
+          parentFolder,
           folderName: p.name,
-          appName: databaseHostApplicationId,
-        },
-      });
-    },
-    [LOCODE_PROJECT_FILE_COMMAND_IDS.renameFolder]: (payload: unknown) => {
-      if (!locodeDatabaseApiClient) return {};
-      const p = isPlainRecord(payload) ? payload : {};
-      return locodeDatabaseApiClient.request('/file/info/folder', {
-        method: 'PUT',
-        body: {
-          folderId: p.id,
-          folderName: p.folderName ?? p.name,
           readPower: p.readPower,
           writePower: p.writePower,
         },
       });
     },
-    [LOCODE_PROJECT_FILE_COMMAND_IDS.removeFolder]: (payload: unknown) =>
-      locodeDatabaseApiClient
-        ? locodeDatabaseApiClient.request(
-            `/file/info/folder/${encodeURIComponent(String((payload as Record<string, unknown>)?.id ?? ''))}`,
-            { method: 'DELETE' },
-          )
-        : {},
-    [LOCODE_PROJECT_FILE_COMMAND_IDS.renameFile]: (payload: unknown) =>
-      locodeDatabaseApiClient
-        ? locodeDatabaseApiClient.request('/file/info/file', {
-            method: 'PUT',
-            body: {
-              fileId: (payload as Record<string, unknown>)?.id,
-              fileName: (payload as Record<string, unknown>)?.name,
-            },
-          })
-        : {},
-    [LOCODE_PROJECT_FILE_COMMAND_IDS.removeFile]: (payload: unknown) =>
-      locodeDatabaseApiClient
-        ? locodeDatabaseApiClient.request(
-            `/file/info/file/${encodeURIComponent(String((payload as Record<string, unknown>)?.id ?? ''))}`,
-            { method: 'DELETE' },
-          )
-        : {},
-    [LOCODE_PROJECT_FILE_COMMAND_IDS.downloadUrl]: async (payload: unknown) => {
-      if (!locodeDatabaseApiClient) return '';
+    [LOCODE_PROJECT_FILE_COMMAND_IDS.updateFolder]: (payload: unknown) => {
+      const client = getProjectFileClient();
       const p = isPlainRecord(payload) ? payload : {};
-      const fileId = String(p.id ?? p.fileId ?? '').trim();
-      const folderId = String(p.folderId ?? p.id ?? '').trim();
-      if (String(p.kind ?? '').trim() === 'folder' && folderId) {
-        return locodeDatabaseApiClient.createObjectUrl(
-          `/file/download/folder/${encodeURIComponent(folderId)}`,
-        );
+      const folderId = assertProjectFolder(p.id);
+      return client.request('/file/info/folder', {
+        method: 'PUT',
+        body: {
+          folderId,
+          folderName: p.name,
+          readPower: p.readPower,
+          writePower: p.writePower,
+        },
+      });
+    },
+    [LOCODE_PROJECT_FILE_COMMAND_IDS.removeFolder]: (payload: unknown) => {
+      const client = getProjectFileClient();
+      const p = isPlainRecord(payload) ? payload : {};
+      const folderId = assertProjectFolder(p.id);
+      return client.request(`/file/info/folder/${encodeURIComponent(folderId)}`, {
+        method: 'DELETE',
+      });
+    },
+    [LOCODE_PROJECT_FILE_COMMAND_IDS.renameFile]: async (payload: unknown) => {
+      const p = isPlainRecord(payload) ? payload : {};
+      await readProjectFile(p.id);
+      return getProjectFileClient().request('/file/info/file', {
+        method: 'PUT',
+        body: { fileId: p.id, fileName: p.name },
+      });
+    },
+    [LOCODE_PROJECT_FILE_COMMAND_IDS.moveFile]: async (payload: unknown) => {
+      const p = isPlainRecord(payload) ? payload : {};
+      const folderId = assertProjectFolder(p.folderId);
+      const file = await readProjectFile(p.id);
+      if (file.folderId === folderId) return file;
+      return getProjectFileClient().request('/file/info/file', {
+        method: 'PUT',
+        body: { fileId: p.id, folderId },
+      });
+    },
+    [LOCODE_PROJECT_FILE_COMMAND_IDS.removeFile]: async (payload: unknown) => {
+      const p = isPlainRecord(payload) ? payload : {};
+      await readProjectFile(p.id);
+      return getProjectFileClient().request(`/file/info/file/${encodeURIComponent(String(p.id))}`, {
+        method: 'DELETE',
+      });
+    },
+    [LOCODE_PROJECT_FILE_COMMAND_IDS.downloadUrl]: async (payload: unknown) => {
+      const p = isPlainRecord(payload) ? payload : {};
+      const client = getProjectFileClient();
+      if (p.kind === 'folder') {
+        const folderId = assertProjectFolder(p.id);
+        return client.createObjectUrl(`/file/download/folder/${encodeURIComponent(folderId)}`);
       }
-      return fileId
-        ? locodeDatabaseApiClient.createObjectUrl(
-            `/file/download/file/${encodeURIComponent(fileId)}`,
-          )
-        : '';
+      await readProjectFile(p.id);
+      return client.createObjectUrl(`/file/download/file/${encodeURIComponent(String(p.id))}`);
     },
     [LOCODE_PROJECT_FILE_COMMAND_IDS.previewUrl]: async (payload: unknown) => {
       const p = isPlainRecord(payload) ? payload : {};
-      const fileId = String(p.id ?? p.fileId ?? '').trim();
-      return fileId ? resolveLocodePreviewUrl(fileId) : '';
+      await readProjectFile(p.id);
+      return resolveLocodePreviewUrl(String(p.id));
     },
     [LOCODE_PROJECT_FILE_COMMAND_IDS.detail]: (payload: unknown) => {
-      if (!locodeDatabaseApiClient) return {};
       const p = isPlainRecord(payload) ? payload : {};
-      const fileId = String(p.id ?? p.fileId ?? '').trim();
-      return fileId
-        ? locodeDatabaseApiClient.request(`/file/info/file/${encodeURIComponent(fileId)}`)
-        : {};
+      return readProjectFile(p.id);
     },
     [LOCODE_PROJECT_FILE_COMMAND_IDS.upload]: async (payload: unknown) => {
+      getProjectFileClient();
       const p = isPlainRecord(payload) ? payload : {};
+      if (
+        (p.applicationId !== undefined && p.applicationId !== databaseHostApplicationId) ||
+        (p.libraryId !== undefined && p.libraryId !== projectFileLibraryId) ||
+        (p.topUnit !== undefined && p.topUnit !== databaseHostTopUnit)
+      ) {
+        throw new Error('只能上传到当前项目文件库');
+      }
       if (!(p.file instanceof Blob)) throw new Error('缺少上传文件');
       const file = p.file as Blob & { name?: string };
-      const topUnitValue =
-        typeof p.topUnit === 'string' && p.topUnit.trim() ? p.topUnit.trim() : databaseHostTopUnit;
-      const applicationIdValue =
-        typeof p.applicationId === 'string' && p.applicationId.trim()
-          ? p.applicationId.trim()
-          : databaseHostApplicationId;
-      const libraryIdValue =
-        typeof p.libraryId === 'string' && p.libraryId.trim()
-          ? p.libraryId.trim()
-          : applicationIdValue;
       const folderPathValue =
-        typeof p.folderPath === 'string' && p.folderPath.trim() ? p.folderPath.trim() : '';
+        typeof p.folderPath === 'string' && p.folderPath.length > 0 ? p.folderPath : '/';
       const fileNameValue =
         typeof p.fileName === 'string' && p.fileName.trim()
-          ? p.fileName.trim()
+          ? p.fileName
           : typeof file.name === 'string' && file.name.trim()
-            ? file.name.trim()
+            ? file.name
             : 'upload.bin';
       const formData = new FormData();
       formData.append('file', file);
       return postLocodeFormData(
         '/file/upload/whole',
         {
-          topUnit: topUnitValue,
-          applicationId: applicationIdValue,
-          libraryId: libraryIdValue,
+          topUnit: databaseHostTopUnit,
+          applicationId: databaseHostApplicationId,
+          libraryId: projectFileLibraryId,
           folderPath: folderPathValue,
           fileName: fileNameValue,
         },

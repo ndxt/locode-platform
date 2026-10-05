@@ -37,6 +37,7 @@ import {
   removeLifecycleTransitions,
 } from './model-edit';
 import { loadModelSources } from './model-sources';
+import { ontologyGraphDiagnosticProvider } from './ontology-diagnostics';
 import './ontology.css';
 
 export function ModelEditor({
@@ -227,8 +228,7 @@ export function ModelEditor({
     [store, fileId, doc.commitEdit],
   );
   const renderReview = useCallback(
-    (view: React.ReactNode, count?: number, status?: string) =>
-      store.setPanel(fileId, 'review', view, count, status),
+    (view: React.ReactNode, count?: number) => store.setPanel(fileId, 'review', view, count),
     [store, fileId],
   );
   useLayoutEffect(() => {
@@ -511,16 +511,15 @@ export function createOntologyStudioPlugin(
     name: 'Ontology Model',
     version: '0.1.0',
     contributes: {
+      diagnosticProviders: [ontologyGraphDiagnosticProvider],
       bottomPanelTabs: [
         ...(['fields', 'review'] as const).map((tab) => ({
           id: `ontology-${tab}`,
-          label: tab === 'fields' ? '字段' : '模型校验与评审',
+          label: tab === 'fields' ? '字段' : '校验与发布',
           icon: tab === 'fields' ? TableProperties : ShieldCheck,
           order: tab === 'fields' ? 10 : 20,
           fileTypes: ['ontology'],
           subscribe: store.subscribeBadges,
-          statusText: ({ file }: BottomPanelTabRenderContext) =>
-            tab === 'review' && file?.id ? store.getReviewStatus(file.id) : undefined,
           badgeCount: ({ file }: BottomPanelTabRenderContext) =>
             tab === 'review' && file?.id ? store.getReviewCount(file.id) : undefined,
           onDeactivate: ({ file }: BottomPanelTabRenderContext) => {

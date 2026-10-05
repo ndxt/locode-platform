@@ -862,17 +862,6 @@ export function ModelGraph({
           onFit={fit}
           showMinimap={false}
         />
-        {graph.issues.length > 0 && (
-          <details className="ontology-graph-issues">
-            <summary>模型问题 · {graph.issues.length}</summary>
-            {graph.issues.map((issue, index) => (
-              <p key={index}>{issue}</p>
-            ))}
-            <Button size="small" onClick={onJSON}>
-              查看 JSON
-            </Button>
-          </details>
-        )}
         {layout.status && (
           <span className="ontology-layout-status" role="status">
             {layout.status}

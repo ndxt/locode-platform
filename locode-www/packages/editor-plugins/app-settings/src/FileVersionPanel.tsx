@@ -55,6 +55,17 @@ function currentDocument(value: unknown): FileVersionDocument {
 const flowDefinitionHelp =
   '单文件仅交换流程定义，保留当前角色、变量、组织及阶段配置。需要迁移这些配置时，请在“版本与发布”中导入整个模块。';
 
+const versionFileTypes = new Set([
+  'page',
+  'mobile',
+  'api',
+  'flow',
+  'md',
+  'db',
+  'ontology',
+  'document',
+]);
+
 function preparedContent(preview: VersionRecord, fileType: string): string {
   if (typeof preview.content !== 'string') throw new Error('版本正文暂不可用，无法下载或采用');
   if (fileType !== 'md') fileVersionJson(preview.content);
@@ -69,6 +80,7 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
   );
   const fileId = context.file?.id;
   const fileType = context.file?.type ?? '';
+  const supportsFileVersion = versionFileTypes.has(fileType);
   const target = `${pluginContext?.backend?.applicationId ?? ''}:${fileId ?? ''}`;
   const activeTarget = React.useRef(target);
   activeTarget.current = target;
@@ -122,7 +134,7 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
     [commandAccess],
   );
   const refresh = React.useCallback(async () => {
-    if (!fileId) return;
+    if (!fileId || !supportsFileVersion) return;
     const revision = ++historyRevision.current;
     const requestedTarget = target;
     setLoading(true);
@@ -158,7 +170,7 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
       )
         setLoading(false);
     }
-  }, [fileId, invoke, target]);
+  }, [fileId, invoke, target, supportsFileVersion]);
   React.useEffect(() => {
     void refresh();
   }, [refresh]);
@@ -168,7 +180,7 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
     const revision = ++readRevision.current;
     const requestedTarget = target;
     setHistorical(undefined);
-    if (!entry || !fileId) {
+    if (!entry || !fileId || !supportsFileVersion) {
       setReading(false);
       return;
     }
@@ -210,7 +222,7 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
           setReading(false);
       }
     })();
-  }, [entry, fileId, fileType, invoke, target, isCurrentTarget]);
+  }, [entry, fileId, fileType, invoke, target, isCurrentTarget, supportsFileVersion]);
 
   const request = async (action: () => Promise<void>) => {
     const requestedTarget = target;
@@ -256,6 +268,13 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
   if (!fileId)
     return (
       <Empty description="请打开需要管理版本的设计文件" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+    );
+  if (!supportsFileVersion)
+    return (
+      <Empty
+        description="当前文件类型暂不支持单文件版本操作"
+        image={Empty.PRESENTED_IMAGE_SIMPLE}
+      />
     );
   return (
     <div className="file-version-panel">

@@ -996,8 +996,10 @@ async function main() {
     });
 
     await runStep(page, 'api-logs', async () => {
-      await clickConsoleTab(page, '接口日志');
+      await openFileFromTree(page, '后台接口', '获取用户信息');
+      await clickConsoleTab(page, '日志与状态');
       await saveScreenshot(page, 'api-logs', screenshotSpecs.consolePanel, 'runtime-debug');
+      await openFileFromTree(page, '请假/加班', '我的申请');
     });
 
     await runStep(page, 'file-resources', async () => {

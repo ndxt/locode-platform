@@ -7,10 +7,8 @@ import type {
 import { Maximize, Minimize, X } from 'lucide-react';
 import { useExecutionStore } from '../store/executionStore';
 import { useDiagnosticStore } from '../store/diagnosticStore';
-import {
-  getPresentedFileDiagnostics,
-  isDiagnosticPresentationEnabled,
-} from '../diagnostics/diagnostic-presentation';
+import { getPresentedFileDiagnostics } from '../diagnostics/diagnostic-presentation';
+import { getConsoleTabIds } from './console-tabs';
 import { ApiLogsPanel, type JobStatusController } from './ApiLogsPanel';
 import { ExecutionOutput } from './ExecutionOutput';
 import { PageDebugPanel } from './PageDebugPanel';
@@ -55,10 +53,13 @@ export function Console({
   /** 作业控制接口，透传给接口日志面板的任务状态区 */
   jobController?: JobStatusController;
 }) {
-  const showProblems = isDiagnosticPresentationEnabled(activeFile?.fileType);
-  const [localTab, setLocalTab] = useState<ConsoleTabId>('problems');
+  const fileType = activeFile?.fileType ?? panelContext.file?.type;
+  const visibleTabIds = getConsoleTabIds(fileType, tabs);
+  const showProblems = visibleTabIds.includes('problems');
+  const showDebug = visibleTabIds.includes('debug');
+  const [localTab, setLocalTab] = useState<ConsoleTabId>(() => visibleTabIds[0]!);
   const requestedTab = selectedTab ?? localTab;
-  const activeTab = requestedTab === 'problems' && !showProblems ? 'debug' : requestedTab;
+  const activeTab = visibleTabIds.includes(requestedTab) ? requestedTab : visibleTabIds[0]!;
   const setActiveTab = React.useCallback(
     (id: string) => {
       setLocalTab(id);
@@ -78,25 +79,38 @@ export function Console({
     return getPresentedFileDiagnostics(activeFile.fileId, activeFile.fileType);
   }, [activeFile?.fileId, activeFile?.fileType, diagnosticFiles]);
   const problemCount = currentFileDiagnostics.length;
+  const previousExecution = React.useRef({
+    isRunning: false,
+    lastResult: null as typeof lastResult,
+  });
+  const previousFocus = React.useRef({ debug: 0, problems: 0 });
 
   // Auto-switch to Debug tab when a result arrives or execution starts
   useEffect(() => {
-    if (isRunning || lastResult) {
+    const changed =
+      (isRunning && !previousExecution.current.isRunning) ||
+      (lastResult && lastResult !== previousExecution.current.lastResult);
+    previousExecution.current = { isRunning, lastResult };
+    if (showDebug && changed) {
       setActiveTab('debug');
     }
-  }, [isRunning, lastResult]);
+  }, [isRunning, lastResult, showDebug, setActiveTab]);
 
   useEffect(() => {
-    if (debugFocusTick > 0) {
+    const requested = debugFocusTick > previousFocus.current.debug;
+    previousFocus.current.debug = debugFocusTick;
+    if (requested && showDebug) {
       setActiveTab('debug');
     }
-  }, [debugFocusTick]);
+  }, [debugFocusTick, showDebug, setActiveTab]);
 
   useEffect(() => {
-    if (problemFocusTick > 0 && showProblems) {
+    const requested = problemFocusTick > previousFocus.current.problems;
+    previousFocus.current.problems = problemFocusTick;
+    if (requested && showProblems) {
       setActiveTab('problems');
     }
-  }, [problemFocusTick, showProblems]);
+  }, [problemFocusTick, showProblems, setActiveTab]);
 
   const handleToggleMaximize = React.useCallback(() => {
     setLocalMaximized(!isMaximized);
@@ -116,46 +130,26 @@ export function Console({
           role="tablist"
           aria-label="底部面板"
         >
-          {showProblems ? (
-            <ConsoleTab
-              label={i18n.t('console.problems', { ns: 'editorUi', defaultValue: 'Problems' })}
-              count={problemCount}
-              active={activeTab === 'problems'}
-              onClick={() => setActiveTab('problems')}
-            />
-          ) : null}
-          <ConsoleTab
-            label={i18n.t('console.output', { ns: 'editorUi', defaultValue: 'API Logs' })}
-            active={activeTab === 'output'}
-            onClick={() => setActiveTab('output')}
-          />
-          <ConsoleTab
-            label={i18n.t('console.debug', { ns: 'editorUi', defaultValue: 'Debug' })}
-            active={activeTab === 'debug'}
-            onClick={() => setActiveTab('debug')}
-          />
-          <ConsoleTab
-            label={i18n.t('console.terminal', { ns: 'editorUi', defaultValue: 'Terminal' })}
-            active={activeTab === 'terminal'}
-            onClick={() => setActiveTab('terminal')}
-          />
-          <ConsoleTab
-            label={i18n.t('console.resources', {
-              ns: 'editorUi',
-              defaultValue: 'File Resources',
-            })}
-            active={activeTab === 'resources'}
-            onClick={() => setActiveTab('resources')}
-          />
-          {tabs.map((tab) => (
-            <ConsoleTab
-              key={tab.id}
-              label={[tab.label, tab.statusText?.(panelContext)].filter(Boolean).join(' · ')}
-              count={tab.badgeCount?.(panelContext)}
-              active={activeTab === tab.id}
-              onClick={() => setActiveTab(tab.id)}
-            />
-          ))}
+          {visibleTabIds.map((id) => {
+            const contribution = tabs.find((tab) => tab.id === id);
+            const label = contribution
+              ? [contribution.label, contribution.statusText?.(panelContext)]
+                  .filter(Boolean)
+                  .join(' · ')
+              : i18n.t(`console.${id}`, { ns: 'editorUi' });
+            return (
+              <ConsoleTab
+                key={id}
+                label={label}
+                count={
+                  contribution?.badgeCount?.(panelContext) ??
+                  (id === 'problems' ? problemCount : undefined)
+                }
+                active={activeTab === id}
+                onClick={() => setActiveTab(id)}
+              />
+            );
+          })}
         </div>
         <div style={{ display: 'flex' }}>
           <button

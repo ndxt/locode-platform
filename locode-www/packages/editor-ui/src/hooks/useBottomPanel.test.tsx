@@ -1,47 +1,64 @@
 import { act, renderHook } from '@testing-library/react';
+import type { BottomPanelTabContribution } from '@shenbi/editor-plugin-api';
 import { describe, expect, it, vi } from 'vitest';
 import { useBottomPanel } from './useBottomPanel';
-import type { BottomPanelTabContribution } from '@shenbi/editor-plugin-api';
-const tab: BottomPanelTabContribution = {
-  id: 'fields',
+
+const fields: BottomPanelTabContribution = {
+  id: 'ontology-fields',
   label: '字段',
   fileTypes: ['ontology'],
   render: () => null,
-  onDeactivate: vi.fn(),
 };
+const versions: BottomPanelTabContribution = {
+  id: 'file-version',
+  label: '版本管理',
+  render: () => null,
+};
+const stableShow = () => {};
+
 describe('host bottom panel lifecycle', () => {
   it('opens requested tabs, restores per-file choices, and discards closed file/workspace state', () => {
     const show = vi.fn();
+    const onDeactivate = vi.fn();
+    const contribution = { ...fields, onDeactivate };
     const props = {
       workspaceId: 'w',
       openFileIds: ['a', 'b'],
       context: { file: { id: 'a', type: 'ontology' } },
-      contributions: [tab],
+      contributions: [contribution],
       visible: true,
       show,
     };
     const { result, rerender } = renderHook((p) => useBottomPanel(p), { initialProps: props });
-    act(() => result.current.request('fields'));
+    act(() => result.current.request('ontology-fields'));
     expect(show).toHaveBeenCalledOnce();
-    expect(result.current.activeTab).toBe('fields');
+    expect(result.current.activeTab).toBe('ontology-fields');
     rerender({ ...props, context: { file: { id: 'b', type: 'api' } } });
-    expect(result.current.activeTab).toBe('debug');
+    expect(result.current.activeTab).toBe('problems');
     expect(result.current.tabs).toEqual([]);
+    expect(onDeactivate).toHaveBeenCalledWith(props.context);
     rerender(props);
-    expect(result.current.activeTab).toBe('fields');
+    expect(result.current.activeTab).toBe('ontology-fields');
+    onDeactivate.mockClear();
     rerender({ ...props, visible: false });
-    expect(tab.onDeactivate).toHaveBeenCalled();
+    expect(onDeactivate).toHaveBeenCalledWith(props.context);
     rerender({ ...props, openFileIds: ['b'] });
     rerender(props);
     expect(result.current.activeTab).toBe('problems');
-    act(() => result.current.select('fields'));
+    act(() => result.current.select('ontology-fields'));
     rerender({ ...props, workspaceId: 'other' });
     expect(result.current.activeTab).toBe('problems');
   });
-  it('keeps request identity stable when a contribution only changes its live badge', () => {
+
+  it('keeps request identity stable and respects contribution visibility when badges change', () => {
     let notify = () => {};
+    let available = true;
+    const show = vi.fn();
+    const onDeactivate = vi.fn();
     const contribution = {
-      ...tab,
+      ...fields,
+      onDeactivate,
+      shouldRender: () => available,
       subscribe: (listener: () => void) => {
         notify = listener;
         return () => {};
@@ -50,39 +67,167 @@ describe('host bottom panel lifecycle', () => {
     const { result } = renderHook(() =>
       useBottomPanel({
         workspaceId: 'w',
-        openFileIds: [],
-        context: {},
+        openFileIds: ['a'],
+        context: { file: { id: 'a', type: 'ontology' } },
         contributions: [contribution],
         visible: true,
-        show: stableShow,
+        show,
       }),
     );
     const request = result.current.request;
+    act(() => request('ontology-fields'));
+    available = false;
     act(() => notify());
     expect(result.current.request).toBe(request);
+    expect(result.current.activeTab).toBe('problems');
+    expect(result.current.tabs).toEqual([]);
+    expect(onDeactivate).toHaveBeenCalled();
+    act(() => request('ontology-fields'));
+    expect(show).toHaveBeenCalledOnce();
+    expect(result.current.activeTab).toBe('problems');
   });
-  it.each(['page', 'mobile', 'react-page', 'api'])(
-    'does not open or restore Problems for %s files',
+
+  it.each(['page', 'mobile', 'react-page', 'api', 'flow', 'ontology'])(
+    'allows Problems requests for %s files independently of diagnostic presentation',
     (type) => {
       const show = vi.fn();
-      const props = {
-        workspaceId: 'w',
-        openFileIds: ['a'],
-        context: { file: { id: 'a', type: 'flow' } },
-        contributions: [],
-        visible: true,
-        show,
-      };
-      const { result, rerender } = renderHook((p) => useBottomPanel(p), { initialProps: props });
-      act(() => result.current.select('problems'));
-      rerender({ ...props, context: { file: { id: 'a', type } } });
-      expect(result.current.activeTab).toBe('debug');
+      const { result } = renderHook(() =>
+        useBottomPanel({
+          workspaceId: 'w',
+          openFileIds: ['a'],
+          context: { file: { id: 'a', type } },
+          contributions: [],
+          visible: false,
+          show,
+        }),
+      );
+      expect(result.current.activeTab).toBe('problems');
+      act(() => result.current.select('terminal'));
       act(() => result.current.request('problems'));
-      expect(show).not.toHaveBeenCalled();
-      act(() => result.current.select('output'));
-      act(() => result.current.select('problems'));
-      expect(result.current.activeTab).toBe('debug');
+      expect(result.current.activeTab).toBe('problems');
+      expect(show).toHaveBeenCalledOnce();
     },
   );
+
+  it.each(['requirement', 'plan', 'document', 'md'])(
+    'limits %s files to permanent tabs and ignores hidden debug/log requests',
+    (type) => {
+      const show = vi.fn();
+      const { result } = renderHook(() =>
+        useBottomPanel({
+          workspaceId: 'w',
+          openFileIds: ['a'],
+          context: { file: { id: 'a', type } },
+          contributions: [fields, versions],
+          visible: false,
+          show,
+        }),
+      );
+      expect(result.current.activeTab).toBe('terminal');
+      expect(result.current.tabs).toEqual([versions]);
+      act(() => {
+        result.current.request('problems');
+        result.current.request('debug');
+        result.current.request('output');
+        result.current.request('ontology-fields');
+      });
+      expect(show).not.toHaveBeenCalled();
+      expect(result.current.activeTab).toBe('terminal');
+      act(() => result.current.request('file-version'));
+      expect(result.current.activeTab).toBe('file-version');
+      expect(show).toHaveBeenCalledOnce();
+    },
+  );
+
+  it.each(['page', 'mobile', 'react-page', 'flow', 'ontology'])(
+    'ignores Logs and Status requests when %s does not expose that tab',
+    (type) => {
+      const show = vi.fn();
+      const { result } = renderHook(() =>
+        useBottomPanel({
+          workspaceId: 'w',
+          openFileIds: ['a'],
+          context: { file: { id: 'a', type } },
+          contributions: [],
+          visible: false,
+          show,
+        }),
+      );
+      act(() => result.current.request('output'));
+      expect(show).not.toHaveBeenCalled();
+      expect(result.current.activeTab).toBe('problems');
+    },
+  );
+
+  it.each(['flow', 'ontology'])(
+    'ignores Debug requests when %s does not expose that tab',
+    (type) => {
+      const show = vi.fn();
+      const { result } = renderHook(() =>
+        useBottomPanel({
+          workspaceId: 'w',
+          openFileIds: ['a'],
+          context: { file: { id: 'a', type } },
+          contributions: [],
+          visible: false,
+          show,
+        }),
+      );
+      act(() => result.current.request('debug'));
+      expect(show).not.toHaveBeenCalled();
+      expect(result.current.activeTab).toBe('problems');
+    },
+  );
+
+  it('falls back from stale per-file selections when the file type changes', () => {
+    const props = {
+      workspaceId: 'w',
+      openFileIds: ['a'],
+      context: { file: { id: 'a', type: 'api' } },
+      contributions: [versions],
+      visible: true,
+      show: stableShow,
+    };
+    const { result, rerender } = renderHook((p) => useBottomPanel(p), { initialProps: props });
+    act(() => result.current.request('output'));
+    expect(result.current.activeTab).toBe('output');
+    rerender({ ...props, context: { file: { id: 'a', type: 'page' } } });
+    expect(result.current.activeTab).toBe('problems');
+    act(() => result.current.select('debug'));
+    rerender({ ...props, context: { file: { id: 'a', type: 'flow' } } });
+    expect(result.current.activeTab).toBe('problems');
+    act(() => result.current.select('problems'));
+    rerender({ ...props, context: { file: { id: 'a', type: 'plan' } } });
+    expect(result.current.activeTab).toBe('terminal');
+    act(() => result.current.select('debug'));
+    expect(result.current.activeTab).toBe('terminal');
+  });
+
+  it('uses the ontology Problems contribution for lifecycle without reacting to content updates', () => {
+    const onDeactivate = vi.fn();
+    const contribution: BottomPanelTabContribution = {
+      id: 'problems',
+      label: '问题',
+      fileTypes: ['ontology'],
+      render: () => null,
+      onDeactivate,
+    };
+    const props = {
+      workspaceId: 'w',
+      openFileIds: ['a'],
+      context: { file: { id: 'a', type: 'ontology', content: 'first' } },
+      contributions: [contribution],
+      visible: true,
+      show: stableShow,
+    };
+    const { result, rerender } = renderHook((p) => useBottomPanel(p), { initialProps: props });
+    expect(result.current.activeTab).toBe('problems');
+    expect(result.current.tabs).toEqual([contribution]);
+    rerender({ ...props, context: { file: { ...props.context.file, content: 'updated' } } });
+    expect(onDeactivate).not.toHaveBeenCalled();
+    act(() => result.current.request('debug'));
+    expect(onDeactivate).not.toHaveBeenCalled();
+    act(() => result.current.select('terminal'));
+    expect(onDeactivate).toHaveBeenCalled();
+  });
 });
-const stableShow = () => {};

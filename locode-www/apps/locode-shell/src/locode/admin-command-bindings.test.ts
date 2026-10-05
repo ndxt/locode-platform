@@ -5,6 +5,7 @@ import { LOCODE_ADMIN_APPLICATION_COMMAND_IDS } from '../../../preview/src/featu
 import { LOCODE_ADMIN_TENANT_COMMAND_IDS } from '../../../preview/src/features/admin/tenant-admin-host';
 import { MEMBER_COMMAND_IDS } from '@shenbi/editor-plugin-im';
 import { APP_SETTINGS_GIT_COMMAND_IDS } from '@shenbi/editor-plugin-app-settings';
+import { LOCODE_PROJECT_FILE_COMMAND_IDS } from '../../../preview/src/features/project-files/project-files-host';
 import { createLocodeAdminCommandBindings } from './admin-command-bindings';
 import { clearLocodeAuthCache, setAccessToken } from './client';
 
@@ -813,5 +814,441 @@ describe('createLocodeAdminCommandBindings', () => {
         userCode: 'user-1',
       },
     });
+  });
+});
+
+describe('file server command bindings', () => {
+  afterEach(() => {
+    clearLocodeAuthCache();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  function createFileBindings(
+    request: ReturnType<typeof vi.fn>,
+    createObjectUrl = vi.fn(async () => 'blob:project-file'),
+  ) {
+    return createLocodeAdminCommandBindings({
+      locodeDatabaseApiClient: { request, createObjectUrl } as never,
+      locodeDatabaseApi: undefined,
+      locodeFlowApi: undefined,
+      locodeFlowInstanceApi: undefined,
+      locodeDatabaseHost: { applicationId: 'app-1' },
+      locodeDatabaseCommandContext: undefined,
+      locodeFlowCommandContext: undefined,
+    });
+  }
+
+  it('uses the backend library identity as its root folder identity', async () => {
+    const library = { libraryId: 'app-1', libraryName: '项目文件库' };
+    const request = vi.fn(async () => library);
+    const bindings = createFileBindings(request);
+
+    expect(await bindings[LOCODE_PROJECT_FILE_COMMAND_IDS.loadLibrary]!()).toEqual({
+      ...library,
+      folderId: 'app-1',
+    });
+    expect(request).toHaveBeenCalledExactlyOnceWith('/file/info/library/app-1');
+  });
+
+  it.each([null, [], {}, { libraryId: '' }])(
+    'rejects malformed library response %j',
+    async (result) => {
+      const bindings = createFileBindings(vi.fn(async () => result));
+
+      await expect(bindings[LOCODE_PROJECT_FILE_COMMAND_IDS.loadLibrary]!()).rejects.toThrow(
+        '后台返回的文件库信息缺少文件库 ID',
+      );
+    },
+  );
+
+  it('rejects a library response belonging to a different project without falling back', async () => {
+    const request = vi.fn(async () => ({ libraryId: 'another-project' }));
+    const bindings = createFileBindings(request);
+
+    await expect(bindings[LOCODE_PROJECT_FILE_COMMAND_IDS.loadLibrary]!()).rejects.toThrow(
+      '后台返回的文件库不属于当前项目',
+    );
+    expect(request).toHaveBeenCalledExactlyOnceWith('/file/info/library/app-1');
+  });
+
+  it('loads files in the library root as well as folders', async () => {
+    const folder = { folderId: 'folder-1', libraryId: 'app-1', folderName: '资料' };
+    const file = { fileId: 'file-1', libraryId: 'app-1', fileName: '说明.txt' };
+    const request = vi.fn(async (path: string) => (path.endsWith('/sub') ? [folder] : [file]));
+    const bindings = createFileBindings(request);
+
+    expect(
+      await bindings[LOCODE_PROJECT_FILE_COMMAND_IDS.listFolder]!({ folderId: 'app-1' }),
+    ).toEqual([folder, file]);
+    expect(request).toHaveBeenCalledWith('/file/info/folder/app-1/files');
+  });
+
+  it('keeps the visited project directory available when another caller reloads the same library', async () => {
+    const request = vi.fn(async (path: string) => {
+      if (path === '/file/info/library/app-1') return { libraryId: 'app-1' };
+      if (path === '/file/info/folder/app-1/sub') {
+        return [{ folderId: 'folder-1', libraryId: 'app-1' }];
+      }
+      return [];
+    });
+    const bindings = createFileBindings(request);
+    await bindings[LOCODE_PROJECT_FILE_COMMAND_IDS.listFolder]!({ folderId: 'app-1' });
+    await bindings[LOCODE_PROJECT_FILE_COMMAND_IDS.loadLibrary]!();
+    request.mockClear();
+
+    expect(
+      await bindings[LOCODE_PROJECT_FILE_COMMAND_IDS.listFolder]!({ folderId: 'folder-1' }),
+    ).toEqual([]);
+    expect(request).toHaveBeenCalledWith('/file/info/folder/folder-1/sub');
+    expect(request).toHaveBeenCalledWith('/file/info/folder/folder-1/files');
+  });
+
+  it('moves a file into a loaded folder using the existing file update endpoint', async () => {
+    const file = {
+      fileId: 'file-1',
+      libraryId: 'app-1',
+      folderId: 'app-1',
+      fileName: '说明.txt',
+      fileDesc: '保留说明',
+      fileMd5: 'content-md5',
+    };
+    const request = vi.fn(async (path: string, options?: { method?: string }) => {
+      if (path === '/file/info/folder/app-1/sub') {
+        return [{ folderId: 'folder-1', libraryId: 'app-1', folderName: '回收站' }];
+      }
+      if (path === '/file/info/file/file-1') return file;
+      if (options?.method === 'PUT') return { ...file, folderId: 'folder-1' };
+      return [];
+    });
+    const bindings = createFileBindings(request);
+    await bindings[LOCODE_PROJECT_FILE_COMMAND_IDS.listFolder]!({ folderId: 'app-1' });
+
+    expect(
+      await bindings[LOCODE_PROJECT_FILE_COMMAND_IDS.moveFile]!({
+        id: 'file-1',
+        folderId: 'folder-1',
+      }),
+    ).toEqual({ ...file, folderId: 'folder-1' });
+    expect(request).toHaveBeenLastCalledWith('/file/info/file', {
+      method: 'PUT',
+      body: { fileId: 'file-1', folderId: 'folder-1' },
+    });
+  });
+
+  it('moves a file back to the library root', async () => {
+    const request = vi.fn(async () => ({
+      fileId: 'file-1',
+      libraryId: 'app-1',
+      folderId: 'folder-1',
+    }));
+    const bindings = createFileBindings(request);
+
+    await bindings[LOCODE_PROJECT_FILE_COMMAND_IDS.moveFile]!({ id: 'file-1', folderId: 'app-1' });
+
+    expect(request).toHaveBeenLastCalledWith('/file/info/file', {
+      method: 'PUT',
+      body: { fileId: 'file-1', folderId: 'app-1' },
+    });
+  });
+
+  it('does not update a file already in the selected folder', async () => {
+    const file = { fileId: 'file-1', libraryId: 'app-1', folderId: 'app-1' };
+    const request = vi.fn(async () => file);
+    const bindings = createFileBindings(request);
+
+    expect(
+      await bindings[LOCODE_PROJECT_FILE_COMMAND_IDS.moveFile]!({
+        id: 'file-1',
+        folderId: 'app-1',
+      }),
+    ).toEqual(file);
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects moving a file from a different library', async () => {
+    const request = vi.fn(async () => ({ fileId: 'file-1', libraryId: 'other-library' }));
+    const bindings = createFileBindings(request);
+
+    await expect(
+      bindings[LOCODE_PROJECT_FILE_COMMAND_IDS.moveFile]!({ id: 'file-1', folderId: 'app-1' }),
+    ).rejects.toThrow('只能操作当前项目文件库中的文件');
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects unknown targets and folders belonging to another library', async () => {
+    const request = vi.fn(async (path: string) =>
+      path.endsWith('/sub')
+        ? [{ folderId: 'foreign-folder', libraryId: 'other-library', folderName: '外部目录' }]
+        : [],
+    );
+    const bindings = createFileBindings(request);
+    await bindings[LOCODE_PROJECT_FILE_COMMAND_IDS.listFolder]!({ folderId: 'app-1' });
+    request.mockClear();
+
+    for (const folderId of ['unknown-folder', 'foreign-folder']) {
+      await expect(
+        bindings[LOCODE_PROJECT_FILE_COMMAND_IDS.moveFile]!({ id: 'file-1', folderId }),
+      ).rejects.toThrow('只能操作当前项目文件库的文件夹');
+    }
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [LOCODE_PROJECT_FILE_COMMAND_IDS.removeFile, '/file/info/file/file-1'],
+    [LOCODE_PROJECT_FILE_COMMAND_IDS.removeFolder, '/file/info/folder/file-1'],
+  ])('deletes server resources directly through %s', async (commandId, path) => {
+    const request = vi.fn(async (requestPath: string) => {
+      if (requestPath.endsWith('/sub')) {
+        return [{ folderId: 'file-1', libraryId: 'app-1', folderName: '目录' }];
+      }
+      if (requestPath.endsWith('/files')) return [];
+      return { fileId: 'file-1', libraryId: 'app-1' };
+    });
+    const bindings = createFileBindings(request);
+    if (commandId === LOCODE_PROJECT_FILE_COMMAND_IDS.removeFolder) {
+      await bindings[LOCODE_PROJECT_FILE_COMMAND_IDS.listFolder]!({ folderId: 'app-1' });
+      request.mockClear();
+    }
+
+    await bindings[commandId]!({ id: 'file-1' });
+
+    expect(request).toHaveBeenLastCalledWith(path, { method: 'DELETE' });
+    expect(request).toHaveBeenCalledTimes(
+      commandId === LOCODE_PROJECT_FILE_COMMAND_IDS.removeFile ? 2 : 1,
+    );
+  });
+
+  it('propagates move failure to the resource panel', async () => {
+    const request = vi.fn(async (_path: string, options?: { method?: string }) => {
+      if (options?.method === 'PUT') throw new Error('没有目标目录写入权限');
+      return { fileId: 'file-1', libraryId: 'app-1', folderId: 'folder-1' };
+    });
+    const bindings = createFileBindings(request);
+
+    await expect(
+      bindings[LOCODE_PROJECT_FILE_COMMAND_IDS.moveFile]!({ id: 'file-1', folderId: 'app-1' }),
+    ).rejects.toThrow('没有目标目录写入权限');
+  });
+
+  it('creates a folder with explicit read and write permissions using parent folder identity', async () => {
+    const request = vi.fn(async (path: string) =>
+      path.endsWith('/sub') ? [{ folderId: 'folder-1', libraryId: 'app-1' }] : [],
+    );
+    const bindings = createFileBindings(request);
+    await bindings[LOCODE_PROJECT_FILE_COMMAND_IDS.listFolder]!({ folderId: 'app-1' });
+    request.mockClear();
+
+    await bindings[LOCODE_PROJECT_FILE_COMMAND_IDS.createFolder]!({
+      parentFolderId: 'folder-1',
+      name: '业务资料',
+      readPower: 'T',
+      writePower: 'O',
+    });
+
+    expect(request).toHaveBeenCalledExactlyOnceWith('/file/info/folder', {
+      method: 'POST',
+      body: {
+        parentFolder: 'folder-1',
+        folderName: '业务资料',
+        readPower: 'T',
+        writePower: 'O',
+      },
+    });
+  });
+
+  it('updates an existing folder name and both permissions', async () => {
+    const request = vi.fn(async (path: string) =>
+      path.endsWith('/sub') ? [{ folderId: 'folder-1', libraryId: 'app-1' }] : [],
+    );
+    const bindings = createFileBindings(request);
+    await bindings[LOCODE_PROJECT_FILE_COMMAND_IDS.listFolder]!({ folderId: 'app-1' });
+    request.mockClear();
+
+    await bindings[LOCODE_PROJECT_FILE_COMMAND_IDS.updateFolder]!({
+      id: 'folder-1',
+      name: '修改后的目录',
+      readPower: 'G',
+      writePower: 'W',
+    });
+
+    expect(request).toHaveBeenCalledExactlyOnceWith('/file/info/folder', {
+      method: 'PUT',
+      body: {
+        folderId: 'folder-1',
+        folderName: '修改后的目录',
+        readPower: 'G',
+        writePower: 'W',
+      },
+    });
+  });
+
+  it.each([
+    ['', '/'],
+    ['业务资料/历史', '业务资料/历史'],
+    [' 含空格目录 / 子目录 ', ' 含空格目录 / 子目录 '],
+  ])(
+    'uploads into the backend folder path %j without overwriting a file record',
+    async (folderPath, expectedPath) => {
+      const uploaded = { fileId: 'uploaded-file', fileName: '资料.txt' };
+      const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        void input;
+        void init;
+        return new Response(JSON.stringify(uploaded), {
+          headers: { 'content-type': 'application/json' },
+        });
+      });
+      vi.stubGlobal('fetch', fetchMock);
+      const bindings = createFileBindings(vi.fn());
+      const file = new File(['new content'], '资料.txt', { type: 'text/plain' });
+
+      expect(
+        await bindings[LOCODE_PROJECT_FILE_COMMAND_IDS.upload]!({
+          file,
+          folderPath,
+          folderId: 'ignored-by-upload-api',
+          fileId: 'previous-version',
+        }),
+      ).toEqual(uploaded);
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [input, init] = fetchMock.mock.calls[0]!;
+      const requestUrl = new URL(String(input), 'http://localhost');
+      expect(requestUrl.pathname).toBe('/apis/locode/file/upload/whole');
+      expect(requestUrl.searchParams.get('folderPath')).toBe(expectedPath);
+      expect(requestUrl.searchParams.get('libraryId')).toBe('app-1');
+      expect(requestUrl.searchParams.get('applicationId')).toBe('app-1');
+      expect(requestUrl.searchParams.has('folderId')).toBe(false);
+      expect(requestUrl.searchParams.has('fileId')).toBe(false);
+      expect(init?.method).toBe('POST');
+      expect(init?.body).toBeInstanceOf(FormData);
+      const multipartFile = (init?.body as FormData).get('file');
+      expect(multipartFile).toBeInstanceOf(File);
+      expect((multipartFile as File).name).toBe('资料.txt');
+      expect((init?.body as FormData).has('fileId')).toBe(false);
+    },
+  );
+
+  it.each([true, false])(
+    'preserves the exact upload filename, explicit name: %j',
+    async (explicitName) => {
+      const originalName = ' 资料 .txt ';
+      const fetchMock = vi.fn<typeof fetch>(
+        async () =>
+          new Response(JSON.stringify({ fileId: 'uploaded-file', fileName: originalName }), {
+            headers: { 'content-type': 'application/json' },
+          }),
+      );
+      vi.stubGlobal('fetch', fetchMock);
+      const bindings = createFileBindings(vi.fn());
+
+      await bindings[LOCODE_PROJECT_FILE_COMMAND_IDS.upload]!({
+        file: new File(['content'], originalName, { type: 'text/plain' }),
+        ...(explicitName ? { fileName: originalName } : {}),
+      });
+
+      const [input, init] = fetchMock.mock.calls[0]!;
+      const requestUrl = new URL(String(input), 'http://localhost');
+      expect(requestUrl.searchParams.get('fileName')).toBe(originalName);
+      const multipartFile = (init?.body as FormData).get('file') as File;
+      expect(multipartFile.name).toBe(originalName);
+    },
+  );
+
+  it.each([
+    [LOCODE_PROJECT_FILE_COMMAND_IDS.listFolder, { folderId: 'foreign-folder' }],
+    [
+      LOCODE_PROJECT_FILE_COMMAND_IDS.createFolder,
+      { parentFolderId: 'foreign-folder', name: '目录' },
+    ],
+    [LOCODE_PROJECT_FILE_COMMAND_IDS.updateFolder, { id: 'foreign-folder', name: '目录' }],
+    [LOCODE_PROJECT_FILE_COMMAND_IDS.removeFolder, { id: 'foreign-folder' }],
+    [LOCODE_PROJECT_FILE_COMMAND_IDS.downloadUrl, { id: 'foreign-folder', kind: 'folder' }],
+  ])('rejects out-of-project folder requests through %s', async (commandId, payload) => {
+    const request = vi.fn();
+    const createObjectUrl = vi.fn();
+    const bindings = createFileBindings(request, createObjectUrl);
+
+    const execute = async () => bindings[commandId]!(payload);
+    await expect(execute()).rejects.toThrow('只能操作当前项目文件库的文件夹');
+    expect(request).not.toHaveBeenCalled();
+    expect(createObjectUrl).not.toHaveBeenCalled();
+  });
+
+  it('returns only folder and file records belonging to the current project', async () => {
+    const folder = { folderId: 'folder-1', libraryId: 'app-1', folderName: '项目资料' };
+    const file = { fileId: 'file-1', libraryId: 'app-1', fileName: '说明.txt' };
+    const request = vi.fn(async (path: string) =>
+      path.endsWith('/sub')
+        ? [folder, { folderId: 'foreign-folder', libraryId: 'other-project' }]
+        : [file, { fileId: 'foreign-file', libraryId: 'other-project', fileName: '照片.png' }],
+    );
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const bindings = createFileBindings(request);
+
+    expect(
+      await bindings[LOCODE_PROJECT_FILE_COMMAND_IDS.listFolder]!({ folderId: 'app-1' }),
+    ).toEqual([folder, file]);
+    request.mockClear();
+    await expect(
+      bindings[LOCODE_PROJECT_FILE_COMMAND_IDS.listFolder]!({ folderId: 'foreign-folder' }),
+    ).rejects.toThrow('只能操作当前项目文件库的文件夹');
+    expect(request).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    LOCODE_PROJECT_FILE_COMMAND_IDS.renameFile,
+    LOCODE_PROJECT_FILE_COMMAND_IDS.removeFile,
+    LOCODE_PROJECT_FILE_COMMAND_IDS.detail,
+    LOCODE_PROJECT_FILE_COMMAND_IDS.previewUrl,
+    LOCODE_PROJECT_FILE_COMMAND_IDS.downloadUrl,
+  ])(
+    'rejects another project file through %s before mutating or fetching its content',
+    async (commandId) => {
+      const request = vi.fn(async () => ({ fileId: 'foreign-file', libraryId: 'other-project' }));
+      const createObjectUrl = vi.fn();
+      const fetchMock = vi.fn();
+      vi.stubGlobal('fetch', fetchMock);
+      const bindings = createFileBindings(request, createObjectUrl);
+
+      await expect(bindings[commandId]!({ id: 'foreign-file', name: '改名.txt' })).rejects.toThrow(
+        '只能操作当前项目文件库中的文件',
+      );
+      expect(request).toHaveBeenCalledExactlyOnceWith('/file/info/file/foreign-file');
+      expect(createObjectUrl).not.toHaveBeenCalled();
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it('downloads the selected current-project file after checking its library identity', async () => {
+    const request = vi.fn(async () => ({ fileId: 'file-1', libraryId: 'app-1' }));
+    const createObjectUrl = vi.fn(async () => 'blob:project-file');
+    const bindings = createFileBindings(request, createObjectUrl);
+
+    expect(await bindings[LOCODE_PROJECT_FILE_COMMAND_IDS.downloadUrl]!({ id: 'file-1' })).toBe(
+      'blob:project-file',
+    );
+    expect(request).toHaveBeenCalledExactlyOnceWith('/file/info/file/file-1');
+    expect(createObjectUrl).toHaveBeenCalledExactlyOnceWith('/file/download/file/file-1');
+  });
+
+  it.each([
+    { applicationId: 'other-project' },
+    { libraryId: 'other-project' },
+    { topUnit: 'other-tenant' },
+  ])('rejects upload context outside the bound project: %j', async (context) => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const bindings = createFileBindings(vi.fn());
+
+    await expect(
+      bindings[LOCODE_PROJECT_FILE_COMMAND_IDS.upload]!({
+        file: new File(['content'], '说明.txt'),
+        ...context,
+      }),
+    ).rejects.toThrow('只能上传到当前项目文件库');
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

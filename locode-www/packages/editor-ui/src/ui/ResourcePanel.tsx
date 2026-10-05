@@ -1,27 +1,21 @@
 import React from 'react';
-import { Descriptions, Dropdown, Empty, Modal, Spin, Tag, message } from 'antd';
+import { Dropdown, Empty, message } from 'antd';
 import {
   Archive,
-  ArrowUpDown,
   ChevronRight,
-  ChevronUp,
   Code,
   Database,
   Download,
   File,
   FileText,
-  Filter,
   Folder,
+  FolderInput,
   FolderPlus,
   Grid,
   Home,
-  Image,
   Info,
   List,
-  Pencil,
-  Plus,
   RefreshCw,
-  Search,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -54,24 +48,15 @@ type ResourceItem = {
   kind: ResourceKind;
   typeLabel: string;
   size: string;
-  updatedAt: string;
-  location: string;
+  lastUpdateTime: string | number | null;
+  createTime: string | number | null;
+  creator: string;
   parentFolderId?: string;
   previewUrl?: string;
   downloadUrl?: string;
   readPower?: string;
   writePower?: string;
-  deleted?: boolean;
-  uploading?: boolean;
-  uploadProgress?: number;
-  count?: number;
-};
-
-type ResourceCategory = {
-  id: string;
-  label: string;
-  icon: LucideIcon;
-  match: (item: ResourceItem) => boolean;
+  versions?: ResourceItem[];
 };
 
 type ResourceAction = {
@@ -79,15 +64,15 @@ type ResourceAction = {
   label: string;
   icon: LucideIcon;
   tone?: 'default' | 'danger';
-  disabled?: boolean;
-  title?: string;
   visible?: (item: ResourceItem) => boolean;
+  isVersion?: boolean;
 };
 
 type ResourceDialogState =
   | { type: 'create-folder' }
-  | { type: 'rename'; item: ResourceItem }
-  | { type: 'delete'; item: ResourceItem }
+  | { type: 'properties'; item: ResourceItem }
+  | { type: 'delete'; item: ResourceItem; isVersion?: boolean }
+  | { type: 'move'; item: ResourceItem }
   | null;
 
 type ResourceFolderTrailItem = {
@@ -97,7 +82,7 @@ type ResourceFolderTrailItem = {
 
 type ResourceCommandExecutor = (commandId: string, payload?: unknown) => Promise<unknown>;
 
-type ResourceFileDetail = Record<string, unknown>;
+type ResourceMetadata = Record<string, unknown>;
 
 const pendingProjectFileLibraryLoads = new WeakMap<ResourceCommandExecutor, Promise<unknown>>();
 
@@ -106,63 +91,30 @@ const pendingProjectFileFolderLoads = new WeakMap<
   Map<string, Promise<unknown>>
 >();
 
-const categories: ResourceCategory[] = [
-  { id: 'all', label: '全部资源', icon: Plus, match: (item) => !item.deleted },
-  {
-    id: 'project',
-    label: '项目文件',
-    icon: Folder,
-    match: (item) => !item.deleted && item.location === '/项目文件',
-  },
-  {
-    id: 'images',
-    label: '图片',
-    icon: Image,
-    match: (item) => !item.deleted && item.kind === 'image',
-  },
-  {
-    id: 'datasets',
-    label: '数据集',
-    icon: Database,
-    match: (item) => !item.deleted && (item.kind === 'csv' || item.kind === 'xlsx'),
-  },
-  {
-    id: 'documents',
-    label: '文档',
-    icon: FileText,
-    match: (item) => !item.deleted && ['pdf', 'md', 'docx', 'txt'].includes(item.kind),
-  },
-  { id: 'trash', label: '回收站', icon: Trash2, match: (item) => Boolean(item.deleted) },
-];
-
-const defaultCategory = categories[0] as ResourceCategory;
-
 const resourceActions: ResourceAction[] = [
   { id: 'download', label: '下载', icon: Download },
-  { id: 'detail', label: '详情', icon: Info, visible: (item) => item.kind !== 'folder' },
-  { id: 'rename', label: '修改', icon: Pencil },
+  { id: 'properties', label: '属性', icon: Info },
+  { id: 'move', label: '移动到', icon: FolderInput, visible: (item) => item.kind !== 'folder' },
   { id: 'delete', label: '删除', icon: Trash2, tone: 'danger' },
 ];
 
-const folderPowerOptions = [
-  { value: 'A', label: '可公开静态资源' },
-  { value: 'G', label: '需用户登录' },
-  { value: 'T', label: '同租户' },
-  { value: 'W', label: '同工作组' },
-  { value: 'U', label: '同机构' },
-  { value: 'O', label: '仅所有者' },
-  { value: 'P', label: '仅平台组件' },
+const groupedResourceActions: ResourceAction[] = [
+  { id: 'properties', label: '属性', icon: Info },
+  { id: 'download', label: '下载最新版本', icon: Download },
 ];
 
-const categoryDefaultLocations: Record<string, string> = {
-  all: '/',
-  project: '/项目文件',
-  images: '/素材库',
-  datasets: '/数据集',
-  documents: '/项目文件',
-};
-
-const uploadProgressStep = 15;
+const folderWritePowerOptions = [
+  { value: 'G', label: '登录用户' },
+  { value: 'T', label: '同租户' },
+  { value: 'W', label: '项目工作组' },
+  { value: 'U', label: '文件库所属机构' },
+  { value: 'O', label: '所有者' },
+  { value: 'P', label: '仅平台组件' },
+];
+const folderReadPowerOptions = [
+  { value: 'A', label: '静态资源（匿名读取）' },
+  ...folderWritePowerOptions,
+];
 
 export function ResourcePanel({
   resourceCommandExecutor,
@@ -171,7 +123,6 @@ export function ResourcePanel({
 }) {
   const [resourceItems, setResourceItems] = React.useState<ResourceItem[]>([]);
   const [viewMode, setViewMode] = React.useState<ResourceViewMode>('grid');
-  const [activeCategoryId, setActiveCategoryId] = React.useState('all');
   const [currentFolderPath, setCurrentFolderPath] = React.useState<string | null>(null);
   const [currentFolderTrail, setCurrentFolderTrail] = React.useState<ResourceFolderTrailItem[]>([]);
   const [libraryFolderId, setLibraryFolderId] = React.useState<string | null>(null);
@@ -181,40 +132,39 @@ export function ResourcePanel({
   const [openActionMenuId, setOpenActionMenuId] = React.useState<string | null>(null);
   const [lastActionText, setLastActionText] = React.useState('就绪');
   const [dialogState, setDialogState] = React.useState<ResourceDialogState>(null);
-  const [detailItem, setDetailItem] = React.useState<ResourceItem | null>(null);
-  const [detailInfo, setDetailInfo] = React.useState<ResourceFileDetail | null>(null);
-  const [detailLoading, setDetailLoading] = React.useState(false);
+  const [fileGroupProperties, setFileGroupProperties] = React.useState<ResourceItem | null>(null);
+  const [propertyInfo, setPropertyInfo] = React.useState<ResourceMetadata | null>(null);
+  const [propertyLoading, setPropertyLoading] = React.useState(false);
   const [folderNameDraft, setFolderNameDraft] = React.useState('');
-  const [renameDraft, setRenameDraft] = React.useState('');
+  const [fileNameDraft, setFileNameDraft] = React.useState('');
   const [folderReadPowerDraft, setFolderReadPowerDraft] = React.useState('T');
   const [folderWritePowerDraft, setFolderWritePowerDraft] = React.useState('W');
-  const uploadInputRef = React.useRef<HTMLInputElement>(null);
-  const uploadTimersRef = React.useRef<Map<string, number>>(new Map());
-  const resourceSequenceRef = React.useRef(0);
-  const hostReloadRequestSeqRef = React.useRef(0);
-  const activeCategory =
-    categories.find((category) => category.id === activeCategoryId) ?? defaultCategory;
-  const currentFolderName = currentFolderTrail.at(-1)?.name ?? null;
-  const visibleResources = React.useMemo(
-    () =>
-      resourceCommandExecutor
-        ? resourceItems.filter((item) =>
-          currentFolderPath ? !item.deleted : activeCategory.match(item),
-        )
-        : currentFolderPath
-          ? resourceItems.filter((item) => !item.deleted && item.location === currentFolderPath)
-          : resourceItems.filter((item) => activeCategory.match(item)),
-    [activeCategory, currentFolderPath, resourceCommandExecutor, resourceItems],
+  const [operationBusy, setOperationBusy] = React.useState(false);
+  const [operationError, setOperationError] = React.useState('');
+  const [moveFolderId, setMoveFolderId] = React.useState<string | null>(null);
+  const [moveFolderTrail, setMoveFolderTrail] = React.useState<ResourceFolderTrailItem[]>([]);
+  const [moveFolders, setMoveFolders] = React.useState<ResourceItem[]>([]);
+  const [moveLoading, setMoveLoading] = React.useState(false);
+  const initialLibraryLoadExecutorRef = React.useRef<ResourceCommandExecutor | undefined>(
+    undefined,
   );
+  const libraryLoadRequestSeqRef = React.useRef(0);
+  const propertyRequestSeqRef = React.useRef(0);
+  const uploadInputRef = React.useRef<HTMLInputElement>(null);
+  const operationBusyRef = React.useRef(false);
+  const moveLoadRequestSeqRef = React.useRef(0);
+  const hostReloadRequestSeqRef = React.useRef(0);
+  const currentFolderName = currentFolderTrail.at(-1)?.name ?? '根目录';
+  const groupedItems = React.useMemo(() => groupResourceItems(resourceItems), [resourceItems]);
 
   React.useEffect(() => {
     if (!openActionMenuId) {
       return;
     }
-    if (!resourceItems.some((item) => item.uiKey === openActionMenuId)) {
+    if (!groupedItems.some((item) => item.uiKey === openActionMenuId)) {
       setOpenActionMenuId(null);
     }
-  }, [openActionMenuId, resourceItems]);
+  }, [openActionMenuId, groupedItems]);
 
   const executeLoadLibrary = React.useCallback(async () => {
     if (!resourceCommandExecutor) {
@@ -238,7 +188,8 @@ export function ResourcePanel({
       }
       const requestKey = folderId ?? '__root__';
       const pendingRequests =
-        pendingProjectFileFolderLoads.get(resourceCommandExecutor) ?? new Map<string, Promise<unknown>>();
+        pendingProjectFileFolderLoads.get(resourceCommandExecutor) ??
+        new Map<string, Promise<unknown>>();
       pendingProjectFileFolderLoads.set(resourceCommandExecutor, pendingRequests);
       const pending = pendingRequests.get(requestKey);
       if (pending) {
@@ -249,9 +200,8 @@ export function ResourcePanel({
       }).finally(() => {
         const currentPending = pendingProjectFileFolderLoads.get(resourceCommandExecutor);
         currentPending?.delete(requestKey);
-        if (currentPending && currentPending.size === 0) {
+        if (currentPending && currentPending.size === 0)
           pendingProjectFileFolderLoads.delete(resourceCommandExecutor);
-        }
       });
       pendingRequests.set(requestKey, request);
       return request;
@@ -259,68 +209,73 @@ export function ResourcePanel({
     [resourceCommandExecutor],
   );
 
-  const reloadFromHost = React.useCallback(async (folderIdOverride?: string | null) => {
-    if (!resourceCommandExecutor) return;
-    const requestSeq = hostReloadRequestSeqRef.current + 1;
-    hostReloadRequestSeqRef.current = requestSeq;
-    try {
-      setLoading(true);
-      const folderId = folderIdOverride ?? currentFolderPath ?? libraryFolderId ?? undefined;
-      const result = await executeListFolder(folderId);
-      if (hostReloadRequestSeqRef.current !== requestSeq) {
-        return;
+  const reloadFromHost = React.useCallback(
+    async (folderIdOverride?: string | null) => {
+      if (!resourceCommandExecutor) return false;
+      const requestSeq = hostReloadRequestSeqRef.current + 1;
+      hostReloadRequestSeqRef.current = requestSeq;
+      try {
+        setLoading(true);
+        const folderId = folderIdOverride ?? currentFolderPath ?? libraryFolderId ?? undefined;
+        const result = await executeListFolder(folderId);
+        if (hostReloadRequestSeqRef.current !== requestSeq) {
+          return false;
+        }
+        const rows = extractHostRows(result);
+        setResourceItems(rows.map(normalizeHostResource));
+        setLastActionText('资源已刷新');
+        return true;
+      } catch (error) {
+        if (hostReloadRequestSeqRef.current !== requestSeq) {
+          return false;
+        }
+        setLastActionText(`资源加载失败：${error instanceof Error ? error.message : '未知错误'}`);
+        return false;
+      } finally {
+        if (hostReloadRequestSeqRef.current === requestSeq) {
+          setLoading(false);
+        }
       }
-      const rows = extractHostRows(result);
-      setResourceItems(rows.map(normalizeHostResource));
-      setLastActionText('资源已刷新');
-    } catch (error) {
-      if (hostReloadRequestSeqRef.current !== requestSeq) {
-        return;
-      }
-      setLastActionText(`资源加载失败：${error instanceof Error ? error.message : '未知错误'}`);
-    } finally {
-      if (hostReloadRequestSeqRef.current === requestSeq) {
-        setLoading(false);
-      }
-    }
-  }, [currentFolderPath, executeListFolder, libraryFolderId, resourceCommandExecutor]);
+    },
+    [currentFolderPath, executeListFolder, libraryFolderId, resourceCommandExecutor],
+  );
 
   const loadLibraryFromHost = React.useCallback(async () => {
-    if (!resourceCommandExecutor || libraryFolderId) {
-      return;
-    }
+    if (!resourceCommandExecutor) return;
+    const requestSeq = ++libraryLoadRequestSeqRef.current;
+    hostReloadRequestSeqRef.current += 1;
+    setLoading(true);
+    setLibraryReady(false);
+    setResourceItems([]);
+    setCurrentFolderPath(null);
+    setCurrentFolderTrail([]);
     try {
-      setLoading(true);
-      setResourceItems([]);
       const result = await executeLoadLibrary();
+      if (requestSeq !== libraryLoadRequestSeqRef.current) return;
       const record = isPlainRecord(result) ? result : {};
-      const nextFolderId =
-        pickFirstString(record, ['folderId', 'rootFolderId', 'libraryId', 'id']) || null;
-      setLibraryAppName(
-        pickFirstString(record, ['appName', 'applicationName', 'name', 'libraryName']),
-      );
+      const nextFolderId = typeof record.folderId === 'string' ? record.folderId : '';
+      if (!nextFolderId) throw new Error('文件库响应缺少根目录ID');
+      setLibraryAppName(typeof record.libraryName === 'string' ? record.libraryName : '');
       setLibraryFolderId(nextFolderId);
-      if (!currentFolderPath && nextFolderId) {
-        await reloadFromHost(nextFolderId);
-      }
-      setLibraryReady(true);
+      const loaded = await reloadFromHost(nextFolderId);
+      if (requestSeq === libraryLoadRequestSeqRef.current) setLibraryReady(loaded);
     } catch (error) {
-      setLastActionText(`资源库加载失败：${error instanceof Error ? error.message : '未知错误'}`);
+      if (requestSeq !== libraryLoadRequestSeqRef.current) return;
+      setLastActionText(`资源库加载失败：${getErrorMessage(error, '未知错误')}`);
     } finally {
-      setLoading(false);
+      if (requestSeq === libraryLoadRequestSeqRef.current) setLoading(false);
     }
-  }, [currentFolderPath, executeLoadLibrary, libraryFolderId, reloadFromHost, resourceCommandExecutor]);
+  }, [executeLoadLibrary, reloadFromHost, resourceCommandExecutor]);
 
   React.useEffect(() => {
-    void loadLibraryFromHost();
-  }, [loadLibraryFromHost]);
-
-  React.useEffect(() => {
-    if (!resourceCommandExecutor || !libraryReady || !currentFolderPath) {
+    if (
+      !resourceCommandExecutor ||
+      initialLibraryLoadExecutorRef.current === resourceCommandExecutor
+    )
       return;
-    }
-    void reloadFromHost();
-  }, [currentFolderPath, libraryReady, reloadFromHost, resourceCommandExecutor]);
+    initialLibraryLoadExecutorRef.current = resourceCommandExecutor;
+    void loadLibraryFromHost();
+  }, [loadLibraryFromHost, resourceCommandExecutor]);
 
   React.useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -333,28 +288,14 @@ export function ResourcePanel({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  React.useEffect(
-    () => () => {
-      uploadTimersRef.current.forEach((timerId) => window.clearInterval(timerId));
-      uploadTimersRef.current.clear();
-    },
-    [],
-  );
-
-  const getCurrentTargetLocation = React.useCallback(
-    () => currentFolderPath ?? categoryDefaultLocations[activeCategoryId] ?? '/',
-    [activeCategoryId, currentFolderPath],
-  );
-
   const getCurrentFolderNamePath = React.useCallback(
-    () => currentFolderTrail.map((item) => item.name).filter(Boolean).join('/'),
+    () =>
+      currentFolderTrail
+        .map((item) => item.name)
+        .filter(Boolean)
+        .join('/'),
     [currentFolderTrail],
   );
-
-  const getNextResourceId = React.useCallback((prefix: string) => {
-    resourceSequenceRef.current += 1;
-    return `${prefix}-${resourceSequenceRef.current}`;
-  }, []);
 
   const handleViewModeChange = React.useCallback((nextViewMode: ResourceViewMode) => {
     setViewMode(nextViewMode);
@@ -362,456 +303,416 @@ export function ResourcePanel({
     setLastActionText(nextViewMode === 'grid' ? '已切换到网格视图' : '已切换到列表视图');
   }, []);
 
+  const handleBrowseFolder = React.useCallback(
+    async (folderId: string, trail: ResourceFolderTrailItem[]) => {
+      if (operationBusyRef.current) return;
+      setOpenActionMenuId(null);
+      const loaded = await reloadFromHost(folderId);
+      if (!loaded) return;
+      setCurrentFolderPath(trail.length > 0 ? folderId : null);
+      setCurrentFolderTrail(trail);
+      setLastActionText(
+        trail.length > 0 ? `已进入文件夹：${trail.at(-1)?.name ?? ''}` : '已返回根目录',
+      );
+    },
+    [reloadFromHost],
+  );
+
   const handleOpenCreateFolderDialog = React.useCallback(() => {
-    if (activeCategoryId === 'trash') {
+    if (!resourceCommandExecutor || !libraryReady || operationBusyRef.current) {
       return;
     }
-
-    const targetLocation = getCurrentTargetLocation();
-    setFolderNameDraft(getUniqueResourceName('新建文件夹', targetLocation, resourceItems));
+    setFolderNameDraft('新建文件夹');
+    setFolderReadPowerDraft('T');
+    setFolderWritePowerDraft('W');
+    setOperationError('');
+    setPropertyLoading(false);
     setDialogState({ type: 'create-folder' });
     setOpenActionMenuId(null);
-  }, [activeCategoryId, getCurrentTargetLocation, resourceItems]);
+  }, [libraryReady, resourceCommandExecutor]);
 
   const handleUploadButtonClick = React.useCallback(() => {
-    if (activeCategoryId === 'trash') {
+    if (!resourceCommandExecutor || !libraryReady || operationBusyRef.current) {
       return;
     }
 
     uploadInputRef.current?.click();
-  }, [activeCategoryId]);
+  }, [libraryReady, resourceCommandExecutor]);
 
-  const handleAction = React.useCallback((item: ResourceItem, action: ResourceAction) => {
-    setOpenActionMenuId(null);
-    if (action.disabled) {
-      return;
-    }
+  const loadMoveFolder = React.useCallback(
+    async (folderId: string, trail: ResourceFolderTrailItem[]) => {
+      const requestSeq = ++moveLoadRequestSeqRef.current;
+      setMoveLoading(true);
+      setOperationError('');
+      try {
+        const result = await executeListFolder(folderId);
+        if (moveLoadRequestSeqRef.current !== requestSeq) return;
+        setMoveFolders(
+          extractHostRows(result)
+            .map(normalizeHostResource)
+            .filter((item) => item.kind === 'folder'),
+        );
+        setMoveFolderId(folderId);
+        setMoveFolderTrail(trail);
+      } catch (error) {
+        if (moveLoadRequestSeqRef.current !== requestSeq) return;
+        setMoveFolderId(null);
+        setOperationError(getErrorMessage(error, '目标目录加载失败'));
+      } finally {
+        if (moveLoadRequestSeqRef.current === requestSeq) setMoveLoading(false);
+      }
+    },
+    [executeListFolder],
+  );
 
-    if (action.id === 'download') {
-      void (async () => {
-        try {
-          const downloadUrl =
-            item.downloadUrl ||
-            (resourceCommandExecutor
-              ? String(
-                (await resourceCommandExecutor('locode.projectFiles.downloadUrl', {
-                  id: item.id,
-                  fileId: item.id,
-                  folderId: item.id,
-                  kind: item.kind,
-                })) ?? '',
-              ).trim()
-              : '');
-          if (downloadUrl) {
-            window.open(downloadUrl, '_blank', 'noopener,noreferrer');
-            setLastActionText(`已开始下载：${item.name}`);
-            return;
-          }
-          setLastActionText(`暂不支持下载：${item.name}`);
-        } catch (error) {
-          const errorMessage = getErrorMessage(error, `下载失败：${item.name}`);
-          void message.error(errorMessage);
-          setLastActionText(errorMessage);
-        }
-      })();
-      return;
-    }
+  const handleAction = React.useCallback(
+    (item: ResourceItem, action: ResourceAction) => {
+      setOpenActionMenuId(null);
+      if (operationBusyRef.current) return;
+      setOperationError('');
 
-    if (action.id === 'detail') {
-      if (item.kind === 'folder') {
+      if (action.id === 'properties' && item.versions && item.versions.length > 1) {
+        setFileGroupProperties(item);
         return;
       }
-      void (async () => {
-        try {
-          setDetailItem(item);
-          setDetailLoading(true);
-          setDetailInfo(null);
-          const detail = resourceCommandExecutor
-            ? await resourceCommandExecutor('locode.projectFiles.detail', {
-              id: item.id,
-              fileId: item.id,
-            })
-            : {};
-          setDetailInfo(isPlainRecord(detail) ? detail : {});
-        } catch (error) {
-          const errorMessage = getErrorMessage(error, `加载详情失败：${item.name}`);
-          void message.error(errorMessage);
-          setLastActionText(errorMessage);
-          setDetailItem(null);
-        } finally {
-          setDetailLoading(false);
-        }
-      })();
-      return;
-    }
 
-    if (action.id === 'rename') {
-      if (item.kind === 'folder') {
-        setFolderNameDraft(item.name);
-        setFolderReadPowerDraft(item.readPower?.trim() || 'T');
-        setFolderWritePowerDraft(item.writePower?.trim() || 'W');
-      } else {
-        setRenameDraft(item.name);
+      if (action.id === 'download') {
+        void (async () => {
+          try {
+            const downloadUrl =
+              item.downloadUrl ||
+              (resourceCommandExecutor
+                ? String(
+                    (await resourceCommandExecutor('locode.projectFiles.downloadUrl', {
+                      id: item.id,
+                      kind: item.kind,
+                    })) ?? '',
+                  ).trim()
+                : '');
+            if (downloadUrl) {
+              window.open(downloadUrl, '_blank', 'noopener,noreferrer');
+              setLastActionText(`已开始下载：${item.name}`);
+              return;
+            }
+            setLastActionText(`暂不支持下载：${item.name}`);
+          } catch (error) {
+            const errorMessage = getErrorMessage(error, `下载失败：${item.name}`);
+            void message.error(errorMessage);
+            setLastActionText(errorMessage);
+          }
+        })();
+        return;
       }
-      setDialogState({ type: 'rename', item });
-      return;
-    }
 
-    if (action.id === 'delete') {
-      setDialogState({ type: 'delete', item });
-    }
-  }, [resourceCommandExecutor]);
+      if (action.id === 'properties') {
+        if (!resourceCommandExecutor) return;
+        setPropertyInfo(null);
+        setPropertyLoading(false);
+        const requestSeq = ++propertyRequestSeqRef.current;
+        if (item.kind === 'folder') {
+          setFolderNameDraft(item.name);
+          setFolderReadPowerDraft(item.readPower || 'T');
+          setFolderWritePowerDraft(item.writePower || 'W');
+        } else {
+          setFileNameDraft(item.name);
+          setPropertyLoading(true);
+          void resourceCommandExecutor('locode.projectFiles.detail', { id: item.id })
+            .then((info) => {
+              if (propertyRequestSeqRef.current === requestSeq)
+                setPropertyInfo(isPlainRecord(info) ? info : null);
+            })
+            .catch((error) => {
+              if (propertyRequestSeqRef.current !== requestSeq) return;
+              const errorMessage = getErrorMessage(error, '文件属性加载失败');
+              setOperationError(errorMessage);
+              setLastActionText(errorMessage);
+            })
+            .finally(() => {
+              if (propertyRequestSeqRef.current === requestSeq) setPropertyLoading(false);
+            });
+        }
+        setDialogState({ type: 'properties', item });
+        return;
+      }
+
+      if (action.id === 'delete') {
+        if (!resourceCommandExecutor) return;
+        setDialogState({ type: 'delete', item, isVersion: Boolean(action.isVersion) });
+      }
+      if (
+        action.id === 'move' &&
+        resourceCommandExecutor &&
+        libraryFolderId &&
+        item.kind !== 'folder'
+      ) {
+        setMoveFolderId(null);
+        setMoveFolderTrail([]);
+        setMoveFolders([]);
+        setDialogState({ type: 'move', item });
+        void loadMoveFolder(libraryFolderId, []);
+      }
+    },
+    [libraryFolderId, loadMoveFolder, resourceCommandExecutor],
+  );
 
   const handleCloseDialog = React.useCallback(() => {
+    if (operationBusyRef.current) return;
+    moveLoadRequestSeqRef.current += 1;
+    propertyRequestSeqRef.current += 1;
     setDialogState(null);
     setFolderNameDraft('');
-    setRenameDraft('');
+    setFileNameDraft('');
     setFolderReadPowerDraft('T');
     setFolderWritePowerDraft('W');
+    setOperationError('');
+    setPropertyInfo(null);
+    setPropertyLoading(false);
   }, []);
 
-  const handleConfirmCreateFolder = React.useCallback(async () => {
-    if (dialogState?.type !== 'create-folder') {
-      return;
+  const handleCopyPath = React.useCallback(async (path: string) => {
+    try {
+      if (!navigator.clipboard) throw new Error('当前环境不支持复制路径');
+      await navigator.clipboard.writeText(path);
+      setLastActionText(`已复制路径：${path}`);
+    } catch (error) {
+      const errorMessage = getErrorMessage(error, '复制路径失败');
+      setLastActionText(errorMessage);
+      setOperationError(errorMessage);
     }
+  }, []);
 
-    const targetLocation = getCurrentTargetLocation();
-    const nextName = getUniqueResourceName(
-      folderNameDraft.trim() || '新建文件夹',
-      targetLocation,
-      resourceItems,
+  const runMutation = React.useCallback(
+    async (action: () => Promise<unknown>, successText: string) => {
+      if (!resourceCommandExecutor || operationBusyRef.current) return;
+      operationBusyRef.current = true;
+      setOperationBusy(true);
+      setOperationError('');
+      try {
+        await action();
+        const refreshed = await reloadFromHost();
+        setLastActionText(refreshed ? successText : `${successText}，资源刷新失败，请重试刷新`);
+        setDialogState(null);
+      } catch (error) {
+        const errorMessage = getErrorMessage(error, '资源操作失败');
+        setOperationError(errorMessage);
+        setLastActionText(errorMessage);
+      } finally {
+        operationBusyRef.current = false;
+        setOperationBusy(false);
+      }
+    },
+    [reloadFromHost, resourceCommandExecutor],
+  );
+
+  const handleConfirmCreateFolder = React.useCallback(async () => {
+    if (dialogState?.type !== 'create-folder' || !resourceCommandExecutor) return;
+    const nextName = folderNameDraft;
+    if (!nextName.trim()) return;
+    await runMutation(
+      () =>
+        resourceCommandExecutor('locode.projectFiles.createFolder', {
+          name: nextName,
+          parentFolderId: currentFolderPath ?? libraryFolderId ?? undefined,
+          readPower: folderReadPowerDraft,
+          writePower: folderWritePowerDraft,
+        }),
+      `已新建文件夹：${nextName}`,
     );
-    const nextFolder: ResourceItem = {
-      id: getNextResourceId('folder'),
-      uiKey: getNextResourceId('folder-ui'),
-      name: nextName,
-      kind: 'folder',
-      typeLabel: '文件夹',
-      size: '-',
-      updatedAt: '刚刚',
-      location: targetLocation,
-      count: 0,
-    };
-
-    if (resourceCommandExecutor) {
-      await resourceCommandExecutor('locode.projectFiles.createFolder', {
-        name: nextName,
-        parentFolderId: currentFolderPath || undefined,
-      });
-      await reloadFromHost();
-    } else setResourceItems((current) => [nextFolder, ...current]);
-    setLastActionText(`已新建文件夹：${nextName}`);
-    handleCloseDialog();
   }, [
+    currentFolderPath,
     dialogState,
     folderNameDraft,
-    getCurrentTargetLocation,
-    getNextResourceId,
-    handleCloseDialog,
-    resourceItems,
-    currentFolderPath,
-    reloadFromHost,
+    folderReadPowerDraft,
+    folderWritePowerDraft,
+    libraryFolderId,
     resourceCommandExecutor,
+    runMutation,
   ]);
 
-  const handleConfirmRename = React.useCallback(async () => {
-    if (dialogState?.type !== 'rename') {
-      return;
-    }
-
-    const nextName =
-      dialogState.item.kind === 'folder' ? folderNameDraft.trim() : renameDraft.trim();
-    if (!nextName) {
-      return;
-    }
-
-    if (resourceCommandExecutor) {
-      await resourceCommandExecutor(
-        dialogState.item.kind === 'folder'
-          ? 'locode.projectFiles.renameFolder'
-          : 'locode.projectFiles.renameFile',
-        dialogState.item.kind === 'folder'
-          ? {
-            id: dialogState.item.id,
-            name: nextName,
-            folderName: nextName,
-            readPower: folderReadPowerDraft,
-            writePower: folderWritePowerDraft,
-          }
-          : { id: dialogState.item.id, name: nextName },
-      );
-      await reloadFromHost();
-    } else setResourceItems((current) =>
-      current.map((item) =>
-        item.id === dialogState.item.id
-          ? {
-            ...item,
-            name: nextName,
-            ...(dialogState.item.kind === 'folder'
-              ? {
+  const handleSaveProperties = React.useCallback(async () => {
+    if (dialogState?.type !== 'properties' || !resourceCommandExecutor) return;
+    const nextName = dialogState.item.kind === 'folder' ? folderNameDraft : fileNameDraft;
+    if (!nextName.trim()) return;
+    await runMutation(
+      () =>
+        resourceCommandExecutor(
+          dialogState.item.kind === 'folder'
+            ? 'locode.projectFiles.updateFolder'
+            : 'locode.projectFiles.renameFile',
+          dialogState.item.kind === 'folder'
+            ? {
+                id: dialogState.item.id,
+                name: nextName,
                 readPower: folderReadPowerDraft,
                 writePower: folderWritePowerDraft,
               }
-              : {}),
-          }
-          : item,
-      ),
+            : { id: dialogState.item.id, name: nextName },
+        ),
+      `已修改：${nextName}`,
     );
-    setLastActionText(`已修改：${nextName}`);
-    handleCloseDialog();
   }, [
     dialogState,
     folderNameDraft,
     folderReadPowerDraft,
     folderWritePowerDraft,
-    handleCloseDialog,
-    reloadFromHost,
-    renameDraft,
+    fileNameDraft,
     resourceCommandExecutor,
+    runMutation,
   ]);
 
   const handleConfirmDelete = React.useCallback(async () => {
-    if (dialogState?.type !== 'delete') {
-      return;
-    }
-
-    if (resourceCommandExecutor) {
-      await resourceCommandExecutor(
-        dialogState.item.kind === 'folder' ? 'locode.projectFiles.removeFolder' : 'locode.projectFiles.removeFile',
-        { id: dialogState.item.id },
-      );
-      await reloadFromHost();
-    } else setResourceItems((current) =>
-      current.map((item) =>
-        item.id === dialogState.item.id
-          ? {
-            ...item,
-            deleted: true,
-          }
-          : item,
-      ),
+    if (dialogState?.type !== 'delete' || !resourceCommandExecutor) return;
+    await runMutation(
+      () =>
+        resourceCommandExecutor(
+          dialogState.item.kind === 'folder'
+            ? 'locode.projectFiles.removeFolder'
+            : 'locode.projectFiles.removeFile',
+          { id: dialogState.item.id },
+        ),
+      `已删除：${dialogState.item.name}`,
     );
-    setLastActionText(`已删除：${dialogState.item.name}`);
-    handleCloseDialog();
-  }, [dialogState, handleCloseDialog, reloadFromHost, resourceCommandExecutor]);
+  }, [dialogState, resourceCommandExecutor, runMutation]);
 
-  const handleCategoryChange = React.useCallback((category: ResourceCategory) => {
-    setActiveCategoryId(category.id);
-    setCurrentFolderPath(null);
-    setCurrentFolderTrail([]);
-    setOpenActionMenuId(null);
-    setLastActionText(`已切换到${category.label}`);
-    if (resourceCommandExecutor && libraryFolderId) {
-      void reloadFromHost(libraryFolderId);
-    }
-  }, [libraryFolderId, reloadFromHost, resourceCommandExecutor]);
+  const handleConfirmMove = React.useCallback(async () => {
+    if (dialogState?.type !== 'move' || !resourceCommandExecutor || !moveFolderId || moveLoading)
+      return;
+    if (moveFolderId === (dialogState.item.parentFolderId ?? currentFolderPath ?? libraryFolderId))
+      return;
+    await runMutation(
+      () =>
+        resourceCommandExecutor('locode.projectFiles.moveFile', {
+          id: dialogState.item.id,
+          folderId: moveFolderId,
+        }),
+      `已移动：${dialogState.item.name}`,
+    );
+  }, [
+    currentFolderPath,
+    dialogState,
+    libraryFolderId,
+    moveFolderId,
+    moveLoading,
+    resourceCommandExecutor,
+    runMutation,
+  ]);
 
-  const handleOpenFolder = React.useCallback((item: ResourceItem) => {
-    if (item.kind !== 'folder') {
-      const previewWindow = window.open('about:blank', '_blank');
-      if (!previewWindow) {
-        setLastActionText(`浏览器拦截了新窗口：${item.name}`);
+  const handleOpenFolder = React.useCallback(
+    (item: ResourceItem) => {
+      if (item.versions && item.versions.length > 1) {
+        setFileGroupProperties(item);
         return;
       }
-      try {
-        previewWindow.opener = null;
-      } catch {
-        // ignore cross-browser assignment issues
-      }
-      void (async () => {
-        try {
-          const targetUrl =
-            item.kind === 'image' && item.previewUrl
-              ? item.previewUrl
-              : resourceCommandExecutor
-                ? String(
-                    (await resourceCommandExecutor('locode.projectFiles.previewUrl', {
-                      id: item.id,
-                      fileId: item.id,
-                    })) ?? '',
-                  ).trim()
-                : '';
-          if (!targetUrl) {
-            previewWindow.close();
-            setLastActionText(`暂不支持打开：${item.name}`);
-            return;
-          }
-          previewWindow.location.href = targetUrl;
-          setLastActionText(`已打开文件：${item.name}`);
-        } catch (error) {
-          previewWindow.close();
-          const errorMessage = getErrorMessage(error, `打开文件失败：${item.name}`);
-          void message.error(errorMessage);
-          setLastActionText(errorMessage);
+      if (item.kind !== 'folder') {
+        const previewWindow = window.open('about:blank', '_blank');
+        if (!previewWindow) {
+          setLastActionText(`浏览器拦截了新窗口：${item.name}`);
+          return;
         }
-      })();
-      return;
-    }
-
-    const nextTrail = [...currentFolderTrail, { id: item.id, name: item.name }];
-    setOpenActionMenuId(null);
-    setLoading(true);
-    void executeListFolder(item.id)
-      .then((result) => {
-        const rows = extractHostRows(result);
-        setResourceItems(rows.map(normalizeHostResource));
-        setCurrentFolderPath(item.id);
-        setCurrentFolderTrail(nextTrail);
-        setActiveCategoryId('all');
-        setLastActionText(`已进入文件夹：${item.name}`);
-      })
-      .catch((error) => {
-        const errorMessage = getErrorMessage(error, `访问文件夹失败：${item.name}`);
-        void message.error(errorMessage);
-        setLastActionText(errorMessage);
-      })
-      .finally(() => {
-        setLoading(false);
-      });
-  }, [currentFolderTrail, executeListFolder, resourceCommandExecutor]);
-
-  const handleResetFolder = React.useCallback(() => {
-    setCurrentFolderPath(null);
-    setCurrentFolderTrail([]);
-    setOpenActionMenuId(null);
-    setLastActionText('已返回根目录');
-    if (libraryFolderId) {
-      void reloadFromHost(libraryFolderId);
-    }
-  }, [libraryFolderId, reloadFromHost]);
-
-  const handleJumpToTrailIndex = React.useCallback((trailIndex: number) => {
-    setCurrentFolderTrail((current) => {
-      const nextTrail = current.slice(0, trailIndex + 1);
-      setCurrentFolderPath(nextTrail.at(-1)?.id ?? null);
-      if (nextTrail.length === 0 && libraryFolderId) {
-        void reloadFromHost(libraryFolderId);
-      }
-      return nextTrail;
-    });
-  }, [libraryFolderId, reloadFromHost]);
-
-  const completeUpload = React.useCallback(
-    (uploadId: string, fileName: string, targetLocation: string, kind: ResourceKind) => {
-      const timerId = uploadTimersRef.current.get(uploadId);
-      if (timerId) {
-        window.clearInterval(timerId);
-        uploadTimersRef.current.delete(uploadId);
+        try {
+          previewWindow.opener = null;
+        } catch {
+          // ignore cross-browser assignment issues
+        }
+        void (async () => {
+          try {
+            const targetUrl =
+              item.kind === 'image' && item.previewUrl
+                ? item.previewUrl
+                : resourceCommandExecutor
+                  ? String(
+                      (await resourceCommandExecutor('locode.projectFiles.previewUrl', {
+                        id: item.id,
+                      })) ?? '',
+                    ).trim()
+                  : '';
+            if (!targetUrl) {
+              previewWindow.close();
+              setLastActionText(`暂不支持打开：${item.name}`);
+              return;
+            }
+            previewWindow.location.href = targetUrl;
+            setLastActionText(`已打开文件：${item.name}`);
+          } catch (error) {
+            previewWindow.close();
+            const errorMessage = getErrorMessage(error, `打开文件失败：${item.name}`);
+            void message.error(errorMessage);
+            setLastActionText(errorMessage);
+          }
+        })();
+        return;
       }
 
-      setResourceItems((current) =>
-        current.map((item) =>
-          item.id === uploadId
-            ? {
-                ...item,
-                uploading: false,
-                uploadProgress: 100,
-              }
-            : item,
-        ),
-      );
-
-      const uploadedItem = {
-        id: uploadId,
-        uiKey: uploadId,
-        name: fileName,
-        kind,
-        typeLabel: getTypeLabelForKind(kind),
-        size: '',
-        updatedAt: '刚刚',
-        location: targetLocation,
-      };
-      const visibleHere = currentFolderPath
-        ? targetLocation === currentFolderPath
-        : activeCategory.match(uploadedItem);
-      setLastActionText(
-        visibleHere ? `上传完成：${fileName}` : `上传完成，可在全部资源查看：${fileName}`,
-      );
+      const nextTrail = [...currentFolderTrail, { id: item.id, name: item.name }];
+      void handleBrowseFolder(item.id, nextTrail);
     },
-    [activeCategory, currentFolderPath],
+    [currentFolderTrail, handleBrowseFolder, resourceCommandExecutor],
   );
 
-  const startUploadProgress = React.useCallback(
-    (uploadId: string, fileName: string, targetLocation: string, kind: ResourceKind) => {
-      let progress = 0;
-      const timerId = window.setInterval(() => {
-        progress = Math.min(100, progress + uploadProgressStep);
-        setResourceItems((current) =>
-          current.map((item) =>
-            item.id === uploadId && item.uploading
-              ? {
-                ...item,
-                uploadProgress: progress,
-              }
-              : item,
-          ),
-        );
+  const handleResetFolder = React.useCallback(() => {
+    if (libraryFolderId) void handleBrowseFolder(libraryFolderId, []);
+  }, [handleBrowseFolder, libraryFolderId]);
 
-        if (progress >= 100) {
-          completeUpload(uploadId, fileName, targetLocation, kind);
-        }
-      }, 150);
-
-      uploadTimersRef.current.set(uploadId, timerId);
+  const handleJumpToTrailIndex = React.useCallback(
+    (trailIndex: number) => {
+      const nextTrail = currentFolderTrail.slice(0, trailIndex + 1);
+      const folderId = nextTrail.at(-1)?.id ?? libraryFolderId;
+      if (folderId) void handleBrowseFolder(folderId, nextTrail);
     },
-    [completeUpload],
+    [currentFolderTrail, handleBrowseFolder, libraryFolderId],
   );
 
   const handleUploadFiles = React.useCallback(
     async (event: React.ChangeEvent<HTMLInputElement>) => {
       const files = Array.from(event.target.files ?? []);
       event.target.value = '';
-      if (files.length === 0) {
-        return;
+      if (!resourceCommandExecutor || files.length === 0 || operationBusyRef.current) return;
+      operationBusyRef.current = true;
+      setOperationBusy(true);
+      setOperationError('');
+      setLastActionText(`正在上传：${files[0]?.name ?? '文件'}`);
+      try {
+        const results = await Promise.allSettled(
+          files.map((file) =>
+            resourceCommandExecutor('locode.projectFiles.upload', {
+              file,
+              folderId: currentFolderPath ?? libraryFolderId ?? undefined,
+              folderPath: getCurrentFolderNamePath(),
+            }),
+          ),
+        );
+        const refreshed = await reloadFromHost();
+        const failures = results.filter((result) => result.status === 'rejected');
+        if (failures.length > 0) {
+          const firstFailure = failures[0];
+          const errorMessage =
+            firstFailure?.status === 'rejected'
+              ? getErrorMessage(firstFailure.reason, '文件上传失败')
+              : '文件上传失败';
+          setLastActionText(`上传失败 ${failures.length} 项：${errorMessage}`);
+          void message.error(errorMessage);
+        } else {
+          setLastActionText(
+            refreshed
+              ? `上传完成：${files[0]?.name ?? '文件'}`
+              : '上传完成，资源刷新失败，请重试刷新',
+          );
+        }
+      } catch (error) {
+        const errorMessage = getErrorMessage(error, '文件上传失败');
+        setLastActionText(errorMessage);
+        void message.error(errorMessage);
+      } finally {
+        operationBusyRef.current = false;
+        setOperationBusy(false);
       }
-
-      const targetLocation = getCurrentTargetLocation();
-      const targetFolderPath = getCurrentFolderNamePath();
-      if (resourceCommandExecutor) {
-        await Promise.all(files.map((file) => resourceCommandExecutor('locode.projectFiles.upload', {
-          file,
-          folderId: currentFolderPath ?? libraryFolderId ?? undefined,
-          folderPath: targetFolderPath,
-        })));
-        await reloadFromHost();
-        setLastActionText(`上传完成：${files[0]?.name ?? '文件'}`);
-        return;
-      }
-      const uploadItems = files.map((file) => {
-        const kind = getResourceKindFromFileName(file.name);
-        return {
-          item: {
-            id: getNextResourceId('upload'),
-            uiKey: getNextResourceId('upload-ui'),
-            name: file.name,
-            kind,
-            typeLabel: getTypeLabelForKind(kind),
-            size: formatFileSize(file.size),
-            updatedAt: '刚刚',
-            location: targetLocation,
-            uploading: true,
-            uploadProgress: 0,
-          } satisfies ResourceItem,
-          kind,
-          fileName: file.name,
-        };
-      });
-
-      setResourceItems((current) => [...uploadItems.map(({ item }) => item), ...current]);
-      setLastActionText(`正在上传：${uploadItems[0]?.fileName ?? '文件'}`);
-      uploadItems.forEach(({ item, fileName, kind }) =>
-        startUploadProgress(item.id, fileName, targetLocation, kind),
-      );
     },
     [
       currentFolderPath,
       getCurrentFolderNamePath,
-      getCurrentTargetLocation,
-      getNextResourceId,
       libraryFolderId,
       reloadFromHost,
       resourceCommandExecutor,
-      startUploadProgress,
     ],
   );
 
@@ -838,7 +739,7 @@ export function ResourcePanel({
         <div className="flex shrink-0 items-center gap-2">
           <button
             className="inline-flex h-8 items-center gap-1.5 rounded border border-border-ide bg-bg-panel px-3 text-[12px] text-text-primary hover:bg-text-primary/5 disabled:cursor-not-allowed disabled:text-text-secondary/45 disabled:hover:bg-bg-panel"
-            disabled={activeCategoryId === 'trash'}
+            disabled={!resourceCommandExecutor || !libraryReady || loading || operationBusy}
             onClick={handleOpenCreateFolderDialog}
           >
             <FolderPlus size={14} />
@@ -854,7 +755,7 @@ export function ResourcePanel({
           />
           <button
             className="inline-flex h-8 items-center gap-1.5 rounded bg-primary px-3 text-[12px] font-medium text-white shadow-sm hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-primary/45"
-            disabled={activeCategoryId === 'trash'}
+            disabled={!resourceCommandExecutor || !libraryReady || loading || operationBusy}
             onClick={handleUploadButtonClick}
           >
             <Upload size={14} />
@@ -863,24 +764,22 @@ export function ResourcePanel({
         </div>
 
         <div className="flex min-w-0 shrink items-center justify-end gap-2">
-          <label className="relative hidden w-[240px] min-w-0 lg:block">
-            <Search
-              size={14}
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-secondary"
-            />
-            <input
-              className="h-8 w-full rounded border border-border-ide bg-bg-panel pl-8 pr-3 text-[12px] outline-none placeholder:text-text-secondary/70 focus:border-primary disabled:cursor-not-allowed disabled:opacity-40"
-              placeholder="搜索文件或文件夹"
-              disabled
-            />
-          </label>
-          <span className="hidden max-w-[160px] truncate text-text-secondary 2xl:inline">
+          <span
+            className="max-w-[240px] truncate text-text-secondary"
+            role="status"
+            title={lastActionText}
+          >
             {lastActionText}
           </span>
-          <IconTextButton icon={ArrowUpDown} label="排序" disabled />
-          <IconTextButton icon={Filter} label="筛选" disabled />
-          <button className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded border border-border-ide bg-bg-panel px-2.5 text-[12px] text-text-primary hover:bg-text-primary/5" onClick={() => void reloadFromHost()}>
-            <RefreshCw size={14} /><span className="hidden sm:inline">刷新</span>
+          <button
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded border border-border-ide bg-bg-panel px-2.5 text-[12px] text-text-primary hover:bg-text-primary/5"
+            disabled={!resourceCommandExecutor || loading || operationBusy}
+            onClick={() => {
+              void (libraryReady && libraryFolderId ? reloadFromHost() : loadLibraryFromHost());
+            }}
+          >
+            <RefreshCw size={14} />
+            <span className="hidden sm:inline">刷新</span>
           </button>
           <div className="h-8 overflow-hidden rounded border border-border-ide">
             <ViewToggleButton
@@ -900,55 +799,15 @@ export function ResourcePanel({
       </div>
 
       <div className="flex min-h-0 flex-1">
-        <aside className="flex w-[176px] shrink-0 flex-col border-r border-border-ide bg-bg-panel px-2 py-2">
-          <div className="mb-1.5 flex items-center justify-between px-1 text-[12px] font-semibold">
-            <span>资源目录</span>
-            <ChevronUp size={15} className="text-text-secondary" />
-          </div>
-          <nav className="flex flex-col gap-1">
-            {categories.map((category) => {
-              const Icon = category.icon;
-              const active = category.id === activeCategoryId;
-              return (
-                <button
-                  key={category.id}
-                  className={`flex h-8 items-center gap-2 rounded px-2 text-left text-[12px] transition-colors ${active
-                      ? 'bg-primary/10 font-medium text-primary'
-                      : 'text-text-secondary hover:bg-text-primary/5 hover:text-text-primary'
-                    }`}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    handleCategoryChange(category);
-                  }}
-                >
-                  <Icon size={15} />
-                  <span>{category.label}</span>
-                </button>
-              );
-            })}
-          </nav>
-          <div
-            className="mt-auto cursor-not-allowed select-none px-1 pb-1 opacity-40 grayscale"
-            aria-disabled="true"
-          >
-            <div className="mb-1 text-[12px] font-medium">存储使用</div>
-            <div className="text-[12px] text-text-primary">2.45 GB / 10.00 GB</div>
-            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-text-primary/10">
-              <div className="h-full w-[24.5%] rounded-full bg-primary" />
-            </div>
-          </div>
-        </aside>
-
         <main className="min-w-0 flex-1 overflow-auto bg-bg-canvas px-3 py-2">
           <div
-            key={`${activeCategoryId}-${viewMode}`}
+            key={`${currentFolderPath ?? libraryFolderId}-${viewMode}`}
             className="h-full min-h-0 animate-[resource-panel-fade_120ms_ease-out]"
           >
             {viewMode === 'grid' ? (
               <ResourceGrid
-                items={visibleResources}
-                categoryLabel={currentFolderName ?? activeCategory.label}
-                currentFolderPath={currentFolderPath}
+                items={groupedItems}
+                folderLabel={currentFolderName}
                 currentFolderTrail={currentFolderTrail}
                 loading={loading}
                 openActionMenuId={openActionMenuId}
@@ -960,9 +819,8 @@ export function ResourcePanel({
               />
             ) : (
               <ResourceList
-                items={visibleResources}
-                categoryLabel={currentFolderName ?? activeCategory.label}
-                currentFolderPath={currentFolderPath}
+                items={groupedItems}
+                folderLabel={currentFolderName}
                 currentFolderTrail={currentFolderTrail}
                 loading={loading}
                 openActionMenuId={openActionMenuId}
@@ -976,45 +834,76 @@ export function ResourcePanel({
           </div>
         </main>
       </div>
+      {fileGroupProperties ? (
+        <ResourceFileGroupPropertiesDialog
+          group={fileGroupProperties}
+          trail={currentFolderTrail}
+          error={operationError}
+          onCopyPath={handleCopyPath}
+          onClose={() => setFileGroupProperties(null)}
+          onPreview={handleOpenFolder}
+          onAction={(item, action) => {
+            if (action.id !== 'download') setFileGroupProperties(null);
+            handleAction(item, { ...action, isVersion: true });
+          }}
+        />
+      ) : null}
       {dialogState ? (
         <ResourceOperationDialog
           state={dialogState}
           folderNameDraft={folderNameDraft}
-          renameDraft={renameDraft}
+          fileNameDraft={fileNameDraft}
           folderReadPowerDraft={folderReadPowerDraft}
           folderWritePowerDraft={folderWritePowerDraft}
           appName={libraryAppName}
           currentFolderTrail={currentFolderTrail}
+          busy={operationBusy}
+          error={operationError}
+          propertyInfo={propertyInfo}
+          propertyLoading={propertyLoading}
+          onCopyPath={handleCopyPath}
+          moveFolders={moveFolders}
+          moveFolderTrail={moveFolderTrail}
+          moveLoading={moveLoading}
+          moveConfirmDisabled={
+            !moveFolderId ||
+            moveFolderId ===
+              (dialogState.type === 'move'
+                ? (dialogState.item.parentFolderId ?? currentFolderPath ?? libraryFolderId)
+                : null)
+          }
+          onMoveRoot={() => {
+            if (libraryFolderId) void loadMoveFolder(libraryFolderId, []);
+          }}
+          onMoveFolder={(folder) => {
+            void loadMoveFolder(folder.id, [
+              ...moveFolderTrail,
+              { id: folder.id, name: folder.name },
+            ]);
+          }}
+          onMoveTrail={(index) => {
+            const trail = moveFolderTrail.slice(0, index + 1);
+            const folderId = trail.at(-1)?.id;
+            if (folderId) void loadMoveFolder(folderId, trail);
+          }}
           onFolderNameDraftChange={setFolderNameDraft}
-          onRenameDraftChange={setRenameDraft}
+          onFileNameDraftChange={setFileNameDraft}
           onFolderReadPowerDraftChange={setFolderReadPowerDraft}
           onFolderWritePowerDraftChange={setFolderWritePowerDraft}
           onCancel={handleCloseDialog}
           onConfirmCreateFolder={handleConfirmCreateFolder}
-          onConfirmRename={handleConfirmRename}
+          onSaveProperties={handleSaveProperties}
           onConfirmDelete={handleConfirmDelete}
+          onConfirmMove={handleConfirmMove}
         />
       ) : null}
-      <ResourceDetailDialog
-        item={detailItem}
-        info={detailInfo}
-        appName={libraryAppName}
-        currentFolderTrail={currentFolderTrail}
-        loading={detailLoading}
-        onClose={() => {
-          setDetailItem(null);
-          setDetailInfo(null);
-          setDetailLoading(false);
-        }}
-      />
     </div>
   );
 }
 
 function ResourceGrid({
   items,
-  categoryLabel,
-  currentFolderPath,
+  folderLabel,
   currentFolderTrail,
   loading,
   openActionMenuId,
@@ -1025,8 +914,7 @@ function ResourceGrid({
   onJumpToTrailIndex,
 }: {
   items: ResourceItem[];
-  categoryLabel: string;
-  currentFolderPath: string | null;
+  folderLabel: string;
   currentFolderTrail: ResourceFolderTrailItem[];
   loading: boolean;
   openActionMenuId: string | null;
@@ -1039,8 +927,7 @@ function ResourceGrid({
   return (
     <div className="flex min-h-full flex-col gap-1">
       <ResourceBreadcrumb
-        categoryLabel={categoryLabel}
-        currentFolderPath={currentFolderPath}
+        folderLabel={folderLabel}
         currentFolderTrail={currentFolderTrail}
         itemCount={items.length}
         onResetFolder={onResetFolder}
@@ -1062,15 +949,14 @@ function ResourceGrid({
         {loading && items.length > 0 ? <ResourceLoadingOverlay /> : null}
       </div>
       {loading && items.length === 0 ? <ResourceLoadingState /> : null}
-      {!loading && items.length === 0 ? <ResourceEmptyState categoryLabel={categoryLabel} /> : null}
+      {!loading && items.length === 0 ? <ResourceEmptyState folderLabel={folderLabel} /> : null}
     </div>
   );
 }
 
 function ResourceList({
   items,
-  categoryLabel,
-  currentFolderPath,
+  folderLabel,
   currentFolderTrail,
   loading,
   openActionMenuId,
@@ -1081,8 +967,7 @@ function ResourceList({
   onJumpToTrailIndex,
 }: {
   items: ResourceItem[];
-  categoryLabel: string;
-  currentFolderPath: string | null;
+  folderLabel: string;
   currentFolderTrail: ResourceFolderTrailItem[];
   loading: boolean;
   openActionMenuId: string | null;
@@ -1095,68 +980,63 @@ function ResourceList({
   return (
     <div className="flex min-h-full flex-col gap-1">
       <ResourceBreadcrumb
-        categoryLabel={categoryLabel}
-        currentFolderPath={currentFolderPath}
+        folderLabel={folderLabel}
         currentFolderTrail={currentFolderTrail}
         itemCount={items.length}
         onResetFolder={onResetFolder}
         onJumpToTrailIndex={onJumpToTrailIndex}
       />
       <div className="text-[12px] text-text-secondary">
-        {loading ? `${categoryLabel}，加载中` : `${categoryLabel}，共 ${items.length} 项，已按最近更新排序`}
+        {loading ? `${folderLabel}，加载中` : `${folderLabel}，共 ${items.length} 项`}
       </div>
-      <div className={`relative min-w-[820px] rounded border border-border-ide bg-bg-panel ${loading && items.length > 0 ? 'flex-1' : ''}`}>
-        <div className="grid h-9 grid-cols-[minmax(260px,1.6fr)_minmax(120px,0.8fr)_minmax(100px,0.6fr)_minmax(150px,0.9fr)_minmax(160px,1fr)_44px] items-center border-b border-border-ide px-3 text-[12px] font-medium text-text-secondary">
-          <div className="flex items-center gap-1">
-            名称
-            <ArrowUpDown size={13} />
-          </div>
+      <div
+        className={`relative min-w-[620px] rounded border border-border-ide bg-bg-panel ${loading && items.length > 0 ? 'flex-1' : ''}`}
+      >
+        <div className="grid h-9 grid-cols-[minmax(240px,1.6fr)_minmax(120px,0.8fr)_minmax(100px,0.6fr)_minmax(150px,0.9fr)] items-center border-b border-border-ide px-3 text-[12px] font-medium text-text-secondary">
+          <div className="flex items-center gap-1">名称</div>
           <div>类型</div>
           <div>大小</div>
-          <div>更新时间</div>
-          <div>位置 / 标签</div>
-          <div />
+          <div>创建时间</div>
         </div>
-        {items.slice(0, 16).map((item) => (
-          <ResourceContextMenu key={item.uiKey} item={item} open={openActionMenuId === item.uiKey} onOpenChange={(open) => onToggleActionMenu(open ? item.uiKey : null)} onAction={onAction}>
-          <div
-            className={`relative grid h-8 grid-cols-[minmax(260px,1.6fr)_minmax(120px,0.8fr)_minmax(100px,0.6fr)_minmax(150px,0.9fr)_minmax(160px,1fr)_44px] items-center border-b border-border-ide/80 px-3 text-[12px] last:border-b-0 hover:bg-text-primary/[0.03] ${item.kind === 'folder' ? 'cursor-pointer' : ''
-              } ${openActionMenuId === item.uiKey ? 'bg-primary/5' : ''}`}
-            onClick={() => onOpenFolder(item)}
+        {items.map((item) => (
+          <ResourceContextMenu
+            key={item.uiKey}
+            item={item}
+            open={openActionMenuId === item.uiKey}
+            onOpenChange={(open) => onToggleActionMenu(open ? item.uiKey : null)}
+            onAction={onAction}
           >
-            <div className="flex min-w-0 items-center gap-3">
-              <ResourceIcon item={item} compact />
-              <span className="truncate font-medium text-text-primary">{item.name}</span>
-            </div>
-            <div className="truncate text-text-secondary">{item.typeLabel}</div>
-            <div className="truncate text-text-secondary">
-              {item.uploading ? `上传中 ${item.uploadProgress ?? 0}%` : item.size}
-            </div>
-            <div className="truncate text-text-secondary">{item.updatedAt}</div>
-            <div className="truncate text-text-secondary">{item.location}</div>
-            {item.uploading ? (
-              <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary/10">
-                <div
-                  className="h-full bg-primary transition-all"
-                  style={{ width: `${item.uploadProgress ?? 0}%` }}
-                />
+            <div
+              className={`relative grid h-8 grid-cols-[minmax(240px,1.6fr)_minmax(120px,0.8fr)_minmax(100px,0.6fr)_minmax(150px,0.9fr)] items-center border-b border-border-ide/80 px-3 text-[12px] last:border-b-0 hover:bg-text-primary/[0.03] ${
+                item.kind === 'folder' ? 'cursor-pointer' : ''
+              } ${openActionMenuId === item.uiKey ? 'bg-primary/5' : ''}`}
+              onClick={() => onOpenFolder(item)}
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                <ResourceIcon item={item} compact />
+                <span className="truncate font-medium text-text-primary">{item.name}</span>
+                <ResourceVersionButton item={item} onAction={onAction} />
               </div>
-            ) : null}
-          </div>
+              <div className="truncate text-text-secondary">{item.typeLabel}</div>
+              <div className="truncate text-text-secondary">{item.size}</div>
+              <div className="truncate text-text-secondary">
+                {formatCreationTime(item.createTime)}
+              </div>
+            </div>
           </ResourceContextMenu>
         ))}
         {loading && items.length > 0 ? <ResourceLoadingOverlay /> : null}
       </div>
       {loading && items.length === 0 ? <ResourceLoadingState /> : null}
-      {!loading && items.length === 0 ? <ResourceEmptyState categoryLabel={categoryLabel} /> : null}
+      {!loading && items.length === 0 ? <ResourceEmptyState folderLabel={folderLabel} /> : null}
     </div>
   );
 }
 
-function ResourceEmptyState({ categoryLabel }: { categoryLabel: string }) {
+function ResourceEmptyState({ folderLabel }: { folderLabel: string }) {
   return (
     <div className="flex min-h-[120px] flex-1 items-center justify-center rounded border border-dashed border-border-ide bg-bg-panel/70 px-4">
-      <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={`${categoryLabel}暂无资源`} />
+      <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={`${folderLabel}暂无资源`} />
     </div>
   );
 }
@@ -1182,15 +1062,13 @@ function ResourceLoadingOverlay() {
 }
 
 function ResourceBreadcrumb({
-  categoryLabel,
-  currentFolderPath,
+  folderLabel,
   currentFolderTrail,
   itemCount,
   onResetFolder,
   onJumpToTrailIndex,
 }: {
-  categoryLabel: string;
-  currentFolderPath: string | null;
+  folderLabel: string;
   currentFolderTrail: ResourceFolderTrailItem[];
   itemCount: number;
   onResetFolder: () => void;
@@ -1199,20 +1077,23 @@ function ResourceBreadcrumb({
   const showFolderTrail = currentFolderTrail.length > 0;
 
   return (
-    <div className="flex h-6 items-center gap-1.5 text-[12px] text-text-secondary">
+    <nav
+      aria-label="当前目录路径"
+      className="flex h-6 items-center gap-1.5 text-[12px] text-text-secondary"
+    >
       <Home size={15} />
       <ChevronRight size={14} />
       {showFolderTrail ? (
         <>
           <button
             className="rounded px-1 text-text-secondary hover:bg-text-primary/5 hover:text-text-primary"
-            aria-label="返回全部资源"
+            aria-label="返回根目录"
             onClick={(event) => {
               event.stopPropagation();
               onResetFolder();
             }}
           >
-            全部资源
+            根目录
           </button>
           {currentFolderTrail.map((item, index) => (
             <React.Fragment key={`${item.id}:${item.name}:${index}`}>
@@ -1234,10 +1115,10 @@ function ResourceBreadcrumb({
           ))}
         </>
       ) : (
-        <span>{categoryLabel}</span>
+        <span>{folderLabel}</span>
       )}
       <span className="text-text-secondary/70">{itemCount} 项</span>
-    </div>
+    </nav>
   );
 }
 
@@ -1255,42 +1136,172 @@ function ResourceCard({
   onOpenFolder: (item: ResourceItem) => void;
 }) {
   return (
-    <ResourceContextMenu item={item} open={menuOpen} onOpenChange={(open) => onToggleActionMenu(open ? item.uiKey : null)} onAction={onAction}>
-    <div
-      className={`group relative flex h-[64px] min-w-0 items-center gap-2 rounded border bg-bg-panel px-2.5 py-2 shadow-sm transition-colors hover:border-primary/30 ${item.kind === 'folder' ? 'cursor-pointer' : ''
-        } ${menuOpen ? 'border-primary/50 ring-1 ring-primary/20' : 'border-border-ide'}`}
-      onClick={() => onOpenFolder(item)}
+    <ResourceContextMenu
+      item={item}
+      open={menuOpen}
+      onOpenChange={(open) => onToggleActionMenu(open ? item.uiKey : null)}
+      onAction={onAction}
     >
-      <ResourceIcon item={item} />
-      <div className="min-w-0 flex-1">
-        <div className="truncate text-[12px] font-semibold leading-4 text-text-primary">
-          {item.name}
-        </div>
-        {item.kind !== 'folder' && (
-          <div className="mt-0.5 truncate text-[12px] leading-4 text-text-secondary">
-            {item.uploading ? `上传中 ${item.uploadProgress ?? 0}%` : item.size}
+      <div
+        className={`group relative flex h-[64px] min-w-0 items-center gap-2 rounded border bg-bg-panel px-2.5 py-2 shadow-sm transition-colors hover:border-primary/30 ${
+          item.kind === 'folder' ? 'cursor-pointer' : ''
+        } ${menuOpen ? 'border-primary/50 ring-1 ring-primary/20' : 'border-border-ide'}`}
+        onClick={() => onOpenFolder(item)}
+      >
+        <ResourceIcon item={item} />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1 text-[12px] font-semibold leading-4 text-text-primary">
+            <span className="truncate">{item.name}</span>
+            <ResourceVersionButton item={item} onAction={onAction} />
           </div>
-        )}
-        {item.uploading ? (
-          <div className="mt-1 h-1 overflow-hidden rounded-full bg-primary/10">
-            <div
-              className="h-full rounded-full bg-primary transition-all"
-              style={{ width: `${item.uploadProgress ?? 0}%` }}
-            />
-          </div>
-        ) : (
+          {item.kind !== 'folder' && (
+            <div className="mt-0.5 truncate text-[12px] leading-4 text-text-secondary">
+              {item.size}
+            </div>
+          )}
           <div className="whitespace-nowrap text-[12px] leading-4 text-text-secondary">
-            {item.updatedAt}
+            {formatCreationTime(item.kind === 'folder' ? item.lastUpdateTime : item.createTime)}
           </div>
-        )}
+        </div>
       </div>
-
-    </div>
     </ResourceContextMenu>
   );
 }
 
-function ResourceContextMenu({ item, open, onOpenChange, onAction, children }: {
+function ResourceVersionButton({
+  item,
+  onAction,
+}: {
+  item: ResourceItem;
+  onAction: (item: ResourceItem, action: ResourceAction) => void;
+}) {
+  if (!item.versions || item.versions.length < 2) return null;
+  return (
+    <button
+      className="shrink-0 rounded bg-primary/10 px-1 text-[10px] font-normal text-primary"
+      aria-label={`查看版本：${item.name}`}
+      onClick={(event) => {
+        event.stopPropagation();
+        onAction(item, groupedResourceActions[0]!);
+      }}
+    >
+      {item.versions.length} 个版本
+    </button>
+  );
+}
+
+function ResourceFileGroupPropertiesDialog({
+  group,
+  trail,
+  error,
+  onCopyPath,
+  onClose,
+  onPreview,
+  onAction,
+}: {
+  group: ResourceItem;
+  trail: ResourceFolderTrailItem[];
+  error: string;
+  onCopyPath: (path: string) => void;
+  onClose: () => void;
+  onPreview: (item: ResourceItem) => void;
+  onAction: (item: ResourceItem, action: ResourceAction) => void;
+}) {
+  const fullPath = buildResourcePath(group.name, trail);
+  return (
+    <div
+      className="absolute inset-0 z-[80] flex items-center justify-center bg-black/10"
+      role="presentation"
+      onClick={(event) => {
+        event.stopPropagation();
+        onClose();
+      }}
+    >
+      <div
+        className="w-[720px] max-w-[calc(100%_-_24px)] rounded border border-border-ide bg-bg-panel p-3 text-[12px] shadow-xl"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${group.name} 的属性`}
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <div className="truncate font-semibold">{group.name} 的属性</div>
+          <button
+            className="shrink-0 rounded px-2 py-1 text-text-secondary hover:bg-text-primary/5"
+            onClick={onClose}
+          >
+            关闭
+          </button>
+        </div>
+        <div className="mb-3 flex items-start gap-2 text-text-secondary">
+          <span className="shrink-0">完整路径：</span>
+          <span className="min-w-0 flex-1 break-all">{fullPath}</span>
+          <button
+            className="shrink-0 rounded px-1 text-primary hover:bg-primary/10"
+            onClick={() => onCopyPath(fullPath)}
+          >
+            复制路径
+          </button>
+        </div>
+        {error ? (
+          <div role="alert" className="mb-2 text-red-500">
+            {error}
+          </div>
+        ) : null}
+        <div className="max-h-[320px] space-y-2 overflow-auto">
+          {group.versions?.map((version) => (
+            <div
+              key={version.id}
+              className="rounded border border-border-ide p-2"
+              role="group"
+              aria-label={`版本 ${version.id}`}
+            >
+              <div className="flex flex-wrap gap-x-4 gap-y-1 text-text-secondary">
+                <span>上传时间：{formatCreationTime(version.createTime)}</span>
+                <span>
+                  修改时间：
+                  {version.lastUpdateTime === null
+                    ? '—'
+                    : formatCreationTime(version.lastUpdateTime)}
+                </span>
+                <span>大小：{version.size}</span>
+                <span>创建人：{version.creator || '-'}</span>
+              </div>
+              <div className="mt-1 break-all text-text-secondary">文件ID：{version.id}</div>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button
+                  className="rounded border border-border-ide px-2 py-1 text-text-primary hover:bg-text-primary/5"
+                  onClick={() => onPreview(version)}
+                >
+                  预览
+                </button>
+                {resourceActions
+                  .filter((action) => !action.visible || action.visible(version))
+                  .map((action) => (
+                    <button
+                      key={action.id}
+                      className={`rounded border border-border-ide px-2 py-1 hover:bg-text-primary/5 ${action.tone === 'danger' ? 'text-red-500' : 'text-text-primary'}`}
+                      onClick={() => onAction(version, action)}
+                    >
+                      {action.label}
+                    </button>
+                  ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ResourceContextMenu({
+  item,
+  open,
+  onOpenChange,
+  onAction,
+  children,
+}: {
   item: ResourceItem;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -1300,7 +1311,6 @@ function ResourceContextMenu({ item, open, onOpenChange, onAction, children }: {
   return (
     <Dropdown
       trigger={['contextMenu']}
-      disabled={item.uploading ?? false}
       open={open}
       onOpenChange={onOpenChange}
       autoAdjustOverflow
@@ -1313,21 +1323,25 @@ function ResourceContextMenu({ item, open, onOpenChange, onAction, children }: {
         boxShadow: '0 8px 24px rgba(0, 0, 0, 0.2), 0 2px 6px rgba(0, 0, 0, 0.12)',
       }}
       menu={{
-        items: resourceActions.filter((action) => !action.visible || action.visible(item)).map((action) => {
-          const Icon = action.icon;
-          return {
-            key: action.id,
-            label: <span title={action.title}>{action.label}</span>,
-            icon: <Icon size={14} />,
-            disabled: action.disabled ?? false,
-            danger: action.tone === 'danger',
-            onClick: ({ domEvent }) => {
-              domEvent.stopPropagation();
-              onOpenChange(false);
-              onAction(item, action);
-            },
-          };
-        }),
+        items: (item.versions && item.versions.length > 1
+          ? groupedResourceActions
+          : resourceActions
+        )
+          .filter((action) => !action.visible || action.visible(item))
+          .map((action) => {
+            const Icon = action.icon;
+            return {
+              key: action.id,
+              label: <span>{action.label}</span>,
+              icon: <Icon size={14} />,
+              danger: action.tone === 'danger',
+              onClick: ({ domEvent }) => {
+                domEvent.stopPropagation();
+                onOpenChange(false);
+                onAction(item, action);
+              },
+            };
+          }),
       }}
     >
       {children}
@@ -1335,58 +1349,160 @@ function ResourceContextMenu({ item, open, onOpenChange, onAction, children }: {
   );
 }
 
+function ResourceBasicProperties({
+  item,
+  info,
+  trail,
+  loading,
+  onCopyPath,
+}: {
+  item: ResourceItem;
+  info: ResourceMetadata | null;
+  trail: ResourceFolderTrailItem[];
+  loading: boolean;
+  onCopyPath: (path: string) => void;
+}) {
+  const fullPath = buildResourcePath(item.name, trail);
+  const createTime =
+    typeof info?.createTime === 'string' || typeof info?.createTime === 'number'
+      ? info.createTime
+      : item.createTime;
+  const lastUpdateTime =
+    typeof info?.lastUpdateTime === 'string' || typeof info?.lastUpdateTime === 'number'
+      ? info.lastUpdateTime
+      : item.lastUpdateTime;
+  const rows = [
+    [item.kind === 'folder' ? '文件夹ID' : '文件ID', item.id],
+    [item.kind === 'folder' ? '创建时间' : '上传时间', formatCreationTime(createTime)],
+    ['修改时间', lastUpdateTime === null ? '—' : formatCreationTime(lastUpdateTime)],
+    ['创建人', recordText(info, 'creator') || item.creator || '—'],
+    ...(item.kind === 'folder'
+      ? []
+      : [['大小', typeof info?.fileSize === 'number' ? formatFileSize(info.fileSize) : item.size]]),
+  ];
+  return (
+    <div className="mb-4 rounded border border-border-ide bg-bg-canvas/40 p-2">
+      <dl className="grid grid-cols-[80px_minmax(0,1fr)] gap-x-2 gap-y-1.5">
+        <dt className="text-text-secondary">完整路径</dt>
+        <dd className="flex items-start gap-2">
+          <span className="min-w-0 flex-1 break-all">{fullPath}</span>
+          <button
+            className="shrink-0 rounded px-1 text-primary hover:bg-primary/10"
+            onClick={() => onCopyPath(fullPath)}
+          >
+            复制路径
+          </button>
+        </dd>
+        {rows.map(([label, value]) => (
+          <React.Fragment key={label}>
+            <dt className="text-text-secondary">{label}</dt>
+            <dd className="break-all">{value}</dd>
+          </React.Fragment>
+        ))}
+      </dl>
+      {loading ? (
+        <div className="mt-2 text-text-secondary" role="status">
+          正在加载属性...
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function ResourceOperationDialog({
   state,
   folderNameDraft,
-  renameDraft,
+  fileNameDraft,
   folderReadPowerDraft,
   folderWritePowerDraft,
   appName,
   currentFolderTrail,
+  busy,
+  error,
+  propertyInfo,
+  propertyLoading,
+  onCopyPath,
+  moveFolders,
+  moveFolderTrail,
+  moveLoading,
+  moveConfirmDisabled,
+  onMoveRoot,
+  onMoveFolder,
+  onMoveTrail,
   onFolderNameDraftChange,
-  onRenameDraftChange,
+  onFileNameDraftChange,
   onFolderReadPowerDraftChange,
   onFolderWritePowerDraftChange,
   onCancel,
   onConfirmCreateFolder,
-  onConfirmRename,
+  onSaveProperties,
   onConfirmDelete,
+  onConfirmMove,
 }: {
   state: Exclude<ResourceDialogState, null>;
   folderNameDraft: string;
-  renameDraft: string;
+  fileNameDraft: string;
   folderReadPowerDraft: string;
   folderWritePowerDraft: string;
   appName: string;
   currentFolderTrail: ResourceFolderTrailItem[];
+  busy: boolean;
+  error: string;
+  propertyInfo: ResourceMetadata | null;
+  propertyLoading: boolean;
+  onCopyPath: (path: string) => void;
+  moveFolders: ResourceItem[];
+  moveFolderTrail: ResourceFolderTrailItem[];
+  moveLoading: boolean;
+  moveConfirmDisabled: boolean;
+  onMoveRoot: () => void;
+  onMoveFolder: (folder: ResourceItem) => void;
+  onMoveTrail: (index: number) => void;
   onFolderNameDraftChange: (value: string) => void;
-  onRenameDraftChange: (value: string) => void;
+  onFileNameDraftChange: (value: string) => void;
   onFolderReadPowerDraftChange: (value: string) => void;
   onFolderWritePowerDraftChange: (value: string) => void;
   onCancel: () => void;
   onConfirmCreateFolder: () => void;
-  onConfirmRename: () => void;
+  onSaveProperties: () => void;
   onConfirmDelete: () => void;
+  onConfirmMove: () => void;
 }) {
   const isCreateFolder = state.type === 'create-folder';
-  const isRename = state.type === 'rename';
+  const isProperties = state.type === 'properties';
   const isDelete = state.type === 'delete';
-  const isFolderRename = isRename && state.item.kind === 'folder';
+  const isMove = state.type === 'move';
+  const isFolderProperties = isProperties && state.item.kind === 'folder';
+  const isFolderForm = isCreateFolder || isFolderProperties;
   const title = isCreateFolder
     ? '新建文件夹'
-    : isRename
-      ? isFolderRename
-        ? '修改文件夹'
-        : '修改文件'
-      : '删除资源';
-  const confirmText = isDelete ? '删除' : '确认';
-  const confirmDisabled = isCreateFolder
-    ? folderNameDraft.trim().length === 0
-    : isRename
-      ? isFolderRename
-        ? folderNameDraft.trim().length === 0
-        : renameDraft.trim().length === 0
-      : false;
+    : isProperties
+      ? isFolderProperties
+        ? '文件夹属性'
+        : '文件属性'
+      : isMove
+        ? '移动文件'
+        : '删除资源';
+  const confirmText = busy
+    ? '处理中...'
+    : isDelete
+      ? '删除'
+      : isMove
+        ? '移动'
+        : isProperties
+          ? '保存'
+          : '确认';
+  const confirmDisabled =
+    propertyLoading ||
+    (isCreateFolder
+      ? folderNameDraft.trim().length === 0
+      : isProperties
+        ? isFolderProperties
+          ? folderNameDraft.trim().length === 0
+          : fileNameDraft.trim().length === 0
+        : isMove
+          ? moveLoading || moveConfirmDisabled
+          : false);
   const confirmClass = isDelete
     ? 'bg-red-500 text-white hover:bg-red-600 disabled:bg-red-500/45'
     : 'bg-primary text-white hover:bg-primary/90 disabled:bg-primary/45';
@@ -1396,8 +1512,12 @@ function ResourceOperationDialog({
       onConfirmCreateFolder();
       return;
     }
-    if (isRename) {
-      onConfirmRename();
+    if (isProperties) {
+      onSaveProperties();
+      return;
+    }
+    if (isMove) {
+      onConfirmMove();
       return;
     }
     onConfirmDelete();
@@ -1415,8 +1535,9 @@ function ResourceOperationDialog({
       }}
     >
       <div
-        className={`rounded border border-border-ide bg-bg-panel p-3 text-[12px] text-text-primary shadow-xl ${isFolderRename ? 'w-[520px]' : 'w-[320px]'
-          }`}
+        className={`rounded border border-border-ide bg-bg-panel p-3 text-[12px] text-text-primary shadow-xl ${
+          isFolderForm || isMove || isProperties ? 'w-[520px]' : 'w-[320px]'
+        }`}
         role="dialog"
         aria-modal="true"
         aria-label={title}
@@ -1427,45 +1548,48 @@ function ResourceOperationDialog({
           <button
             className="rounded px-1.5 py-0.5 text-text-secondary hover:bg-text-primary/5 hover:text-text-primary"
             onClick={onCancel}
+            disabled={busy}
           >
             关闭
           </button>
         </div>
 
-        {isCreateFolder ? (
-          <label className="block">
-            <span className="mb-1 block text-text-secondary">文件夹名称</span>
-            <input
-              className="h-8 w-full rounded border border-border-ide bg-bg-panel px-2 text-[12px] outline-none focus:border-primary"
-              value={folderNameDraft}
-              aria-label="文件夹名称"
-              onChange={(event) => onFolderNameDraftChange(event.target.value)}
-              autoFocus
-            />
-          </label>
+        {state.type === 'properties' ? (
+          <ResourceBasicProperties
+            item={state.item}
+            info={propertyInfo}
+            trail={currentFolderTrail}
+            loading={propertyLoading}
+            onCopyPath={onCopyPath}
+          />
         ) : null}
 
-        {isRename && !isFolderRename ? (
+        {isProperties && !isFolderProperties ? (
           <label className="block">
             <span className="mb-1 block text-text-secondary">文件名称</span>
             <input
               className="h-8 w-full rounded border border-border-ide bg-bg-panel px-2 text-[12px] outline-none focus:border-primary"
-              value={renameDraft}
+              value={fileNameDraft}
+              disabled={busy || propertyLoading}
               aria-label="文件名称"
-              onChange={(event) => onRenameDraftChange(event.target.value)}
+              onChange={(event) => onFileNameDraftChange(event.target.value)}
               autoFocus
             />
           </label>
         ) : null}
 
-        {isFolderRename ? (
+        {isFolderForm ? (
           <div className="space-y-4">
             <div className="grid grid-cols-[84px_minmax(0,1fr)] items-center gap-x-2 gap-y-4">
               <div className="text-right text-text-secondary">应用名称：</div>
               <div>{appName || '-'}</div>
 
-              <div className="text-right text-text-secondary">当前路径：</div>
-              <div>{currentPath || '-'}</div>
+              {isCreateFolder ? (
+                <>
+                  <div className="text-right text-text-secondary">当前路径：</div>
+                  <div>{currentPath || '-'}</div>
+                </>
+              ) : null}
 
               <div className="text-right text-text-secondary">
                 <span className="mr-1 text-red-500">*</span>名称：
@@ -1473,6 +1597,7 @@ function ResourceOperationDialog({
               <input
                 className="h-8 w-full rounded border border-border-ide bg-bg-panel px-2 text-[12px] outline-none focus:border-primary"
                 value={folderNameDraft}
+                disabled={busy}
                 aria-label="文件夹名称"
                 onChange={(event) => onFolderNameDraftChange(event.target.value)}
                 autoFocus
@@ -1484,10 +1609,11 @@ function ResourceOperationDialog({
               <select
                 className="h-8 w-full rounded border border-border-ide bg-bg-panel px-2 text-[12px] outline-none focus:border-primary"
                 value={folderReadPowerDraft}
+                disabled={busy}
                 aria-label="读取权限"
                 onChange={(event) => onFolderReadPowerDraftChange(event.target.value)}
               >
-                {folderPowerOptions.map((option) => (
+                {folderReadPowerOptions.map((option) => (
                   <option key={option.value} value={option.value}>
                     {option.label}
                   </option>
@@ -1500,15 +1626,19 @@ function ResourceOperationDialog({
               <select
                 className="h-8 w-full rounded border border-border-ide bg-bg-panel px-2 text-[12px] outline-none focus:border-primary"
                 value={folderWritePowerDraft}
+                disabled={busy}
                 aria-label="写入权限"
                 onChange={(event) => onFolderWritePowerDraftChange(event.target.value)}
               >
-                {folderPowerOptions.map((option) => (
+                {folderWritePowerOptions.map((option) => (
                   <option key={option.value} value={option.value}>
                     {option.label}
                   </option>
                 ))}
               </select>
+            </div>
+            <div className="text-[11px] leading-5 text-text-secondary">
+              读取权限可选静态资源，允许匿名读取。仅平台组件不允许通过文件服务器直接访问。写入权限由后台核对登录用户、租户、项目工作组、文件库所属机构或所有者身份。
             </div>
           </div>
         ) : null}
@@ -1519,7 +1649,80 @@ function ResourceOperationDialog({
             <span className="text-text-primary">
               {state.type === 'delete' ? state.item.name : ''}
             </span>
-            ”？删除后可在回收站查看。
+            ”？删除后无法恢复。
+            {state.type === 'delete' && state.item.kind === 'folder'
+              ? '文件夹中的子文件夹和文件也会一并删除。'
+              : ''}
+            {state.type === 'delete' && state.isVersion ? (
+              <div className="mt-2 break-all">
+                创建时间：{formatCreationTime(state.item.createTime)}
+                <br />
+                文件ID：{state.item.id}
+                <br />
+                只删除此版本。
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
+        {isMove ? (
+          <div className="space-y-2">
+            <div className="text-text-secondary">
+              将“{state.type === 'move' ? state.item.name : ''}”移动到：
+            </div>
+            <div className="flex flex-wrap items-center gap-1">
+              <button
+                className="rounded px-1 py-0.5 text-primary hover:bg-primary/10"
+                onClick={onMoveRoot}
+                disabled={busy || moveLoading}
+              >
+                根目录
+              </button>
+              {moveFolderTrail.map((folder, index) => (
+                <React.Fragment key={folder.id}>
+                  <ChevronRight size={14} className="text-text-secondary" />
+                  <button
+                    className="rounded px-1 py-0.5 text-primary hover:bg-primary/10"
+                    onClick={() => onMoveTrail(index)}
+                    disabled={busy || moveLoading}
+                  >
+                    {folder.name}
+                  </button>
+                </React.Fragment>
+              ))}
+            </div>
+            <div className="text-text-secondary">
+              目标目录：/{moveFolderTrail.map((folder) => folder.name).join('/')}
+            </div>
+            <div
+              className="h-[160px] overflow-auto rounded border border-border-ide p-1"
+              aria-label="目标文件夹列表"
+            >
+              {moveLoading ? (
+                <div className="p-2 text-text-secondary">正在加载目标目录...</div>
+              ) : moveFolders.length === 0 ? (
+                <div className="p-2 text-text-secondary">没有子文件夹，可移动到当前目录</div>
+              ) : (
+                moveFolders.map((folder) => (
+                  <button
+                    key={folder.uiKey}
+                    className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-primary/10"
+                    onClick={() => onMoveFolder(folder)}
+                    disabled={busy}
+                  >
+                    <Folder size={16} className="text-[#f5b42e]" />
+                    {folder.name}
+                    <ChevronRight size={14} className="ml-auto text-text-secondary" />
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
+        ) : null}
+
+        {error ? (
+          <div role="alert" className="mt-3 text-red-500">
+            {error}
           </div>
         ) : null}
 
@@ -1527,12 +1730,13 @@ function ResourceOperationDialog({
           <button
             className="h-8 rounded border border-border-ide bg-bg-panel px-3 text-[12px] text-text-primary hover:bg-text-primary/5"
             onClick={onCancel}
+            disabled={busy}
           >
             取消
           </button>
           <button
             className={`h-8 rounded px-3 text-[12px] font-medium ${confirmClass}`}
-            disabled={confirmDisabled}
+            disabled={busy || confirmDisabled}
             onClick={handleConfirm}
           >
             {confirmText}
@@ -1543,110 +1747,13 @@ function ResourceOperationDialog({
   );
 }
 
-const resourceFileStateMap: Record<string, { text: string; color: string }> = {
-  C: { text: '正在上传', color: 'orange' },
-  N: { text: '正常', color: 'blue' },
-  Z: { text: '空文件', color: 'default' },
-  F: { text: '上传失败', color: 'red' },
-};
-
-function ResourceDetailDialog({
-  item,
-  info,
-  appName,
-  currentFolderTrail,
-  loading,
-  onClose,
-}: {
-  item: ResourceItem | null;
-  info: ResourceFileDetail | null;
-  appName: string;
-  currentFolderTrail: ResourceFolderTrailItem[];
-  loading: boolean;
-  onClose: () => void;
-}) {
-  const stateKey = String(info?.fileState ?? 'N').trim() || 'N';
-  const state = resourceFileStateMap[stateKey] ?? resourceFileStateMap.N ?? {
-    text: '正常',
-    color: 'blue',
-  };
-  const trailPath = buildDetailTrailPath(currentFolderTrail);
-  const detailPath =
-    pickFirstString(info ?? {}, ['path', 'filePath', 'folderPath', 'pathName']) ||
-    trailPath ||
-    normalizeDetailPath(item?.location ?? '');
-  const resolvedAppName =
-    pickFirstString(info ?? {}, ['appName', 'applicationName', 'topUnitName']) || appName;
-  const fileId = pickFirstString(info ?? {}, ['fileId', 'id']);
-  const fileName = pickFirstString(info ?? {}, ['fileName', 'name']) || item?.name || '';
-  const fileSize = formatDetailFileSize(info?.fileSize);
-  const fileType = pickFirstString(info ?? {}, ['fileType', 'type']) || getFileExtension(fileName);
-  const createTime = pickFirstString(info ?? {}, ['createTime', 'createdTime', 'lastUpdateTime']);
-  const fileMd5 = pickFirstString(info ?? {}, ['fileMd5', 'md5']);
-  const downloadTimes = pickFirstString(info ?? {}, ['downloadTimes', 'downloadCount']);
-
-  return (
-    <Modal
-      centered
-      open={Boolean(item)}
-      title="文件详情"
-      footer={null}
-      onCancel={onClose}
-      destroyOnClose
-    >
-      {loading ? (
-        <div className="flex min-h-[220px] items-center justify-center">
-          <Spin description="正在加载详情..." />
-        </div>
-      ) : (
-        <Descriptions
-          column={1}
-          size="small"
-          bordered={false}
-          styles={{
-            label: {
-              width: 88,
-              minWidth: 88,
-              justifyContent: 'flex-end',
-              textAlign: 'right',
-              color: 'var(--color-text-secondary)',
-            },
-            content: {
-              wordBreak: 'break-all',
-            },
-          }}
-          items={[
-            { key: 'appName', label: '应用名称', children: resolvedAppName || '-' },
-            { key: 'path', label: '文件路径', children: detailPath || '-' },
-            { key: 'fileId', label: '文件ID', children: fileId || '-' },
-            { key: 'fileName', label: '文件名', children: fileName || '-' },
-            { key: 'fileSize', label: '文件大小', children: fileSize || '-' },
-            { key: 'fileType', label: '文件类型', children: fileType || '-' },
-            {
-              key: 'fileState',
-              label: '文件状态',
-              children: (
-                <Tag variant="filled" color={state.color}>
-                  {state.text}
-                </Tag>
-              ),
-            },
-            { key: 'createTime', label: '创建时间', children: createTime || '-' },
-            { key: 'fileMd5', label: 'MD5', children: fileMd5 || '-' },
-            { key: 'downloadTimes', label: '下载次数', children: downloadTimes || '0' },
-          ]}
-        />
-      )}
-    </Modal>
-  );
-}
-
 function ResourceIcon({ item, compact = false }: { item: ResourceItem; compact?: boolean }) {
   if (item.kind === 'image' && item.previewUrl) {
     return (
       <div
-        className={`overflow-hidden rounded border border-border-ide bg-white ${compact ? 'h-7 w-7' : 'h-9 w-9'
-          }`}
+        className={`overflow-hidden rounded border border-border-ide bg-white ${
+          compact ? 'h-7 w-7' : 'h-9 w-9'
+        }`}
       >
         <img
           src={item.previewUrl}
@@ -1661,8 +1768,9 @@ function ResourceIcon({ item, compact = false }: { item: ResourceItem; compact?:
   if (item.kind === 'folder') {
     return (
       <div
-        className={`flex shrink-0 items-center justify-center text-[#f5b42e] ${compact ? 'h-6 w-6' : 'h-11 w-11'
-          }`}
+        className={`flex shrink-0 items-center justify-center text-[#f5b42e] ${
+          compact ? 'h-6 w-6' : 'h-11 w-11'
+        }`}
       >
         <Folder size={compact ? 22 : 30} fill="currentColor" strokeWidth={1.3} />
       </div>
@@ -1673,8 +1781,9 @@ function ResourceIcon({ item, compact = false }: { item: ResourceItem; compact?:
   const Icon = style.icon;
   return (
     <div
-      className={`relative flex shrink-0 items-center justify-center rounded border bg-bg-panel ${style.color} ${compact ? 'h-7 w-7' : 'h-9 w-9'
-        }`}
+      className={`relative flex shrink-0 items-center justify-center rounded border bg-bg-panel ${style.color} ${
+        compact ? 'h-7 w-7' : 'h-9 w-9'
+      }`}
     >
       <Icon size={compact ? 16 : 24} strokeWidth={1.7} />
       {!compact ? (
@@ -1778,33 +1887,59 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function extractHostRows(value: unknown): Record<string, unknown>[] {
-  if (Array.isArray(value)) {
-    return value.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object');
-  }
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    return [];
-  }
-  const record = value as Record<string, unknown>;
-  const candidates = [record.objList, record.rows, record.list, record.data];
-  for (const candidate of candidates) {
-    if (Array.isArray(candidate)) {
-      return candidate.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object');
-    }
-  }
-  return [];
+  if (!Array.isArray(value)) throw new Error('文件目录响应格式无效');
+  return value.filter(isPlainRecord);
 }
 
-function pickFirstString(record: Record<string, unknown>, keys: string[]): string {
-  for (const key of keys) {
-    const value = record[key];
-    if (typeof value === 'string' && value.trim()) {
-      return value.trim();
-    }
-    if (typeof value === 'number' && Number.isFinite(value)) {
-      return String(value);
-    }
+function recordText(record: ResourceMetadata | null, key: string): string {
+  const value = record?.[key];
+  return typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+}
+
+function formatCreationTime(value: string | number | null): string {
+  if (typeof value === 'number') return new Date(value).toLocaleString('zh-CN', { hour12: false });
+  return value || '-';
+}
+
+function creationTimestamp(value: string | number | null): number {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
+  if (!value) return 0;
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) ? timestamp : 0;
+}
+
+function groupResourceItems(items: ResourceItem[]): ResourceItem[] {
+  const groups = new Map<string, ResourceItem[]>();
+  for (const item of items) {
+    if (item.kind === 'folder') continue;
+    const key = JSON.stringify([item.parentFolderId, item.name]);
+    const versions = groups.get(key) ?? [];
+    if (!versions.some((version) => version.id === item.id)) versions.push(item);
+    groups.set(key, versions);
   }
-  return '';
+  for (const versions of groups.values())
+    versions.sort((left, right) => {
+      const timeDifference =
+        creationTimestamp(right.createTime) - creationTimestamp(left.createTime);
+      return timeDifference || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
+    });
+  const emitted = new Set<string>();
+  const grouped: ResourceItem[] = [];
+  for (const item of items) {
+    if (item.kind === 'folder') {
+      grouped.push(item);
+      continue;
+    }
+    const key = JSON.stringify([item.parentFolderId, item.name]);
+    if (emitted.has(key)) continue;
+    emitted.add(key);
+    const versions = groups.get(key)!;
+    const latest = versions[0]!;
+    grouped.push(
+      versions.length > 1 ? { ...latest, uiKey: `file-group:${key}`, versions } : latest,
+    );
+  }
+  return grouped;
 }
 
 function getErrorMessage(error: unknown, fallback: string): string {
@@ -1817,47 +1952,36 @@ function getErrorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
-function normalizeHostResource(value: unknown): ResourceItem {
-  const item = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
-  const folderId = String(item.folderId ?? '');
-  const fileId = String(item.fileId ?? '');
-  const parentFolderId = String(item.parentFolder ?? item.parentFolderId ?? folderId ?? '');
-  const name = String(item.folderName ?? item.fileName ?? item.name ?? '未命名资源');
-  const size = Number(item.fileSize ?? item.size ?? 0);
-  const updatedAt = String(item.lastUpdateTime ?? item.createTime ?? item.updatedAt ?? '');
-  const location = String(item.path ?? item.folderPath ?? '/');
-  const normalizedLocation = location.startsWith('/') ? location : `/${location}`;
-  const isFolder =
-    !fileId &&
-    (Boolean(folderId) ||
-      Object.prototype.hasOwnProperty.call(item, 'folderName') ||
-      item.kind === 'folder');
-  const resourceId = isFolder
-    ? `folder:${folderId || [parentFolderId, normalizedLocation, name].join(':')}`
-    : `file:${fileId || [parentFolderId, normalizedLocation, name].join(':')}`;
+function normalizeHostResource(item: Record<string, unknown>): ResourceItem {
+  const fileId = typeof item.fileId === 'string' ? item.fileId : '';
+  const folderId = typeof item.folderId === 'string' ? item.folderId : '';
+  const isFolder = !fileId && typeof item.folderName === 'string';
+  const id = isFolder ? folderId : fileId;
+  if (!id) throw new Error('文件目录记录缺少ID');
+  const name = String(isFolder ? item.folderName : item.fileName);
+  const createTime =
+    typeof item.createTime === 'string' || typeof item.createTime === 'number'
+      ? item.createTime
+      : null;
+  const kind = isFolder ? 'folder' : getResourceKindFromFileName(name);
   return {
-    id: isFolder ? folderId : fileId,
-    uiKey: resourceId,
+    id,
+    uiKey: `${isFolder ? 'folder' : 'file'}:${id}`,
     name,
-    kind: isFolder ? 'folder' : getResourceKindFromFileName(name),
-    typeLabel: isFolder ? '文件夹' : getTypeLabelForKind(getResourceKindFromFileName(name)),
-    size: isFolder ? '-' : formatFileSize(Number.isFinite(size) ? size : 0),
-    updatedAt,
-    location: normalizedLocation,
-    ...(parentFolderId ? { parentFolderId } : {}),
-    ...(typeof item.previewUrl === 'string' && item.previewUrl.trim()
-      ? { previewUrl: item.previewUrl.trim() }
-      : {}),
-    ...(typeof item.downloadUrl === 'string' && item.downloadUrl.trim()
-      ? { downloadUrl: item.downloadUrl.trim() }
-      : {}),
-    ...(typeof item.readPower === 'string' && item.readPower.trim()
-      ? { readPower: item.readPower.trim() }
-      : {}),
-    ...(typeof item.writePower === 'string' && item.writePower.trim()
-      ? { writePower: item.writePower.trim() }
-      : {}),
-    ...(isFolder ? { count: Number(item.fileCount ?? item.count ?? 0) } : {}),
+    kind,
+    typeLabel: getTypeLabelForKind(kind),
+    size: isFolder ? '-' : formatFileSize(Number(item.fileSize ?? 0)),
+    createTime,
+    creator: typeof item.creator === 'string' ? item.creator : '',
+    lastUpdateTime:
+      typeof item.lastUpdateTime === 'string' || typeof item.lastUpdateTime === 'number'
+        ? item.lastUpdateTime
+        : null,
+    parentFolderId: isFolder ? recordText(item, 'parentFolder') : folderId,
+    ...(typeof item.previewUrl === 'string' ? { previewUrl: item.previewUrl } : {}),
+    ...(typeof item.downloadUrl === 'string' ? { downloadUrl: item.downloadUrl } : {}),
+    ...(typeof item.readPower === 'string' ? { readPower: item.readPower } : {}),
+    ...(typeof item.writePower === 'string' ? { writePower: item.writePower } : {}),
   };
 }
 
@@ -1911,73 +2035,19 @@ function formatFileSize(size: number): string {
   return `${(size / 1024 / 1024).toFixed(2)} MB`;
 }
 
-function formatDetailFileSize(size: unknown): string {
-  if (typeof size === 'number' && Number.isFinite(size)) {
-    return formatFileSize(size);
-  }
-  if (typeof size === 'string' && size.trim()) {
-    const parsed = Number(size);
-    return Number.isFinite(parsed) ? formatFileSize(parsed) : size.trim();
-  }
-  return '';
-}
-
-function normalizeDetailPath(location: string): string {
-  const normalized = location.trim();
-  if (!normalized || normalized === '/') {
-    return '/';
-  }
-  return normalized.startsWith('/') ? normalized : `/${normalized}`;
-}
-
-function buildDetailTrailPath(trail: ResourceFolderTrailItem[]): string {
-  if (trail.length === 0) {
-    return '';
-  }
-  return `/${trail.map((item) => item.name.trim()).filter(Boolean).join('/')}`;
-}
-
 function buildFolderDialogPath(appName: string, trail: ResourceFolderTrailItem[]): string {
-  const path = trail.map((item) => item.name.trim()).filter(Boolean).join(' / ');
+  const path = trail
+    .map((item) => item.name)
+    .filter(Boolean)
+    .join(' / ');
   if (appName && path) {
     return `${appName} / ${path}`;
   }
   return appName || (path ? `/${path}` : '/');
 }
 
-function getFileExtension(fileName: string): string {
-  const extension = fileName.split('.').pop()?.trim().toLowerCase() ?? '';
-  return extension || '';
-}
-
-function getUniqueResourceName(baseName: string, location: string, resources: ResourceItem[]) {
-  const normalizedBaseName = baseName.trim() || '新建文件夹';
-  const existingNames = new Set(
-    resources
-      .filter((item) => !item.deleted && item.location === location)
-      .map((item) => item.name),
-  );
-
-  if (!existingNames.has(normalizedBaseName)) {
-    return normalizedBaseName;
-  }
-
-  let index = 2;
-  let nextName = `${normalizedBaseName} ${index}`;
-  while (existingNames.has(nextName)) {
-    index += 1;
-    nextName = `${normalizedBaseName} ${index}`;
-  }
-  return nextName;
-}
-
-function IconTextButton({ icon: Icon, label, disabled = false }: { icon: LucideIcon; label: string; disabled?: boolean }) {
-  return (
-    <button disabled={disabled} className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded border border-border-ide bg-bg-panel px-2.5 text-[12px] text-text-primary hover:bg-text-primary/5 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-bg-panel">
-      <Icon size={14} />
-      <span className="hidden sm:inline">{label}</span>
-    </button>
-  );
+function buildResourcePath(name: string, trail: ResourceFolderTrailItem[]): string {
+  return `/${[...trail.map((folder) => folder.name), name].join('/')}`;
 }
 
 function ViewToggleButton({
@@ -1996,8 +2066,9 @@ function ViewToggleButton({
       aria-label={label}
       title={label}
       onClick={onClick}
-      className={`inline-flex h-full w-[30px] items-center justify-center transition-colors ${active ? 'bg-primary text-white' : 'bg-bg-panel text-text-secondary hover:text-text-primary'
-        }`}
+      className={`inline-flex h-full w-[30px] items-center justify-center transition-colors ${
+        active ? 'bg-primary text-white' : 'bg-bg-panel text-text-secondary hover:text-text-primary'
+      }`}
     >
       <Icon size={14} />
     </button>

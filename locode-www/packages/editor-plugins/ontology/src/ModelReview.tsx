@@ -145,7 +145,7 @@ export function ModelReview({
   onOpenVersionWorkbench?: (() => void | Promise<void>) | undefined;
   loadSources?: (() => Promise<ModelSource[]>) | undefined;
   onRevealExternal?: ((fileId: string, target?: string) => void) | undefined;
-  onRender?: (view: React.ReactNode, count?: number, status?: string) => void;
+  onRender?: (view: React.ReactNode, count?: number) => void;
   onClearSources?: ((containerPaths: string[]) => void) | undefined;
   onRemoveTransitions?: ((selectors: LifecycleTransitionSelector[]) => void) | undefined;
   onConfirmInferred?: ((keys: InferredElementKey[]) => void) | undefined;
@@ -1022,21 +1022,7 @@ export function ModelReview({
     </section>
   );
   useLayoutEffect(() => {
-    onRender?.(
-      view,
-      checkpoint ? checkpoint.diagnostics.length : undefined,
-      pending
-        ? '处理中'
-        : published
-          ? '已发布'
-          : receipt
-            ? '已评审'
-            : stale
-              ? '待复检'
-              : fresh
-                ? '已检查'
-                : '未检查',
-    );
+    onRender?.(view, checkpoint ? checkpoint.diagnostics.length : undefined);
   });
   return onRender ? null : view;
 }

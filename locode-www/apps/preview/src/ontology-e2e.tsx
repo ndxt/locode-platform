@@ -9,6 +9,7 @@ import { defineEditorPlugin } from '@shenbi/editor-plugin-api';
 import { createOntologyStudioPlugin, OntologySessionStore } from '@shenbi/editor-plugin-ontology';
 import { databaseErPlugin } from '@shenbi/editor-plugin-database-er';
 import { createGatewayPlugin } from '@shenbi/editor-plugin-gateway';
+import { createProjectVersionPlugin } from '@shenbi/editor-plugin-app-settings';
 import { useWorkbenchAntdTheme } from './useWorkbenchAntdTheme';
 import '../../../packages/editor-ui/src/styles/editor-ui.css';
 import 'antd/dist/reset.css';
@@ -186,6 +187,7 @@ function Fixture() {
       createOntologyStudioPlugin(store),
       databaseErPlugin,
       createGatewayPlugin(),
+      createProjectVersionPlugin(),
       defineEditorPlugin({
         id: 'e2e.ai',
         name: '隔离 AI 面板',
