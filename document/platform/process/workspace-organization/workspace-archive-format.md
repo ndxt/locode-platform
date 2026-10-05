@@ -20,7 +20,7 @@
 
 项目包导入、导出统一由“版本与发布”工作台处理，使用数据库原生项目包；IDE 工具栏不提供前端 VFS 编辑文件 ZIP 打包入口。CURRENT 开发包采集后端已保存内容，导出前须保存编辑内容并完成工作区同步；浏览器本地待同步或冲突内容不属于后端快照。
 
-在线编辑器的单文件“导出 JSON”使用当前编辑文档格式，对象使用 `JSON.stringify(value, null, 2)`；Markdown、React 源码继续按原文下载。单文件导出不替代数据库原生项目包；原生 Git 归档也不取消正常画布编辑与保存转换。表/元数据 HTTP JSON 响应、数据库内嵌正文与比较/摘要序列化，不属于文件导出排版范围。
+在线编辑器的单文件操作统一到控制台“版本管理”。页面、接口、流程及设计文档使用原生 JSON；Markdown 需求/计划使用 `.md` 原文，工具栏继续保留 Markdown 下载。当前单文件导出包含最新未保存内容，导入/恢复保留目标身份、归属及发布信息，只替换可编辑工作正文。流程单文件剔除角色、变量、组织及阶段配置，这些信息通过整个模块的项目包迁移。运行实例快照在实例页面下载。单文件导出不替代数据库原生项目包；原生 Git 归档也不取消正常画布编辑与保存转换。表/元数据 HTTP JSON 响应、数据库内嵌正文与比较/摘要序列化，不属于文件导出排版范围。
 
 ## 读取、完整性与选择
 
@@ -44,7 +44,7 @@ Git 保存、同项目恢复与应用发布始终 FULL。CURRENT 开发交换可
 
 ## 仍活跃的编辑器契约与测试
 
-前端 Gateway 的 `backendDraftToGatewayDocument` / `gatewayDocumentToBackendFlow` 和流程的 `backendFormatToFlowDocument` / `flowDocumentToBackendFormat` 仍用于正常画布编辑、保存和编辑格式导出。以下仍有实际调用，保留并随当前编辑合同更新：
+前端 Gateway 的 `backendDraftToGatewayDocument` / `gatewayDocumentToBackendFlow` 和流程的 `backendFormatToFlowDocument` / `flowDocumentToBackendFormat` 用于正常画布编辑、保存及原生正文转换。以下仍有实际调用，保留并随当前编辑合同更新：
 
 - `locode-platform-core/src/test/resources/workspace/gateway-codec.json` → `locode-www/packages/editor-plugins/gateway/src/gateway-archive-contract.test.ts`。
 - `locode-platform-core/src/test/resources/workspace/workflow-codec.json` → `locode-www/packages/editor-plugins/workflow/src/flow-archive-contract.test.ts`。

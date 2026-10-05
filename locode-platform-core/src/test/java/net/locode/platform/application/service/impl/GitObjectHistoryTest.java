@@ -89,6 +89,43 @@ class GitObjectHistoryTest {
     }
 
     @Test
+    void documentHistoryUsesStableDocIdAcrossBodyChangesAndRename() throws Exception {
+        String first = commit("initial");
+        change(PAGE_PATH, "pageName", "unrelated page change"); commit("page change");
+        change(DOCUMENT_PATH, "docContent", "# 更新后的计划\n\n正文包含 doc-plan。\n"); String changed = commit("document content");
+        String movedPath = "workspace/资料/新计划.md.json";
+        move(DOCUMENT_PATH, movedPath); String moved = commit("document move");
+        change(PAGE_PATH, "pageName", "another unrelated page change"); String tip = commit("page change again");
+        JSONObject history = manager.getObjectHistory(app, branch, "document", "doc-plan", 30);
+        JSONArray commits = history.getJSONArray("commits");
+        Assertions.assertEquals(tip, history.getString("head")); Assertions.assertEquals(3, commits.size());
+        Assertions.assertEquals(moved, commits.getJSONObject(0).getString("commitId"));
+        Assertions.assertEquals(movedPath, commits.getJSONObject(0).getString("path"));
+        Assertions.assertEquals("CURRENT", commits.getJSONObject(0).getString("state"));
+        Assertions.assertNull(commits.getJSONObject(0).get("version"));
+        Assertions.assertEquals(changed, commits.getJSONObject(1).getString("commitId"));
+        Assertions.assertEquals(first, commits.getJSONObject(2).getString("commitId"));
+        Assertions.assertTrue(manager.getObjectHistory(app, branch, "document", "计划", 30).getJSONArray("commits").isEmpty());
+        Assertions.assertTrue(manager.getObjectHistory(app, branch, "document", "page-main", 30).getJSONArray("commits").isEmpty());
+        Assertions.assertEquals(tip, manager.getRepositoryStatus(app, branch).getString("head"));
+    }
+
+    @Test
+    void internalAndDeletedDocumentsDoNotProvideSingleFileVersions() throws Exception {
+        commit("initial");
+        for (String type : new String[]{"workspace", "testStats"}) {
+            change(DOCUMENT_PATH, "docType", type); commit("internal document " + type);
+            Assertions.assertThrows(ObjectException.class, () -> manager.getObjectHistory(app, branch, "document", "doc-plan", 30));
+        }
+        change(DOCUMENT_PATH, "docType", "plan");
+        Map<String, byte[]> files = new LinkedHashMap<>(archive.files());
+        JSONObject body = JSON.parseObject(files.get(DOCUMENT_PATH)); body.put("deleted", true);
+        files.put(DOCUMENT_PATH, body.toJSONString(JSONWriter.Feature.PrettyFormat).getBytes(StandardCharsets.UTF_8));
+        archive = ProjectArchiveIO.prepare(new ProjectArchivePackage(archive.manifest(), files)); commit("deleted document");
+        Assertions.assertThrows(ObjectException.class, () -> manager.getObjectHistory(app, branch, "document", "doc-plan", 30));
+    }
+
+    @Test
     void prefersDraftAndReadsPublishedOnlyObjectWithoutInventingDraft() throws Exception {
         JSONObject manifest = archive.manifest();
         for (Object value : manifest.getJSONArray("objects")) {
@@ -108,9 +145,9 @@ class GitObjectHistoryTest {
     }
 
     @Test
-    void pageApiAndFlowRequireExactNativeIdentityAndDoNotUseSourceIdAliases() throws Exception {
+    void supportedKindsRequireExactNativeIdentityAndDoNotUseSourceIdAliases() throws Exception {
         String first = commit("initial");
-        for (String[] identity : new String[][]{{"page", "page-main"}, {"api", "api-query"}, {"flow", "flow-main"}}) {
+        for (String[] identity : new String[][]{{"page", "page-main"}, {"api", "api-query"}, {"flow", "flow-main"}, {"document", "doc-plan"}}) {
             JSONObject history = manager.getObjectHistory(app, branch, identity[0], identity[1], 30);
             Assertions.assertEquals(first, history.getJSONArray("commits").getJSONObject(0).getString("commitId"));
         }
@@ -158,7 +195,7 @@ class GitObjectHistoryTest {
 
     @Test
     void invalidKindIdentifierAndLimitRejectBeforeRepositorySideEffects() {
-        for (String kind : new String[]{null, "document", "PAGE", "../page"})
+        for (String kind : new String[]{null, "table", "PAGE", "../page"})
             Assertions.assertThrows(ObjectException.class, () -> manager.getObjectHistory(app, branch, kind, "page-main", 30));
         for (String sourceId : new String[]{null, "", " ", "bad\nkey", "x".repeat(161)})
             Assertions.assertThrows(ObjectException.class, () -> manager.getObjectHistory(app, branch, "page", sourceId, 30));

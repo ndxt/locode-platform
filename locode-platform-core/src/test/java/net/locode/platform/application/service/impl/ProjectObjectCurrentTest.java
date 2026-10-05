@@ -2,7 +2,9 @@ package net.locode.platform.application.service.impl;
 
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
+import net.locode.platform.application.dao.ApplicationDocumentDao;
 import net.locode.platform.application.dao.ApplicationInfoDao;
+import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.service.GitRepoManager;
 import net.locode.platform.application.service.ProjectSnapshotManager;
@@ -40,6 +42,7 @@ class ProjectObjectCurrentTest {
     private final OptApiDraftDao apiDrafts = Mockito.mock(OptApiDraftDao.class);
     private final OptApiInfoDao apis = Mockito.mock(OptApiInfoDao.class);
     private final FlowInfoDao flows = Mockito.mock(FlowInfoDao.class);
+    private final ApplicationDocumentDao documents = Mockito.mock(ApplicationDocumentDao.class);
     private final GitRepoManager git = Mockito.mock(GitRepoManager.class);
     private final ProjectSnapshotManager snapshots = Mockito.mock(ProjectSnapshotManager.class);
     private final ApplicationInfo app = new ApplicationInfo();
@@ -59,6 +62,7 @@ class ProjectObjectCurrentTest {
         ReflectionTestUtils.setField(loader, "pageDrafts", pageDrafts); ReflectionTestUtils.setField(loader, "pages", pages);
         ReflectionTestUtils.setField(loader, "apiDrafts", apiDrafts); ReflectionTestUtils.setField(loader, "apis", apis);
         ReflectionTestUtils.setField(loader, "flows", flows);
+        ReflectionTestUtils.setField(loader, "documents", documents);
     }
 
     @Test
@@ -136,12 +140,47 @@ class ProjectObjectCurrentTest {
     }
 
     @Test
-    void missingOrInvalidIdentityCannotInventDefinitionOrReachUnrelatedDaos() {
-        for (String kind : new String[]{"page", "api", "flow"}) Assertions.assertThrows(ObjectException.class, () -> current(kind, "missing"));
-        Mockito.clearInvocations(pageDrafts, pages, apiDrafts, apis, flows);
-        for (String kind : new String[]{null, "document", "PAGE"}) Assertions.assertThrows(ObjectException.class, () -> current(kind, "page"));
-        for (String id : new String[]{null, "", "x\nkey", "x".repeat(161)}) Assertions.assertThrows(ObjectException.class, () -> current("page", id));
+    void currentDocumentsReadStableIdentityAndRetainNativeContentForAllEditorTypes() {
+        for (String type : new String[]{"plan", "requirement", "tableDesign", "ontology", "document"}) {
+            ApplicationDocument document = document(type);
+            Mockito.when(documents.listObjectsBySql(Mockito.anyString(), Mockito.any(Object[].class))).thenReturn(List.of(document));
+            JSONObject current = current("document", "doc");
+            Assertions.assertEquals("CURRENT", current.getString("state")); Assertions.assertNull(current.get("version"));
+            JSONObject body = current.getJSONObject("body");
+            Assertions.assertEquals("doc", body.getString("docId")); Assertions.assertEquals(type, body.getString("docType"));
+            Assertions.assertEquals(document.getDocContent(), body.getString("docContent"));
+            Assertions.assertEquals("module", body.getString("moduleId"));
+            Assertions.assertFalse(body.containsKey("sourceId")); Assertions.assertFalse(body.containsKey("topUnit"));
+        }
+        Mockito.verify(documents, Mockito.times(5)).listObjectsBySql(
+                Mockito.eq("select * from F_APPLICATION_DOCUMENT where APPLICATION_ID = ? and DOC_ID = ?"),
+                org.mockito.AdditionalMatchers.aryEq(new Object[]{"app", "doc"}));
         Mockito.verifyNoInteractions(pageDrafts, pages, apiDrafts, apis, flows); assertReadOnly();
+    }
+
+    @Test
+    void deletedForeignMismatchedAndInternalDocumentsCannotExposeNativeContent() {
+        ApplicationDocument document = document("plan");
+        Mockito.when(documents.listObjectsBySql(Mockito.anyString(), Mockito.any(Object[].class))).thenReturn(List.of(document));
+        document.setDeleted(true); Assertions.assertThrows(ObjectException.class, () -> current("document", "doc"));
+        document.setDeleted(false); document.setApplicationId("foreign");
+        Assertions.assertThrows(ObjectException.class, () -> current("document", "doc"));
+        document.setApplicationId("app"); document.setDocId("another");
+        Assertions.assertThrows(ObjectException.class, () -> current("document", "doc"));
+        document.setDocId("doc");
+        for (String type : new String[]{null, " ", "workspace", "testStats"}) {
+            document.setDocType(type); Assertions.assertThrows(ObjectException.class, () -> current("document", "doc"));
+        }
+        assertReadOnly();
+    }
+
+    @Test
+    void missingOrInvalidIdentityCannotInventDefinitionOrReachUnrelatedDaos() {
+        for (String kind : new String[]{"page", "api", "flow", "document"}) Assertions.assertThrows(ObjectException.class, () -> current(kind, "missing"));
+        Mockito.clearInvocations(pageDrafts, pages, apiDrafts, apis, flows, documents);
+        for (String kind : new String[]{null, "table", "PAGE"}) Assertions.assertThrows(ObjectException.class, () -> current(kind, "page"));
+        for (String id : new String[]{null, "", "x\nkey", "x".repeat(161)}) Assertions.assertThrows(ObjectException.class, () -> current("page", id));
+        Mockito.verifyNoInteractions(pageDrafts, pages, apiDrafts, apis, flows, documents); assertReadOnly();
     }
 
     @Test
@@ -168,7 +207,8 @@ class ProjectObjectCurrentTest {
             security.when(() -> SecurityMetadata.assertAdminOrDeveloper("tenant", "app", "developer"))
                     .thenThrow(new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "permission denied"));
             Assertions.assertThrows(ObjectException.class, () -> manager.objectCurrent("app", "page", "page", user));
-            Mockito.verifyNoInteractions(pageDrafts, pages, apiDrafts, apis, flows); assertReadOnly();
+            Assertions.assertThrows(ObjectException.class, () -> manager.objectCurrent("app", "document", "doc", user));
+            Mockito.verifyNoInteractions(pageDrafts, pages, apiDrafts, apis, flows, documents); assertReadOnly();
         }
     }
 
@@ -187,7 +227,7 @@ class ProjectObjectCurrentTest {
 
     private void assertReadOnly() {
         Mockito.verifyNoInteractions(git, snapshots);
-        for (Object dao : List.of(pageDrafts, pages, apiDrafts, apis, flows))
+        for (Object dao : List.of(pageDrafts, pages, apiDrafts, apis, flows, documents))
             for (var call : Mockito.mockingDetails(dao).getInvocations())
                 Assertions.assertTrue(Set.of("listObjectsBySql", "getFlowDefineWithReferencesById").contains(call.getMethod().getName()),
                         "unexpected DAO call: " + call.getMethod().getName());
@@ -197,6 +237,13 @@ class ProjectObjectCurrentTest {
         PageDraft draft = new PageDraft(); draft.setPageId("page"); draft.setApplicationId("app"); draft.setTopUnit("tenant");
         draft.setPageName("draft"); draft.setModuleId("module"); draft.setPageDefinition(JSONObject.of("body", JSONObject.of("text", "opaque raw JSON\n")));
         return draft;
+    }
+
+    private static ApplicationDocument document(String type) {
+        ApplicationDocument document = new ApplicationDocument(); document.setDocId("doc"); document.setApplicationId("app");
+        document.setModuleId("module"); document.setDocType(type); document.setDocName("design document");
+        document.setDocContent("  # Markdown / opaque JSON string\n\n正文保持原样。\n");
+        return document;
     }
 
     private static OptApiDraft apiDraft() {

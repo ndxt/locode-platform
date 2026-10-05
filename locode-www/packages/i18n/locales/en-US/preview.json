@@ -48,19 +48,14 @@
     "clearPage": "Clear Page",
     "currentFile": "Current File",
     "untitled": "Untitled Page",
-    "importJSON": "Import JSON File",
     "importFigmaSample": "Import Figma",
     "importFigmaPixel": "Pixel-perfect restore",
     "importFigmaEditable": "Approximate editable restore",
-    "exportJSON": "Export JSON File",
     "downloadMarkdown": "Download Markdown File",
     "codexMcpSetup": "Locode MCP Setup",
     "clearLocalDatabases": "Clear Local Databases"
   },
   "import": {
-    "invalidJSON": "File content is not valid JSON",
-    "invalidDbDocument": "JSON is not a valid database ER document",
-    "missingBody": "JSON is missing the body field, not a valid PageSchema",
     "figmaSampleSuccess": "Figma sample page imported",
     "figmaSampleSuccessWithWarnings": "Figma sample page imported with {{count}} conversion notes",
     "figmaPackageSuccess": "Figma page imported",
@@ -77,10 +72,7 @@
     "figmaImportPackage": "Import export package",
     "figmaCancel": "Cancel",
     "figmaUrlRequired": "Enter a Figma link",
-    "figmaTokenRequired": "Enter a Figma Personal Access Token",
-    "success": "Import successful",
-    "successPreview": "Import successful (preview mode)",
-    "readError": "Failed to read file"
+    "figmaTokenRequired": "Enter a Figma Personal Access Token"
   },
   "prompt": {
     "enterFileName": "Enter file name",

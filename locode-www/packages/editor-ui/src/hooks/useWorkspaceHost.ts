@@ -5,7 +5,6 @@ import {
   EDITOR_UNSAVED_TAB_REASON,
   EDITOR_UNSAVED_SESSION_REASON,
   hasSchemaContent,
-  isPageSchemaFileType,
   isFileTabUnavailable,
   type DeleteNodesResult,
   type EditorEventMap,
@@ -44,7 +43,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type ChangeEvent,
   type Dispatch,
   type SetStateAction,
 } from 'react';
@@ -245,35 +243,10 @@ type SaveSource = 'manual' | 'auto' | 'agent' | 'external';
 
 const MIN_SAVE_PENDING_MS = 300;
 
-export class WorkspaceHostImportValidationError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'WorkspaceHostImportValidationError';
-  }
-}
-
-export interface WorkspaceHostJsonImportHandlerArgs {
-  parsedContent: unknown;
-  fileId: string;
-  fileType: Exclude<FileType, 'page' | 'mobile'>;
-}
-
-export type WorkspaceHostJsonImportHandler = (
-  args: WorkspaceHostJsonImportHandlerArgs,
-) => unknown | Promise<unknown>;
-
-export type WorkspaceHostJsonImportHandlers = Partial<
-  Record<Exclude<FileType, 'page' | 'mobile'>, WorkspaceHostJsonImportHandler>
->;
-
 export interface WorkspaceHostMessages {
   promptEnterFileName: string;
   promptConfirmClose: string;
   toolbarUntitled: string;
-  importInvalidJSON: string;
-  importMissingBody: string;
-  importSuccess: string;
-  importReadError: string;
   generationLockReasonFallback: string;
   statusNoActiveFile: string;
   statusUnsavedShort: string;
@@ -515,7 +488,6 @@ export interface WorkspaceHostState {
     resolution: 'keep-local' | 'accept-remote',
     options?: WorkspaceConflictResolutionOptions,
   ) => Promise<void>;
-  handleImportJSONFile: (event: ChangeEvent<HTMLInputElement>) => Promise<void>;
 }
 
 export interface UseWorkspaceHostOptions {
@@ -555,7 +527,6 @@ export interface UseWorkspaceHostOptions {
   messages: WorkspaceHostMessages;
   dialogs?: WorkspaceHostDialogs;
   notifications: WorkspaceHostNotifications;
-  jsonImportHandlers?: WorkspaceHostJsonImportHandlers | undefined;
   /**
    * App-level command channel (App dispatch: host/plugin command maps →
    * editor-core fallback). locode.* host commands live in the app-level
@@ -600,7 +571,6 @@ export function useWorkspaceHost({
   messages,
   dialogs,
   notifications,
-  jsonImportHandlers,
   hostCommands,
   activeDocument,
 }: UseWorkspaceHostOptions): WorkspaceHostState {
@@ -1308,14 +1278,12 @@ export function useWorkspaceHost({
 
   // Stable Ref Pattern: notifyGenerationLock must have a stable identity
   // because it's a dependency of handleSaveGuarded, handleUndoGuarded,
-  // handleRedoGuarded, and handleImportJSONFile. Without this, any change
+  // and handleRedoGuarded. Without this, any change
   // to notifications/shellGenerationLock cascades into ALL those callbacks.
   const shellGenerationLockRef = useRef(shellGenerationLock);
   shellGenerationLockRef.current = shellGenerationLock;
   const shellGenerationReasonRef = useRef(shellGenerationReason);
   shellGenerationReasonRef.current = shellGenerationReason;
-  const jsonImportHandlersRef = useRef(jsonImportHandlers);
-  jsonImportHandlersRef.current = jsonImportHandlers;
 
   const notifyGenerationLock = useCallback(() => {
     if (!shellGenerationLockRef.current) {
@@ -2376,95 +2344,6 @@ export function useWorkspaceHost({
     ],
   );
 
-  // tabSnapshot is read via ref so handleImportJSONFile doesn't cascade
-  const tabSnapshotRef = useRef(tabSnapshot);
-  tabSnapshotRef.current = tabSnapshot;
-
-  const handleImportJSONFile = useCallback(
-    async (event: ChangeEvent<HTMLInputElement>) => {
-      const file = event.target.files?.[0];
-      if (!file) {
-        return;
-      }
-
-      const input = event.target;
-      input.value = '';
-
-      try {
-        if (notifyGenerationLock()) {
-          return;
-        }
-        const text = await file.text();
-        let parsedContent: unknown;
-
-        try {
-          parsedContent = JSON.parse(text);
-        } catch {
-          notificationsRef.current.error(messagesRef.current.importInvalidJSON);
-          return;
-        }
-
-        const snap = tabSnapshotRef.current;
-        const activeTab = snap.tabs.find((tab) => tab.fileId === snap.activeTabId);
-
-        if (activeTab?.kind === 'file' && !isPageSchemaFileType(activeTab.fileType)) {
-          const importHandler = jsonImportHandlersRef.current?.[activeTab.fileType];
-          if (!importHandler) {
-            notificationsRef.current.error(messagesRef.current.importInvalidJSON);
-            return;
-          }
-
-          try {
-            const schema = await importHandler({
-              parsedContent,
-              fileId: activeTab.fileId,
-              fileType: activeTab.fileType,
-            });
-
-            await fileEditor.commands.execute('tab.syncState', {
-              fileId: activeTab.fileId,
-              schema,
-              isDirty: true,
-            });
-            setRendererContentVersion((version) => version + 1);
-            notificationsRef.current.success(messagesRef.current.importSuccess);
-            return;
-          } catch (error) {
-            if (error instanceof WorkspaceHostImportValidationError) {
-              notificationsRef.current.error(error.message);
-              return;
-            }
-            throw error;
-          }
-        }
-
-        const schema = parsedContent as PageSchema;
-        if (!isRecord(schema) || !('body' in schema)) {
-          notificationsRef.current.error(messagesRef.current.importMissingBody);
-          return;
-        }
-
-        const currentFileId =
-          activeTab?.kind === 'file' && isPageSchemaFileType(activeTab.fileType)
-            ? activeTab.fileId
-            : shellSnapshot.currentFileId;
-
-        await fileEditor.commands.execute('editor.restoreSnapshot', {
-          snapshot: {
-            schema,
-            isDirty: true,
-            ...(currentFileId ? { currentFileId } : {}),
-          },
-        });
-
-        notificationsRef.current.success(messagesRef.current.importSuccess);
-      } catch {
-        notificationsRef.current.error(messagesRef.current.importReadError);
-      }
-    },
-    [fileEditor.commands, notifyGenerationLock, shellSnapshot.currentFileId],
-  );
-
   // Stable refs for save/undo/redo handlers — they may change when
   // file workspace state changes but we only call them inside the handler.
   const handleSaveRef = useRef(handleSave);
@@ -2749,6 +2628,5 @@ export function useWorkspaceHost({
     handleResolveFileConflicts,
     handleDiscardSyncOperation,
     handleResolveWorkspaceConflict,
-    handleImportJSONFile,
   };
 }

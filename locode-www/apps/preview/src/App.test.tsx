@@ -1228,9 +1228,13 @@ describe('preview/App integration', () => {
     await renderAppAndWaitFirstPage();
 
     expect(screen.queryByLabelText('Canvas render mode')).toBeNull();
-    expect(screen.getByRole('button', { name: /导入 JSON|Import JSON/i })).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /导入 JSON|Import JSON/i }),
+    ).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /导入 Figma|Import Figma/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /导出 JSON|Export JSON/i })).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /导出 JSON|Export JSON/i }),
+    ).not.toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /清除本地数据库/i }).length).toBeGreaterThan(0);
   });
 

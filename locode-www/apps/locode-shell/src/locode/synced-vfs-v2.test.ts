@@ -1421,8 +1421,23 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
         contentRevision: '1',
       };
       let committed: WorkspaceSyncCommitCommand | undefined;
+      const preservedSchemaProps = {
+        dde: { script: 'return `${opaque}`;\n' },
+        extensionOwnedByAnotherFeature: { optional: null },
+      };
       const client = {
         request: vi.fn(async (path: string, options?: LocodeRequestOptions) => {
+          if (path === `/app/git/${applicationId}/object-current`) {
+            return {
+              kind: 'api',
+              sourceId: remoteNode.remoteId,
+              body: {
+                optApiId: remoteNode.remoteId,
+                applicationId,
+                schemaProps: JSON.stringify(preservedSchemaProps),
+              },
+            };
+          }
           if (path === '/page/info/draft/draft-write') {
             return {
               pageDefinition: { paramsSchema: { recordId: { kind: 'string', required: true } } },
@@ -1530,6 +1545,12 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       await adapter.flushPendingChanges(projectId);
 
       expect(committed?.operations).toHaveLength(1);
+      if (fileType === 'api') {
+        expect(committed?.operations[0]?.draft?.schemaProps).toMatchObject({
+          ...preservedSchemaProps,
+          gatewayEditorDocument: { nodes: [{ id: 'start' }] },
+        });
+      }
       expect(committed?.operations[0]).toEqual(
         expect.objectContaining({
           kind: 'upsert',

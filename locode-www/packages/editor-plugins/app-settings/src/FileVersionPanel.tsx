@@ -7,7 +7,7 @@ import {
 import { FileVersionPreview } from './FileVersionPreview';
 import {
   FILE_VERSION_COMMANDS as COMMANDS,
-  downloadFileVersionJson,
+  downloadFileVersion,
   fileVersionJson,
   type FileVersionDocument,
 } from './file-version-commands';
@@ -38,11 +38,7 @@ class PreviewBoundary extends React.Component<{ children: React.ReactNode }, { e
   }
   render() {
     return this.state.error ? (
-      <Alert
-        type="warning"
-        title="此版本无法生成可视预览，可查看原始 JSON"
-        description={this.state.error}
-      />
+      <Alert type="warning" title="此版本无法生成预览，可查看正文" description={this.state.error} />
     ) : (
       this.props.children
     );
@@ -52,17 +48,16 @@ class PreviewBoundary extends React.Component<{ children: React.ReactNode }, { e
 function currentDocument(value: unknown): FileVersionDocument {
   const row = versionRecord(value);
   if (typeof row.content !== 'string') throw new Error('当前对象正文格式错误');
-  fileVersionJson(row.content);
+  if (row.fileType !== 'md') fileVersionJson(row.content);
   return row as unknown as FileVersionDocument;
 }
 
 const flowDefinitionHelp =
-  '流程 JSON 仅包含流程定义。导入或恢复忽略来源上下文，保留当前 variables、stages、roles、organizes；请正确维护这些上下文，流程才能正常运行。';
+  '单文件仅交换流程定义，保留当前角色、变量、组织及阶段配置。需要迁移这些配置时，请在“版本与发布”中导入整个模块。';
 
-function definitionContent(preview: VersionRecord, original: string, fileType: string): string {
-  if (fileType !== 'flow') return original;
-  if (typeof preview.content !== 'string') throw new Error('流程定义投影暂不可用，无法下载或采用');
-  fileVersionJson(preview.content);
+function preparedContent(preview: VersionRecord, fileType: string): string {
+  if (typeof preview.content !== 'string') throw new Error('版本正文暂不可用，无法下载或采用');
+  if (fileType !== 'md') fileVersionJson(preview.content);
   return preview.content;
 }
 
@@ -190,16 +185,19 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
         fileVersionJson(content);
         if (
           fileType !== 'flow' &&
+          fileType !== 'md' &&
           isCurrentTarget(requestedTarget) &&
           readRevision.current === revision
         )
           setHistorical({ target: requestedTarget, content, document: undefined });
         if (!isCurrentTarget(requestedTarget) || readRevision.current !== revision) return;
-        const preview = versionRecord(await invoke(COMMANDS.preview, { fileId, content }));
+        const preview = versionRecord(
+          await invoke(COMMANDS.preview, { fileId, content, format: 'native' }),
+        );
         if (isCurrentTarget(requestedTarget) && readRevision.current === revision) {
           setHistorical({
             target: requestedTarget,
-            content: definitionContent(preview, content, fileType),
+            content: preparedContent(preview, fileType),
             document: preview.document,
           });
           setError('');
@@ -230,10 +228,18 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
   };
   const prepare = async (content: string, source: string, requestedTarget = target) => {
     if (!fileId || !isCurrentTarget(requestedTarget)) return;
-    fileVersionJson(content);
+    const format = fileType === 'md' ? 'markdown' : 'native';
+    if (fileType !== 'md') fileVersionJson(content);
     const current = currentDocument(await invoke(COMMANDS.current, { fileId }));
     if (!isCurrentTarget(requestedTarget)) return;
-    const preview = versionRecord(await invoke(COMMANDS.preview, { fileId, content }));
+    const preview = versionRecord(
+      await invoke(COMMANDS.preview, {
+        fileId,
+        content,
+        format,
+        forReplacement: true,
+      }),
+    );
     if (!isCurrentTarget(requestedTarget)) return;
     setReplacement({
       target: requestedTarget,
@@ -241,7 +247,7 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
       fileName: current.fileName,
       fileType: current.fileType,
       expectedContent: current.content,
-      content: definitionContent(preview, content, current.fileType),
+      content: preparedContent(preview, current.fileType),
       document: preview.document,
       source,
     });
@@ -249,10 +255,7 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
 
   if (!fileId)
     return (
-      <Empty
-        description="请打开需要管理版本的页面、接口或流程"
-        image={Empty.PRESENTED_IMAGE_SIMPLE}
-      />
+      <Empty description="请打开需要管理版本的设计文件" image={Empty.PRESENTED_IMAGE_SIMPLE} />
     );
   return (
     <div className="file-version-panel">
@@ -270,37 +273,42 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
               void request(async () => {
                 const current = currentDocument(await invoke(COMMANDS.current, { fileId }));
                 if (!isCurrentTarget(target)) return;
-                downloadFileVersionJson(current.content, current.fileName);
+                downloadFileVersion(current.content, current.fileName, current.fileType);
               })
             }
           >
-            下载当前版本
+            导出当前内容
           </Button>
           <Button size="small" disabled={busy} onClick={() => fileInput.current?.click()}>
-            从 JSON 导入
+            {fileType === 'md' ? '导入 Markdown' : '从 JSON 导入'}
           </Button>
           <input
             ref={fileInput}
             type="file"
-            accept=".json,application/json"
+            accept={fileType === 'md' ? '.md,text/markdown' : '.json,application/json'}
             hidden
-            aria-label="导入单个对象 JSON"
+            aria-label={fileType === 'md' ? '导入 Markdown 文档' : '导入单个对象 JSON'}
             onChange={(event) => {
               const file = event.target.files?.[0];
               event.target.value = '';
               if (!file) return;
               void request(async () => {
-                if (!file.size || file.size > 16 * 1024 * 1024)
-                  throw new Error('单个 JSON 文件须为非空文件且不超过 16 MiB');
+                if ((fileType !== 'md' && !file.size) || file.size > 16 * 1024 * 1024)
+                  throw new Error('单个文件不能超过 16 MiB，JSON 文件不能为空');
                 const content = await file.text();
                 if (!isCurrentTarget(target)) return;
-                await prepare(content, `JSON 文件 ${file.name}`, target);
+                await prepare(
+                  content,
+                  `${fileType === 'md' ? 'Markdown' : 'JSON'} 文件 ${file.name}`,
+                  target,
+                );
               });
             }}
           />
         </Space>
         <p className="version-help">
-          下载当前版本包含此编辑页面的最新改动。恢复或导入仅替换当前对象的工作副本，核对后请正常保存。
+          导出包含当前未保存的改动。导入或恢复仅替换工作副本，核对后请正常保存。历史来自项目 Git
+          提交，普通保存不会自动新增历史。
         </p>
       </div>
       {fileType === 'flow' ? <Alert type="info" showIcon title={flowDefinitionHelp} /> : null}
@@ -325,9 +333,10 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
           disabled={!historical || busy || reading}
           onClick={() => {
             if (historical)
-              downloadFileVersionJson(
+              downloadFileVersion(
                 historical.content,
-                `${context.file?.name ?? 'object'}-${selected?.slice(0, 8)}.json`,
+                `${(context.file?.name ?? 'object').replace(/\.(md|json)$/i, '')}-${selected?.slice(0, 8)}`,
+                fileType,
               );
           }}
         >
@@ -362,24 +371,29 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
                 label: '只读预览',
                 children: (
                   <PreviewBoundary key={selected}>
-                    {historical.document ? (
+                    {historical.document !== undefined ? (
                       <FileVersionPreview document={historical.document} fileType={fileType} />
                     ) : (
-                      <Alert type="info" title="此版本可下载原始 JSON，可视预览暂不可用" />
+                      <Alert type="info" title="此版本可下载正文，预览暂不可用" />
                     )}
                   </PreviewBoundary>
                 ),
               },
               {
                 key: 'json',
-                label: fileType === 'flow' ? '流程定义 JSON' : '原始 JSON',
+                label:
+                  fileType === 'md'
+                    ? 'Markdown 原文'
+                    : fileType === 'flow'
+                      ? '流程定义 JSON'
+                      : '原始 JSON',
                 children: <pre className="version-file-text">{historical.content}</pre>,
               },
             ]}
           />
         ) : !loading && !reading && !error ? (
           <Empty
-            description="当前对象尚无已保存的 Git 历史；可以下载当前版本或导入 JSON"
+            description="当前对象尚无 Git 历史；仍可导出当前内容或导入文件"
             image={Empty.PRESENTED_IMAGE_SIMPLE}
           />
         ) : null}
@@ -401,6 +415,7 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
               fileId: replacement.fileId,
               expectedContent: replacement.expectedContent,
               content: replacement.content,
+              format: replacement.fileType === 'md' ? 'markdown' : 'native',
               confirmed: true,
             });
             if (isCurrentTarget(replacement.target)) {
@@ -438,12 +453,12 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
                 },
                 {
                   key: 'incoming',
-                  label: '待采用 JSON',
+                  label: '待采用内容',
                   children: <pre className="version-file-text">{replacement.content}</pre>,
                 },
                 {
                   key: 'current',
-                  label: '当前最新 JSON',
+                  label: '当前最新内容',
                   children: <pre className="version-file-text">{replacement.expectedContent}</pre>,
                 },
               ]}

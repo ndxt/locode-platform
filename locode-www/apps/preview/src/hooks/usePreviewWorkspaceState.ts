@@ -6,7 +6,6 @@ import {
 } from '@shenbi/editor-ui';
 import type { PreviewWorkspaceState } from '../preview-types';
 import { createEmptyShellSchema } from '../editor/previewSchemaUtils';
-import { createPreviewJsonImportHandlers } from '../json-transfer';
 
 // Module-level stable notifications — same identity forever.
 type PreviewMessageApi = {
@@ -55,10 +54,6 @@ export function usePreviewWorkspaceState({
       promptEnterFileName: previewT('prompt.enterFileName'),
       promptConfirmClose: previewT('prompt.confirmClose'),
       toolbarUntitled: previewT('toolbar.untitled'),
-      importInvalidJSON: previewT('import.invalidJSON'),
-      importMissingBody: previewT('import.missingBody'),
-      importSuccess: previewT('import.success'),
-      importReadError: previewT('import.readError'),
       generationLockReasonFallback: 'AI 正在生成此页面，当前页为只读预览。',
       statusNoActiveFile: filesT('status.noActiveFile'),
       statusUnsavedShort: filesT('status.unsavedShort'),
@@ -68,7 +63,6 @@ export function usePreviewWorkspaceState({
     }),
     [previewT, filesT],
   );
-  const jsonImportHandlers = useMemo(() => createPreviewJsonImportHandlers(previewT), [previewT]);
   const messageApiRef = useRef(messageApi);
   messageApiRef.current = messageApi;
   const stableNotifications = useMemo(
@@ -84,7 +78,6 @@ export function usePreviewWorkspaceState({
     ...options,
     createEmptySchema: createEmptyShellSchema,
     messages,
-    jsonImportHandlers,
     ...(stableDialogs ? { dialogs: stableDialogs } : {}),
     notifications: stableNotifications,
   });

@@ -42,7 +42,7 @@ export {
   compileFlowGroupsForPersist,
   resolveFlowGroupExitId,
 } from './flow-groups';
-export { buildFlowExportFileName, buildFlowJsonExportPayload } from './flow-export';
+export { buildFlowExportFileName, buildFlowInstanceExportPayload } from './flow-export';
 export { getFlowInspectorState } from './flow-store';
 export {
   validateFlowDocumentNode,

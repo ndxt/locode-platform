@@ -1,3 +1,5 @@
+import { Button } from 'antd';
+import { FileDown } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   clearFlowInspectorState,
@@ -15,7 +17,7 @@ import {
 } from './instance-runtime';
 import {
   buildFlowExportFileName,
-  buildFlowJsonExportPayload,
+  buildFlowInstanceExportPayload,
   downloadFlowJsonFile,
 } from '../flow-export';
 import type {
@@ -189,8 +191,7 @@ export function InstanceEditor({
   );
 
   const handleExportFlowJson = useCallback(() => {
-    const payload = buildFlowJsonExportPayload({
-      kind: 'instance',
+    const payload = buildFlowInstanceExportPayload({
       flowInstId,
       document: activeDocument ?? undefined,
       nodes: nodesRef.current,
@@ -220,7 +221,6 @@ export function InstanceEditor({
       progressLoading: progressPanel?.loading,
       progressError: progressPanel?.error,
       onExportFlowImage: handleExportFlowImage,
-      onExportFlowJson: handleExportFlowJson,
       runtimeNodes: nodes,
       runtimeEdges: edges,
     });
@@ -233,7 +233,6 @@ export function InstanceEditor({
     effectiveReadOnly,
     flowInstId,
     handleExportFlowImage,
-    handleExportFlowJson,
     mode,
     nodes,
     progressPanel,
@@ -318,6 +317,14 @@ export function InstanceEditor({
 
   return (
     <div className="flow-editor">
+      <Button
+        className="flow-instance-download-button"
+        icon={<FileDown size={14} />}
+        disabled={!instanceDocument}
+        onClick={handleExportFlowJson}
+      >
+        下载实例 JSON
+      </Button>
       <InstanceCanvas
         nodes={nodes}
         edges={edges}

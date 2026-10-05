@@ -7361,6 +7361,30 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       } satisfies PageDraftPayload;
     } else if (node.fileType === 'api') {
       const gatewayDocument = isGatewayDocument(content) ? content : undefined;
+      let previousSchemaProps: Record<string, unknown> = {};
+      const remoteExists =
+        existingLink?.remoteExists !== false &&
+        (hasRemoteDraft(existingLink) || Boolean(state?.remoteContentRevision));
+      if (gatewayDocument && remoteExists) {
+        const current = await this.client.request<Record<string, unknown>>(
+          `/app/git/${encodeURIComponent(this.options.applicationId)}/object-current`,
+          { query: { kind: 'api', sourceId: remoteId } },
+        );
+        const body = isRecord(current.body) ? current.body : undefined;
+        if (
+          current.kind !== 'api' ||
+          current.sourceId !== remoteId ||
+          body?.optApiId !== remoteId ||
+          body.applicationId !== this.options.applicationId
+        )
+          throw new Error('接口原生身份不属于当前项目');
+        if (body.schemaProps != null) {
+          const props =
+            typeof body.schemaProps === 'string' ? JSON.parse(body.schemaProps) : body.schemaProps;
+          if (!isRecord(props)) throw new Error('接口 schemaProps 格式无效');
+          previousSchemaProps = props;
+        }
+      }
       draft = {
         optApiId: remoteId,
         optName: getNodeName(node, content),
@@ -7370,7 +7394,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         dataOptDescJson: gatewayDocument ? gatewayDocumentToBackendFlow(gatewayDocument) : content,
         ...(gatewayDocument
           ? {
-              schemaProps: buildGatewaySchemaProps(gatewayDocument, {}),
+              schemaProps: buildGatewaySchemaProps(gatewayDocument, previousSchemaProps),
               extProps: buildGatewayExtProps(gatewayDocument, {}),
             }
           : {}),

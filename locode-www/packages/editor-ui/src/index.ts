@@ -70,3 +70,4 @@ export * from './diagnostics/diagnostic-serializer';
 
 export { connectDebugWorkspace } from './store/debug-data-lifecycle';
 export { getDebugFileGeneration, isDebugGenerationCurrent } from './store/debug-data-budget';
+export { MarkdownDocumentPreview } from './ui/MarkdownDocumentEditor';

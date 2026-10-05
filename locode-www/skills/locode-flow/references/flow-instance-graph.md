@@ -168,14 +168,14 @@ than `ready`.
 - Instance graph canvas is read-only: nodes are not draggable and edges are not connectable.
 - Clicking a node selects it and opens progress behavior when available.
 - The canvas supports select/pan tools, spacebar pan, `V` select, `H` pan, zoom HUD, fit view, and focus selection.
-- Instance graph export supports image and JSON through inspector callbacks.
+- Download the loaded runtime graph from the instance page's `下载实例 JSON` button. This snapshot includes instance data and is separate from flow definition version import/export. Image export remains available through the canvas export callback.
 - Runtime state is stored only in canvas node/edge `data.instance`, not persisted back into the `.flow.json` definition.
 
 ## Inspector And Side Panels
 
 The workflow plugin reuses panel ids, switching to instance-specific behavior in instance mode:
 
-- `flow.props`: renders `InstanceConfigPanel` for instance details, pause/wake, timer pause/resume, force end, image export, and JSON export.
+- `flow.props`: renders `InstanceConfigPanel` for instance details, pause/wake, timer pause/resume, and force end.
 - `instance.progress`: renders selected-node progress records.
 - `flow.logs`: renders flow, warning, node, and user logs.
 - `flow.context`: renders `InstanceContextPanel` for instance roles and variables.

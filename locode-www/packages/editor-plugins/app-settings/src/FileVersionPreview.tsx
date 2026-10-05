@@ -11,6 +11,7 @@ import type { CompiledNode } from '@shenbi/engine';
 import type { PageSchema } from '@shenbi/schema';
 import { GatewayDefinitionView, type GatewayDocumentSchema } from '@shenbi/editor-plugin-gateway';
 import { FlowDefinitionView, type FlowDocumentSchema } from '@shenbi/editor-plugin-workflow';
+import { MarkdownDocumentPreview } from '@shenbi/editor-ui';
 import { versionRecord } from './version-commands';
 
 const resolver = antdResolver(antd);
@@ -44,6 +45,21 @@ export function FileVersionPreview({
   document: unknown;
   fileType: string;
 }) {
+  if (fileType === 'md') {
+    if (typeof document !== 'string') throw new Error('Markdown 版本正文必须是文本');
+    return (
+      <div inert>
+        <MarkdownDocumentPreview content={document} />
+      </div>
+    );
+  }
+  if (fileType === 'db' || fileType === 'ontology' || fileType === 'document') {
+    return (
+      <pre className="version-file-text" aria-label="设计文档只读预览">
+        {JSON.stringify(document, null, 2)}
+      </pre>
+    );
+  }
   const value = versionRecord(document);
   let preview: React.ReactNode;
   if (fileType === 'page' || fileType === 'mobile') {

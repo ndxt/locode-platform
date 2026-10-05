@@ -17,9 +17,9 @@ const IMAGE_PADDING = 160;
 
 export type FlowExportKind = 'definition' | 'instance';
 
-export interface FlowJsonExportPayload {
+export interface FlowInstanceExportPayload {
   type: 'workflow-flow-export';
-  kind: FlowExportKind;
+  kind: 'instance';
   exportedAt: string;
   flowInstId?: string | undefined;
   flowCode?: string | undefined;
@@ -31,8 +31,7 @@ export interface FlowJsonExportPayload {
   };
 }
 
-export interface BuildFlowJsonExportPayloadArgs {
-  kind?: FlowExportKind | FlowEditorMode | undefined;
+export interface BuildFlowInstanceExportPayloadArgs {
   flowInstId?: string | undefined;
   instanceDetail?: FlowInstanceDetail | undefined;
   document?: FlowDocumentSchema | undefined;
@@ -102,15 +101,13 @@ export function buildFlowExportFileName({
   return sanitizeFlowExportFileName(suffix ? `${baseName}-${suffix}` : baseName);
 }
 
-export function buildFlowJsonExportPayload({
-  kind = 'definition',
+export function buildFlowInstanceExportPayload({
   flowInstId,
   instanceDetail,
   document,
   nodes,
   edges,
-}: BuildFlowJsonExportPayloadArgs): FlowJsonExportPayload {
-  const exportKind: FlowExportKind = kind === 'instance' ? 'instance' : 'definition';
+}: BuildFlowInstanceExportPayloadArgs): FlowInstanceExportPayload {
   const resolvedFlowInstId =
     getString(flowInstId) ||
     getString(instanceDetail?.flowInstId) ||
@@ -119,7 +116,7 @@ export function buildFlowJsonExportPayload({
 
   return {
     type: 'workflow-flow-export',
-    kind: exportKind,
+    kind: 'instance',
     exportedAt: new Date().toISOString(),
     ...(resolvedFlowInstId ? { flowInstId: resolvedFlowInstId } : {}),
     ...(flowCode ? { flowCode } : {}),
@@ -132,7 +129,7 @@ export function buildFlowJsonExportPayload({
   };
 }
 
-export function downloadFlowJsonFile(payload: unknown, fileName: string): void {
+export function downloadFlowJsonFile(payload: FlowInstanceExportPayload, fileName: string): void {
   const blob = new Blob([JSON.stringify(payload, null, 2)], {
     type: 'application/json;charset=utf-8',
   });

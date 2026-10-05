@@ -102,6 +102,36 @@ it('displays read-only documents without permitting edits', () => {
   expect(screen.getByRole('status')).toHaveTextContent('只读版本');
 });
 
+it('imports through the renderer bridge as an undoable edit and preserves it when the host echoes content', () => {
+  let handlers!: { get: () => unknown; replace: (content: object) => void };
+  let undo!: () => void;
+  const replaceDocument = vi.fn();
+  const context = {
+    replaceDocument,
+    markDirty: vi.fn(),
+    onSaveRequest: () => () => {},
+    onUndoRequest: (callback: () => void) => {
+      undo = callback;
+      return () => {};
+    },
+    registerWorkingDocumentHandlers: (value: typeof handlers) => {
+      handlers = value;
+      return () => {};
+    },
+  } as unknown as CanvasRendererDocumentContext;
+  const view = render(
+    <JsonDocumentEditor content={{ name: 'before', extra: [1] }} document={context} />,
+  );
+  act(() => handlers.replace({ name: 'imported', extra: [2] }));
+  expect(handlers.get()).toEqual({ name: 'imported', extra: [2] });
+  view.rerender(
+    <JsonDocumentEditor content={{ name: 'imported', extra: [2] }} document={context} />,
+  );
+  act(() => undo());
+  expect(handlers.get()).toEqual({ name: 'before', extra: [1] });
+  expect(replaceDocument).toHaveBeenLastCalledWith({ name: 'before', extra: [1] });
+});
+
 it('commits a focused edit before host undo/save and does not create no-op history', () => {
   let undo!: () => void;
   let save!: () => void | Promise<void>;

@@ -1,0 +1,290 @@
+import React from 'react';
+import { act, cleanup, render, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CanvasRendererRenderContext } from '@shenbi/editor-plugin-api';
+import { ERCanvasRenderer } from './ErCanvas';
+import { normalizeDatabaseDocument } from '../document';
+import { serializeDesignDocument } from '../design-document-save';
+import { useDatabaseErStore } from '../store';
+import type { DatabaseERDocument } from '../types';
+
+type DocumentContext = NonNullable<CanvasRendererRenderContext['document']>;
+type WorkingHandlers = Parameters<
+  NonNullable<DocumentContext['registerWorkingDocumentHandlers']>
+>[0];
+type HistorySnapshot = NonNullable<ReturnType<NonNullable<DocumentContext['getHistorySnapshot']>>>;
+const canvas = vi.hoisted(() => ({ props: undefined as Record<string, unknown> | undefined }));
+
+vi.mock('@xyflow/react', async () => ({
+  ...(await vi.importActual<typeof import('@xyflow/react')>('@xyflow/react')),
+  ReactFlow: (props: Record<string, unknown>) => {
+    canvas.props = props;
+    return <div data-testid="er-canvas" />;
+  },
+}));
+vi.mock('@shenbi/editor-ui', () => ({
+  CanvasToolRail: () => null,
+  CanvasZoomHud: () => null,
+  TooltipButton: () => null,
+  exportElementAsPng: vi.fn(),
+  useBackgroundTaskStore: (selector: (state: { tasks: Record<string, unknown> }) => unknown) =>
+    selector({ tasks: {} }),
+}));
+
+function design(fileId = 'file'): DatabaseERDocument {
+  const body = normalizeDatabaseDocument({
+    type: 'database-er-module-table-design',
+    format: 'unified',
+    version: 2,
+    resources: [{ resourceId: 'resource', resourceName: '测试数据库' }],
+    tables: [
+      {
+        id: 'users',
+        resourceId: 'resource',
+        tableName: 'USERS',
+        sources: { draft: { id: 'shared-users', columns: [{ name: 'ID', type: 'identity' }] } },
+      },
+    ],
+    graph: {
+      id: fileId,
+      name: fileId,
+      groups: [],
+      tables: [{ id: 'users', position: { x: 20, y: 30 }, groupIds: [] }],
+      relations: [],
+    },
+  });
+  return { ...body, docId: `doc-${fileId}`, localRevision: 7, protectionScope: 'working-test' };
+}
+
+function host(document: DatabaseERDocument, snapshots = new Map<string, HistorySnapshot>()) {
+  let working: WorkingHandlers | undefined;
+  let undo: (() => void) | undefined;
+  let redo: (() => void) | undefined;
+  let save: (() => void | Promise<void>) | undefined;
+  const execute = vi.fn();
+  const context: CanvasRendererRenderContext = {
+    file: { id: document.id, name: document.name, type: 'db' },
+    content: serializeDesignDocument(document),
+    environment: {
+      pluginContext: { commands: { execute } },
+    } as CanvasRendererRenderContext['environment'],
+    canvasHost: { selection: {}, editing: {}, overlay: {}, interaction: {} },
+    surface: {},
+    document: {
+      markDirty: vi.fn(),
+      replaceDocument: vi.fn(),
+      reportUndoRedoState: vi.fn(),
+      getHistorySnapshot: () => snapshots.get(document.id),
+      setHistorySnapshot: (snapshot) => snapshots.set(document.id, snapshot),
+      registerWorkingDocumentHandlers: (handlers) => {
+        working = handlers;
+        return () => {
+          if (working === handlers) working = undefined;
+        };
+      },
+      onUndoRequest: (callback) => {
+        undo = callback;
+        return () => {
+          undo = undefined;
+        };
+      },
+      onRedoRequest: (callback) => {
+        redo = callback;
+        return () => {
+          redo = undefined;
+        };
+      },
+      onSaveRequest: (callback) => {
+        save = callback;
+        return () => {
+          save = undefined;
+        };
+      },
+    },
+  };
+  return {
+    context,
+    execute,
+    snapshots,
+    get working() {
+      return working!;
+    },
+    undo: () => undo!(),
+    redo: () => redo!(),
+    save: () => save!(),
+  };
+}
+
+beforeEach(() => {
+  canvas.props = undefined;
+  localStorage.clear();
+  useDatabaseErStore.setState({ documentsByFileId: {}, compareResultsByFileId: {} });
+});
+afterEach(cleanup);
+
+describe('ER working document bridge', () => {
+  it('reads pending canvas positions with the same payload as save, without writing', async () => {
+    const source = design();
+    useDatabaseErStore.getState().setDocument('file', source);
+    const bridge = host(source);
+    render(<ERCanvasRenderer context={bridge.context} />);
+    await waitFor(() => expect(canvas.props?.nodes as unknown[]).toHaveLength(1));
+    act(() => {
+      (canvas.props?.onNodesChange as (changes: unknown[]) => void)([
+        { id: 'users', type: 'position', position: { x: 333, y: 444 }, dragging: true },
+      ]);
+    });
+    bridge.execute.mockClear();
+    const content = bridge.working.get();
+    const normalized = normalizeDatabaseDocument(content);
+    expect(normalized.nodes[0]?.position).toEqual({ x: 333, y: 444 });
+    expect(bridge.execute).not.toHaveBeenCalled();
+    await act(async () => {
+      await bridge.save();
+    });
+    const saved = bridge.execute.mock.calls.find(
+      ([command]) => command === 'locode.database.persistTableDesign',
+    );
+    expect(saved).toBeDefined();
+    expect(
+      serializeDesignDocument((saved![1] as { document: DatabaseERDocument }).document),
+    ).toEqual(content);
+  });
+
+  it('imports without saving, retains target identity, and keeps undo after host content echoes', async () => {
+    const source = design();
+    useDatabaseErStore.getState().setDocument('file', source);
+    const bridge = host(source);
+    const view = render(<ERCanvasRenderer context={bridge.context} />);
+    await waitFor(() => expect(canvas.props?.nodes as unknown[]).toHaveLength(1));
+    const original = bridge.working.get();
+    const imported = serializeDesignDocument({
+      ...source,
+      nodes: source.nodes.map((node) => ({ ...node, position: { x: 700, y: 800 } })),
+    });
+    bridge.execute.mockClear();
+    let immediateContent: object | string | undefined;
+    act(() => {
+      bridge.working.replace(imported);
+      immediateContent = bridge.working.get();
+    });
+    expect(normalizeDatabaseDocument(immediateContent).nodes[0]?.position).toEqual({
+      x: 700,
+      y: 800,
+    });
+    expect(bridge.context.document?.markDirty).toHaveBeenCalledWith(true);
+    expect(
+      bridge.execute.mock.calls.some(([command]) => /persist|publish|save/i.test(command)),
+    ).toBe(false);
+    expect(useDatabaseErStore.getState().documentsByFileId.file).toMatchObject({
+      docId: 'doc-file',
+      localRevision: 7,
+      protectionScope: 'working-test',
+    });
+    const echoed = bridge.context.document?.replaceDocument as ReturnType<typeof vi.fn>;
+    view.rerender(
+      <ERCanvasRenderer context={{ ...bridge.context, content: echoed.mock.calls.at(-1)![0] }} />,
+    );
+    await waitFor(() =>
+      expect(bridge.context.document?.reportUndoRedoState).toHaveBeenLastCalledWith({
+        canUndo: true,
+        canRedo: false,
+      }),
+    );
+    act(() => bridge.undo());
+    expect(bridge.working.get()).toEqual(original);
+    act(() => bridge.redo());
+    expect(normalizeDatabaseDocument(bridge.working.get()).nodes[0]?.position).toEqual({
+      x: 700,
+      y: 800,
+    });
+  });
+
+  it('unregisters stale handlers and restores imported undo from the host when switching tabs', async () => {
+    const source = design();
+    useDatabaseErStore.getState().setDocument('file', source);
+    const snapshots = new Map<string, HistorySnapshot>();
+    const first = host(source, snapshots);
+    const view = render(<ERCanvasRenderer context={first.context} />);
+    await waitFor(() => expect(canvas.props?.nodes as unknown[]).toHaveLength(1));
+    const original = first.working.get();
+    act(() =>
+      first.working.replace(
+        serializeDesignDocument({ ...source, groups: [{ id: 'new', name: '导入分组', order: 0 }] }),
+      ),
+    );
+    const stale = first.working;
+    const other = design('other');
+    useDatabaseErStore.getState().setDocument('other', other);
+    const second = host(other, snapshots);
+    view.rerender(<ERCanvasRenderer context={second.context} />);
+    expect(() => stale.replace(serializeDesignDocument(source))).toThrow('已切换');
+    expect(normalizeDatabaseDocument(second.working.get()).name).toBe('other');
+    await waitFor(() =>
+      expect(second.context.document?.reportUndoRedoState).toHaveBeenLastCalledWith({
+        canUndo: false,
+        canRedo: false,
+      }),
+    );
+    const current = useDatabaseErStore.getState().documentsByFileId.file!;
+    const restored = host(current, snapshots);
+    view.rerender(<ERCanvasRenderer context={restored.context} />);
+    await waitFor(() =>
+      expect(restored.context.document?.reportUndoRedoState).toHaveBeenLastCalledWith({
+        canUndo: true,
+        canRedo: false,
+      }),
+    );
+    act(() => restored.undo());
+    expect(restored.working.get()).toEqual(original);
+  });
+
+  it('blocks readonly and workspace maintenance replacements without touching the document', async () => {
+    const source = design();
+    useDatabaseErStore.getState().setDocument('file', source);
+    const bridge = host(source);
+    bridge.context.surface.readOnly = true;
+    const view = render(<ERCanvasRenderer context={bridge.context} />);
+    await waitFor(() => expect(canvas.props?.nodes as unknown[]).toHaveLength(1));
+    const before = bridge.working.get();
+    expect(() => bridge.working.replace(before)).toThrow('只读');
+    expect(bridge.context.document?.replaceDocument).not.toHaveBeenCalled();
+    view.rerender(
+      <ERCanvasRenderer context={{ ...bridge.context, surface: { readOnly: false } }} />,
+    );
+    localStorage.setItem(
+      'locode-maintenance:working-test:repair',
+      JSON.stringify({ id: 'repair', files: ['file'] }),
+    );
+    expect(() => bridge.working.replace(before)).toThrow('核对目录');
+    expect(bridge.working.get()).toEqual(before);
+    expect(bridge.context.document?.replaceDocument).not.toHaveBeenCalled();
+  });
+
+  it('rejects import while the current design save is in flight', async () => {
+    const source = design();
+    useDatabaseErStore.getState().setDocument('file', source);
+    const bridge = host(source);
+    let finishSave!: () => void;
+    bridge.execute.mockImplementation((command: string) =>
+      command === 'locode.database.persistTableDesign'
+        ? new Promise<void>((resolve) => {
+            finishSave = resolve;
+          })
+        : undefined,
+    );
+    render(<ERCanvasRenderer context={bridge.context} />);
+    await waitFor(() => expect(canvas.props?.nodes as unknown[]).toHaveLength(1));
+    const original = bridge.working.get();
+    let saving: void | Promise<void>;
+    act(() => {
+      saving = bridge.save();
+    });
+    expect(() => bridge.working.replace(original)).toThrow('正在保存');
+    expect(bridge.working.get()).toEqual(original);
+    await act(async () => {
+      finishSave();
+      await saving;
+    });
+  });
+});

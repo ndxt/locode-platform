@@ -1,3 +1,5 @@
+import { Button } from 'antd';
+import { FileDown } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   clearFlowInspectorState,
@@ -9,7 +11,11 @@ import {
 } from '../flow-store';
 import { executeFlowHostCommand, FLOW_HOST_COMMAND_IDS } from '../flow-host-adapter';
 import { applyInstanceRuntimeToGraph, buildInstanceGraphView } from './instance-runtime';
-import { buildFlowExportFileName, buildFlowJsonExportPayload } from '../flow-export';
+import {
+  buildFlowExportFileName,
+  buildFlowInstanceExportPayload,
+  downloadFlowJsonFile,
+} from '../flow-export';
 import type {
   FlowCanvasEdge,
   FlowCanvasNode,
@@ -223,31 +229,19 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
   );
 
   const handleExportFlowJson = useCallback(() => {
-    const payload = buildFlowJsonExportPayload({
-      kind: 'instance',
+    const payload = buildFlowInstanceExportPayload({
       flowInstId,
       instanceDetail,
       document: instanceDocument ?? undefined,
       nodes: nodesRef.current,
       edges: edgesRef.current,
     });
-    const blob = new Blob([JSON.stringify(payload, null, 2)], {
-      type: 'application/json;charset=utf-8',
-    });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = `${getExportFileName()}.json`;
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    URL.revokeObjectURL(url);
+    downloadFlowJsonFile(payload, getExportFileName());
   }, [flowInstId, getExportFileName, instanceDetail, instanceDocument]);
 
   useEffect(() => {
     tab.document?.updateContent(
-      buildFlowJsonExportPayload({
-        kind: 'instance',
+      buildFlowInstanceExportPayload({
         flowInstId,
         instanceDetail,
         document: instanceDocument ?? undefined,
@@ -278,7 +272,6 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
       instanceRefreshVersion,
       onInstanceRefresh: refreshInstanceGraph,
       onExportFlowImage: handleExportFlowImage,
-      onExportFlowJson: handleExportFlowJson,
       runtimeNodes: nodes,
       runtimeEdges: edges,
     });
@@ -290,7 +283,6 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
     instanceDocument,
     instanceRefreshVersion,
     handleExportFlowImage,
-    handleExportFlowJson,
     refreshInstanceGraph,
     nodes,
     selectedEdge,
@@ -344,6 +336,14 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
 
   return (
     <div className="flow-editor">
+      <Button
+        className="flow-instance-download-button"
+        icon={<FileDown size={14} />}
+        disabled={!instanceDocument}
+        onClick={handleExportFlowJson}
+      >
+        下载实例 JSON
+      </Button>
       <InstanceCanvas
         nodes={nodes}
         edges={edges}

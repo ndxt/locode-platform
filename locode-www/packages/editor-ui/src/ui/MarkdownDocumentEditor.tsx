@@ -149,7 +149,9 @@ function renderMarkdownBlocks(markdown: string): React.ReactNode[] {
     if (heading) {
       const level = Math.min(heading[1]?.length ?? 1, 6);
       const tagName = `h${level}` as keyof React.JSX.IntrinsicElements;
-      blocks.push(React.createElement(tagName, { key }, renderInline(heading[2] ?? '', `${key}-h`)));
+      blocks.push(
+        React.createElement(tagName, { key }, renderInline(heading[2] ?? '', `${key}-h`)),
+      );
       index += 1;
       continue;
     }
@@ -229,6 +231,11 @@ function renderMarkdownBlocks(markdown: string): React.ReactNode[] {
   return blocks;
 }
 
+export function MarkdownDocumentPreview({ content }: { content: string }) {
+  const preview = useMemo(() => renderMarkdownBlocks(content), [content]);
+  return <div className="shenbi-markdown-editor__preview">{preview}</div>;
+}
+
 export function MarkdownDocumentEditor({
   fileName,
   content,
@@ -302,6 +309,19 @@ export function MarkdownDocumentEditor({
       syncDocumentContent(nextSource, nextDirty);
     },
     [pushHistory, syncDocumentContent],
+  );
+
+  useEffect(
+    () =>
+      document?.registerWorkingDocumentHandlers?.({
+        get: () => sourceRef.current,
+        replace: (content) => {
+          if (readOnlyReason || isGenerating) throw new Error(readOnlyReason || '当前文件正在生成');
+          if (typeof content !== 'string') throw new Error('Markdown 正文必须是文本');
+          applySource(content);
+        },
+      }),
+    [document, readOnlyReason, isGenerating, applySource],
   );
 
   const clearPreviewUpdateTimer = useCallback(() => {
@@ -379,6 +399,7 @@ export function MarkdownDocumentEditor({
       reportUndoRedoState();
     });
     const unsubscribeUndo = document.onUndoRequest(() => {
+      if (readOnlyReason || isGenerating) return;
       if (historyIndexRef.current <= 0) {
         return;
       }
@@ -391,6 +412,7 @@ export function MarkdownDocumentEditor({
       syncDocumentContent(previous, nextDirty);
     });
     const unsubscribeRedo = document.onRedoRequest(() => {
+      if (readOnlyReason || isGenerating) return;
       if (historyIndexRef.current >= historyRef.current.length - 1) {
         return;
       }
@@ -408,7 +430,7 @@ export function MarkdownDocumentEditor({
       unsubscribeUndo();
       unsubscribeRedo();
     };
-  }, [document, reportUndoRedoState, syncDocumentContent]);
+  }, [document, reportUndoRedoState, syncDocumentContent, readOnlyReason, isGenerating]);
 
   const preview = useMemo(() => renderMarkdownBlocks(previewSource), [previewSource]);
   const showSource = viewMode === 'source' || viewMode === 'split';
@@ -493,7 +515,7 @@ export function MarkdownDocumentEditor({
             ref={sourceElementRef}
             className="shenbi-markdown-editor__source"
             spellCheck={false}
-            readOnly={isGenerating}
+            readOnly={isGenerating || Boolean(readOnlyReason)}
             value={source}
             onScroll={updateSourceScrollPin}
             onChange={(event) => applySource(event.currentTarget.value)}

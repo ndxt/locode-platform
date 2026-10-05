@@ -8,6 +8,13 @@
   background: var(--bg-canvas, var(--color-bg-canvas, #f1f5f9));
 }
 
+.flow-instance-download-button {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 30;
+}
+
 .flow-instance-error {
   position: absolute;
   top: 16px;

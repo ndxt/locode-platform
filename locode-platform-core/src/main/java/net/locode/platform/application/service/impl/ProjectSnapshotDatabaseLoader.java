@@ -74,13 +74,13 @@ public class ProjectSnapshotDatabaseLoader {
     @Autowired private OntologyDependencyDao ontologyDependencies;
 
     SnapshotDefinition loadObject(ApplicationInfo application, String kind, String sourceId) {
-        Map<String, String> fields = Map.of("page", "pageId", "api", "optApiId", "flow", "flowCode");
+        Map<String, String> fields = Map.of("page", "pageId", "api", "optApiId", "flow", "flowCode", "document", "docId");
         if (kind == null || !fields.containsKey(kind) || sourceId == null || sourceId.isBlank() || sourceId.length() > 160
                 || GitConfigValidator.containsControl(sourceId)) throw objectError("object_identity_invalid");
         String appId = application.getApplicationId(), field = fields.get(kind);
         Object[] keys = new Object[]{appId, sourceId};
         JSONObject body;
-        String state = "DRAFT", version = "0";
+        String state = "DRAFT", version = "0", fileType = "page".equals(kind) ? null : kind;
         if ("page".equals(kind)) {
             Object draft = single(pageDrafts.listObjectsBySql("select * from F_PAGE_DRAFT where APPLICATION_ID = ? and PAGE_ID = ?", keys));
             if (draft != null) body = entity(draft);
@@ -98,6 +98,13 @@ public class ProjectSnapshotDatabaseLoader {
                 body = entity(formal); state = "PUBLISHED"; version = ApiPublicationDigest.digest(formal);
             }
             excludeSchedulingReceipts(body, "api", "optApiId", new JSONArray());
+        } else if ("document".equals(kind)) {
+            ApplicationDocument document = single(documents.listObjectsBySql(
+                    "select * from F_APPLICATION_DOCUMENT where APPLICATION_ID = ? and DOC_ID = ?", keys));
+            if (document == null || StringUtils.isBlank(document.getDocType())
+                    || ApplicationDocument.isSingletonDocType(document.getDocType())) throw objectError("object_unavailable");
+            body = entity(document); state = "CURRENT"; version = null;
+            fileType = documentFileType(document.getDocType(), document.getDocContent());
         } else {
             FlowInfo selected = null;
             for (FlowInfo value : safe(flows.listObjectsBySql("select * from F_FLOW_DEFINE where APPLICATION_ID = ? and FLOW_CODE = ? order by FLOW_VERSION desc", keys))) {
@@ -115,9 +122,9 @@ public class ProjectSnapshotDatabaseLoader {
             body = flowBody(full);
         }
         if (!Objects.equals(sourceId, body.getString(field)) || !Objects.equals(appId, body.getString("applicationId"))
-                || !Objects.equals(application.getTopUnit(), body.getString("topUnit"))
+                || !"document".equals(kind) && !Objects.equals(application.getTopUnit(), body.getString("topUnit"))
                 || Boolean.TRUE.equals(body.get("deleted")) || "T".equals(body.get("deleted"))) throw objectError("object_unavailable");
-        return new SnapshotDefinition(kind, JSONObject.of(field, sourceId), state, version, "page".equals(kind) ? null : kind,
+        return new SnapshotDefinition(kind, JSONObject.of(field, sourceId), state, version, fileType,
                 "PROJECT", body);
     }
 

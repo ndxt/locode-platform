@@ -1,6 +1,10 @@
 import { FILE_VERSION_COMMANDS as IDS } from '@shenbi/editor-plugin-app-settings';
 import type { FileContent, FileType } from '@shenbi/editor-core';
 import {
+  normalizeDatabaseDocument,
+  serializeDesignDocument,
+} from '@shenbi/editor-plugin-database-er';
+import {
   backendDraftToGatewayDocument,
   buildGatewayExtProps,
   buildGatewaySchemaProps,
@@ -27,11 +31,12 @@ import { splitPageSchemaForDraft } from './page-draft-payload';
 import { mergeLocodePageDraftToSchema } from './runtime-api';
 
 type NativeRecord = Record<string, unknown>;
-export type FileVersionKind = 'page' | 'api' | 'flow';
+export type FileVersionKind = 'page' | 'api' | 'flow' | 'document';
 export interface ActiveFileVersionDocument {
   fileId: string;
   fileType: FileType;
   fileName: string;
+  docType?: string | undefined;
   /** Changes whenever the active tab changes, including A → B → A. */
   activation: number;
   document: FileContent;
@@ -43,7 +48,9 @@ export interface FileVersionCommandHost {
   topUnit?: string | undefined;
   getActiveDocument: () => ActiveFileVersionDocument | undefined;
   getActiveFile: () => Omit<ActiveFileVersionDocument, 'document'> | undefined;
-  resolveNativeId: (fileId: string) => Promise<string | undefined>;
+  resolveFileIdentity: (
+    fileId: string,
+  ) => Promise<{ nativeId?: string | undefined; docType?: string | undefined }>;
   replaceDocument: (
     fileId: string,
     expectedDocument: string,
@@ -75,7 +82,89 @@ function parseRecord(value: unknown): NativeRecord {
 function kindForFileType(fileType: FileType): FileVersionKind {
   if (fileType === 'page' || fileType === 'mobile') return 'page';
   if (fileType === 'api' || fileType === 'flow') return fileType;
-  throw new Error('版本管理目前支持页面、接口和流程');
+  if (['md', 'db', 'ontology', 'document'].includes(fileType)) return 'document';
+  throw new Error('当前文件类型不支持版本管理');
+}
+function documentFileType(docType: unknown): FileType {
+  if (docType === 'requirement' || docType === 'plan') return 'md';
+  if (docType === 'tableDesign') return 'db';
+  if (docType === 'ontology') return 'ontology';
+  if (typeof docType !== 'string' || !docType.trim()) throw new Error('文档缺少 docType');
+  return 'document';
+}
+function defaultDocType(file: Pick<ActiveFileVersionDocument, 'fileType' | 'docType'>): string {
+  const type =
+    file.docType ??
+    (file.fileType === 'md'
+      ? 'requirement'
+      : file.fileType === 'db'
+        ? 'tableDesign'
+        : file.fileType === 'ontology'
+          ? 'ontology'
+          : undefined);
+  if (!type || documentFileType(type) !== file.fileType)
+    throw new Error('文档类型与当前文件不一致');
+  return type;
+}
+function ontologyDocument(value: unknown): NativeRecord {
+  const doc = record(value);
+  if (
+    doc.$schema !== 'locode.business-ontology/v1' ||
+    typeof doc.ontologyId !== 'string' ||
+    !doc.ontologyId.trim()
+  )
+    throw new Error('本体 JSON 结构无效');
+  const scope = record(doc.scope);
+  if (
+    ['applicationId', 'moduleId'].some(
+      (key) => typeof scope[key] !== 'string' || !(scope[key] as string).trim(),
+    )
+  )
+    throw new Error('本体 JSON 缺少归属信息');
+  const version = record(doc.version);
+  if (
+    !Number.isInteger(version.number) ||
+    Number(version.number) < 0 ||
+    typeof version.state !== 'string'
+  )
+    throw new Error('本体 JSON 版本结构无效');
+  for (const key of ['objects', 'links', 'actions']) {
+    if (!Array.isArray(doc[key])) throw new Error('本体 JSON 缺少定义集合');
+    graphIds(doc[key] as unknown[], 'id');
+  }
+  for (const key of ['groups', 'lifecycles']) {
+    if (doc[key] !== undefined) {
+      if (!Array.isArray(doc[key])) throw new Error('本体 JSON 定义集合无效');
+      for (const item of doc[key] as unknown[]) record(item);
+    }
+  }
+  return doc;
+}
+
+function nativeDocument(value: NativeRecord, expectedFileType?: FileType): FileContent {
+  if (!('docContent' in value)) throw new Error('文档 JSON 缺少 docContent');
+  const fileType = documentFileType(value.docType);
+  if (expectedFileType && expectedFileType !== fileType)
+    throw new Error('文档类型与当前文件不一致');
+  if (fileType === 'md') {
+    if (typeof value.docContent !== 'string') throw new Error('Markdown 正文必须是文本');
+    return value.docContent;
+  }
+  const parsed =
+    typeof value.docContent === 'string' ? JSON.parse(value.docContent) : value.docContent;
+  if (fileType === 'document' && Array.isArray(parsed)) return parsed as unknown as FileContent;
+  const body = record(parsed);
+  if (fileType === 'ontology') return ontologyDocument(body);
+  if (fileType === 'db') {
+    if (
+      body.type !== 'database-er-module-table-design' ||
+      body.version !== 2 ||
+      body.format !== 'unified'
+    )
+      throw new Error('数据库模型 JSON 格式无效');
+    return normalizeDatabaseDocument(body) as unknown as NativeRecord;
+  }
+  return body;
 }
 function sameValue(left: unknown, right: unknown): boolean {
   if (Object.is(left, right)) return true;
@@ -176,8 +265,14 @@ function validateGraph(document: NativeRecord, kind: 'api' | 'flow'): NativeReco
 }
 
 /** Decode only declared native JSON columns. Script/template strings stay opaque. */
-export function fileVersionToDocument(kind: FileVersionKind, value: unknown): NativeRecord {
+export function fileVersionToDocument<Kind extends FileVersionKind>(
+  kind: Kind,
+  value: unknown,
+  fileType?: FileType,
+): Kind extends 'document' ? FileContent : NativeRecord {
+  type Result = Kind extends 'document' ? FileContent : NativeRecord;
   const raw = record(value);
+  if (kind === 'document') return nativeDocument(raw, fileType) as Result;
   if (kind === 'page') {
     if (
       'optApiId' in raw ||
@@ -187,24 +282,19 @@ export function fileVersionToDocument(kind: FileVersionKind, value: unknown): Na
     ) {
       throw new Error('JSON 对象类型与当前页面不一致');
     }
-    const definition = 'pageDefinition' in raw ? parseRecord(raw.pageDefinition) : raw;
+    if (!('pageDefinition' in raw)) throw new Error('页面 JSON 缺少 pageDefinition');
+    const definition = parseRecord(raw.pageDefinition);
     if (!('body' in definition) && !(definition.page && 'body' in record(definition.page))) {
       throw new Error('页面 JSON 缺少 body');
     }
-    const doc =
-      'pageDefinition' in raw ? mergeLocodePageDraftToSchema(raw) : (raw as unknown as PageSchema);
+    const doc = mergeLocodePageDraftToSchema(raw);
     const validation = validatePageStaticDocument(doc, { checks: ['schema'] });
     if (!validation.ok) throw new Error('页面 JSON 结构无效');
-    return doc as unknown as NativeRecord;
+    return doc as unknown as Result;
   }
   if (kind === 'api') {
     if ('pageId' in raw || 'flowCode' in raw || raw.type === 'workflow-flow' || 'body' in raw) {
       throw new Error('JSON 对象类型与当前接口不一致');
-    }
-    if (raw.type === 'api-gateway') {
-      if (!Array.isArray(raw.nodes) || !Array.isArray(raw.edges))
-        throw new Error('接口 JSON 缺少节点或连线');
-      return validateGraph(raw, 'api');
     }
     if (!('dataOptDescJson' in raw)) throw new Error('接口 JSON 缺少 dataOptDescJson');
     const flow = parseRecord(raw.dataOptDescJson);
@@ -220,17 +310,16 @@ export function fileVersionToDocument(kind: FileVersionKind, value: unknown): Na
         : {}),
       ...('extProps' in raw && raw.extProps != null ? { extProps: parseRecord(raw.extProps) } : {}),
     };
-    return validateGraph(backendDraftToGatewayDocument(decoded) as unknown as NativeRecord, 'api');
+    return validateGraph(
+      backendDraftToGatewayDocument(decoded) as unknown as NativeRecord,
+      'api',
+    ) as Result;
   }
   if ('pageId' in raw || 'optApiId' in raw || raw.type === 'api-gateway' || 'body' in raw) {
     throw new Error('JSON 对象类型与当前流程不一致');
   }
-  if (raw.type === 'workflow-flow') {
-    if (!Array.isArray(raw.nodes) || !Array.isArray(raw.edges))
-      throw new Error('流程 JSON 缺少节点或连线');
-    return validateGraph(raw, 'flow');
-  }
-  const flow = 'flowJsonDesc' in raw ? parseRecord(raw.flowJsonDesc) : raw;
+  if (!('flowJsonDesc' in raw)) throw new Error('流程 JSON 缺少 flowJsonDesc');
+  const flow = parseRecord(raw.flowJsonDesc);
   const data = {
     ...raw,
     ...flow,
@@ -268,10 +357,31 @@ export function fileVersionToDocument(kind: FileVersionKind, value: unknown): Na
       throw new Error('流程 JSON 连线引用了不存在的节点');
     }
   }
-  return validateGraph(backendFormatToFlowDocument(data) as unknown as NativeRecord, 'flow');
+  return validateGraph(
+    backendFormatToFlowDocument(data) as unknown as NativeRecord,
+    'flow',
+  ) as Result;
 }
 
-function documentFields(kind: FileVersionKind, document: NativeRecord): NativeRecord {
+function documentFields(
+  kind: FileVersionKind,
+  content: FileContent,
+  native: NativeRecord = {},
+): NativeRecord {
+  if (kind === 'document') {
+    const fileType = documentFileType(native.docType);
+    return {
+      docContent:
+        fileType === 'md'
+          ? content
+          : fileType === 'db'
+            ? serializeDesignDocument(normalizeDatabaseDocument(content))
+            : Array.isArray(content)
+              ? content
+              : record(content),
+    };
+  }
+  const document = record(content);
   if (kind === 'page') {
     return {
       ...splitPageSchemaForDraft(document as unknown as PageSchema),
@@ -283,8 +393,14 @@ function documentFields(kind: FileVersionKind, document: NativeRecord): NativeRe
     return {
       optName: doc.name,
       dataOptDescJson: gatewayDocumentToBackendFlow(doc),
-      schemaProps: buildGatewaySchemaProps(doc, {}),
-      extProps: buildGatewayExtProps(doc, {}),
+      schemaProps: buildGatewaySchemaProps(
+        doc,
+        native.schemaProps == null ? {} : parseRecord(native.schemaProps),
+      ),
+      extProps: buildGatewayExtProps(
+        doc,
+        native.extProps == null ? {} : parseRecord(native.extProps),
+      ),
       routeUrl: getGatewayRouteUrl(doc),
       taskType: doc.meta?.taskType ?? 'G',
       ...Object.fromEntries(
@@ -312,10 +428,10 @@ function documentFields(kind: FileVersionKind, document: NativeRecord): NativeRe
 export function currentFileVersionNative(
   kind: FileVersionKind,
   native: NativeRecord,
-  document: NativeRecord,
+  document: FileContent,
   nativeId: string,
 ): NativeRecord {
-  const baseline = documentFields(kind, fileVersionToDocument(kind, native));
+  const baseline = documentFields(kind, fileVersionToDocument(kind, native), native);
   const working = documentFields(
     kind,
     kind === 'flow'
@@ -324,6 +440,7 @@ export function currentFileVersionNative(
           ...(typeof native.moduleId === 'string' ? { moduleId: native.moduleId } : {}),
         })
       : document,
+    native,
   );
   const result = structuredClone(native);
   for (const key of new Set([...Object.keys(baseline), ...Object.keys(working)])) {
@@ -365,6 +482,8 @@ const PROTECTED_METADATA = [
   'pageId',
   'optApiId',
   'flowCode',
+  'docId',
+  'docType',
   'flowVersion',
   'creator',
   'createTime',
@@ -391,21 +510,26 @@ const PROTECTED_METADATA = [
 ] as const;
 
 function keepCurrentIdentity(
-  incoming: NativeRecord,
-  current: NativeRecord,
+  incoming: FileContent,
+  current: FileContent,
   native: NativeRecord,
   kind: FileVersionKind,
-): NativeRecord {
-  const result = structuredClone(incoming);
+): FileContent {
+  if (kind === 'document' && documentFileType(native.docType) === 'md') return incoming;
+  if (kind === 'document' && documentFileType(native.docType) === 'document')
+    return structuredClone(incoming);
+  const targetDocument = record(current);
+  const result = structuredClone(record(incoming));
   for (const key of ['id', 'name', ...PROTECTED_METADATA]) {
-    if (Object.prototype.hasOwnProperty.call(current, key)) result[key] = current[key];
+    if (Object.prototype.hasOwnProperty.call(targetDocument, key))
+      result[key] = targetDocument[key];
     else delete result[key];
   }
   const container = kind === 'api' ? 'meta' : kind === 'flow' ? 'attrs' : undefined;
   if (container) {
     const target =
-      current[container] && typeof current[container] === 'object'
-        ? record(current[container])
+      targetDocument[container] && typeof targetDocument[container] === 'object'
+        ? record(targetDocument[container])
         : {};
     const metadata =
       result[container] && typeof result[container] === 'object' ? record(result[container]) : {};
@@ -418,13 +542,36 @@ function keepCurrentIdentity(
       else delete (result[container] as NativeRecord)[key];
     }
     if (kind === 'flow')
-      (result[container] as NativeRecord).flowName = target.flowName ?? current.name;
+      (result[container] as NativeRecord).flowName = target.flowName ?? targetDocument.name;
   }
-  if (kind === 'page' && current.surface !== undefined) result.surface = current.surface;
+  if (kind === 'page' && targetDocument.surface !== undefined)
+    result.surface = targetDocument.surface;
   if (kind === 'flow') {
     for (const key of ['roles', 'variables', 'organizes', 'stages']) {
-      if (key in current) result[key] = structuredClone(current[key]);
+      if (key in targetDocument) result[key] = structuredClone(targetDocument[key]);
       else delete result[key];
+    }
+  }
+  if (kind === 'document' && native.docType === 'ontology') {
+    for (const key of ['scope', 'ontologyId', 'x-ontology-group', 'version', 'displayName']) {
+      if (key in targetDocument) result[key] = structuredClone(targetDocument[key]);
+      else delete result[key];
+    }
+    delete result['x-design-review'];
+    delete result['x-publish-review'];
+  }
+  if (kind === 'document' && native.docType === 'tableDesign') {
+    // The design's graph id/name and editor docId are part of the target identity.
+    result.docId = targetDocument.docId ?? native.docId;
+    if (result.tableDesignSource && typeof result.tableDesignSource === 'object') {
+      const source = record(result.tableDesignSource);
+      const graph = record(source.graph);
+      graph.id = targetDocument.id;
+      graph.name = targetDocument.name;
+      delete source.docId;
+      for (const key of PROTECTED_METADATA) {
+        if (key !== 'version') delete source[key];
+      }
     }
   }
   return result;
@@ -463,6 +610,38 @@ export function projectFileVersionDefinition(kind: FileVersionKind, value: unkno
   return result;
 }
 
+function exportedContent(kind: FileVersionKind, native: NativeRecord): string {
+  return kind === 'document' && documentFileType(native.docType) === 'md'
+    ? String(native.docContent)
+    : prettyNativeJson(projectFileVersionDefinition(kind, native));
+}
+
+function parseImport(
+  file: Pick<ActiveFileVersionDocument, 'fileType' | 'docType'>,
+  kind: FileVersionKind,
+  input: NativeRecord,
+): { native?: NativeRecord; document: FileContent; content: string } {
+  if (typeof input.content !== 'string') throw new Error('导入正文必须是文本');
+  if (input.format === 'markdown') {
+    if (file.fileType !== 'md') throw new Error('当前文件不支持 Markdown 导入');
+    return { document: input.content, content: input.content };
+  }
+  if (input.format !== undefined && input.format !== 'native') throw new Error('导入格式无效');
+  const raw = parseRecord(input.content);
+  const column =
+    kind === 'page'
+      ? 'pageDefinition'
+      : kind === 'api'
+        ? 'dataOptDescJson'
+        : kind === 'flow'
+          ? 'flowJsonDesc'
+          : 'docContent';
+  if (!(column in raw)) throw new Error('请选择原生单文件导出 JSON');
+  const native = projectFileVersionDefinition(kind, raw);
+  const document = fileVersionToDocument(kind, native, file.fileType);
+  return { native, document, content: exportedContent(kind, native) };
+}
+
 export function createFileVersionCommandBindings(
   host: FileVersionCommandHost,
 ): Record<string, (payload?: unknown) => Promise<unknown>> {
@@ -483,9 +662,17 @@ export function createFileVersionCommandBindings(
   const load = async (fileId: unknown) => {
     const initial = active(fileId);
     const kind = kindForFileType(initial.fileType);
-    const remoteId = await host.resolveNativeId(initial.fileId);
+    const identity = await host.resolveFileIdentity(initial.fileId);
+    const remoteId = identity.nativeId;
     const sourceId = remoteId ?? initial.fileId;
-    const key = kind === 'page' ? 'pageId' : kind === 'api' ? 'optApiId' : 'flowCode';
+    const key =
+      kind === 'page'
+        ? 'pageId'
+        : kind === 'api'
+          ? 'optApiId'
+          : kind === 'flow'
+            ? 'flowCode'
+            : 'docId';
     let native: NativeRecord | undefined;
     if (remoteId) {
       const response = record(
@@ -502,30 +689,45 @@ export function createFileVersionCommandBindings(
       if (native.applicationId !== host.applicationId)
         throw new Error('文件原生身份不属于当前项目');
       if (native[key] !== sourceId) throw new Error('文件原生身份不一致');
+      if (kind === 'document' && documentFileType(native.docType) !== initial.fileType)
+        throw new Error('文档类型与当前文件不一致');
+      if (kind === 'document' && identity.docType && native.docType !== identity.docType)
+        throw new Error('文档类型与当前文件不一致');
     }
-    const current = active(fileId);
+    const current = {
+      ...active(fileId),
+      ...(identity.docType ? { docType: identity.docType } : {}),
+    };
     if (current.activation !== initial.activation || current.fileType !== initial.fileType)
       throw new Error('当前文件已切换，请重新选择版本');
-    const document = record(current.document);
+    const document = kind === 'document' ? current.document : record(current.document);
     const moduleId =
       kind === 'api'
-        ? record(document.meta ?? {}).moduleId
+        ? record(record(document).meta ?? {}).moduleId
         : kind === 'flow'
-          ? record(document.attrs ?? {}).moduleId
-          : document.moduleId;
+          ? record(record(document).attrs ?? {}).moduleId
+          : typeof document === 'string' || Array.isArray(document)
+            ? undefined
+            : record(document).moduleId;
+    const documentMetadata =
+      kind === 'document'
+        ? {
+            docType: native?.docType ?? defaultDocType(current),
+            docName: current.fileName,
+          }
+        : {};
     native ??= {
       [key]: sourceId,
       applicationId: host.applicationId,
       ...(host.topUnit ? { topUnit: host.topUnit } : {}),
       ...(typeof moduleId === 'string' ? { moduleId } : {}),
       ...(kind === 'flow' ? { flowVersion: 0 } : {}),
-      ...documentFields(kind, document),
+      ...documentMetadata,
+      ...documentFields(kind, document, documentMetadata),
     };
-    const content = prettyNativeJson(
-      projectFileVersionDefinition(
-        kind,
-        currentFileVersionNative(kind, native, document, sourceId),
-      ),
+    const content = exportedContent(
+      kind,
+      currentFileVersionNative(kind, native, document, sourceId),
     );
     return { current, kind, sourceId, native, document, content };
   };
@@ -537,6 +739,7 @@ export function createFileVersionCommandBindings(
         fileType: loaded.current.fileType,
         fileName: loaded.current.fileName,
         kind: loaded.kind,
+        ...(loaded.kind === 'document' ? { docType: loaded.native.docType } : {}),
         sourceId: loaded.sourceId,
         content: loaded.content,
         document: loaded.document,
@@ -546,7 +749,7 @@ export function createFileVersionCommandBindings(
       const input = record(payload);
       const initial = activeFile(input.fileId);
       const kind = kindForFileType(initial.fileType);
-      const sourceId = await host.resolveNativeId(initial.fileId);
+      const { nativeId: sourceId } = await host.resolveFileIdentity(initial.fileId);
       const beforeRequest = activeFile(input.fileId);
       if (beforeRequest.activation !== initial.activation)
         throw new Error('当前文件已切换，请重新选择版本');
@@ -578,10 +781,21 @@ export function createFileVersionCommandBindings(
       const input = record(payload);
       const initial = activeFile(input.fileId);
       const kind = kindForFileType(initial.fileType);
-      const projected = projectFileVersionDefinition(kind, parseRecord(input.content));
+      const parsed = parseImport(initial, kind, input);
+      if (input.forReplacement === true) {
+        const loaded = await load(input.fileId);
+        const document = keepCurrentIdentity(parsed.document, loaded.document, loaded.native, kind);
+        return {
+          document,
+          content: exportedContent(
+            kind,
+            currentFileVersionNative(kind, loaded.native, document, loaded.sourceId),
+          ),
+        };
+      }
       return {
-        document: fileVersionToDocument(kind, projected),
-        content: kind === 'flow' ? prettyNativeJson(projected) : String(input.content),
+        document: parsed.document,
+        content: parsed.content,
       };
     },
     [IDS.replace]: async (payload) => {
@@ -598,10 +812,7 @@ export function createFileVersionCommandBindings(
       if (loaded.content !== input.expectedContent)
         throw new Error('当前正文已变化，请重新查看并确认');
       const replacement = keepCurrentIdentity(
-        fileVersionToDocument(
-          loaded.kind,
-          projectFileVersionDefinition(loaded.kind, parseRecord(input.content)),
-        ),
+        parseImport(loaded.current, loaded.kind, input).document,
         loaded.document,
         loaded.native,
         loaded.kind,

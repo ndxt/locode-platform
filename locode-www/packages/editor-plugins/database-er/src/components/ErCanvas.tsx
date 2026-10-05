@@ -3,6 +3,7 @@ import type { DatabaseEditSessions } from '../edit-sessions';
 import {
   assertWorkspaceWritable,
   EDITOR_UNSAVED_TAB_REASON,
+  History,
   registerWorkspaceProtection,
 } from '@shenbi/editor-core';
 import {
@@ -169,6 +170,13 @@ const ER_EDGE_TYPES = {
 };
 
 const FIT_VIEW_MAX_ZOOM = 1;
+
+function workingDesignContent(document: DatabaseERDocument): Record<string, unknown> {
+  return document.docId || document.tableDesignSource
+    ? serializeDesignDocument(document)
+    : (document as unknown as Record<string, unknown>);
+}
+
 type ResourceHydrationResult = {
   kind: 'not-resource' | 'hydrated' | 'draft-only' | 'scan-failed';
   compareResult?: DatabaseCompareResult;
@@ -529,6 +537,31 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
   const contextFileIsDirty = context.file.isDirty === true;
   const previousFileDirtyPropRef = useRef(contextFileIsDirty);
   const latestFileDirtyRef = useRef(contextFileIsDirty);
+  const workingHistoryRef = useRef<{ fileId: string; history: History<string> } | null>(null);
+  const lastHostEchoRef = useRef<{ fileId: string; content: string } | null>(null);
+  const workingReplacementTokenRef = useRef(0);
+  const getWorkingHistory = useCallback(
+    (content: string) => {
+      if (workingHistoryRef.current?.fileId !== fileId) {
+        const history = new History(content);
+        const snapshot = context.document?.getHistorySnapshot?.();
+        if (snapshot?.current === content) history.importSnapshot(snapshot);
+        workingHistoryRef.current = { fileId, history };
+      }
+      return workingHistoryRef.current.history;
+    },
+    [context.document, fileId],
+  );
+  const reportWorkingHistory = useCallback(
+    (history: History<string>) => {
+      context.document?.setHistorySnapshot?.(history.exportSnapshot());
+      context.document?.reportUndoRedoState({
+        canUndo: history.canUndo(),
+        canRedo: history.canRedo(),
+      });
+    },
+    [context.document],
+  );
   if (previousFileDirtyPropRef.current !== contextFileIsDirty) {
     previousFileDirtyPropRef.current = contextFileIsDirty;
     latestFileDirtyRef.current = contextFileIsDirty;
@@ -791,10 +824,23 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
       return;
     }
     let cancelled = false;
+    const replacementToken = workingReplacementTokenRef.current;
     void waitForErCanvasPaint().then(() => {
-      if (cancelled) return;
+      if (cancelled || workingReplacementTokenRef.current !== replacementToken) return;
       const normalized = normalizeDatabaseDocument(context.content, fallbackName);
       const stored = useDatabaseErStore.getState().documentsByFileId[fileId];
+      const content = JSON.stringify(workingDesignContent(normalized));
+      const historyAlreadyLoaded = workingHistoryRef.current?.fileId === fileId;
+      const history = getWorkingHistory(content);
+      if (
+        lastHostEchoRef.current?.fileId === fileId &&
+        lastHostEchoRef.current.content === content
+      ) {
+        reportWorkingHistory(history);
+        return;
+      }
+      if (historyAlreadyLoaded && history.getCurrent() !== content) history.clear(content);
+      reportWorkingHistory(history);
       setDocument(fileId, {
         ...normalized,
         ...(stored?.docId ? { docId: stored.docId } : {}),
@@ -810,7 +856,9 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
     currentDocument?.locodeResource?.serviceId,
     fallbackName,
     fileId,
+    getWorkingHistory,
     hasFileId,
+    reportWorkingHistory,
     setDocument,
   ]);
 
@@ -849,10 +897,6 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
   useEffect(() => {
     runtimeReadyRef.current = context.canvasHost.interaction?.onRuntimeReady;
   }, [context.canvasHost.interaction]);
-
-  useEffect(() => {
-    context.document?.reportUndoRedoState({ canUndo: false, canRedo: false });
-  }, [context.document]);
 
   useEffect(() => {
     if (!commandAccess) {
@@ -1161,7 +1205,14 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
   }, [visibleGraph.nodes]);
 
   const replaceDocument = useCallback(
-    (nextDocument: DatabaseERDocument, options?: { markDirty?: boolean }) => {
+    (
+      nextDocument: DatabaseERDocument,
+      options?: {
+        markDirty?: boolean;
+        recordHistory?: boolean;
+        previousDocument?: DatabaseERDocument;
+      },
+    ) => {
       if (!hasFileId) {
         return;
       }
@@ -1169,20 +1220,35 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
         const scope = nextDocument.protectionScope;
         if (scope) assertWorkspaceWritable(scope, fileId);
       }
+      const persistContent = workingDesignContent(nextDocument);
+      const content = JSON.stringify(persistContent);
+      const previous =
+        options?.previousDocument ??
+        useDatabaseErStore.getState().documentsByFileId[fileId] ??
+        latestDocumentRef.current;
+      const history = getWorkingHistory(JSON.stringify(workingDesignContent(previous)));
+      if (options?.recordHistory === false) {
+        history.replaceCurrent(content);
+      } else if (options?.markDirty ?? true) {
+        history.replaceCurrent(JSON.stringify(workingDesignContent(previous)));
+        if (history.getCurrent() !== content) history.push(content);
+      } else {
+        history.replaceCurrent(content);
+      }
+      lastHostEchoRef.current = { fileId, content };
+      workingReplacementTokenRef.current += 1;
+      latestDocumentRef.current = nextDocument;
       setDocument(fileId, nextDocument);
       // 数据库设计文档在 hydrate 未完成时 docId 可能缺失，但 tableDesignSource 仍在：
       // 依据二者任一走标准序列化，避免把运行时画布文档原样写盘后失去设计文档身份。
-      const persistContent =
-        nextDocument.docId || nextDocument.tableDesignSource
-          ? serializeDesignDocument(nextDocument)
-          : (nextDocument as unknown as Record<string, unknown>);
       context.document?.replaceDocument?.(persistContent);
+      reportWorkingHistory(history);
       if (options?.markDirty ?? true) {
         latestFileDirtyRef.current = true;
         context.document?.markDirty(true);
       }
     },
-    [context.document, fileId, hasFileId, setDocument],
+    [context.document, fileId, getWorkingHistory, hasFileId, reportWorkingHistory, setDocument],
   );
 
   const hydrateResourceDraft = useCallback(
@@ -2347,6 +2413,102 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
     });
   }, [interactiveNodes, isTableSearchActive]);
 
+  const getCurrentDesignDocument = useCallback(() => {
+    const current =
+      useDatabaseErStore.getState().documentsByFileId[fileId] ??
+      normalizeDatabaseDocument(context.content, fallbackName);
+    return isTableSearchActive
+      ? current
+      : applyCanvasNodePositionsToDocument(current, latestCanvasNodesRef.current);
+  }, [context.content, fallbackName, fileId, isTableSearchActive]);
+
+  useEffect(() => {
+    if (!hasFileId || !context.document) return;
+    let active = true;
+    const assertReplaceable = () => {
+      if (!active) throw new Error('数据库设计文件已切换，请重新打开版本管理');
+      if (context.surface.readOnly || designLocked)
+        throw new Error('当前数据库设计文件只读，不能替换正文');
+      if (tableEditStateRef.current.dirty || tableEditStateRef.current.saving)
+        throw new Error('请先在表编辑器中保存或撤销字段及数据修改，再替换设计文件');
+      if (tableDesignPersistPromiseRef.current)
+        throw new Error('数据库设计文件正在保存，请完成后再替换正文');
+      const scope = getCurrentDesignDocument().protectionScope;
+      if (scope) assertWorkspaceWritable(scope, fileId);
+    };
+    const applyWorkingContent = (content: object | string, recordHistory: boolean) => {
+      assertReplaceable();
+      const isDesignContent =
+        content &&
+        typeof content === 'object' &&
+        'type' in content &&
+        content.type === 'database-er-module-table-design' &&
+        'format' in content &&
+        content.format === 'unified' &&
+        'version' in content &&
+        content.version === 2;
+      const isLocalHistory =
+        !recordHistory &&
+        content &&
+        typeof content === 'object' &&
+        'nodes' in content &&
+        Array.isArray(content.nodes) &&
+        'edges' in content &&
+        Array.isArray(content.edges);
+      if (!isDesignContent && !isLocalHistory) {
+        throw new Error('数据库设计正文格式无效');
+      }
+      const current = getCurrentDesignDocument();
+      const normalized = normalizeDatabaseDocument(content, fallbackName);
+      const next = {
+        ...normalized,
+        ...(current.docId ? { docId: current.docId } : {}),
+        ...(current.localRevision !== undefined ? { localRevision: current.localRevision } : {}),
+        ...(current.protectionScope ? { protectionScope: current.protectionScope } : {}),
+        ...(current.locodeResource ? { locodeResource: current.locodeResource } : {}),
+      };
+      // Canvas positions belong to the body being replaced. A synchronous read
+      // after import must not project those old positions onto the new body.
+      latestCanvasNodesRef.current = [];
+      replaceDocument(next, { markDirty: true, recordHistory, previousDocument: current });
+    };
+    const unregisterWorking = context.document.registerWorkingDocumentHandlers?.({
+      get: () => {
+        if (!active) throw new Error('数据库设计文件已切换，请重新打开版本管理');
+        return workingDesignContent(getCurrentDesignDocument());
+      },
+      replace: (content) => applyWorkingContent(content, true),
+    });
+    const traverseHistory = (direction: 'undo' | 'redo') => {
+      assertReplaceable();
+      const current = JSON.stringify(workingDesignContent(getCurrentDesignDocument()));
+      const history = getWorkingHistory(current);
+      history.replaceCurrent(current);
+      const next = history[direction]();
+      if (next !== undefined) applyWorkingContent(JSON.parse(next) as object, false);
+      reportWorkingHistory(history);
+    };
+    const unregisterUndo = context.document.onUndoRequest?.(() => traverseHistory('undo'));
+    const unregisterRedo = context.document.onRedoRequest?.(() => traverseHistory('redo'));
+    return () => {
+      active = false;
+      unregisterWorking?.();
+      unregisterUndo?.();
+      unregisterRedo?.();
+    };
+  }, [
+    context.document,
+    context.surface.readOnly,
+    designLocked,
+    fallbackName,
+    fileId,
+    getCurrentDesignDocument,
+    getWorkingHistory,
+    hasFileId,
+    replaceDocument,
+    reportWorkingHistory,
+  ]);
+
   useEffect(() => {
     if (!hasFileId || !isLocodeResourceFile || !commandAccess || !context.document?.onSaveRequest) {
       return undefined;
@@ -2360,12 +2522,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
 
       const sourceDocument = latestDocumentRef.current;
       const lifecycleAtSave = rendererLifecycleRef.current;
-      const documentForPersist = isTableSearchActive
-        ? latestDocumentRef.current
-        : applyCanvasNodePositionsToDocument(
-            latestDocumentRef.current,
-            latestCanvasNodesRef.current,
-          );
+      const documentForPersist = getCurrentDesignDocument();
       const positions = isTableSearchActive
         ? []
         : collectProjectionPositionPersistItems(latestCanvasNodesRef.current);
@@ -2399,6 +2556,11 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
             : savedDocument;
           setDocument(fileId, nextDocument);
           latestDocumentRef.current = nextDocument;
+          const content = JSON.stringify(workingDesignContent(nextDocument));
+          lastHostEchoRef.current = { fileId, content };
+          const history = getWorkingHistory(content);
+          history.replaceCurrent(content);
+          reportWorkingHistory(history);
           // The host already acknowledged the canonical VFS payload; do not replace it with renderer state.
           latestFileDirtyRef.current = changedDuringSave;
           context.document?.markDirty(changedDuringSave);
@@ -2423,9 +2585,12 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
     context.document,
     feedbackAccess,
     fileId,
+    getCurrentDesignDocument,
+    getWorkingHistory,
     hasFileId,
     isLocodeResourceFile,
     isTableSearchActive,
+    reportWorkingHistory,
     setDocument,
   ]);
 

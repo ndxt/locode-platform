@@ -13,7 +13,7 @@ export interface FileVersionDocument {
   fileName: string;
   kind: string;
   sourceId: string;
-  /** Native PrettyFormat JSON including unsaved changes; flows contain definitions only. */
+  /** Latest Markdown text or native JSON including unsaved changes; flows are definitions only. */
   content: string;
   document: unknown;
 }
@@ -26,13 +26,16 @@ export function fileVersionJson(value: string): Record<string, unknown> {
   return parsed as Record<string, unknown>;
 }
 
-/** Download the host's prepared JSON text without serializing it again. */
-export function downloadFileVersionJson(content: string, fileName: string) {
-  fileVersionJson(content);
-  const url = URL.createObjectURL(new Blob([content], { type: 'application/json;charset=utf-8' }));
+/** Download prepared text without rewriting scripts, JSON strings or Markdown. */
+export function downloadFileVersion(content: string, fileName: string, fileType: string) {
+  const markdown = fileType === 'md';
+  if (!markdown) fileVersionJson(content);
+  const extension = markdown ? '.md' : '.json';
+  const type = markdown ? 'text/markdown;charset=utf-8' : 'application/json;charset=utf-8';
+  const url = URL.createObjectURL(new Blob([content], { type }));
   const anchor = window.document.createElement('a');
   anchor.href = url;
-  anchor.download = fileName.endsWith('.json') ? fileName : `${fileName}.json`;
+  anchor.download = fileName.endsWith(extension) ? fileName : `${fileName}${extension}`;
   window.document.body.append(anchor);
   anchor.click();
   anchor.remove();

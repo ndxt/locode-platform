@@ -1,10 +1,16 @@
 import React, { StrictMode } from 'react';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FlowCanvasNode, FlowInstanceGraphResult, InstanceGraphViewProps } from '../types';
 import { getFlowInspectorState, getPublishedFlowDocument } from '../flow-store';
 import { FLOW_HOST_COMMAND_IDS } from '../flow-host-adapter';
 import { InstanceGraphView } from './InstanceGraphView';
+
+const downloadInstance = vi.hoisted(() => vi.fn());
+vi.mock('../flow-export', async (original) => ({
+  ...(await original<typeof import('../flow-export')>()),
+  downloadFlowJsonFile: downloadInstance,
+}));
 
 // Keep graph conversion and lifecycle real; replace only the browser canvas.
 vi.mock('./InstanceCanvas', () => ({
@@ -13,7 +19,10 @@ vi.mock('./InstanceCanvas', () => ({
   ),
 }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  downloadInstance.mockClear();
+});
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -41,6 +50,21 @@ function props(execute: ReturnType<typeof vi.fn>, id = 'instance-a'): InstanceGr
 }
 
 describe('InstanceGraphView loading', () => {
+  it('downloads the loaded runtime snapshot from the instance page', async () => {
+    const execute = vi.fn(async () => result('instance-a'));
+    render(<InstanceGraphView {...props(execute)} />);
+    await waitFor(() => expect(screen.getByTestId('canvas').textContent).toContain('instance-a'));
+    fireEvent.click(screen.getByRole('button', { name: '下载实例 JSON' }));
+    expect(downloadInstance).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 'instance',
+        flowInstId: 'instance-a',
+        graph: expect.objectContaining({ nodes: [expect.objectContaining({ id: 'instance-a' })] }),
+      }),
+      expect.stringContaining('instance-a'),
+    );
+  });
+
   it.each([false, true])('loads on first mount (StrictMode=%s)', async (strict) => {
     const execute = vi.fn(async () => result('instance-a'));
     const view = <InstanceGraphView {...props(execute)} />;

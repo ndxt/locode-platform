@@ -76,9 +76,6 @@ import {
 import { useCurrentLocale, useTranslation } from '@shenbi/i18n';
 import {
   FLOW_HOST_COMMAND_IDS,
-  buildFlowExportFileName,
-  buildFlowJsonExportPayload,
-  getFlowInspectorState,
   getFlowCreateInstanceContextWarning,
 } from '@shenbi/editor-plugin-workflow';
 import {
@@ -138,9 +135,8 @@ import {
 } from './preview-types';
 import {
   resolvePreviewMarkdownDownloadPayload,
-  resolvePreviewJsonExportPayload,
-  resolvePreviewJsonTransferVisibility,
-} from './json-transfer';
+  resolvePreviewFileToolbarVisibility,
+} from './file-toolbar';
 import { createPreviewServiceContainer } from './services';
 import {
   isMcpWorkspaceNodeSynchronized,
@@ -854,7 +850,6 @@ function PreviewShellAppContent({
     api?: LocodeDatabaseResourceApi | undefined;
     context?: LocodeDatabaseCommandContext | undefined;
   }>({});
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const figmaFileInputRef = useRef<HTMLInputElement>(null);
   const figmaObjectUrlsRef = useRef<string[]>([]);
   const [figmaImportDialogOpen, setFigmaImportDialogOpen] = useState(false);
@@ -1223,9 +1218,9 @@ function PreviewShellAppContent({
   const activeEditorTab = useMemo<TabState | undefined>(() => {
     return documentTabSnapshot.tabs.find((item) => item.fileId === documentTabSnapshot.activeTabId);
   }, [documentTabSnapshot.activeTabId, documentTabSnapshot.tabs]);
-  const jsonTransferVisibility = useMemo(
+  const fileToolbarVisibility = useMemo(
     () =>
-      resolvePreviewJsonTransferVisibility({
+      resolvePreviewFileToolbarVisibility({
         appMode,
         activeTab: activeEditorTab,
       }),
@@ -1650,70 +1645,6 @@ function PreviewShellAppContent({
     appMode === 'shell' && workspaceState.tabSnapshot.tabs.length === 0
       ? undefined
       : activeSchema.name;
-  const handleExportJSON = useCallback(() => {
-    if (typeof window === 'undefined' || typeof document === 'undefined') {
-      return;
-    }
-
-    let exportPayload:
-      | { content: PageSchema | Record<string, unknown>; fileNameBase: string }
-      | undefined;
-    if (activeEditorTab && isWorkbenchTabState(activeEditorTab)) {
-      if (activeEditorTab.viewId !== 'workflow.instance') {
-        return;
-      }
-      const flowState = getFlowInspectorState();
-      const flowInstId =
-        typeof activeEditorTab.params?.flowInstId === 'string'
-          ? activeEditorTab.params.flowInstId
-          : flowState.flowInstId;
-      exportPayload = {
-        content: buildFlowJsonExportPayload({
-          kind: 'instance',
-          flowInstId,
-          instanceDetail: flowState.instanceDetail,
-          document: flowState.document,
-          nodes: flowState.runtimeNodes ?? [],
-          edges: flowState.runtimeEdges ?? [],
-        }) as unknown as Record<string, unknown>,
-        fileNameBase: buildFlowExportFileName({
-          kind: 'instance',
-          flowInstId,
-          instanceDetail: flowState.instanceDetail,
-          document: flowState.document,
-        }),
-      };
-    } else {
-      exportPayload = resolvePreviewJsonExportPayload({
-        activeFileTab: activeDocumentTab
-          ? {
-              fileId: activeDocumentTab.fileId,
-              fileType: activeDocumentTab.fileType,
-              fileName: activeDocumentTab.fileName,
-            }
-          : undefined,
-        activeSchema,
-        shellSchemaName,
-        sessions: fileEditor.sessions,
-      });
-    }
-    if (!exportPayload) {
-      return;
-    }
-
-    const blob = new Blob([JSON.stringify(exportPayload.content, null, 2)], {
-      type: 'application/json;charset=utf-8',
-    });
-    const downloadUrl = window.URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = downloadUrl;
-    anchor.download = `${exportPayload.fileNameBase}.json`;
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    window.URL.revokeObjectURL(downloadUrl);
-  }, [activeDocumentTab, activeEditorTab, activeSchema, fileEditor.sessions, shellSchemaName]);
-
   const handleDownloadMarkdown = useCallback(() => {
     if (typeof window === 'undefined' || typeof document === 'undefined') {
       return;
@@ -2321,14 +2252,17 @@ function PreviewShellAppContent({
       topUnit: locodeHostTopUnit,
       getActiveDocument,
       getActiveFile,
-      resolveNativeId: async (fileId) => {
+      resolveFileIdentity: async (fileId) => {
         if (!runtimeProjectId || !isCurrentScope()) throw new Error('当前项目已切换');
         const node = await vfs.getNode(runtimeProjectId, fileId);
         if (node?.type !== 'file') throw new Error('当前文件不存在');
         if (!node.remoteId && (node.remoteNodeRevision || node.remoteContentRevision)) {
           throw new Error('后台已登记文件缺少原生身份，请先核对工作区');
         }
-        return node.remoteId;
+        return {
+          ...(node.remoteId ? { nativeId: node.remoteId } : {}),
+          ...(node.docType ? { docType: node.docType } : {}),
+        };
       },
       replaceDocument: async (fileId, expectedDocument, content) => {
         const current = getActiveDocument();
@@ -3804,23 +3738,18 @@ function PreviewShellAppContent({
               activeScenario={activeScenario}
               scenarioOptions={scenarioOptions}
               onActiveScenarioChange={setActiveScenario}
-              fileInputRef={fileInputRef}
-              onImportJSONFile={workspaceState.handleImportJSONFile}
               figmaFileInputRef={figmaFileInputRef}
               onImportFigmaFile={handleImportFigmaFile}
               onOpenFigmaImport={handleOpenFigmaImportDialog}
               onImportFigmaSample={handleImportFigmaSample}
-              onExportJSON={handleExportJSON}
               onDownloadMarkdown={handleDownloadMarkdown}
               showSaveAction={
-                jsonTransferVisibility.save &&
+                fileToolbarVisibility.save &&
                 !(publicationEnabled && isPublishableResourceType(activeDocumentTab?.fileType))
               }
-              showImportJSON={jsonTransferVisibility.importJSON}
-              showImportFigmaSample={jsonTransferVisibility.importJSON}
-              showExportJSON={jsonTransferVisibility.exportJSON}
-              showDownloadMarkdown={jsonTransferVisibility.downloadMarkdown}
-              showHistoryActions={jsonTransferVisibility.history}
+              showImportFigmaSample={fileToolbarVisibility.importFigma}
+              showDownloadMarkdown={fileToolbarVisibility.downloadMarkdown}
+              showHistoryActions={fileToolbarVisibility.history}
               isDirty={workspaceState.isDirty}
               isSaving={Boolean(
                 workspaceState.tabSnapshot.activeTabId &&

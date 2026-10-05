@@ -6,6 +6,7 @@ import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.application.dto.GitConnectionTestResult;
 import net.locode.platform.application.dto.ProjectArchivePackage;
+import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.service.GitRepoManager;
 import net.locode.platform.application.utils.GitConfigCrypto;
@@ -352,7 +353,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
                                        int count) throws Exception {
         validateBranch(branch);
         if (count < 1 || count > 100) throw error("history_limit");
-        Map<String, String> fields = Map.of("page", "pageId", "api", "optApiId", "flow", "flowCode");
+        Map<String, String> fields = Map.of("page", "pageId", "api", "optApiId", "flow", "flowCode", "document", "docId");
         if (kind == null || !fields.containsKey(kind) || sourceId == null || sourceId.isBlank() || sourceId.length() > 160
                 || GitConfigValidator.containsControl(sourceId)) throw error("object_identity_invalid");
         JSONObject sourceKey = JSONObject.of(fields.get(kind), sourceId);
@@ -399,6 +400,11 @@ public class GitRepoManagerImpl implements GitRepoManager {
             long publishedVersion = Long.MIN_VALUE;
             for (Object definitionValue : object.getJSONArray("definitions")) {
                 JSONObject definition = (JSONObject) definitionValue;
+                if ("document".equals(objectKey.getString("kind"))) {
+                    if (!"CURRENT".equals(definition.getString("state")) || selected != null) throw error("archive_invalid");
+                    selected = definition;
+                    continue;
+                }
                 if ("DRAFT".equals(definition.getString("state"))) { selected = definition; break; }
                 if ("PUBLISHED".equals(definition.getString("state"))) {
                     // Page/API publication versions are opaque publication digests and each
@@ -418,6 +424,14 @@ public class GitRepoManagerImpl implements GitRepoManager {
                 if (!"BODY".equals(location.getString("role"))) continue;
                 String path = location.getString("path");
                 if (location.get("pointer") != null || !files.containsKey(path)) throw error("archive_invalid");
+                if ("document".equals(objectKey.getString("kind"))) {
+                    JSONObject body = JSON.parseObject(files.get(path));
+                    String docType = body.getString("docType");
+                    if (docType == null || docType.isBlank() || ApplicationDocument.isSingletonDocType(docType)
+                            || !Objects.equals(body.getString("docId"), object.getJSONObject("sourceKey").getString("docId"))
+                            || !Objects.equals(body.getString("applicationId"), manifest.getString("sourceApplicationId"))
+                            || Boolean.TRUE.equals(body.get("deleted")) || "T".equals(body.get("deleted"))) throw error("object_unavailable");
+                }
                 return new ManagedObjectVersion(path, selected.getString("state"), selected.getString("version"),
                         ProjectArchiveSupport.sha256(files.get(path)));
             }

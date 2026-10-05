@@ -13,6 +13,9 @@ read-only page uses the same label. Node page configuration is passed to the tas
 the task list decides which page to open and can use its category or its own logic when no page is
 specified. These labels do not change task routing or the stored option value.
 
+Definition JSON download/import is available only in the console version panel. Runtime instance
+JSON snapshots are downloaded from the instance page; they are separate from definition versions.
+
 Single-file version restore/import uses the ordinary working document, dirty flag and undo/redo
 history. Its download contains the flow definition; declared variables/stages/roles/organizes are
 excluded. Import and restore ignore incoming context and retain the current flow/module context.

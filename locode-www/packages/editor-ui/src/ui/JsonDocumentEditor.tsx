@@ -114,6 +114,26 @@ export function useJsonDocumentSession({
     },
     [readOnlyReason, publish],
   );
+  useEffect(
+    () =>
+      document?.registerWorkingDocumentHandlers?.({
+        get: () => {
+          try {
+            return parseDocument(sourceRef.current);
+          } catch {
+            return sourceRef.current;
+          }
+        },
+        replace: (content) => {
+          if (readOnlyReason) throw new Error(readOnlyReason);
+          const text = typeof content === 'string' ? content : JSON.stringify(content, null, 2);
+          parseDocument(text);
+          commitEdit();
+          change(text);
+        },
+      }),
+    [document, readOnlyReason, commitEdit, change],
+  );
   useEffect(() => {
     const undo = document?.onUndoRequest?.(() => {
       if (readOnlyReason) return;

@@ -12,7 +12,7 @@ import { FileVersionPreview } from '../../../packages/editor-plugins/app-setting
 import { createProjectVersionPlugin } from '../../../packages/editor-plugins/app-settings/src/version-plugin';
 import {
   FILE_VERSION_COMMANDS as IDS,
-  downloadFileVersionJson,
+  downloadFileVersion,
   fileVersionJson,
 } from '../../../packages/editor-plugins/app-settings/src/file-version-commands';
 import { PROJECT_VERSION_COMMANDS } from '../../../packages/editor-plugins/app-settings/src/version-commands';
@@ -21,7 +21,7 @@ vi.mock(
   '../../../packages/editor-plugins/app-settings/src/file-version-commands',
   async (original) => ({
     ...(await original<object>()),
-    downloadFileVersionJson: vi.fn(),
+    downloadFileVersion: vi.fn(),
   }),
 );
 
@@ -111,6 +111,7 @@ function host(
     empty?: boolean;
     previewError?: boolean;
     flow?: { original: string; definition: string; current: string };
+    markdown?: { historical: string; current: string };
   } = {},
 ) {
   const execute = vi.fn(async (id: string, payload?: unknown): Promise<unknown> => {
@@ -125,9 +126,23 @@ function host(
             ],
       };
     if (id === PROJECT_VERSION_COMMANDS.file)
-      return { text: options.flow?.original ?? nativeHistory };
+      return {
+        text: options.markdown
+          ? JSON.stringify({
+              docId: 'source-id',
+              docType: 'requirement',
+              docContent: options.markdown.historical,
+            })
+          : (options.flow?.original ?? nativeHistory),
+      };
     if (id === IDS.preview) {
       if (options.previewError) throw new Error('对象类型不匹配');
+      if (options.markdown) {
+        const input = payload as { content: string; format: string };
+        const content =
+          input.format === 'native' ? JSON.parse(input.content).docContent : input.content;
+        return { document: content, content };
+      }
       return {
         document: options.flow ? { nodes: [], edges: [] } : page,
         content: options.flow?.definition ?? (payload as { content: string }).content,
@@ -136,12 +151,16 @@ function host(
     if (id === IDS.current)
       return {
         fileId: 'file',
-        fileType: options.flow ? 'flow' : 'page',
-        fileName: options.flow ? '独立审批.flow.json' : '申请.page.json',
-        kind: options.flow ? 'flow' : 'page',
+        fileType: options.markdown ? 'md' : options.flow ? 'flow' : 'page',
+        fileName: options.markdown
+          ? '需求.md'
+          : options.flow
+            ? '独立审批.flow.json'
+            : '申请.page.json',
+        kind: options.markdown ? 'document' : options.flow ? 'flow' : 'page',
         sourceId: 'source-id',
-        content: options.flow?.current ?? nativeCurrent,
-        document: page,
+        content: options.markdown?.current ?? options.flow?.current ?? nativeCurrent,
+        document: options.markdown?.current ?? page,
       };
     if (id === IDS.replace) return { applied: true, fileId: 'file' };
     throw new Error(`${id}: ${JSON.stringify(payload)}`);
@@ -149,8 +168,8 @@ function host(
   const context: BottomPanelTabRenderContext = {
     file: {
       id: 'file',
-      type: options.flow ? 'flow' : 'page',
-      name: options.flow ? '独立审批.flow.json' : '申请.page.json',
+      type: options.markdown ? 'md' : options.flow ? 'flow' : 'page',
+      name: options.markdown ? '需求.md' : options.flow ? '独立审批.flow.json' : '申请.page.json',
       isDirty: true,
     },
     environment: {
@@ -208,7 +227,7 @@ describe('single object version panel', () => {
       id: 'file-version',
       label: '版本管理',
       order: -100,
-      fileTypes: ['page', 'mobile', 'api', 'flow'],
+      fileTypes: ['page', 'mobile', 'api', 'flow', 'md', 'db', 'ontology', 'document'],
     });
   });
 
@@ -222,13 +241,10 @@ describe('single object version panel', () => {
       path: 'draft/pages/source-id.json',
     });
     fireEvent.click(screen.getByRole('button', { name: '下载选择版本' }));
-    expect(downloadFileVersionJson).toHaveBeenCalledWith(
-      nativeHistory,
-      '申请.page.json-aaaaaaaa.json',
-    );
-    fireEvent.click(screen.getByRole('button', { name: '下载当前版本' }));
+    expect(downloadFileVersion).toHaveBeenCalledWith(nativeHistory, '申请.page-aaaaaaaa', 'page');
+    fireEvent.click(screen.getByRole('button', { name: '导出当前内容' }));
     await waitFor(() =>
-      expect(downloadFileVersionJson).toHaveBeenCalledWith(nativeCurrent, '申请.page.json'),
+      expect(downloadFileVersion).toHaveBeenCalledWith(nativeCurrent, '申请.page.json', 'page'),
     );
     expect(execute.mock.calls.filter(([id]) => id === IDS.current)).toHaveLength(1);
     expect(execute.mock.calls.filter(([id]) => id === IDS.replace)).toHaveLength(0);
@@ -248,6 +264,7 @@ describe('single object version panel', () => {
         fileId: 'file',
         content: nativeHistory,
         expectedContent: nativeCurrent,
+        format: 'native',
         confirmed: true,
       }),
     );
@@ -339,10 +356,7 @@ describe('single object version panel', () => {
     await screen.findByText('对象类型不匹配');
     await waitFor(() => expect(screen.getByRole('button', { name: '下载选择版本' })).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: '下载选择版本' }));
-    expect(downloadFileVersionJson).toHaveBeenCalledWith(
-      nativeHistory,
-      '申请.page.json-aaaaaaaa.json',
-    );
+    expect(downloadFileVersion).toHaveBeenCalledWith(nativeHistory, '申请.page-aaaaaaaa', 'page');
     const file = new File([nativeHistory], 'external.json', { type: 'application/json' });
     Object.defineProperty(file, 'text', { value: async () => nativeHistory });
     fireEvent.change(view.container.querySelector('input[type=file]')!, {
@@ -358,7 +372,7 @@ describe('single object version panel', () => {
   it('supports importing a single JSON without Git history and requires confirmation', async () => {
     const { execute, context } = host({ empty: true });
     const view = render(<FileVersionPanel context={context} />);
-    await screen.findByText('当前对象尚无已保存的 Git 历史；可以下载当前版本或导入 JSON');
+    await screen.findByText('当前对象尚无 Git 历史；仍可导出当前内容或导入文件');
     const file = new File([nativeHistory], 'external.json', { type: 'application/json' });
     Object.defineProperty(file, 'text', { value: async () => nativeHistory });
     fireEvent.change(view.container.querySelector('input[type=file]')!, {
@@ -374,6 +388,65 @@ describe('single object version panel', () => {
     expect(() => fileVersionJson('null')).toThrow('单个对象');
     expect(() => fileVersionJson('not JSON')).toThrow();
   });
+
+  it('downloads Markdown history as original text and current unsaved text as .md', async () => {
+    const historical = '# requirement\r\n\n{"body":"text, not a page"}';
+    const current = '# unsaved\n';
+    const { context } = host({ markdown: { historical, current } });
+    render(<FileVersionPanel context={context} />);
+    await waitFor(() => expect(screen.getByRole('button', { name: '下载选择版本' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: '下载选择版本' }));
+    expect(downloadFileVersion).toHaveBeenCalledWith(historical, '需求-aaaaaaaa', 'md');
+    fireEvent.click(screen.getByRole('button', { name: '导出当前内容' }));
+    await waitFor(() => expect(downloadFileVersion).toHaveBeenCalledWith(current, '需求.md', 'md'));
+    expect(screen.getByRole('button', { name: '导入 Markdown' })).toBeInTheDocument();
+  });
+
+  it('allows importing empty Markdown with no Git history and only replaces after confirmation', async () => {
+    const { context, execute } = host({
+      empty: true,
+      markdown: { historical: '', current: '# unsaved' },
+    });
+    const view = render(<FileVersionPanel context={context} />);
+    await screen.findByText('当前对象尚无 Git 历史；仍可导出当前内容或导入文件');
+    const file = new File([''], 'empty.md', { type: 'text/markdown' });
+    Object.defineProperty(file, 'text', { value: async () => '' });
+    fireEvent.change(view.container.querySelector('input[type=file]')!, {
+      target: { files: [file] },
+    });
+    await screen.findByRole('button', { name: '确认替换工作副本' });
+    expect(execute).toHaveBeenCalledWith(IDS.preview, {
+      fileId: 'file',
+      content: '',
+      format: 'markdown',
+      forReplacement: true,
+    });
+    expect(execute.mock.calls.filter(([id]) => id === IDS.replace)).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: '确认替换工作副本' }));
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith(IDS.replace, {
+        fileId: 'file',
+        expectedContent: '# unsaved',
+        content: '',
+        format: 'markdown',
+        confirmed: true,
+      }),
+    );
+  });
+
+  it.each(['db', 'ontology', 'document'])(
+    'previews %s design content without mounting an editable canvas',
+    (fileType) => {
+      render(
+        <FileVersionPreview
+          fileType={fileType}
+          document={{ objects: [{ id: 'original' }], extra: true }}
+        />,
+      );
+      expect(screen.getByLabelText('设计文档只读预览')).toHaveTextContent('original');
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    },
+  );
 
   it('renders real registered Container and Ant Design controls without running page business behavior', async () => {
     const fetcher = vi.fn(() => Promise.reject(new Error('history preview must not request data')));
@@ -457,15 +530,12 @@ describe('single object version panel', () => {
     const { context, execute } = host({ flow: { original, definition, current } });
     const view = render(<FileVersionPanel context={context} />);
     await waitFor(() => expect(screen.getByRole('button', { name: '下载选择版本' })).toBeEnabled());
-    expect(screen.getByText(/请正确维护这些上下文/)).toBeInTheDocument();
+    expect(screen.getByText(/需要迁移这些配置时/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '下载选择版本' }));
-    expect(downloadFileVersionJson).toHaveBeenCalledWith(
-      definition,
-      '独立审批.flow.json-aaaaaaaa.json',
-    );
-    fireEvent.click(screen.getByRole('button', { name: '下载当前版本' }));
+    expect(downloadFileVersion).toHaveBeenCalledWith(definition, '独立审批.flow-aaaaaaaa', 'flow');
+    fireEvent.click(screen.getByRole('button', { name: '导出当前内容' }));
     await waitFor(() =>
-      expect(downloadFileVersionJson).toHaveBeenCalledWith(current, '独立审批.flow.json'),
+      expect(downloadFileVersion).toHaveBeenCalledWith(current, '独立审批.flow.json', 'flow'),
     );
     const incoming = new File([original], 'foreign.flow.json', { type: 'application/json' });
     Object.defineProperty(incoming, 'text', { value: async () => original });
@@ -474,8 +544,8 @@ describe('single object version panel', () => {
     });
     await screen.findByRole('button', { name: '确认替换工作副本' });
     expect(execute.mock.calls.filter(([id]) => id === IDS.replace)).toHaveLength(0);
-    expect(screen.getAllByText(/请正确维护这些上下文/)).toHaveLength(2);
-    fireEvent.click(screen.getByRole('tab', { name: '待采用 JSON' }));
+    expect(screen.getAllByText(/需要迁移这些配置时/)).toHaveLength(2);
+    fireEvent.click(screen.getByRole('tab', { name: '待采用内容' }));
     await waitFor(() =>
       expect(document.querySelector('.ant-modal pre.version-file-text')?.textContent).toBe(
         definition,
@@ -488,12 +558,17 @@ describe('single object version panel', () => {
         fileId: 'file',
         expectedContent: current,
         content: definition,
+        format: 'native',
         confirmed: true,
       }),
     );
     const permittedCommands: string[] = [...Object.values(IDS), PROJECT_VERSION_COMMANDS.file];
     expect(execute.mock.calls.every(([id]) => permittedCommands.includes(id))).toBe(true);
-    expect(downloadFileVersionJson).not.toHaveBeenCalledWith(original, expect.anything());
+    expect(downloadFileVersion).not.toHaveBeenCalledWith(
+      original,
+      expect.anything(),
+      expect.anything(),
+    );
   });
 
   it('keeps history flow download disabled when definition projection is unavailable', async () => {
@@ -509,7 +584,7 @@ describe('single object version panel', () => {
     await screen.findByText('对象类型不匹配');
     expect(screen.getByRole('button', { name: '下载选择版本' })).toBeDisabled();
     expect(screen.getByRole('button', { name: '恢复选择版本' })).toBeDisabled();
-    expect(downloadFileVersionJson).not.toHaveBeenCalled();
+    expect(downloadFileVersion).not.toHaveBeenCalled();
   });
 
   it('ignores history and file reads that complete after the active object changes', async () => {
@@ -539,7 +614,7 @@ describe('single object version panel', () => {
     view.rerender(<FileVersionPanel context={next.context} />);
     completeHistory({ branch: 'old-branch', commits: [{ commitId: old, path: 'old.json' }] });
     completeText(nativeHistory);
-    await screen.findByText('当前对象尚无已保存的 Git 历史；可以下载当前版本或导入 JSON');
+    await screen.findByText('当前对象尚无 Git 历史；仍可导出当前内容或导入文件');
     expect(screen.queryByText('开发分支：old-branch')).not.toBeInTheDocument();
     expect(
       original.execute.mock.calls.filter(([id]) => id === IDS.current || id === IDS.preview),

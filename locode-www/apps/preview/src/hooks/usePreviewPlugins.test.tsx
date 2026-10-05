@@ -64,7 +64,6 @@ function createWorkspace(overrides?: Partial<PreviewWorkspaceState>): PreviewWor
     handleDeleteNode: vi.fn(),
     handleRenameNode: vi.fn(),
     handleMoveNode: vi.fn(),
-    handleImportJSONFile: vi.fn(async () => undefined),
     ...overrides,
   } as PreviewWorkspaceState;
 }

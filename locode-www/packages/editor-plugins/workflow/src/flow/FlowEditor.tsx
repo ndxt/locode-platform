@@ -27,11 +27,7 @@ import {
   createFlowHostAdapter,
   stripFlowFileExtension,
 } from '../flow-host-adapter';
-import {
-  buildFlowExportFileName,
-  buildFlowJsonExportPayload,
-  downloadFlowJsonFile,
-} from '../flow-export';
+import { buildFlowExportFileName } from '../flow-export';
 import { useFlowHistory } from '../hooks/useFlowHistory';
 import {
   getFlowCreateInstanceContextWarning,
@@ -811,20 +807,6 @@ export function FlowEditor({
     [],
   );
 
-  const handleExportFlowJson = useCallback(() => {
-    const nextDocument = prepareFlowBranchRoutesForPersist(
-      buildDocument(nodesRef.current, edgesRef.current, history.document.attrs),
-    );
-    const nextGraph = flowDocumentToGraph(nextDocument);
-    const payload = buildFlowJsonExportPayload({
-      kind: 'definition',
-      document: nextDocument,
-      nodes: nextGraph.nodes,
-      edges: nextGraph.edges,
-    });
-    downloadFlowJsonFile(payload, getExportFileName());
-  }, [buildDocument, getExportFileName, history.document.attrs]);
-
   const handleExportFlowImage = useCallback(async () => {
     if (!exportImageRef.current) {
       throw new Error('流程画布尚未准备好');
@@ -1073,7 +1055,6 @@ export function FlowEditor({
       mode: 'definition',
       readOnly: effectiveReadOnly,
       onExportFlowImage: handleExportFlowImage,
-      onExportFlowJson: handleExportFlowJson,
       runtimeNodes: nodes,
       runtimeEdges: edges,
       onAttrsChange: handleAttrsChange,
@@ -1094,7 +1075,6 @@ export function FlowEditor({
     handleAttrsChange,
     handleEdgePropertiesChange,
     handleExportFlowImage,
-    handleExportFlowJson,
     handleNodePropertiesChange,
     handleSelectedNodesDelete,
     handleStageChange,

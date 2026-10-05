@@ -94,6 +94,18 @@ async function createFixture(projectId: string, cached = false, allowContentRead
         })),
       };
     }
+    if (allowContentReads && path.endsWith('/object-current')) {
+      const sourceId = options?.query?.sourceId;
+      return {
+        kind: 'api',
+        sourceId,
+        body: {
+          optApiId: sourceId,
+          applicationId: projectId,
+          schemaProps: { extensionOwnedByAnotherFeature: { preserved: true } },
+        },
+      };
+    }
     if (path.endsWith('/commit')) {
       const command = structuredClone(options?.body) as WorkspaceSyncCommitCommand;
       for (const operation of command.operations) {

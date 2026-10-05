@@ -180,11 +180,11 @@ pnpm test:plugin-context-boundaries
   - Builds the preview plugin set and injects workspace/canvas/project proxies.
   - Start here when a plugin exists but behaves differently in preview vs shell.
 
-### Workspace host, tabs, save, close, import
+### Workspace host, tabs, save and close
 
 - `packages/editor-ui/src/hooks/useWorkspaceHost.ts`
-  - Host-side workspace brain for tabs, file tree, save/undo/redo guards, close-tab confirmation, dirty file ids, and JSON import.
-  - Start here for unsaved markers, close behavior, shell save status, file import, and tree refresh behavior.
+  - Host-side workspace brain for tabs, file tree, save/undo/redo guards, close-tab confirmation, dirty file ids, and save state.
+  - Start here for unsaved markers, close behavior, shell save status, file operations, and tree refresh behavior.
 - `packages/editor-ui/src/commands/host-command-registry.ts`
   - Host command registration and command availability rules.
   - Start here when save/saveAs/undo/redo commands exist but do not trigger under specific focus or shell conditions.
@@ -303,7 +303,6 @@ pnpm test:plugin-context-boundaries
   - `handleCloseTab`
   - `handleCloseOtherTabs`
   - `handleCloseSavedTabs`
-  - `handleImportJSONFile`
 - `apps/preview/src/App.tsx`
   - `onCanvasDocumentDirtyChange`
   - `onCanvasDocumentSchemaChange`
