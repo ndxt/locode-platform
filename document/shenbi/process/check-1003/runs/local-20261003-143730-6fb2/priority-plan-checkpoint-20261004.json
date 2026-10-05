@@ -2,7 +2,7 @@
   "kind": "necessary_and_high_return_acceptance_plan_checkpoint",
   "runId": "local-20261003-143730-6fb2",
   "createdAt": "2026-10-04T11:43:21.163Z",
-  "executionStatus": "unfinished-P18-local-probe-stopped-company-restart-preparation",
+  "executionStatus": "unfinished-company-runtime-started-readonly-identity-file-visibility-and-readiness-pending",
   "plan": {
     "path": "../../acceptance-priority-plan-20261004.md",
     "sha256": "807a89532a9c94392e04495fc4db61367a2842caea18bbdc8a91945c38e52eb2"
@@ -288,16 +288,16 @@
     }
   ],
   "firstExecutableSegment": {
-    "id": "company-source-developmentDB-H2session-noRedis-authorized-restart",
-    "status": "prepared-only-no-service-mutation-in-this-registration",
-    "existingUserAuthorization": true,
-    "newUserApprovalRequired": false,
-    "companyBackendStarted": false,
-    "freshGlobalRUNNING0Required": true,
-    "freshCurrentCount": null,
-    "UserDTestOnt01RealLoginRequired": true
+    "id": "company-UserD-TestOnt01-readonly-file-visibility-identity-and-proxy-readiness",
+    "status": "awaiting-independent-currentUser-originalIDs-SIDstorage-and-normal-login-evidence",
+    "backendActualStarted": true,
+    "backendPID": 37676,
+    "newTrace": false,
+    "companyReadinessPassed": false,
+    "businessPassed": false,
+    "normalCaptchaLoginHumanNotCountedYet": true
   },
-  "nextSegment": "Close this bounded local probe as unfinished, then ROOT may execute the already authorized company source-DB/H2-session/cache-false restart only after fresh intendedDBidentity/globalRUNNINGcount0, prescribed successful builds/install, correctPID and actualUserD/TestOnt01 localhost login gates. No repeated native Skill loop or unproven recovery-clear patch; source configuration/secrets not read by documentation registration.",
+  "nextSegment": "First use readonly currentUser/loginInfo and TestOnt01 project snapshot/originalmodule/API identities to resolve the user-reported file visibility and originalSID storage after companyswitch. Then complete genuineUserD Toftxj8v/TestOnt01 localhost login/proxy8GETreadiness and scoped originaltwoflow/node/ESreceipts reads under actual current permissioncontract. No normalbusiness write, replayeddecision/unknownstage/newnative probe or localSC6FB2pass promotion.",
   "preparedRefs": {
     "sourceUnion": {
       "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/normal-gateway-source-final-union-before-commit-20261004-01.json",
@@ -367,10 +367,10 @@
   "preparedAdmission": "Prepared scripts have not run. Read helpers and use a fresh actual Go with current HEAD, native idle, verified backend identity, Stop receipt and actual successful build; no old or guessed PID.",
   "existingRuntimeConfigPath": "C:/Users/codef/.locode/version-work/2026-10-02-local-mysql/runtime-private.yaml",
   "existingRuntimeConfigPolicy": "Reuse original config/key wrapper; do not print/hash secrets or recreate keys.",
-  "currentRuntimeFreshlyChecked": false,
+  "currentRuntimeFreshlyChecked": true,
   "historicalIdleIsCurrentAuthorization": false,
-  "serviceMutationThisPlanningSegment": false,
-  "newShenbiTraceThisPlanningSegment": true,
+  "serviceMutationThisPlanningSegment": true,
+  "newShenbiTraceThisPlanningSegment": false,
   "priorFailuresAndUnknownsRetained": true,
   "nativeClosureGaps": {
     "ledgerStatusDrift": 2,
@@ -431,9 +431,9 @@
     "latestTrueIncrementTraceId": "trace_df189416-cfc6-4033-b3bb-99668e4cf054",
     "aggregateRecomputed": false,
     "currentInterventionAggregateAfterFrozenSnapshot": {
-      "through": "I148",
-      "total": 148,
-      "codex": 128,
+      "through": "I149",
+      "total": 149,
+      "codex": 129,
       "human": 20
     }
   },
@@ -469,7 +469,7 @@
       "provenance": "ROOT observed P01 commit and successful original-origin push; local origin/master matches, no new network verification."
     }
   },
-  "updatedAt": "2026-10-05T03:19:06.210Z",
+  "updatedAt": "2026-10-05T03:53:02.467Z",
   "completedSegments": [
     "P01",
     "P02"
@@ -939,6 +939,20 @@
         "currentDraft155Module": null,
         "currentPublished139Unchanged": true,
         "firstT07GateOpen": false
+      }
+    },
+    {
+      "beforeIntervention": "I149",
+      "recordedAt": "2026-10-05T03:53:02.467Z",
+      "value": {
+        "id": "company-source-developmentDB-H2session-noRedis-authorized-restart",
+        "status": "prepared-only-no-service-mutation-in-this-registration",
+        "existingUserAuthorization": true,
+        "newUserApprovalRequired": false,
+        "companyBackendStarted": false,
+        "freshGlobalRUNNING0Required": true,
+        "freshCurrentCount": null,
+        "UserDTestOnt01RealLoginRequired": true
       }
     }
   ],
@@ -2467,9 +2481,9 @@
     "sha256": "ef4b172fe2f7edc62c276f558d1a66a469b59396da6c71683d7566054826ae13"
   },
   "currentInterventionAggregate": {
-    "through": "I148",
-    "total": 148,
-    "codex": 128,
+    "through": "I149",
+    "total": 149,
+    "codex": 129,
     "human": 20
   },
   "currentTraceIdentityCount": 64,
@@ -2879,5 +2893,410 @@
       "path": "p16-p17-current-local-unfinished-report.json",
       "sha256": "9320ef966873170966fdfb548e94cb7b18eaf6c405d1df8b093e0e9d328cc834"
     }
+  },
+  "p19CompanyDeploymentObservation": {
+    "kind": "actual-company-development-source-backend-deployment",
+    "recordedAt": "2026-10-05T03:53:02.467Z",
+    "observedAt": "2026-10-05T03:46:53.714Z",
+    "interventionId": "I149",
+    "counts": {
+      "through": "I149",
+      "total": 149,
+      "codex": 129,
+      "human": 20
+    },
+    "status": "actual-started-packaged-runtime-and-H2-observed-UserD-readiness-business-unverified",
+    "sourceHeadAtBuildAndStartup": "323316c3b3f8ba56da78de9f8cb2dd783f429b75",
+    "runtime": {
+      "pid": 37676,
+      "javaMajor": 17,
+      "profile": "local-mysql",
+      "jarSHA256": "994b9442c8b559440347e6fe7be6659f66070a3387329c075d24a8835698b106",
+      "listener8080IdentityMatched": true,
+      "springStarted": true,
+      "sourceDevelopmentJDBCClasspath": true,
+      "additionalPrivateJDBCOverrideAbsent": true,
+      "databaseSwitchExplicitlyAuthorized": true,
+      "databaseNotClaimedUnchanged": true,
+      "intendedDatabase": "locodetest",
+      "sessionRedisDisabledByClasspathAttestation": true,
+      "cacheRedisDisabledByClasspathAttestation": true,
+      "originalHomeAndManagedKeyOnlyChildMemory": true,
+      "hiddenStart": true,
+      "evidence": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p19-company-runtime-identity.actual-20261005-01.json",
+        "sha256": "7d785bd7c5d599200f7845aed966cd5eb2fec68a1b87a85fb2ce07e07f4acea1"
+      },
+      "scope": "authorized-company source, not SC6FB2 lastlocalrun evidence"
+    },
+    "build": {
+      "actualRootGo": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p19-company-backend-build.root-go.actual-20261005-01.json",
+        "sha256": "ed473c3854a6e30f4ca0a5f8850efd5e7018ae8778414b72af64ed2baa27bf4c"
+      },
+      "oldPID34504CorrectlyStopped": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p19-backend-stop.actual-20261005-01.json",
+        "sha256": "dbc4a72378414502cfd6af6d7c87163a86ba6ffbb92db57335b74fbf67610c91"
+      },
+      "commands": [
+        {
+          "id": "core-install",
+          "executable": "mvn",
+          "arguments": [
+            "-o",
+            "-pl",
+            "locode-platform-core",
+            "-am",
+            "install",
+            "-DskipTests",
+            "-Dmaven.jar.forceCreation=true",
+            "-B"
+          ],
+          "startedAt": "2026-10-05T03:29:52.4654806+00:00",
+          "endedAt": "2026-10-05T03:31:22.3721472+00:00",
+          "exitCode": 0
+        },
+        {
+          "id": "backend-package",
+          "executable": "mvn",
+          "arguments": [
+            "-o",
+            "-f",
+            "locode-background-apis/pom.xml",
+            "package",
+            "-DskipTests",
+            "-Dmaven.jar.forceCreation=true",
+            "-B"
+          ],
+          "startedAt": "2026-10-05T03:31:22.3931025+00:00",
+          "endedAt": "2026-10-05T03:31:35.2583072+00:00",
+          "exitCode": 0
+        },
+        {
+          "id": "frontend-install",
+          "executable": "pnpm",
+          "arguments": [
+            "install",
+            "--frozen-lockfile",
+            "--offline"
+          ],
+          "startedAt": "2026-10-05T03:31:35.3232542+00:00",
+          "endedAt": "2026-10-05T03:31:36.2013641+00:00",
+          "exitCode": 0
+        }
+      ],
+      "allThreeCommandsExit0": true,
+      "noBuildCommandsRepeated": true,
+      "skipTestsPackagingIsNotTests": true,
+      "sourcePinsObserved": 19,
+      "embeddedCoreAndSevenPackagedClassEquality": true,
+      "sevenClassesAreNotAllSourceFilesExecuted": true,
+      "firstObserverFailureRef": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/normal-gateway-company-runtime-deployment-20261005-01/build-execution.json",
+        "sha256": "eec6fb81af5319e9860c75b606e337002bf4a46aa07e45ff32f6e8164f03b2b8"
+      },
+      "keysOnlyDiagnosticRef": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p19-config-diagnostic.actual-20261005-01.json",
+        "sha256": "139ad44fda90aa67f66ef3bd01b1aff2b0693ec0c3c49065683a14749c2e7d72"
+      },
+      "UTF8AttestationRef": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p19-config-utf8-attestation.actual-20261005-01.json",
+        "sha256": "f6b595995df467595f23f56dbf3f50601b59daa82e3abd3f15302537e3c4acc3"
+      },
+      "originalAssertionsUnchanged": true,
+      "correctedBuildRef": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/normal-gateway-company-runtime-deployment-20261005-02/build-execution.json",
+        "sha256": "1b82514669f93e770af1bd182757fe3765a4fdbb03e35235d8e78d372350f4a9"
+      }
+    },
+    "start": {
+      "actualRootGo": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p19-company-backend-start.root-go.v03.actual-20261005-01.json",
+        "sha256": "d6cb03ee47deb60d1e12892a18f559a02bd4db31c7d8d5c047e374e18e7d0c60"
+      },
+      "actualHiddenWrapperExit0": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p19-company-hidden-start.actual-20261005-01.json",
+        "sha256": "17265ec60f1a5e6779e21654894afd97538214ae235f0f6b0a35d86035039aec"
+      },
+      "runtimeIdentity": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p19-company-runtime-identity.actual-20261005-01.json",
+        "sha256": "7d785bd7c5d599200f7845aed966cd5eb2fec68a1b87a85fb2ce07e07f4acea1"
+      },
+      "priorWrapperAdmissionFailures": [
+        {
+          "go": {
+            "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p19-company-backend-start.root-go.actual-20261005-01.json",
+            "sha256": "8c5b7b3eff8f646d60cf34424f2db031b346769553b6ee3c0835bd5903420557"
+          },
+          "chunk": "9f9574",
+          "reason": "private evidence path separator rejected before child launch"
+        },
+        {
+          "go": {
+            "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p19-company-backend-start.root-go.v02.actual-20261005-01.json",
+            "sha256": "2eec1421e851888a7b0c070c781f26a226ce9010a48b3a6c09dcc0bbf5018fad"
+          },
+          "chunk": "1e6dd6",
+          "reason": "proposed PowerShell binary absent before child launch"
+        }
+      ],
+      "failuresBeforeChildLaunch": true
+    },
+    "startupReadOnlyGate": {
+      "evidence": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/company-original-jdbc-preparation-20261004-01/company-startup-fixed-readonly-preflight.actual-20261005-03.json",
+        "sha256": "844bbd756d5c2adcb41ad19d4874c5be9282a9922651e03902f427051545cfaa"
+      },
+      "observedAt": "2026-10-05T03:39:49.673637100Z",
+      "database": "locodetest",
+      "schemaExists": true,
+      "globalRUNNING": 0,
+      "SELECTAttempts": 3,
+      "TestOnt01Scope": [
+        {
+          "applicationId": "TestOnt01",
+          "topUnit": "Toftxj8v",
+          "projectIdentity": "1DBvOfOKQgy8pnMmUL93cg",
+          "projectRevision": 1,
+          "generation": 1
+        }
+      ],
+      "noBusinessDDLOrSpringInPreflight": true,
+      "concurrencyGuarantee": false,
+      "globalRecoverRiskRetained": true
+    },
+    "frontend": {
+      "dependencyLinksAuthoritativeV02": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p19-affected-dependency-links.v02.actual-20261005-01.json",
+        "sha256": "5355cfda96dd97bbb9b47322381c39ab0ff24093c7216b6756cc5bbd0ed50fe7"
+      },
+      "actualJunctionTargetsExist": true,
+      "invalidV01Excluded": true,
+      "servedModuleSourceRef": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p19-affected-frontend-modules.actual-20261005-01.json",
+        "sha256": "c1ca72856fe3f97b37b9904a6bc2369f30266121d9a99f297fa5a60a6f9c95ee"
+      },
+      "GETs": 4,
+      "allHTTP200WithExpectedExports": true,
+      "noOrdinaryGatewayRunFakeOrWorkflowCalls": true,
+      "sourceServingNotActualUserPermissionOrBusinessReadiness": true,
+      "fullFrontendBuild": false,
+      "eightModuleMatrixRepeated": false
+    },
+    "H2Session": {
+      "evidence": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p19-h2-original-home-runtime.actual-20261005-01.json",
+        "sha256": "2e5ebd7f0160e027d7e18a07fcd87afe529c0e9bdf104e12a20cd38cc66d3646"
+      },
+      "poolStartCompleted": true,
+      "springStarted": true,
+      "originalHomeDerivedSessionFileExistsAndUpdatedAfterStartup": true,
+      "noH2SessionRowsRead": true,
+      "noRawHomeLogConfigSessionDataSavedPrintedHashed": true,
+      "notUserDLoginEvidence": true
+    },
+    "UserDCompanyReadiness": {
+      "applicationId": "TestOnt01",
+      "topUnit": "Toftxj8v",
+      "userName": "UserD",
+      "currentUserIdentityAndPermissionsVerifiedInP19": false,
+      "captchaLoginProofStillNeedsIndependentActualIdentity": true,
+      "normalLoginReadinessPassed": false,
+      "businessReadinessPassed": false,
+      "noHuman21Registered": true
+    },
+    "originalLocalBoundary": {
+      "runId": "local-20261003-143730-6fb2",
+      "applicationId": "SC6FB2",
+      "topUnit": "Tydmpovh",
+      "fixedOriginalIDsDenominatorsUnchanged": true,
+      "lastAcceptedLocalCounts": {
+        "subchecks": 8,
+        "totalSubchecks": 41,
+        "nativeCases": 1,
+        "totalNativeCases": 20,
+        "parentTargets": 0,
+        "parentRequirements": 0,
+        "wholeAPIs": 0,
+        "wholePages": 0,
+        "storageDimensionFields": 11
+      },
+      "lastCompleteLocalScope": {
+        "businessRows": 1,
+        "ownedDraftFixtureId": "11",
+        "quantity": 5,
+        "workflowInstances": 0,
+        "companyOriginalTwoInstancesNotLocalScope": true,
+        "evidence": {
+          "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p18-T11-independent-final-module-readback.v02.actual-20261005-01.json",
+          "sha256": "b31d300dac449c3c3605afc1b58ed201c9fe6defa4db684fd0efa200adac6257"
+        },
+        "completeScopeDigest": "b73086931d6125bf894cd807fad01efb644f5bb3e2323e25d65c1f4f1d5e6a51"
+      },
+      "lastLocalScopeObservedBeforeCompanyDatabaseSwitch": true,
+      "currentCompanyRuntimeNotFreshSC6FB2Evidence": true,
+      "originalSID": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+      "startupAdmissionSIDProof": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p19-original-session-fresh-start-idle.v02.actual-20261005-01.json",
+        "sha256": "31ec427de8374af53c495d7368461820bc7e6bcc7e520a8cb48b0657447b2a37"
+      },
+      "messageLengthAtStartupAdmission": 318,
+      "ledgerItemsAtStartupAdmission": 18,
+      "openModelsHostsPermissionsWritersAtStartupAdmission0": true,
+      "noROOTAuthorTabReloadOrGoto": true,
+      "postStartupOriginalSIDDatabasePersistence": "unverified-awaiting-targeted-readonly-readback",
+      "postStartupTabsOriginalTwoPreservedNotClaimed": true,
+      "rootReportedBrowserInventoryChange": {
+        "source": "ROOT observation relayed; no new UI action in this registration",
+        "currentTabsRelayed": [
+          {
+            "tab": 1,
+            "tenantWorkbench": "Toftxj8v",
+            "url": "http://localhost:5173/?topUnit=Toftxj8v"
+          },
+          {
+            "tab": 6,
+            "application": "TestOnt01"
+          },
+          {
+            "tab": 7,
+            "application": "TestOnt02"
+          },
+          {
+            "tab": 8,
+            "application": "TestDB"
+          }
+        ],
+        "priorSC6Tab3AndPortalTabs4_5NoLongerInObservedInventory": true,
+        "tab1CurrentTenantWorkbench": "Toftxj8v",
+        "reasonForInventoryChange": "not-inferred-from-readonly-evidence",
+        "ROOTDidNotGotoOrReloadOriginalTabs": true
+      },
+      "userReportedPriorTestOnt01FilesNotVisible": {
+        "actualDeletionOrLossNotInferred": true,
+        "currentUserProjectSnapshotOriginalModuleAndAPIsReadonlyTriagePending": true
+      }
+    },
+    "evidenceRefs": {
+      "stop": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p19-backend-stop.actual-20261005-01.json",
+        "sha256": "dbc4a72378414502cfd6af6d7c87163a86ba6ffbb92db57335b74fbf67610c91"
+      },
+      "buildGo": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p19-company-backend-build.root-go.actual-20261005-01.json",
+        "sha256": "ed473c3854a6e30f4ca0a5f8850efd5e7018ae8778414b72af64ed2baa27bf4c"
+      },
+      "firstBuild": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/normal-gateway-company-runtime-deployment-20261005-01/build-execution.json",
+        "sha256": "eec6fb81af5319e9860c75b606e337002bf4a46aa07e45ff32f6e8164f03b2b8"
+      },
+      "keysOnlyDiagnostic": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p19-config-diagnostic.actual-20261005-01.json",
+        "sha256": "139ad44fda90aa67f66ef3bd01b1aff2b0693ec0c3c49065683a14749c2e7d72"
+      },
+      "utf8ConfigAttestation": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p19-config-utf8-attestation.actual-20261005-01.json",
+        "sha256": "f6b595995df467595f23f56dbf3f50601b59daa82e3abd3f15302537e3c4acc3"
+      },
+      "correctedBuild": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/normal-gateway-company-runtime-deployment-20261005-02/build-execution.json",
+        "sha256": "1b82514669f93e770af1bd182757fe3765a4fdbb03e35235d8e78d372350f4a9"
+      },
+      "startGoV03": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p19-company-backend-start.root-go.v03.actual-20261005-01.json",
+        "sha256": "d6cb03ee47deb60d1e12892a18f559a02bd4db31c7d8d5c047e374e18e7d0c60"
+      },
+      "hiddenStart": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p19-company-hidden-start.actual-20261005-01.json",
+        "sha256": "17265ec60f1a5e6779e21654894afd97538214ae235f0f6b0a35d86035039aec"
+      },
+      "runtimeIdentity": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p19-company-runtime-identity.actual-20261005-01.json",
+        "sha256": "7d785bd7c5d599200f7845aed966cd5eb2fec68a1b87a85fb2ce07e07f4acea1"
+      },
+      "dependencyLinksV02": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p19-affected-dependency-links.v02.actual-20261005-01.json",
+        "sha256": "5355cfda96dd97bbb9b47322381c39ab0ff24093c7216b6756cc5bbd0ed50fe7"
+      },
+      "freshStartupPreflight03": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/company-original-jdbc-preparation-20261004-01/company-startup-fixed-readonly-preflight.actual-20261005-03.json",
+        "sha256": "844bbd756d5c2adcb41ad19d4874c5be9282a9922651e03902f427051545cfaa"
+      },
+      "freshOriginalSIDStartV02": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p19-original-session-fresh-start-idle.v02.actual-20261005-01.json",
+        "sha256": "31ec427de8374af53c495d7368461820bc7e6bcc7e520a8cb48b0657447b2a37"
+      },
+      "affectedFrontendModuleSources": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p19-affected-frontend-modules.actual-20261005-01.json",
+        "sha256": "c1ca72856fe3f97b37b9904a6bc2369f30266121d9a99f297fa5a60a6f9c95ee"
+      },
+      "H2OriginalHomeRuntime": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p19-h2-original-home-runtime.actual-20261005-01.json",
+        "sha256": "2e5ebd7f0160e027d7e18a07fcd87afe529c0e9bdf104e12a20cd38cc66d3646"
+      },
+      "sourceTwoFlagsAdmission": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p19-company-source-config-flags-admission.actual-20261005-01.json",
+        "sha256": "833c4c8fa638f8e080889f18b6d5f10f1ffc34b504d57e91718c8acfc33cdf45"
+      }
+    },
+    "newModelDispatches": 0,
+    "newTraceIds": [],
+    "newAcceptancePasses": 0,
+    "newBusinessOrWorkflowWritesByAcceptance": 0,
+    "newFlowInstances": 0,
+    "costIncrementGenerated": false,
+    "priorCost57Through64Unchanged": true,
+    "originalPlanComplete": false,
+    "evidence": {
+      "path": "p19-company-deployment-review.json",
+      "sha256": "f544b3e2d239bf44bd6cb395d31b5a137cec0f3e4d7622d2ac03667a48af380a",
+      "markdown": {
+        "path": "p19-company-deployment-review.md",
+        "sha256": "8b3f3b35202a26bcf04808e67a03aff938d50fb0a33b96c00512888dfd274b79"
+      }
+    },
+    "nextNecessaryAction": "First use readonly currentUser/loginInfo and TestOnt01 project snapshot/originalmodule/API identities to resolve the user-reported file visibility and originalSID storage after companyswitch. Then complete genuineUserD Toftxj8v/TestOnt01 localhost login/proxy8GETreadiness and scoped originaltwoflow/node/ESreceipts reads under actual current permissioncontract. No normalbusiness write, replayeddecision/unknownstage/newnative probe or localSC6FB2pass promotion."
+  },
+  "currentRuntimeSourceVersion": {
+    "sourceHead": "323316c3b3f8ba56da78de9f8cb2dd783f429b75",
+    "jarSHA256": "994b9442c8b559440347e6fe7be6659f66070a3387329c075d24a8835698b106",
+    "pid": 37676,
+    "evidence": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p19-company-runtime-identity.actual-20261005-01.json",
+      "sha256": "7d785bd7c5d599200f7845aed966cd5eb2fec68a1b87a85fb2ce07e07f4acea1"
+    },
+    "sourcePinsNotAllExecuted": true
+  },
+  "currentRuntimeFreshlyCheckedScope": "PID/JAR/JDK17/Spring/H2pool/classpathflags only; UserDlogin/authproxy/companybusiness notpassed",
+  "p19CompanyDeploymentReviewObservation": {
+    "recordedAt": "2026-10-05T03:53:02.467Z",
+    "evidence": {
+      "path": "p19-company-deployment-review.json",
+      "sha256": "f544b3e2d239bf44bd6cb395d31b5a137cec0f3e4d7622d2ac03667a48af380a",
+      "markdown": {
+        "path": "p19-company-deployment-review.md",
+        "sha256": "8b3f3b35202a26bcf04808e67a03aff938d50fb0a33b96c00512888dfd274b79"
+      }
+    },
+    "counts": {
+      "through": "I149",
+      "total": 149,
+      "codex": 129,
+      "human": 20
+    },
+    "traceIdentities": 64,
+    "localPassesUnchanged": {
+      "subchecks": 8,
+      "totalSubchecks": 41,
+      "nativeCases": 1,
+      "totalNativeCases": 20,
+      "parentTargets": 0,
+      "parentRequirements": 0,
+      "wholeAPIs": 0,
+      "wholePages": 0,
+      "storageDimensionFields": 11
+    },
+    "currentCompanyReadinessPassed": false,
+    "originalAcceptanceComplete": false
   }
 }

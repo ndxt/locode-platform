@@ -1,3 +1,15 @@
+# 当前交接 2026-10-05（I149）
+
+公司后台已实际37676/JDK17启动，source323316c3b3f8ba56da78de9f8cb2dd783f429b75/JAR994b944...；原34504核停，规定3离线构建/安装exit0。首observer失败及UTF8纠正/v03之前wrapper准入失败保留，原断言不降/不重复构建；7包内class/嵌core、validdependencyv02、4前端源码入口200/export与H2pool/原home派生file迹象已观察。秘密配置/home/key不输出/哈希，source公司开发DB切换明确授权，原私有JDBC覆盖不再带；不得说DB保持不变。新鲜startup3SELECT/globalRUNNING0不是并发保证。
+
+公司UserD正常身份/租户/开发权限、IDE/portal8GET代理readiness、业务和ES完整回执尚未在P19独立准入。用户称TestOnt01旧文件不可见，先只读currentUser/原projectsnapshot/module/API及原SIDDB存续；不能界面缺项推删除或手补。启动前318/18零在途实际成立；当前tab1为Toftxj8v租户工作台，tab6才是TestOnt01；原SC6tab3/portal4/5不在最新列表。原因未由只读证据推出，ROOT无goto/reload，不能替代原tabs仍保留证明。
+
+I149=149/129Codex20human，仍Trace64；最后本地8/41/legal-draft1/20/全部父项0/11字段仅存储层/1row11qty5/0flow保持切公司前证据边界，原15/12/41/20/7/4/11/18账本/预期2实例不变。[P19部署记录](p19-company-deployment-review.md) / [机器报告](p19-company-deployment-review.json)引用P18/I145完整矩阵，旧sealedbatch17/P18/I145不改。无新业务/流程/模型/成本通过，不登记human21或I150。T11moduleNULL/P18loop-budgetfailed、T14首次context与T08绑定/agree-B/error仍保留，原companyunknownstage/已决同意驳回不重放、不第三实例。
+
+---
+
+下文I148及以前为冻结历史，最新以本I149段/P19报告为准。
+
 # 当前交接 2026-10-05（I148）
 
 当前8/41子检查、原legal-draft1/20、全部父项0；11字段仅存储层。I148=148/128Codex20human、Trace64；原15/12/41/20/7/4/11/18账本/预期2实例不变，完整scope1业务row11qty5/0flow。[当前完整未完成增量](p18-current-unfinished-report.md) / [机器报告](p18-current-unfinished-report.json)引用I145完整矩阵，旧report与sealedbatch16/17不改。
