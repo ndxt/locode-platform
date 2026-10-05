@@ -1,3 +1,17 @@
+# 当前交接 2026-10-05（I151）
+
+公司UserD正常验证码登录已真实完成，Uuxbgvbt六身份入口一致/8GET全200-code0；loginInfo.topUnit=system与TestOnt01/Toftxj8v模块开发权限分层保留。正常浏览器token免登获明确授权，秘密不落证据/不再输出或hash；首次debug输出事故保留。后台37676/JDK17/source323316/JAR994b实际运行，文档HEAD00393bf84另列，不冒充本地SC6运行验收。
+
+原文件workspace1080/138nodes可见、原两flow agree/reject与UserB节点/ES精确回执独审通过，完整目标flowCode范围正好2；resource及原两row11字段当前GET/另11cols定义均观察，当前管理只读/11列元数据补独审通过，物理DDL/索引约束与OS文件同一性未推断。原unknownstage当前回执仍unknown，不决定/重放/第三实例。两doc聚合8合同字段一致仅warnings差异，聚合非正式OpenAPI，actual localhost8890 ESM present/build两目标消费OpenAPI层已独审通过（两GET路径/id/fullroute/extension/query/合法无body/200描述及x-locode-schema/fake），run只在input原/dde/run/id核，不断言OpenAPI暴露run；正式UI/全65/业务权限仍未验；UserD MCP可见0只当前权限集，目标MCP同源未验。公司19/20仍历史，缺原7API terminalupdate/reopen入口，不用管理PUT/SQL/create代替。
+
+原SIDfresh318消息/18ledger/b01-r2/updated相同；精确IDs同值为此前storeproof历史，未伪fresh逐IDs比较。ROOT未reload/goto原标签或新派发；当前tab1是Toftxj8v工作台/tab6 TestOnt01，原SC6tab缺席原因unknown，不宣称未保存内容保全。最后本地8/41/legal-draft1/20/父项0/11字段存储层、原15/12/41/20/7/4/11/18/预期2实例保持。I151=151/130Codex21human；Trace64/成本64仅旧57–63加真实增量，不推总或cost65。T11rawmoduleNULL/pub139、T14首次context/T08绑定/agree-B/error、历史ledger漂移/inspect/checkpoint/usageunknown保持。
+
+[P20当前完整未完成记录](p20-company-current-unfinished-report.md) / [机器报告](p20-company-current-unfinished-report.json)引用I145/P18完整矩阵，原计划及公司整体未完成。本段必要只读/补审已闭合；下一必要层为原terminalupdate真正业务入口与合法MCP目标描述，缺真正业务入口/相关公共改善时停止无收益写与同失败模型重复派发。本段文档登记不执行HTTP/SQL/模型/业务，P19截至I149 UserDpending为历史，不改其字节。
+
+---
+
+下文I149及以前为冻结历史，最新以本I151段/P20报告为准。
+
 # 当前交接 2026-10-05（I149）
 
 公司后台已实际37676/JDK17启动，source323316c3b3f8ba56da78de9f8cb2dd783f429b75/JAR994b944...；原34504核停，规定3离线构建/安装exit0。首observer失败及UTF8纠正/v03之前wrapper准入失败保留，原断言不降/不重复构建；7包内class/嵌core、validdependencyv02、4前端源码入口200/export与H2pool/原home派生file迹象已观察。秘密配置/home/key不输出/哈希，source公司开发DB切换明确授权，原私有JDBC覆盖不再带；不得说DB保持不变。新鲜startup3SELECT/globalRUNNING0不是并发保证。
