@@ -1,3 +1,21 @@
+# 当前交接 2026-10-05（I154）
+
+本P22段冻结到07:51:51.937Z最后失败/TCP。用户后续确认公司连接已恢复，属P23新恢复增量；本段未纳入恢复后协议验证或I155，不抹旧失败。
+
+P22实际受控后台保留10416/JDK17/local-mysql，clean detached D:/wt/agent-acceptance-6fb2/source0e35/JARf457/coredc3c；primaryHEAD0e462另列。原37676未Stop/外部6060来源unknown→ROOT核停6060→10416启动链保留。三规定离线构建/安装一次exit0、原aggregate failed+UTF8/completion supplement passed分层保留、七class同此前已测字节，不重复测试。child ENV JDBC connect10/socket60明确覆盖、包配置未改、原公司库/凭据/home/key只内存；runtime实际timeout行为未证明。
+
+原表单只一次POST超时，ACKunknown；后固定SELECT正式row/发布时刻、formal entry200/code0及摘要a984一致，普通门户已渲染，当前正式发布/消费层闭合，未点击业务保存/提交/造行/流程。LIST只一次POST200/code500、entry500，固定只读协调连接08S01/SELECT0，formal状态unknown；DETAIL未POST/review未pub/mapping未改善。禁止重放LIST/form POST或unknown stage/已决两实例，不第三流程。
+
+8GET只6/8通过，allDoc/workspace20秒timeout；七真实@shenbi依赖链接存在，@locode缺失为夹具错误。早5分钟诊断372450ms超限保留；最终3分37秒四mainpool新连接connect timed out，无borrowtimeout/池metrics，不判池耗尽/total0/VPN唯一根因/rollback。最后07:51单次10秒TCP deadline-exceeded、0JDBC/SQL/HTTP/noCredentials，当前网络/DB明确不稳定，ROOT已请用户协助恢复连接，未再自动重拨/扩诊断。后台和正用JAR的手动worktree保留，managed末次revision84仍creating/后果unknown，不cleanup。猜JAR1.3.1造成falseMatch由v02实际1.0纠正，不抹旧件。
+
+最终SID318/18逐IDs、metadata、ledger与发布前同值，Max/zhipu/glm5.3/anthropic/medium/原生thinking开/子代理关保持；pane未mount不独据推live闲置，human已闲置与Trace64既有终态分层。旧SC6tab/未保存内容保全不宣称。I154=154/132Codex22human（I153真实human idle、I154逻辑整段），Trace64/no65/新模型/新成本/业务/flow0；本地8/41/legal1/20/父0/11storage、原15/12/41/20/7/4/11/18/预期2分母保持，公司19/20仅历史，T11/T14/T08/作者依赖/ledger/inspect/checkpoint/成本unknown保留。
+
+下一必要工作先恢复稳定物理连接，然后只读协调LIST未知正式状态；unknown未协调不重放，连接稳定后再核DETAIL当前摘要/generation/发布门。review/权威mapping/terminal-update仍需真实作者合同；UserD MCP只负向权限已解释，不任意扩权。没有相关公共改善，不新派重复模型，也不扩同诊断。[P22当前完整未完成报告](p22-company-current-unfinished-report.md) / [机器报告](p22-company-current-unfinished-report.json)引用I145及P18/P20/P21冻结完整矩阵，原计划未完成。
+
+---
+
+下文I152及以前为冻结历史，最新以本I154段/P22报告为准。
+
 # 当前交接 2026-10-05（I152）
 
 公司UserD原两MCP single200/code403与有效58排除两ID、Rpw57xz326+public对各Rt1nu6k7tu A交集0独审通过，仅负向权限层，不推正向同源/普通businessdeny/所有用户失败。新8890验证tab产品getter/setter/bootstrap复用原受保护正常免登token，UserDUux不变/无新授权/密码/CAPTCHA，秘密不输出/落文件，原开发tab未reload/goto。正式Swagger只原详情/本人列表两目标展开呈现已观察，65目录/7VE组非全验证，媒体未声明/文件树fallback警告保留。
@@ -469,3 +487,18 @@ P08 batch13 / Trace60 实际 8 完成、1 失败、159294ms，8 次 unchanged Sk
 ### 公司原样本只读恢复
 
 I126/I127。实际17SELECT尝试（9+1+4+3），16观察结果/原workspace1timeout保留。原2flow/node绑定及候选本机原H2两业务行内容子层相符；原H2大小写标签false finding保留、离线重判，不新增SQL。当前workspace1080/v2保留200回执中目标匹配0，原unknown仍unknown，不推拒绝/回滚/未提交/驱逐，不重放。D路径与匹配两行不是当前公司后台运行文件身份；ES完整submitNode回执与UserD/TestOnt01真实HTTP登录仍未核。公司backend startup全库RUNNING恢复写门关闭，本段无HTTP/模型/业务写/新实例/决定，公司子层不导入本地通过。全部原分母、6/41及11存储维度和成本57/已有delta保持，全计划未完成。下一必要动作是现有安全公司HTTP来源后UserD真实登录。见[公司审查](p10-company-original-readonly-recovery-review.json)及[进度](p10-company-original-readonly-recovery-progress.md)。
+
+
+## P23 用户明确暂停（2026-10-05T08:01:24.670Z）
+
+用户要求因公司网络不稳定暂停任务，等待其通知后恢复。暂停后只保存交接，不继续验收、发布、SQL、模型请求、重拨或提交。后台10416和正常UserD免登会话保留。
+
+用户此前确认恢复后，单次只读LIST正式目录HTTP200/code404，仅说明当前无目录条目，不证明原code500事务回滚，未重放POST。DETAIL首次单次POST45秒超时，随后正式entry HTTP200/code0、摘要919ffdf9350129fb2fa199e9ee3e3a44680b9fb9278b42209614e675d23f81a8与已核原生摘要一致，当前正式发布层成立；正常门户详情渲染/业务权限尚未观察。FORM正式发布及正常门户已观察。REVIEW/映射/终态更新缺口保持。
+
+P22六份记录已写但尚未提交/推送；其I154及失败快照保留。P23最终报告与干预分母尚待恢复后核对，不补推usage。下一步先只读核网络及原正式定义，不能重放LIST/DETAIL请求。原SID、模型和18账本及本地分母不晋级。
+
+暂停检查点：`C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p23-user-requested-pause-checkpoint.actual-20261005-01.json`，SHA256 `0e95ccc833f7a97338199c81b9f4ce4b3225bf4efef38dfa669bffab7354f8c8`。其中封存P23两项正式读回和DETAIL单次发布真实path/hash，按需读取，不整批重读历史Trace。
+
+### 仅提交推送授权（2026-10-05）
+
+用户随后授权提交并推送本任务此前修改，后续验收继续暂停，等用户到公司后明确通知再恢复。本次仅封存P22六份记录及上述P23暂停交接；P22是07:51失败快照，P23详情正式摘要已确认的后续状态以暂停交接为准。Git操作不恢复业务验收，不新增HTTP/SQL/模型请求或重启后台。提交范围不含其他任务的源代码修改。
