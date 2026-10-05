@@ -1,0 +1,68 @@
+{
+  "kind": "file_resource_real_api_acceptance",
+  "runId": "20261005081919364-928421ca",
+  "startedAt": "2026-10-05T08:19:19.368Z",
+  "environment": {
+    "baseUrl": "http://127.0.0.1:8080/apis",
+    "applicationId": "TestDB",
+    "topUnit": "Tydmpovh",
+    "storage": "existing backend file interfaces"
+  },
+  "scope": {
+    "name": "file-resource-acceptance-20261005081919364-928421ca",
+    "folderId": null,
+    "originalDataMutation": false
+  },
+  "model": "Same-name records have independent IDs; grouping is frontend presentation, not a backend version model.",
+  "checks": [
+    {
+      "id": "login-codefan",
+      "result": "failed",
+      "error": "login: HTTP 200, code 601"
+    },
+    {
+      "id": "login-UserD",
+      "result": "failed",
+      "error": "login: HTTP 200, code 601"
+    },
+    {
+      "id": "login-UserA",
+      "result": "failed",
+      "error": "login: HTTP 200, code 601"
+    },
+    {
+      "id": "login-UserB",
+      "result": "failed",
+      "error": "login: HTTP 200, code 601"
+    },
+    {
+      "id": "login-UserU",
+      "result": "failed",
+      "error": "login: HTTP 200, code 601"
+    },
+    {
+      "id": "login-UserM",
+      "result": "failed",
+      "error": "login: HTTP 200, code 601"
+    }
+  ],
+  "observations": [
+    {
+      "name": "script-preparation-error",
+      "reason": "The unique directory name was incorrectly reused as loginSource and exceeded the existing database column length. Corrected to file-acceptance; no resources were created."
+    }
+  ],
+  "created": {
+    "folders": [],
+    "files": []
+  },
+  "cleanup": [],
+  "fatal": "Need owner and a non-owner authenticated actor",
+  "finishedAt": "2026-10-05T08:19:20.027Z",
+  "summary": {
+    "passed": 0,
+    "failed": 6,
+    "cleanupFailed": 0,
+    "fatal": true
+  }
+}

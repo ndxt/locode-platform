@@ -1,0 +1,1374 @@
+{
+  "kind": "file_resource_real_api_acceptance",
+  "runId": "20261005082111694-3eb80a06",
+  "startedAt": "2026-10-05T08:21:11.696Z",
+  "environment": {
+    "baseUrl": "http://127.0.0.1:8080/apis",
+    "applicationId": "TestDB",
+    "topUnit": "Tydmpovh",
+    "storage": "existing backend file interfaces",
+    "library": {
+      "libraryId": "TestDB",
+      "topUnit": "Tydmpovh",
+      "ownUser": "Up2s66wx",
+      "ownUnit": "Tydmpovh",
+      "libraryType": "I"
+    },
+    "owner": {
+      "username": "codefan",
+      "userCode": "Up2s66wx"
+    },
+    "rootCountsBefore": {
+      "folders": 3,
+      "files": 0
+    }
+  },
+  "scope": {
+    "name": "file-resource-acceptance-20261005082111694-3eb80a06",
+    "folderId": "GS4r_fNrTI2P7n6WaLxOUw",
+    "originalDataMutation": false
+  },
+  "model": "Same-name records have independent IDs; grouping is frontend presentation, not a backend version model.",
+  "checks": [
+    {
+      "id": "login-codefan",
+      "result": "passed",
+      "evidence": {
+        "username": "codefan",
+        "userCode": "Up2s66wx",
+        "topUnit": "Tydmpovh"
+      }
+    },
+    {
+      "id": "login-UserD",
+      "result": "passed",
+      "evidence": {
+        "username": "UserD",
+        "userCode": "Uh0ma40t",
+        "topUnit": "Tydmpovh"
+      }
+    },
+    {
+      "id": "login-UserA",
+      "result": "passed",
+      "evidence": {
+        "username": "UserA",
+        "userCode": "Ustk8tk9",
+        "topUnit": "Tydmpovh"
+      }
+    },
+    {
+      "id": "login-UserB",
+      "result": "passed",
+      "evidence": {
+        "username": "UserB",
+        "userCode": "Uh9je2vz",
+        "topUnit": "Tydmpovh"
+      }
+    },
+    {
+      "id": "login-UserU",
+      "result": "passed",
+      "evidence": {
+        "username": "UserU",
+        "userCode": "Uywb2kgc",
+        "topUnit": "Tydmpovh"
+      }
+    },
+    {
+      "id": "login-UserM",
+      "result": "passed",
+      "evidence": {
+        "username": "UserM",
+        "userCode": "Uar4qxrm",
+        "topUnit": "Tydmpovh"
+      }
+    },
+    {
+      "id": "root-and-child-directory-listing",
+      "result": "passed",
+      "evidence": {
+        "rootFolderId": "TestDB",
+        "createdFolderId": "GS4r_fNrTI2P7n6WaLxOUw"
+      }
+    },
+    {
+      "id": "directory-name-and-permissions-update",
+      "result": "passed",
+      "evidence": {
+        "folderId": "lCtms_SGR7qp-ypaTpcRgA",
+        "folderName": "edited-directory",
+        "readPower": "T",
+        "writePower": "W"
+      }
+    },
+    {
+      "id": "read-permission-A-save",
+      "result": "passed",
+      "evidence": {
+        "folderId": "kgvJJf5DS9anjNQsnBke9A",
+        "readPower": "A",
+        "writePower": "G",
+        "createTime": "2026-10-05 16:21:12",
+        "lastUpdateTime": "2026-10-05 16:21:12"
+      }
+    },
+    {
+      "id": "read-A-UserD",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uh0ma40t",
+        "readPower": "A",
+        "expected": true,
+        "outcome": "allowed",
+        "httpStatus": 200,
+        "businessCode": 0,
+        "message": "OK"
+      }
+    },
+    {
+      "id": "read-A-UserA",
+      "result": "passed",
+      "evidence": {
+        "actor": "Ustk8tk9",
+        "readPower": "A",
+        "expected": true,
+        "outcome": "allowed",
+        "httpStatus": 200,
+        "businessCode": 0,
+        "message": "OK"
+      }
+    },
+    {
+      "id": "read-A-UserB",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uh9je2vz",
+        "readPower": "A",
+        "expected": true,
+        "outcome": "allowed",
+        "httpStatus": 200,
+        "businessCode": 0,
+        "message": "OK"
+      }
+    },
+    {
+      "id": "read-A-UserU",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uywb2kgc",
+        "readPower": "A",
+        "expected": true,
+        "outcome": "allowed",
+        "httpStatus": 200,
+        "businessCode": 0,
+        "message": "OK"
+      }
+    },
+    {
+      "id": "read-A-UserM",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uar4qxrm",
+        "readPower": "A",
+        "expected": true,
+        "outcome": "allowed",
+        "httpStatus": 200,
+        "businessCode": 0,
+        "message": "OK"
+      }
+    },
+    {
+      "id": "read-permission-G-save",
+      "result": "passed",
+      "evidence": {
+        "folderId": "kgvJJf5DS9anjNQsnBke9A",
+        "readPower": "G",
+        "writePower": "G",
+        "createTime": "2026-10-05 16:21:12",
+        "lastUpdateTime": "2026-10-05 16:21:12"
+      }
+    },
+    {
+      "id": "read-G-UserD",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uh0ma40t",
+        "readPower": "G",
+        "expected": true,
+        "outcome": "allowed",
+        "httpStatus": 200,
+        "businessCode": 0,
+        "message": "OK"
+      }
+    },
+    {
+      "id": "read-G-UserA",
+      "result": "passed",
+      "evidence": {
+        "actor": "Ustk8tk9",
+        "readPower": "G",
+        "expected": true,
+        "outcome": "allowed",
+        "httpStatus": 200,
+        "businessCode": 0,
+        "message": "OK"
+      }
+    },
+    {
+      "id": "read-G-UserB",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uh9je2vz",
+        "readPower": "G",
+        "expected": true,
+        "outcome": "allowed",
+        "httpStatus": 200,
+        "businessCode": 0,
+        "message": "OK"
+      }
+    },
+    {
+      "id": "read-G-UserU",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uywb2kgc",
+        "readPower": "G",
+        "expected": true,
+        "outcome": "allowed",
+        "httpStatus": 200,
+        "businessCode": 0,
+        "message": "OK"
+      }
+    },
+    {
+      "id": "read-G-UserM",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uar4qxrm",
+        "readPower": "G",
+        "expected": true,
+        "outcome": "allowed",
+        "httpStatus": 200,
+        "businessCode": 0,
+        "message": "OK"
+      }
+    },
+    {
+      "id": "read-permission-T-save",
+      "result": "passed",
+      "evidence": {
+        "folderId": "kgvJJf5DS9anjNQsnBke9A",
+        "readPower": "T",
+        "writePower": "G",
+        "createTime": "2026-10-05 16:21:12",
+        "lastUpdateTime": "2026-10-05 16:21:13"
+      }
+    },
+    {
+      "id": "read-T-UserD",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uh0ma40t",
+        "readPower": "T",
+        "expected": "membership-dependent",
+        "outcome": "allowed",
+        "httpStatus": 200,
+        "businessCode": 0,
+        "message": "OK"
+      }
+    },
+    {
+      "id": "read-T-UserA",
+      "result": "passed",
+      "evidence": {
+        "actor": "Ustk8tk9",
+        "readPower": "T",
+        "expected": "membership-dependent",
+        "outcome": "allowed",
+        "httpStatus": 200,
+        "businessCode": 0,
+        "message": "OK"
+      }
+    },
+    {
+      "id": "read-T-UserB",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uh9je2vz",
+        "readPower": "T",
+        "expected": "membership-dependent",
+        "outcome": "allowed",
+        "httpStatus": 200,
+        "businessCode": 0,
+        "message": "OK"
+      }
+    },
+    {
+      "id": "read-T-UserU",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uywb2kgc",
+        "readPower": "T",
+        "expected": "membership-dependent",
+        "outcome": "allowed",
+        "httpStatus": 200,
+        "businessCode": 0,
+        "message": "OK"
+      }
+    },
+    {
+      "id": "read-T-UserM",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uar4qxrm",
+        "readPower": "T",
+        "expected": "membership-dependent",
+        "outcome": "allowed",
+        "httpStatus": 200,
+        "businessCode": 0,
+        "message": "OK"
+      }
+    },
+    {
+      "id": "read-permission-W-save",
+      "result": "passed",
+      "evidence": {
+        "folderId": "kgvJJf5DS9anjNQsnBke9A",
+        "readPower": "W",
+        "writePower": "G",
+        "createTime": "2026-10-05 16:21:12",
+        "lastUpdateTime": "2026-10-05 16:21:13"
+      }
+    },
+    {
+      "id": "read-W-UserD",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uh0ma40t",
+        "readPower": "W",
+        "expected": "membership-dependent",
+        "outcome": "allowed",
+        "httpStatus": 200,
+        "businessCode": 0,
+        "message": "OK"
+      }
+    },
+    {
+      "id": "read-W-UserA",
+      "result": "passed",
+      "evidence": {
+        "actor": "Ustk8tk9",
+        "readPower": "W",
+        "expected": "membership-dependent",
+        "outcome": "denied",
+        "httpStatus": 200,
+        "businessCode": 403,
+        "message": "用户没有权限访问文件夹！"
+      }
+    },
+    {
+      "id": "read-W-UserB",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uh9je2vz",
+        "readPower": "W",
+        "expected": "membership-dependent",
+        "outcome": "denied",
+        "httpStatus": 200,
+        "businessCode": 403,
+        "message": "用户没有权限访问文件夹！"
+      }
+    },
+    {
+      "id": "read-W-UserU",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uywb2kgc",
+        "readPower": "W",
+        "expected": "membership-dependent",
+        "outcome": "denied",
+        "httpStatus": 200,
+        "businessCode": 403,
+        "message": "用户没有权限访问文件夹！"
+      }
+    },
+    {
+      "id": "read-W-UserM",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uar4qxrm",
+        "readPower": "W",
+        "expected": "membership-dependent",
+        "outcome": "denied",
+        "httpStatus": 200,
+        "businessCode": 403,
+        "message": "用户没有权限访问文件夹！"
+      }
+    },
+    {
+      "id": "read-permission-U-save",
+      "result": "passed",
+      "evidence": {
+        "folderId": "kgvJJf5DS9anjNQsnBke9A",
+        "readPower": "U",
+        "writePower": "G",
+        "createTime": "2026-10-05 16:21:12",
+        "lastUpdateTime": "2026-10-05 16:21:13"
+      }
+    },
+    {
+      "id": "read-U-UserD",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uh0ma40t",
+        "readPower": "U",
+        "expected": "membership-dependent",
+        "outcome": "allowed",
+        "httpStatus": 200,
+        "businessCode": 0,
+        "message": "OK"
+      }
+    },
+    {
+      "id": "read-U-UserA",
+      "result": "passed",
+      "evidence": {
+        "actor": "Ustk8tk9",
+        "readPower": "U",
+        "expected": "membership-dependent",
+        "outcome": "allowed",
+        "httpStatus": 200,
+        "businessCode": 0,
+        "message": "OK"
+      }
+    },
+    {
+      "id": "read-U-UserB",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uh9je2vz",
+        "readPower": "U",
+        "expected": "membership-dependent",
+        "outcome": "allowed",
+        "httpStatus": 200,
+        "businessCode": 0,
+        "message": "OK"
+      }
+    },
+    {
+      "id": "read-U-UserU",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uywb2kgc",
+        "readPower": "U",
+        "expected": "membership-dependent",
+        "outcome": "allowed",
+        "httpStatus": 200,
+        "businessCode": 0,
+        "message": "OK"
+      }
+    },
+    {
+      "id": "read-U-UserM",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uar4qxrm",
+        "readPower": "U",
+        "expected": "membership-dependent",
+        "outcome": "allowed",
+        "httpStatus": 200,
+        "businessCode": 0,
+        "message": "OK"
+      }
+    },
+    {
+      "id": "read-permission-O-save",
+      "result": "passed",
+      "evidence": {
+        "folderId": "kgvJJf5DS9anjNQsnBke9A",
+        "readPower": "O",
+        "writePower": "G",
+        "createTime": "2026-10-05 16:21:12",
+        "lastUpdateTime": "2026-10-05 16:21:13"
+      }
+    },
+    {
+      "id": "read-O-UserD",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uh0ma40t",
+        "readPower": "O",
+        "expected": false,
+        "outcome": "denied",
+        "httpStatus": 200,
+        "businessCode": 403,
+        "message": "用户没有权限访问文件夹！"
+      }
+    },
+    {
+      "id": "read-O-UserA",
+      "result": "passed",
+      "evidence": {
+        "actor": "Ustk8tk9",
+        "readPower": "O",
+        "expected": false,
+        "outcome": "denied",
+        "httpStatus": 200,
+        "businessCode": 403,
+        "message": "用户没有权限访问文件夹！"
+      }
+    },
+    {
+      "id": "read-O-UserB",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uh9je2vz",
+        "readPower": "O",
+        "expected": false,
+        "outcome": "denied",
+        "httpStatus": 200,
+        "businessCode": 403,
+        "message": "用户没有权限访问文件夹！"
+      }
+    },
+    {
+      "id": "read-O-UserU",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uywb2kgc",
+        "readPower": "O",
+        "expected": false,
+        "outcome": "denied",
+        "httpStatus": 200,
+        "businessCode": 403,
+        "message": "用户没有权限访问文件夹！"
+      }
+    },
+    {
+      "id": "read-O-UserM",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uar4qxrm",
+        "readPower": "O",
+        "expected": false,
+        "outcome": "denied",
+        "httpStatus": 200,
+        "businessCode": 403,
+        "message": "用户没有权限访问文件夹！"
+      }
+    },
+    {
+      "id": "read-permission-P-save",
+      "result": "passed",
+      "evidence": {
+        "folderId": "kgvJJf5DS9anjNQsnBke9A",
+        "readPower": "P",
+        "writePower": "G",
+        "createTime": "2026-10-05 16:21:12",
+        "lastUpdateTime": "2026-10-05 16:21:13"
+      }
+    },
+    {
+      "id": "read-P-UserD",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uh0ma40t",
+        "readPower": "P",
+        "expected": false,
+        "outcome": "denied",
+        "httpStatus": 200,
+        "businessCode": 403,
+        "message": "用户没有权限访问文件夹！"
+      }
+    },
+    {
+      "id": "read-P-UserA",
+      "result": "passed",
+      "evidence": {
+        "actor": "Ustk8tk9",
+        "readPower": "P",
+        "expected": false,
+        "outcome": "denied",
+        "httpStatus": 200,
+        "businessCode": 403,
+        "message": "用户没有权限访问文件夹！"
+      }
+    },
+    {
+      "id": "read-P-UserB",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uh9je2vz",
+        "readPower": "P",
+        "expected": false,
+        "outcome": "denied",
+        "httpStatus": 200,
+        "businessCode": 403,
+        "message": "用户没有权限访问文件夹！"
+      }
+    },
+    {
+      "id": "read-P-UserU",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uywb2kgc",
+        "readPower": "P",
+        "expected": false,
+        "outcome": "denied",
+        "httpStatus": 200,
+        "businessCode": 403,
+        "message": "用户没有权限访问文件夹！"
+      }
+    },
+    {
+      "id": "read-P-UserM",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uar4qxrm",
+        "readPower": "P",
+        "expected": false,
+        "outcome": "denied",
+        "httpStatus": 200,
+        "businessCode": 403,
+        "message": "用户没有权限访问文件夹！"
+      }
+    },
+    {
+      "id": "write-permission-G-save",
+      "result": "passed",
+      "evidence": {
+        "folderId": "kgvJJf5DS9anjNQsnBke9A",
+        "readPower": "G",
+        "writePower": "G"
+      }
+    },
+    {
+      "id": "write-G-UserD",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uh0ma40t",
+        "writePower": "G",
+        "expected": true,
+        "outcome": "allowed",
+        "httpStatus": 200,
+        "businessCode": 0,
+        "message": "OK"
+      }
+    },
+    {
+      "id": "write-G-UserA",
+      "result": "passed",
+      "evidence": {
+        "actor": "Ustk8tk9",
+        "writePower": "G",
+        "expected": true,
+        "outcome": "allowed",
+        "httpStatus": 200,
+        "businessCode": 0,
+        "message": "OK"
+      }
+    },
+    {
+      "id": "write-G-UserB",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uh9je2vz",
+        "writePower": "G",
+        "expected": true,
+        "outcome": "allowed",
+        "httpStatus": 200,
+        "businessCode": 0,
+        "message": "OK"
+      }
+    },
+    {
+      "id": "write-G-UserU",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uywb2kgc",
+        "writePower": "G",
+        "expected": true,
+        "outcome": "allowed",
+        "httpStatus": 200,
+        "businessCode": 0,
+        "message": "OK"
+      }
+    },
+    {
+      "id": "write-G-UserM",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uar4qxrm",
+        "writePower": "G",
+        "expected": true,
+        "outcome": "allowed",
+        "httpStatus": 200,
+        "businessCode": 0,
+        "message": "OK"
+      }
+    },
+    {
+      "id": "write-permission-T-save",
+      "result": "passed",
+      "evidence": {
+        "folderId": "kgvJJf5DS9anjNQsnBke9A",
+        "readPower": "G",
+        "writePower": "T"
+      }
+    },
+    {
+      "id": "write-T-UserD",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uh0ma40t",
+        "writePower": "T",
+        "expected": "membership-dependent",
+        "outcome": "allowed",
+        "httpStatus": 200,
+        "businessCode": 0,
+        "message": "OK"
+      }
+    },
+    {
+      "id": "write-T-UserA",
+      "result": "passed",
+      "evidence": {
+        "actor": "Ustk8tk9",
+        "writePower": "T",
+        "expected": "membership-dependent",
+        "outcome": "allowed",
+        "httpStatus": 200,
+        "businessCode": 0,
+        "message": "OK"
+      }
+    },
+    {
+      "id": "write-T-UserB",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uh9je2vz",
+        "writePower": "T",
+        "expected": "membership-dependent",
+        "outcome": "allowed",
+        "httpStatus": 200,
+        "businessCode": 0,
+        "message": "OK"
+      }
+    },
+    {
+      "id": "write-T-UserU",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uywb2kgc",
+        "writePower": "T",
+        "expected": "membership-dependent",
+        "outcome": "allowed",
+        "httpStatus": 200,
+        "businessCode": 0,
+        "message": "OK"
+      }
+    },
+    {
+      "id": "write-T-UserM",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uar4qxrm",
+        "writePower": "T",
+        "expected": "membership-dependent",
+        "outcome": "allowed",
+        "httpStatus": 200,
+        "businessCode": 0,
+        "message": "OK"
+      }
+    },
+    {
+      "id": "write-permission-W-save",
+      "result": "passed",
+      "evidence": {
+        "folderId": "kgvJJf5DS9anjNQsnBke9A",
+        "readPower": "G",
+        "writePower": "W"
+      }
+    },
+    {
+      "id": "write-W-UserD",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uh0ma40t",
+        "writePower": "W",
+        "expected": "membership-dependent",
+        "outcome": "allowed",
+        "httpStatus": 200,
+        "businessCode": 0,
+        "message": "OK"
+      }
+    },
+    {
+      "id": "write-W-UserA",
+      "result": "passed",
+      "evidence": {
+        "actor": "Ustk8tk9",
+        "writePower": "W",
+        "expected": "membership-dependent",
+        "outcome": "denied",
+        "httpStatus": 200,
+        "businessCode": 403,
+        "message": "用户没有权限创建文件夹！"
+      }
+    },
+    {
+      "id": "write-W-UserB",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uh9je2vz",
+        "writePower": "W",
+        "expected": "membership-dependent",
+        "outcome": "denied",
+        "httpStatus": 200,
+        "businessCode": 403,
+        "message": "用户没有权限创建文件夹！"
+      }
+    },
+    {
+      "id": "write-W-UserU",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uywb2kgc",
+        "writePower": "W",
+        "expected": "membership-dependent",
+        "outcome": "denied",
+        "httpStatus": 200,
+        "businessCode": 403,
+        "message": "用户没有权限创建文件夹！"
+      }
+    },
+    {
+      "id": "write-W-UserM",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uar4qxrm",
+        "writePower": "W",
+        "expected": "membership-dependent",
+        "outcome": "denied",
+        "httpStatus": 200,
+        "businessCode": 403,
+        "message": "用户没有权限创建文件夹！"
+      }
+    },
+    {
+      "id": "write-permission-U-save",
+      "result": "passed",
+      "evidence": {
+        "folderId": "kgvJJf5DS9anjNQsnBke9A",
+        "readPower": "G",
+        "writePower": "U"
+      }
+    },
+    {
+      "id": "write-U-UserD",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uh0ma40t",
+        "writePower": "U",
+        "expected": "membership-dependent",
+        "outcome": "allowed",
+        "httpStatus": 200,
+        "businessCode": 0,
+        "message": "OK"
+      }
+    },
+    {
+      "id": "write-U-UserA",
+      "result": "passed",
+      "evidence": {
+        "actor": "Ustk8tk9",
+        "writePower": "U",
+        "expected": "membership-dependent",
+        "outcome": "allowed",
+        "httpStatus": 200,
+        "businessCode": 0,
+        "message": "OK"
+      }
+    },
+    {
+      "id": "write-U-UserB",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uh9je2vz",
+        "writePower": "U",
+        "expected": "membership-dependent",
+        "outcome": "allowed",
+        "httpStatus": 200,
+        "businessCode": 0,
+        "message": "OK"
+      }
+    },
+    {
+      "id": "write-U-UserU",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uywb2kgc",
+        "writePower": "U",
+        "expected": "membership-dependent",
+        "outcome": "allowed",
+        "httpStatus": 200,
+        "businessCode": 0,
+        "message": "OK"
+      }
+    },
+    {
+      "id": "write-U-UserM",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uar4qxrm",
+        "writePower": "U",
+        "expected": "membership-dependent",
+        "outcome": "allowed",
+        "httpStatus": 200,
+        "businessCode": 0,
+        "message": "OK"
+      }
+    },
+    {
+      "id": "write-permission-O-save",
+      "result": "passed",
+      "evidence": {
+        "folderId": "kgvJJf5DS9anjNQsnBke9A",
+        "readPower": "G",
+        "writePower": "O"
+      }
+    },
+    {
+      "id": "write-O-UserD",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uh0ma40t",
+        "writePower": "O",
+        "expected": false,
+        "outcome": "denied",
+        "httpStatus": 200,
+        "businessCode": 403,
+        "message": "用户没有权限创建文件夹！"
+      }
+    },
+    {
+      "id": "write-O-UserA",
+      "result": "passed",
+      "evidence": {
+        "actor": "Ustk8tk9",
+        "writePower": "O",
+        "expected": false,
+        "outcome": "denied",
+        "httpStatus": 200,
+        "businessCode": 403,
+        "message": "用户没有权限创建文件夹！"
+      }
+    },
+    {
+      "id": "write-O-UserB",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uh9je2vz",
+        "writePower": "O",
+        "expected": false,
+        "outcome": "denied",
+        "httpStatus": 200,
+        "businessCode": 403,
+        "message": "用户没有权限创建文件夹！"
+      }
+    },
+    {
+      "id": "write-O-UserU",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uywb2kgc",
+        "writePower": "O",
+        "expected": false,
+        "outcome": "denied",
+        "httpStatus": 200,
+        "businessCode": 403,
+        "message": "用户没有权限创建文件夹！"
+      }
+    },
+    {
+      "id": "write-O-UserM",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uar4qxrm",
+        "writePower": "O",
+        "expected": false,
+        "outcome": "denied",
+        "httpStatus": 200,
+        "businessCode": 403,
+        "message": "用户没有权限创建文件夹！"
+      }
+    },
+    {
+      "id": "write-permission-P-save",
+      "result": "passed",
+      "evidence": {
+        "folderId": "kgvJJf5DS9anjNQsnBke9A",
+        "readPower": "G",
+        "writePower": "P"
+      }
+    },
+    {
+      "id": "write-P-UserD",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uh0ma40t",
+        "writePower": "P",
+        "expected": false,
+        "outcome": "denied",
+        "httpStatus": 200,
+        "businessCode": 403,
+        "message": "用户没有权限创建文件夹！"
+      }
+    },
+    {
+      "id": "write-P-UserA",
+      "result": "passed",
+      "evidence": {
+        "actor": "Ustk8tk9",
+        "writePower": "P",
+        "expected": false,
+        "outcome": "denied",
+        "httpStatus": 200,
+        "businessCode": 403,
+        "message": "用户没有权限创建文件夹！"
+      }
+    },
+    {
+      "id": "write-P-UserB",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uh9je2vz",
+        "writePower": "P",
+        "expected": false,
+        "outcome": "denied",
+        "httpStatus": 200,
+        "businessCode": 403,
+        "message": "用户没有权限创建文件夹！"
+      }
+    },
+    {
+      "id": "write-P-UserU",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uywb2kgc",
+        "writePower": "P",
+        "expected": false,
+        "outcome": "denied",
+        "httpStatus": 200,
+        "businessCode": 403,
+        "message": "用户没有权限创建文件夹！"
+      }
+    },
+    {
+      "id": "write-P-UserM",
+      "result": "passed",
+      "evidence": {
+        "actor": "Uar4qxrm",
+        "writePower": "P",
+        "expected": false,
+        "outcome": "denied",
+        "httpStatus": 200,
+        "businessCode": 403,
+        "message": "用户没有权限创建文件夹！"
+      }
+    }
+  ],
+  "observations": [
+    {
+      "name": "existing-upload-path-contract",
+      "reason": "A leading slash in a non-root folderPath is split as an empty path segment. The backend created an empty root child and another path; the upload returned an unexpected directory ID. Existing API expects a relative path, root remains /. No backend interface changed."
+    }
+  ],
+  "created": {
+    "folders": [
+      {
+        "folderId": "GS4r_fNrTI2P7n6WaLxOUw",
+        "parentFolder": "TestDB",
+        "folderName": "file-resource-acceptance-20261005082111694-3eb80a06",
+        "path": "/file-resource-acceptance-20261005082111694-3eb80a06"
+      },
+      {
+        "folderId": "0ES1-W1mRo-JxhYMSGd9jw",
+        "parentFolder": "GS4r_fNrTI2P7n6WaLxOUw",
+        "folderName": "source",
+        "path": "/file-resource-acceptance-20261005082111694-3eb80a06/source"
+      },
+      {
+        "folderId": "4ZpVKo9HRSSZKxiz1yZRgA",
+        "parentFolder": "GS4r_fNrTI2P7n6WaLxOUw",
+        "folderName": "target",
+        "path": "/file-resource-acceptance-20261005082111694-3eb80a06/target"
+      },
+      {
+        "folderId": "kgvJJf5DS9anjNQsnBke9A",
+        "parentFolder": "GS4r_fNrTI2P7n6WaLxOUw",
+        "folderName": "permissions",
+        "path": "/file-resource-acceptance-20261005082111694-3eb80a06/permissions"
+      },
+      {
+        "folderId": "lCtms_SGR7qp-ypaTpcRgA",
+        "parentFolder": "GS4r_fNrTI2P7n6WaLxOUw",
+        "folderName": "editable",
+        "path": "/file-resource-acceptance-20261005082111694-3eb80a06/editable"
+      },
+      {
+        "folderId": "7J7IUi6MQ9SveuYpu0qUBA",
+        "parentFolder": "kgvJJf5DS9anjNQsnBke9A",
+        "folderName": "permission-G-UserD",
+        "path": "/file-resource-acceptance-20261005082111694-3eb80a06/permissions/permission-G-UserD"
+      },
+      {
+        "folderId": "8jzzq62SRMmGY78fuU4VdA",
+        "parentFolder": "kgvJJf5DS9anjNQsnBke9A",
+        "folderName": "permission-G-UserA",
+        "path": "/file-resource-acceptance-20261005082111694-3eb80a06/permissions/permission-G-UserA"
+      },
+      {
+        "folderId": "3jHPPNItTqq2r7DtiWd94g",
+        "parentFolder": "kgvJJf5DS9anjNQsnBke9A",
+        "folderName": "permission-G-UserB",
+        "path": "/file-resource-acceptance-20261005082111694-3eb80a06/permissions/permission-G-UserB"
+      },
+      {
+        "folderId": "hpsrmlQiR_KjJHOIq90I7Q",
+        "parentFolder": "kgvJJf5DS9anjNQsnBke9A",
+        "folderName": "permission-G-UserU",
+        "path": "/file-resource-acceptance-20261005082111694-3eb80a06/permissions/permission-G-UserU"
+      },
+      {
+        "folderId": "Z96R9H7aRM-ZVxANQ9FY5Q",
+        "parentFolder": "kgvJJf5DS9anjNQsnBke9A",
+        "folderName": "permission-G-UserM",
+        "path": "/file-resource-acceptance-20261005082111694-3eb80a06/permissions/permission-G-UserM"
+      },
+      {
+        "folderId": "gYnL7zYiQ2-xpOFOCMCWDA",
+        "parentFolder": "kgvJJf5DS9anjNQsnBke9A",
+        "folderName": "permission-T-UserD",
+        "path": "/file-resource-acceptance-20261005082111694-3eb80a06/permissions/permission-T-UserD"
+      },
+      {
+        "folderId": "Hw9KVNdsRqihrax2F4gsyg",
+        "parentFolder": "kgvJJf5DS9anjNQsnBke9A",
+        "folderName": "permission-T-UserA",
+        "path": "/file-resource-acceptance-20261005082111694-3eb80a06/permissions/permission-T-UserA"
+      },
+      {
+        "folderId": "afTI-uPPRGymm20E80cg3A",
+        "parentFolder": "kgvJJf5DS9anjNQsnBke9A",
+        "folderName": "permission-T-UserB",
+        "path": "/file-resource-acceptance-20261005082111694-3eb80a06/permissions/permission-T-UserB"
+      },
+      {
+        "folderId": "ZJITgaSORNi5GJerYrBFtA",
+        "parentFolder": "kgvJJf5DS9anjNQsnBke9A",
+        "folderName": "permission-T-UserU",
+        "path": "/file-resource-acceptance-20261005082111694-3eb80a06/permissions/permission-T-UserU"
+      },
+      {
+        "folderId": "5Wgzd20TSdaxszLxYdiAYg",
+        "parentFolder": "kgvJJf5DS9anjNQsnBke9A",
+        "folderName": "permission-T-UserM",
+        "path": "/file-resource-acceptance-20261005082111694-3eb80a06/permissions/permission-T-UserM"
+      },
+      {
+        "folderId": "w7QZDmhITDm-IMQ1AVvCMQ",
+        "parentFolder": "kgvJJf5DS9anjNQsnBke9A",
+        "folderName": "permission-W-UserD",
+        "path": "/file-resource-acceptance-20261005082111694-3eb80a06/permissions/permission-W-UserD"
+      },
+      {
+        "folderId": "NWTOiIHfSrudYcsOvL9TZw",
+        "parentFolder": "kgvJJf5DS9anjNQsnBke9A",
+        "folderName": "permission-U-UserD",
+        "path": "/file-resource-acceptance-20261005082111694-3eb80a06/permissions/permission-U-UserD"
+      },
+      {
+        "folderId": "PPF_hdHTSbGFe39I3Xflbg",
+        "parentFolder": "kgvJJf5DS9anjNQsnBke9A",
+        "folderName": "permission-U-UserA",
+        "path": "/file-resource-acceptance-20261005082111694-3eb80a06/permissions/permission-U-UserA"
+      },
+      {
+        "folderId": "SzhksnmJSyqwkI24JNIhIA",
+        "parentFolder": "kgvJJf5DS9anjNQsnBke9A",
+        "folderName": "permission-U-UserB",
+        "path": "/file-resource-acceptance-20261005082111694-3eb80a06/permissions/permission-U-UserB"
+      },
+      {
+        "folderId": "9tu3K73nQR6y734BEZOJ2Q",
+        "parentFolder": "kgvJJf5DS9anjNQsnBke9A",
+        "folderName": "permission-U-UserU",
+        "path": "/file-resource-acceptance-20261005082111694-3eb80a06/permissions/permission-U-UserU"
+      },
+      {
+        "folderId": "z5BqW4UDRR6UXiyoJ2J6UA",
+        "parentFolder": "kgvJJf5DS9anjNQsnBke9A",
+        "folderName": "permission-U-UserM",
+        "path": "/file-resource-acceptance-20261005082111694-3eb80a06/permissions/permission-U-UserM"
+      }
+    ],
+    "files": []
+  },
+  "cleanup": [
+    {
+      "kind": "folder",
+      "id": "z5BqW4UDRR6UXiyoJ2J6UA",
+      "result": "deleted"
+    },
+    {
+      "kind": "folder",
+      "id": "9tu3K73nQR6y734BEZOJ2Q",
+      "result": "deleted"
+    },
+    {
+      "kind": "folder",
+      "id": "SzhksnmJSyqwkI24JNIhIA",
+      "result": "deleted"
+    },
+    {
+      "kind": "folder",
+      "id": "PPF_hdHTSbGFe39I3Xflbg",
+      "result": "deleted"
+    },
+    {
+      "kind": "folder",
+      "id": "NWTOiIHfSrudYcsOvL9TZw",
+      "result": "deleted"
+    },
+    {
+      "kind": "folder",
+      "id": "w7QZDmhITDm-IMQ1AVvCMQ",
+      "result": "deleted"
+    },
+    {
+      "kind": "folder",
+      "id": "5Wgzd20TSdaxszLxYdiAYg",
+      "result": "deleted"
+    },
+    {
+      "kind": "folder",
+      "id": "ZJITgaSORNi5GJerYrBFtA",
+      "result": "deleted"
+    },
+    {
+      "kind": "folder",
+      "id": "afTI-uPPRGymm20E80cg3A",
+      "result": "deleted"
+    },
+    {
+      "kind": "folder",
+      "id": "Hw9KVNdsRqihrax2F4gsyg",
+      "result": "deleted"
+    },
+    {
+      "kind": "folder",
+      "id": "gYnL7zYiQ2-xpOFOCMCWDA",
+      "result": "deleted"
+    },
+    {
+      "kind": "folder",
+      "id": "Z96R9H7aRM-ZVxANQ9FY5Q",
+      "result": "deleted"
+    },
+    {
+      "kind": "folder",
+      "id": "hpsrmlQiR_KjJHOIq90I7Q",
+      "result": "deleted"
+    },
+    {
+      "kind": "folder",
+      "id": "3jHPPNItTqq2r7DtiWd94g",
+      "result": "deleted"
+    },
+    {
+      "kind": "folder",
+      "id": "8jzzq62SRMmGY78fuU4VdA",
+      "result": "deleted"
+    },
+    {
+      "kind": "folder",
+      "id": "7J7IUi6MQ9SveuYpu0qUBA",
+      "result": "deleted"
+    },
+    {
+      "kind": "folder",
+      "id": "lCtms_SGR7qp-ypaTpcRgA",
+      "result": "deleted"
+    },
+    {
+      "kind": "folder",
+      "id": "kgvJJf5DS9anjNQsnBke9A",
+      "result": "deleted"
+    },
+    {
+      "kind": "folder",
+      "id": "4ZpVKo9HRSSZKxiz1yZRgA",
+      "result": "deleted"
+    },
+    {
+      "kind": "folder",
+      "id": "0ES1-W1mRo-JxhYMSGd9jw",
+      "result": "deleted"
+    },
+    {
+      "kind": "folder",
+      "id": "GS4r_fNrTI2P7n6WaLxOUw",
+      "result": "deleted"
+    }
+  ],
+  "fatal": "Expected values to be strictly equal:\n+ actual - expected\n\n+ 'cb3ddefa03b748749ea323b6a0928042'\n- '0ES1-W1mRo-JxhYMSGd9jw'\n",
+  "finishedAt": "2026-10-05T08:21:13.607Z",
+  "summary": {
+    "passed": 86,
+    "failed": 0,
+    "cleanupFailed": 0,
+    "fatal": true
+  },
+  "automaticCreated": {
+    "folders": [
+      {
+        "folderId": "ba2a2bffb17844b086134afdff11aabe",
+        "parentFolder": "TestDB",
+        "folderName": ""
+      },
+      {
+        "folderId": "cfce2bc3269d4b3a86c49feb01a5714b",
+        "parentFolder": "ba2a2bffb17844b086134afdff11aabe",
+        "folderName": "file-resource-acceptance-20261005082111694-3eb80a06"
+      },
+      {
+        "folderId": "cb3ddefa03b748749ea323b6a0928042",
+        "parentFolder": "cfce2bc3269d4b3a86c49feb01a5714b",
+        "folderName": "source"
+      }
+    ],
+    "files": [
+      {
+        "fileId": "7adea15dbb4d4024a097c24153d2ff16",
+        "folderId": "cb3ddefa03b748749ea323b6a0928042",
+        "fileName": "same-name.txt"
+      }
+    ]
+  },
+  "manualCleanup": {
+    "result": "passed",
+    "method": "Read and validate unique automatic path, created time, creator and all descendants before deleting only the created path; remove empty parent only after confirming it has no remaining children/files.",
+    "deletedFolderIds": [
+      "ba2a2bffb17844b086134afdff11aabe",
+      "cfce2bc3269d4b3a86c49feb01a5714b",
+      "cb3ddefa03b748749ea323b6a0928042"
+    ],
+    "deletedFileIds": [
+      "7adea15dbb4d4024a097c24153d2ff16"
+    ],
+    "remainingOriginalRootFolders": 3,
+    "remainingRootFiles": 0
+  }
+}

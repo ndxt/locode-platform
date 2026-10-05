@@ -1,0 +1,200 @@
+{
+  "kind": "real_browser_upload_api_readback",
+  "observedAt": "2026-10-05T08:36:25.619Z",
+  "applicationId": "Uif90ce2",
+  "topUnit": "Tydmpovh",
+  "fileId": "2adc71205ae54d3397152f4745629397",
+  "folderId": "FHJhdpEUROCBUzMj-tGxyg",
+  "checks": [
+    {
+      "id": "authenticated-8080",
+      "result": "passed",
+      "evidence": {
+        "base": "http://localhost:8080/apis",
+        "userCode": "Up2s66wx",
+        "libraryId": "Uif90ce2",
+        "topUnit": "Tydmpovh"
+      }
+    },
+    {
+      "id": "authenticated-5173",
+      "result": "passed",
+      "evidence": {
+        "base": "http://localhost:5173/apis/locode",
+        "userCode": "Up2s66wx",
+        "libraryId": "Uif90ce2",
+        "topUnit": "Tydmpovh"
+      }
+    },
+    {
+      "id": "browser-edited-directory-properties",
+      "result": "passed",
+      "evidence": {
+        "folderId": "i_4VYSNjTqavME_O4IZiuw",
+        "folderName": "UI验收已改名目录",
+        "libraryId": "Uif90ce2",
+        "parentFolder": "FHJhdpEUROCBUzMj-tGxyg",
+        "readPower": "W",
+        "writePower": "O",
+        "createTime": "2026-10-05 16:23:02",
+        "lastUpdateTime": "2026-10-05 16:27:21"
+      }
+    },
+    {
+      "id": "browser-file-rename-move-metadata",
+      "result": "passed",
+      "evidence": {
+        "fileId": "2adc71205ae54d3397152f4745629397",
+        "folderId": "FHJhdpEUROCBUzMj-tGxyg",
+        "libraryId": "Uif90ce2",
+        "applicationId": "Uif90ce2",
+        "topUnit": "Tydmpovh",
+        "fileName": "浏览器验收已改名.txt",
+        "fileSize": 85,
+        "createTime": "2026-10-05 16:30:24",
+        "lastUpdateTime": null
+      }
+    },
+    {
+      "id": "browser-upload-target-listing",
+      "result": "passed",
+      "evidence": {
+        "folderId": "FHJhdpEUROCBUzMj-tGxyg",
+        "matchingFileIds": [
+          "2adc71205ae54d3397152f4745629397"
+        ],
+        "originalFolderId": "i_4VYSNjTqavME_O4IZiuw",
+        "originalFolderContainsFile": false
+      }
+    },
+    {
+      "id": "browser-upload-backend-and-proxy-content-hash",
+      "result": "passed",
+      "evidence": [
+        {
+          "base": "http://localhost:8080/apis",
+          "fileId": "2adc71205ae54d3397152f4745629397",
+          "sha256": "b7977047c703866b8b5b2ed3fa4aeadef27642ea1e36e3c65cab46c011f65e30",
+          "byteLength": 85
+        },
+        {
+          "base": "http://localhost:5173/apis/locode",
+          "fileId": "2adc71205ae54d3397152f4745629397",
+          "sha256": "b7977047c703866b8b5b2ed3fa4aeadef27642ea1e36e3c65cab46c011f65e30",
+          "byteLength": 85
+        }
+      ]
+    },
+    {
+      "id": "browser-original-upload-operation-history",
+      "result": "passed",
+      "evidence": {
+        "logId": "12938b35d7004bdead062fbdde72f9d3",
+        "fileId": "2adc71205ae54d3397152f4745629397",
+        "uploadedAt": "2026-10-05 16:30:23.618",
+        "originalFolderId": "i_4VYSNjTqavME_O4IZiuw",
+        "originalFolderPath": "file-resource-acceptance-20261005082300470-5373ee3d/ui-fixture/UI验收已改名目录",
+        "originalFileName": "浏览器上传验收.txt",
+        "fileSize": 85,
+        "libraryId": "Uif90ce2",
+        "currentFolderId": "FHJhdpEUROCBUzMj-tGxyg",
+        "currentFileName": "浏览器验收已改名.txt",
+        "sameContentMd5": "5de6d219bbb329915b2814ea76c717b5"
+      }
+    },
+    {
+      "id": "same-name-two-independent-records-restored-after-single-id-rename",
+      "result": "passed",
+      "evidence": {
+        "fileName": "同名测试.txt",
+        "fileIds": [
+          "227e1461ca794939bfd0f2c8a042c79c",
+          "ec2d7b042d0c4ba28634ba654fd906cc"
+        ],
+        "recordCount": 2,
+        "backendVersionModel": false
+      }
+    },
+    {
+      "id": "browser-created-directory-independent-O-O-permissions",
+      "result": "passed",
+      "evidence": {
+        "folderId": "ejOEu_zJTiGMJ-JMBx9-1w",
+        "folderName": "UI新建目录",
+        "parentFolder": "FHJhdpEUROCBUzMj-tGxyg",
+        "libraryId": "Uif90ce2",
+        "readPower": "O",
+        "writePower": "O",
+        "createTime": "2026-10-05 16:32:59"
+      }
+    },
+    {
+      "id": "root-preserved-and-no-empty-directory-path",
+      "result": "passed",
+      "evidence": {
+        "rootFolderIds": [
+          "E-2L7YwIQEy_BQije8JI7Q",
+          "mjE6Z9MwQd6pKsyHO3dtGw",
+          "RoSEQ8qPTtOB_p3CayyQHg",
+          "vX0jWJWYQXa1tyQx6la4Zg"
+        ],
+        "rootFileIds": [],
+        "directories": [
+          {
+            "parentFolder": "Uif90ce2",
+            "children": [
+              {
+                "folderId": "E-2L7YwIQEy_BQije8JI7Q",
+                "folderName": "static"
+              },
+              {
+                "folderId": "mjE6Z9MwQd6pKsyHO3dtGw",
+                "folderName": "file-resource-acceptance-20261005082300470-5373ee3d"
+              },
+              {
+                "folderId": "RoSEQ8qPTtOB_p3CayyQHg",
+                "folderName": "项目文档"
+              },
+              {
+                "folderId": "vX0jWJWYQXa1tyQx6la4Zg",
+                "folderName": "attachments"
+              }
+            ]
+          },
+          {
+            "parentFolder": "mjE6Z9MwQd6pKsyHO3dtGw",
+            "children": [
+              {
+                "folderId": "FHJhdpEUROCBUzMj-tGxyg",
+                "folderName": "ui-fixture"
+              }
+            ]
+          },
+          {
+            "parentFolder": "FHJhdpEUROCBUzMj-tGxyg",
+            "children": [
+              {
+                "folderId": "ejOEu_zJTiGMJ-JMBx9-1w",
+                "folderName": "UI新建目录"
+              },
+              {
+                "folderId": "i_4VYSNjTqavME_O4IZiuw",
+                "folderName": "UI验收已改名目录"
+              }
+            ]
+          },
+          {
+            "parentFolder": "i_4VYSNjTqavME_O4IZiuw",
+            "children": []
+          }
+        ]
+      }
+    }
+  ],
+  "originalDataMutation": false,
+  "summary": {
+    "passed": 10,
+    "failed": 0,
+    "fatal": false
+  }
+}

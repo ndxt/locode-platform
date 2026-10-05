@@ -1,0 +1,366 @@
+{
+  "kind": "file_resource_cleanup_proof",
+  "observedAt": "2026-10-05T08:38:03.212Z",
+  "applicationId": "Uif90ce2",
+  "topUnit": "Tydmpovh",
+  "scope": {
+    "name": "file-resource-acceptance-20261005082300470-5373ee3d",
+    "folderId": "mjE6Z9MwQd6pKsyHO3dtGw",
+    "originalDataMutation": false
+  },
+  "checks": [
+    {
+      "id": "only-original-root-directory-and-file-ids-remain",
+      "result": "passed",
+      "evidence": {
+        "folderIds": [
+          "E-2L7YwIQEy_BQije8JI7Q",
+          "RoSEQ8qPTtOB_p3CayyQHg",
+          "vX0jWJWYQXa1tyQx6la4Zg"
+        ],
+        "fileIds": [],
+        "rootFolderCount": 3,
+        "rootFileCount": 0
+      }
+    },
+    {
+      "id": "created-directory-mjE6Z9MwQd6pKsyHO3dtGw-absent",
+      "result": "passed",
+      "evidence": {
+        "folderId": "mjE6Z9MwQd6pKsyHO3dtGw",
+        "httpStatus": 200,
+        "businessCode": 404
+      }
+    },
+    {
+      "id": "created-directory-jSXTjVR-SXSyTuzZ_PY5dQ-absent",
+      "result": "passed",
+      "evidence": {
+        "folderId": "jSXTjVR-SXSyTuzZ_PY5dQ",
+        "httpStatus": 200,
+        "businessCode": 404
+      }
+    },
+    {
+      "id": "created-directory-msoo1-C3RDKHfXU_fc95ug-absent",
+      "result": "passed",
+      "evidence": {
+        "folderId": "msoo1-C3RDKHfXU_fc95ug",
+        "httpStatus": 200,
+        "businessCode": 404
+      }
+    },
+    {
+      "id": "created-directory-D9enOFMERKSUrYDGp1M2ng-absent",
+      "result": "passed",
+      "evidence": {
+        "folderId": "D9enOFMERKSUrYDGp1M2ng",
+        "httpStatus": 200,
+        "businessCode": 404
+      }
+    },
+    {
+      "id": "created-directory-1DMqK8NXQPmU-Y-7QT1Xrw-absent",
+      "result": "passed",
+      "evidence": {
+        "folderId": "1DMqK8NXQPmU-Y-7QT1Xrw",
+        "httpStatus": 200,
+        "businessCode": 404
+      }
+    },
+    {
+      "id": "created-directory-0O79-kK0S8yzkwcSzrmDyw-absent",
+      "result": "passed",
+      "evidence": {
+        "folderId": "0O79-kK0S8yzkwcSzrmDyw",
+        "httpStatus": 200,
+        "businessCode": 404
+      }
+    },
+    {
+      "id": "created-directory-TNbfiCBoTDi9zGFiRc2qTA-absent",
+      "result": "passed",
+      "evidence": {
+        "folderId": "TNbfiCBoTDi9zGFiRc2qTA",
+        "httpStatus": 200,
+        "businessCode": 404
+      }
+    },
+    {
+      "id": "created-directory-5ftD4MmhQU-YhE5fhfplZQ-absent",
+      "result": "passed",
+      "evidence": {
+        "folderId": "5ftD4MmhQU-YhE5fhfplZQ",
+        "httpStatus": 200,
+        "businessCode": 404
+      }
+    },
+    {
+      "id": "created-directory-k_s-7-svTVugQVP3IwtnYQ-absent",
+      "result": "passed",
+      "evidence": {
+        "folderId": "k_s-7-svTVugQVP3IwtnYQ",
+        "httpStatus": 200,
+        "businessCode": 404
+      }
+    },
+    {
+      "id": "created-directory-yM0d930FSzqWNg4wCiBr2A-absent",
+      "result": "passed",
+      "evidence": {
+        "folderId": "yM0d930FSzqWNg4wCiBr2A",
+        "httpStatus": 200,
+        "businessCode": 404
+      }
+    },
+    {
+      "id": "created-directory-zCvdSV8GQUq_7FlWrXT-8Q-absent",
+      "result": "passed",
+      "evidence": {
+        "folderId": "zCvdSV8GQUq_7FlWrXT-8Q",
+        "httpStatus": 200,
+        "businessCode": 404
+      }
+    },
+    {
+      "id": "created-directory-YAAUnMnRRCK8jxV3Sdf-jQ-absent",
+      "result": "passed",
+      "evidence": {
+        "folderId": "YAAUnMnRRCK8jxV3Sdf-jQ",
+        "httpStatus": 200,
+        "businessCode": 404
+      }
+    },
+    {
+      "id": "created-directory-d10CKW0YSy2B5FOW2Zgovw-absent",
+      "result": "passed",
+      "evidence": {
+        "folderId": "d10CKW0YSy2B5FOW2Zgovw",
+        "httpStatus": 200,
+        "businessCode": 404
+      }
+    },
+    {
+      "id": "created-directory-1Yv7BPr0TDSNEaSeGCVWqQ-absent",
+      "result": "passed",
+      "evidence": {
+        "folderId": "1Yv7BPr0TDSNEaSeGCVWqQ",
+        "httpStatus": 200,
+        "businessCode": 404
+      }
+    },
+    {
+      "id": "created-directory-JOf0CxQqQ3GVTqelPYC9sA-absent",
+      "result": "passed",
+      "evidence": {
+        "folderId": "JOf0CxQqQ3GVTqelPYC9sA",
+        "httpStatus": 200,
+        "businessCode": 404
+      }
+    },
+    {
+      "id": "created-directory-v1YoSIj9Q62wMMKLSuwljg-absent",
+      "result": "passed",
+      "evidence": {
+        "folderId": "v1YoSIj9Q62wMMKLSuwljg",
+        "httpStatus": 200,
+        "businessCode": 404
+      }
+    },
+    {
+      "id": "created-directory-YQcanL4RRAyf9oCIrI6NAA-absent",
+      "result": "passed",
+      "evidence": {
+        "folderId": "YQcanL4RRAyf9oCIrI6NAA",
+        "httpStatus": 200,
+        "businessCode": 404
+      }
+    },
+    {
+      "id": "created-directory-DjZb0SdXSxqsY-mQoilLNg-absent",
+      "result": "passed",
+      "evidence": {
+        "folderId": "DjZb0SdXSxqsY-mQoilLNg",
+        "httpStatus": 200,
+        "businessCode": 404
+      }
+    },
+    {
+      "id": "created-directory-jSjc67IPQN68-s5xo3yIEw-absent",
+      "result": "passed",
+      "evidence": {
+        "folderId": "jSjc67IPQN68-s5xo3yIEw",
+        "httpStatus": 200,
+        "businessCode": 404
+      }
+    },
+    {
+      "id": "created-directory-knGsV7KJTzOVzj-cTuvfUw-absent",
+      "result": "passed",
+      "evidence": {
+        "folderId": "knGsV7KJTzOVzj-cTuvfUw",
+        "httpStatus": 200,
+        "businessCode": 404
+      }
+    },
+    {
+      "id": "created-directory-0oxHqa9bS1K18viUiyuRhA-absent",
+      "result": "passed",
+      "evidence": {
+        "folderId": "0oxHqa9bS1K18viUiyuRhA",
+        "httpStatus": 200,
+        "businessCode": 404
+      }
+    },
+    {
+      "id": "created-directory--GIF18nTQ0WXHsR2_L0b5Q-absent",
+      "result": "passed",
+      "evidence": {
+        "folderId": "-GIF18nTQ0WXHsR2_L0b5Q",
+        "httpStatus": 200,
+        "businessCode": 404
+      }
+    },
+    {
+      "id": "created-directory-Ts0sw5aUQvexRLYmKq371A-absent",
+      "result": "passed",
+      "evidence": {
+        "folderId": "Ts0sw5aUQvexRLYmKq371A",
+        "httpStatus": 200,
+        "businessCode": 404
+      }
+    },
+    {
+      "id": "created-directory-u7Oh3n6rR5W_vHEgJ7g2dA-absent",
+      "result": "passed",
+      "evidence": {
+        "folderId": "u7Oh3n6rR5W_vHEgJ7g2dA",
+        "httpStatus": 200,
+        "businessCode": 404
+      }
+    },
+    {
+      "id": "created-directory-LeSTo2tfSxauM4dIbazOfg-absent",
+      "result": "passed",
+      "evidence": {
+        "folderId": "LeSTo2tfSxauM4dIbazOfg",
+        "httpStatus": 200,
+        "businessCode": 404
+      }
+    },
+    {
+      "id": "created-directory-FHJhdpEUROCBUzMj-tGxyg-absent",
+      "result": "passed",
+      "evidence": {
+        "folderId": "FHJhdpEUROCBUzMj-tGxyg",
+        "httpStatus": 200,
+        "businessCode": 404
+      }
+    },
+    {
+      "id": "created-directory-i_4VYSNjTqavME_O4IZiuw-absent",
+      "result": "passed",
+      "evidence": {
+        "folderId": "i_4VYSNjTqavME_O4IZiuw",
+        "httpStatus": 200,
+        "businessCode": 404
+      }
+    },
+    {
+      "id": "created-directory-ejOEu_zJTiGMJ-JMBx9-1w-absent",
+      "result": "passed",
+      "evidence": {
+        "folderId": "ejOEu_zJTiGMJ-JMBx9-1w",
+        "httpStatus": 200,
+        "businessCode": 404
+      }
+    },
+    {
+      "id": "created-file-67ef7d2b074b4cb5b95a24467285d842-absent",
+      "result": "passed",
+      "evidence": {
+        "fileId": "67ef7d2b074b4cb5b95a24467285d842",
+        "httpStatus": 200,
+        "businessCode": 404
+      }
+    },
+    {
+      "id": "created-file-071dd9bef2e34deea6b73f857ca0bb01-absent",
+      "result": "passed",
+      "evidence": {
+        "fileId": "071dd9bef2e34deea6b73f857ca0bb01",
+        "httpStatus": 200,
+        "businessCode": 404
+      }
+    },
+    {
+      "id": "created-file-18eb90abeb974cc185a4a7600d55f24e-absent",
+      "result": "passed",
+      "evidence": {
+        "fileId": "18eb90abeb974cc185a4a7600d55f24e",
+        "httpStatus": 200,
+        "businessCode": 404
+      }
+    },
+    {
+      "id": "created-file-62debde5414345939f276e32c02ab79e-absent",
+      "result": "passed",
+      "evidence": {
+        "fileId": "62debde5414345939f276e32c02ab79e",
+        "httpStatus": 200,
+        "businessCode": 404
+      }
+    },
+    {
+      "id": "created-file-d5949a445bd44e6d9c4a2988cfbaeb0d-absent",
+      "result": "passed",
+      "evidence": {
+        "fileId": "d5949a445bd44e6d9c4a2988cfbaeb0d",
+        "httpStatus": 200,
+        "businessCode": 404
+      }
+    },
+    {
+      "id": "created-file-28a6c3c8f8ef4f95bb74ac82e2253cb5-absent",
+      "result": "passed",
+      "evidence": {
+        "fileId": "28a6c3c8f8ef4f95bb74ac82e2253cb5",
+        "httpStatus": 200,
+        "businessCode": 404
+      }
+    },
+    {
+      "id": "created-file-227e1461ca794939bfd0f2c8a042c79c-absent",
+      "result": "passed",
+      "evidence": {
+        "fileId": "227e1461ca794939bfd0f2c8a042c79c",
+        "httpStatus": 200,
+        "businessCode": 404
+      }
+    },
+    {
+      "id": "created-file-ec2d7b042d0c4ba28634ba654fd906cc-absent",
+      "result": "passed",
+      "evidence": {
+        "fileId": "ec2d7b042d0c4ba28634ba654fd906cc",
+        "httpStatus": 200,
+        "businessCode": 404
+      }
+    },
+    {
+      "id": "created-file-2adc71205ae54d3397152f4745629397-absent",
+      "result": "passed",
+      "evidence": {
+        "fileId": "2adc71205ae54d3397152f4745629397",
+        "httpStatus": 200,
+        "businessCode": 404
+      }
+    }
+  ],
+  "originalDataMutation": false,
+  "summary": {
+    "passed": 38,
+    "failed": 0,
+    "fatal": false
+  }
+}

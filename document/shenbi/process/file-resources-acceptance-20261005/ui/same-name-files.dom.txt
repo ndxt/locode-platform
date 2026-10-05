@@ -1,0 +1,255 @@
+- img "Locode"
+- button "返回租户工作台":
+  - generic: T01本机MySQL测试租户
+- button "S S15 UI Uif90ce2":
+  - generic: S
+  - generic: S15 UI Uif90ce2
+- button "预览应用":
+- button "发布中心，1 项待发布":
+  - generic: "1"
+- button "搜索文件（Ctrl+Shift+F）":
+- button "Swagger 文档":
+- button "Locode MCP 配置":
+- button "打开文档":
+- button "切换侧边栏":
+- button "无组件侧边栏" [disabled]:
+- button "切换控制台":
+- button "切换检查器":
+- button "AI Agents" [pressed]:
+- button "打开命令面板":
+- button "最大化中心区域":
+- button "清除本地数据库":
+- button "语言":
+- button "切换主题":
+- generic: c
+- generic: codefan「租户管理员」
+- button "退出登录":
+- button "项目统计" [pressed]:
+- button "文件":
+- button "配置与管理":
+- button "Issues":
+- button "版本与发布（Git）":
+- button "AI 使用统计":
+- button "组员交流":
+- button "设置":
+- generic: 项目统计
+- generic: 项目统计
+- generic: 项目概览与运行健康度
+- button "打开完整统计":
+  - generic: 打开完整统计
+- generic: 接口
+- text: "1"
+- emphasis: +1 草稿
+- generic: 页面
+- text: "1"
+- emphasis: +1 草稿
+- generic: 流程
+- generic: "1"
+- generic: 文件
+- text: "0"
+- emphasis: 0 B
+- generic: 开放任务
+- generic: "0"
+- generic: 项目统计
+- main:
+  - heading "项目统计" [level=1]:
+    - text: 项目统计
+  - paragraph: 工件规模、API 运行与开发任务概览 · 更新于 16:28:31
+  - radiogroup "segmented control":
+    - radio "今日"
+    - generic "今日"
+    - radio "近 7 天" [checked]
+    - generic "近 7 天"
+    - radio "近 30 天"
+    - generic "近 30 天"
+  - button "刷新":
+    - generic: 刷新
+  - text: 接口
+  - generic: 草稿 1
+  - generic: "1"
+  - generic: 个
+  - text: 页面
+  - generic: 草稿 1
+  - generic: "1"
+  - generic: 个
+  - text: 流程
+  - generic: 草稿 1
+  - generic: "1"
+  - generic: 个
+  - generic: 模块 2 个
+  - generic: 文件
+  - generic: "0"
+  - generic: 个
+  - generic: 总大小 0 B
+  - text: 测试用例
+  - generic: 通过 —
+  - generic: "0"
+  - generic: 条
+  - generic: 暂无测试用例数据
+  - heading "API 运行" [level=2]:
+    - text: API 运行
+  - generic "调用汇总":
+    - term: 今日
+    - definition:
+      - strong: "0"
+      - generic: 次
+    - term: 昨日
+    - definition:
+      - strong: "0"
+      - generic: 次
+    - term: 近 7 天
+    - definition:
+      - strong: "0"
+      - generic: 次
+    - term: 近 30 天
+    - definition:
+      - strong: "0"
+      - generic: 次
+  - generic: 调用趋势
+  - generic: 纵轴为成功 / 失败数据处理条数，非调用次数
+  - generic: 所选时间范围内暂无调用
+  - generic: 接口活跃/失败调用排行（7 天前零点至今）
+  - generic: 调用次数与失败调用次数分别取前 5 名；调用次数包含失败，缺少条形表示未入该榜，并非 0 次。
+  - generic: 所选时间范围内暂无调用数据
+  - heading "开发任务" [level=2]:
+    - text: 开发任务
+  - generic "任务状态":
+    - term: 全部
+    - definition:
+      - strong: "0"
+      - generic: 条
+    - term: 开放
+    - definition:
+      - strong: "0"
+      - generic: 条
+    - term: 已关闭
+    - definition:
+      - strong: "0"
+      - generic: 条
+    - term: 未分配
+    - definition:
+      - strong: "0"
+      - generic: 条
+    - term: 我的
+    - definition:
+      - strong: "0"
+      - generic: 条
+  - generic: 新建/关闭趋势（近 30 天）
+  - generic: 按日展示近 30 天新建与关闭的任务数，观察任务新增与完成情况。
+  - generic: 类型/优先级分布
+  - generic: 按类型与优先级分别统计任务数量；同一任务参与两个维度统计，数量不叠加。
+  - generic: 暂无任务
+- separator "调整底部面板高度"
+- tablist "底部面板":
+  - tab "终端"
+  - tab "文件资源" [selected]
+  - tab "版本管理"
+- button "还原控制台":
+- button "关闭底部面板":
+- button "新建文件夹":
+  - text: 新建文件夹
+- button "上传文件":
+  - text: 上传文件
+- status "已修改：同名测试.txt"
+- button "刷新":
+  - generic: 刷新
+- button "网格视图":
+- button "列表视图":
+- main:
+  - navigation "当前目录路径":
+    - button "返回根目录": 根目录
+    - button "file-resource-acceptance-20261005082300470-5373ee3d"
+    - generic: ui-fixture
+    - generic: 4 项
+  - generic: ui-fixture，共 4 项
+  - generic: 名称
+  - generic: 类型
+  - generic: 大小
+  - generic: 创建时间
+  - generic: UI新建目录
+  - generic: 文件夹
+  - generic: "-"
+  - generic: 2026-10-05 16:32:59
+  - generic: UI验收已改名目录
+  - generic: 文件夹
+  - generic: "-"
+  - generic: 2026-10-05 16:23:02
+  - generic: 同名测试.txt
+  - button "查看版本：同名测试.txt" [active]: 2 个版本
+  - generic: TXT 文件
+  - generic: 46 B
+  - generic: 2026-10-05 16:23:02
+  - generic: 浏览器验收已改名.txt
+  - generic: TXT 文件
+  - generic: 85 B
+  - generic: 2026-10-05 16:30:24
+- dialog "同名测试.txt 的属性":
+  - generic: 同名测试.txt 的属性
+  - button "关闭"
+  - generic: 完整路径：
+  - generic: /file-resource-acceptance-20261005082300470-5373ee3d/ui-fixture/同名测试.txt
+  - button "复制路径"
+  - group "版本 227e1461ca794939bfd0f2c8a042c79c":
+    - generic: 上传时间：2026-10-05 16:23:02
+    - generic: 修改时间：—
+    - generic: 大小：46 B
+    - generic: 创建人：Up2s66wx
+    - generic: 文件ID：227e1461ca794939bfd0f2c8a042c79c
+    - button "预览"
+    - button "下载"
+    - button "属性"
+    - button "移动到"
+    - button "删除"
+  - group "版本 ec2d7b042d0c4ba28634ba654fd906cc":
+    - generic: 上传时间：2026-10-05 16:23:02
+    - generic: 修改时间：—
+    - generic: 大小：46 B
+    - generic: 创建人：Up2s66wx
+    - generic: 文件ID：ec2d7b042d0c4ba28634ba654fd906cc
+    - button "预览"
+    - button "下载"
+    - button "属性"
+    - button "移动到"
+    - button "删除"
+- complementary "AI Agents":
+  - button "弹出AI Agents":
+  - heading "AI Agents" [level=2]
+  - complementary:
+    - button "手机接入":
+    - button "新建会话":
+    - button "会话历史":
+    - button "清空当前会话历史" [disabled]:
+    - button "打开 Agent 调试":
+    - generic "Agent engine":
+      - generic: C
+      - combobox "Agent engine":
+        - option "ShenBi Max" [selected]
+        - option "ShenBi Mini"
+    - button "纯文本模型 zhipu/glm-5.3":
+      - generic "纯文本模型":
+      - generic: zhipu/glm-5.3
+    - switch "子代理":
+      - generic: 子代理
+    - group "思考强度":
+      - button "高"
+      - button "中" [pressed]
+      - button "低"
+    - switch "思考" [checked]:
+      - generic: 思考
+    - meter "上下文尚未测量。发送消息或运行 /context。"
+    - generic: 开始一次工作区对话
+    - textbox "消息 ShenBi Max..."
+    - combobox "聊天模式":
+      - option "助手" [selected]
+      - option "设计"
+    - button "附加文件":
+    - button "@ 文件":
+    - button "/ 命令":
+    - generic: Ctrl/Cmd + Enter
+    - button "发送消息" [disabled]:
+- generic: 就绪
+- generic: "错误: 0"
+- generic: "警告: 0"
+- generic: "Schema: v1.0"
+- generic: UTF-8
+- generic: TypeScript React

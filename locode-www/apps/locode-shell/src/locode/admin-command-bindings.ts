@@ -861,7 +861,7 @@ export function createLocodeAdminCommandBindings({
       if (!(p.file instanceof Blob)) throw new Error('缺少上传文件');
       const file = p.file as Blob & { name?: string };
       const folderPathValue =
-        typeof p.folderPath === 'string' && p.folderPath.length > 0 ? p.folderPath : '/';
+        typeof p.folderPath === 'string' ? p.folderPath.replace(/^\/+|\/+$/g, '') || '/' : '/';
       const fileNameValue =
         typeof p.fileName === 'string' && p.fileName.trim()
           ? p.fileName

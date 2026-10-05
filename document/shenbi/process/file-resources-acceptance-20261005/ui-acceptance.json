@@ -1,0 +1,117 @@
+{
+  "kind": "real_browser_file_resource_acceptance",
+  "testedAt": "2026-10-05",
+  "url": "http://localhost:5173/?id=Uif90ce2",
+  "username": "codefan",
+  "applicationId": "Uif90ce2",
+  "topUnit": "Tydmpovh",
+  "testRootId": "mjE6Z9MwQd6pKsyHO3dtGw",
+  "testRootName": "file-resource-acceptance-20261005082300470-5373ee3d",
+  "checks": [
+    {
+      "id": "login-and-project",
+      "result": "passed",
+      "observed": "codefan 租户管理员，S15 UI Uif90ce2 正常加载"
+    },
+    {
+      "id": "project-root",
+      "result": "passed",
+      "observed": "static、attachments、项目文档及本轮独立目录；没有固定分类、左侧目录树、回收站"
+    },
+    {
+      "id": "breadcrumbs",
+      "result": "passed",
+      "observed": "根目录与父级路径按钮正常导航，内容同时显示子目录和文件"
+    },
+    {
+      "id": "folder-context-properties",
+      "result": "passed",
+      "observed": "右键属性展示完整路径、ID、创建/修改时间、创建人、名称、独立读写权限"
+    },
+    {
+      "id": "folder-edit",
+      "result": "passed",
+      "observed": "i_4VYSNjTqavME_O4IZiuw 改名 UI验收已改名目录；读W、写O；重新打开及实际API回读保持"
+    },
+    {
+      "id": "copy-path",
+      "result": "passed",
+      "observed": "浏览器剪贴板为 /file-resource-acceptance-20261005082300470-5373ee3d/ui-fixture/UI验收已改名目录"
+    },
+    {
+      "id": "same-name-group",
+      "result": "passed",
+      "observed": "同名测试.txt 合并一个入口，属性中分别展示 227e1461ca794939bfd0f2c8a042c79c、ec2d7b042d0c4ba28634ba654fd906cc，两条均46B，提供各ID操作"
+    },
+    {
+      "id": "missing-modified-time",
+      "result": "passed",
+      "observed": "后台未提供文件修改时间，界面显示 —，未用上传时间伪造"
+    },
+    {
+      "id": "edit-one-group-record",
+      "result": "passed",
+      "observed": "仅227e...改名 同名测试-仅此ID改名.txt 后拆成两个文件入口；另一ID保留原名"
+    },
+    {
+      "id": "regroup-after-rename",
+      "result": "passed",
+      "observed": "227e...改回 同名测试.txt 后重新合并两条原ID，没有生成后台版本记录"
+    },
+    {
+      "id": "real-filechooser-upload",
+      "result": "passed",
+      "observed": "在 UI验收已改名目录 内通过浏览器文件选择器上传85B测试文档，生成2adc71205ae54d3397152f4745629397；属性路径正确，现有操作日志证明上传folderId=i_4...，后台与5173代理下载哈希吻合"
+    },
+    {
+      "id": "file-rename",
+      "result": "passed",
+      "observed": "文件属性改名 浏览器验收已改名.txt，ID不变"
+    },
+    {
+      "id": "file-move",
+      "result": "passed",
+      "observed": "目标选择器只显示本项目目录，将2adc...移到ui-fixture，源目录移除、目标恰有一条，ID与内容哈希保持"
+    },
+    {
+      "id": "create-folder",
+      "result": "passed",
+      "observed": "创建UI新建目录，读O写O，实际后台持久化"
+    },
+    {
+      "id": "grid-list",
+      "result": "passed",
+      "observed": "网格/列表切换正常，目录与文件条目、同名组数量对应"
+    },
+    {
+      "id": "delete-cancel",
+      "result": "passed",
+      "observed": "删除提示删除后无法恢复，取消后记录仍在；实际直接删除及递归目录删除另由API测试验证"
+    },
+    {
+      "id": "download-start",
+      "result": "partial",
+      "observed": "点击下载后界面显示已开始下载；内嵌浏览器download事件没有提供落盘路径，因此不宣称GUI落盘完成。8080/5173原始下载bytes及SHA256另已实测通过"
+    },
+    {
+      "id": "short-chinese-text-preview",
+      "result": "failed",
+      "observed": "点击指定ID预览，新标签页实际显示code500与Failed to detect the character encoding of a document；同一文件原始下载正常"
+    }
+  ],
+  "upload": {
+    "fileId": "2adc71205ae54d3397152f4745629397",
+    "byteLength": 85,
+    "sha256": "b7977047c703866b8b5b2ed3fa4aeadef27642ea1e36e3c65cab46c011f65e30",
+    "originalFolderId": "i_4VYSNjTqavME_O4IZiuw",
+    "movedFolderId": "FHJhdpEUROCBUzMj-tGxyg"
+  },
+  "screenshots": [
+    "ui/folder-properties.jpg",
+    "ui/same-name-files.jpg",
+    "ui/upload-rename-move.jpg",
+    "ui/text-preview-failure.jpg"
+  ],
+  "summary": { "passed": 16, "partial": 1, "failed": 1 },
+  "scope": "只修改本轮专用测试目录与其中数据；原项目资源未修改"
+}

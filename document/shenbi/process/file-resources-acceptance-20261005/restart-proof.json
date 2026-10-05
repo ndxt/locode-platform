@@ -1,0 +1,28 @@
+{
+  "startedAt": "2026-10-05T16:53:40.4017101+08:00",
+  "pid": 28100,
+  "profile": "local-mysql",
+  "database": "locotest",
+  "databaseHost": "127.0.0.1",
+  "databasePort": 3306,
+  "javaVersion": 17,
+  "jarPath": "D:\\projects\\centit\\locode-platform\\locode-background-apis\\target\\locode-background-apis-1.0-SNAPSHOT.jar",
+  "jarSha256": "69470d69d48f8c41df5f68fca9c89c4e451a5d7ae3911d4a6c46b3d1ed282c5d",
+  "sourceHead": "26abdb2cb1fccd3d15b332805abe485383bdf69f",
+  "profileConfig": "locode-background-apis/src/main/resources/application-local-mysql.yaml",
+  "credentialsSource": "C:/develop/MySql.md",
+  "appHome": "C:/Users/codef/.locode/version-work/2026-10-02-local-mysql/app-home",
+  "coreInstall": "passed; tests skipped",
+  "backendPackage": "passed; tests skipped",
+  "frontendFrozenInstall": "passed",
+  "encodingDetectorModule": "tika-parser-text-module:3.2.3",
+  "encodingRegressionTests": "DownloadControllerTextPreviewTest:9 passed,0 failures,0 errors,0 skips",
+  "readyAt": "2026-10-05T16:55:12.9768261+08:00",
+  "startupReady": true,
+  "localDatabaseConnectionPoolStarted": true,
+  "bundledEncodingDependencies": [
+    "tika-core-3.2.3.jar",
+    "tika-parser-text-module-3.2.3.jar",
+    "juniversalchardet-2.5.0.jar"
+  ]
+}

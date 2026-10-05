@@ -1,0 +1,91 @@
+{
+  "kind": "ui_text_preview_api_readback",
+  "observedAt": "2026-10-05T09:02:57.015Z",
+  "applicationId": "Uif90ce2",
+  "topUnit": "Tydmpovh",
+  "runId": "20261005085603684-e10beff3",
+  "checks": [
+    {
+      "id": "authenticated-8080",
+      "result": "passed",
+      "evidence": {
+        "base": "http://localhost:8080/apis",
+        "userCode": "Up2s66wx"
+      }
+    },
+    {
+      "id": "text-preview-8080-b13210d58e984453a983e8f351a2e3e5",
+      "result": "passed",
+      "evidence": {
+        "base": "http://localhost:8080/apis",
+        "fileId": "b13210d58e984453a983e8f351a2e3e5",
+        "folderId": "5yt-6XYqQPyJuZQt5XLA0w",
+        "fileName": "同名测试.txt",
+        "byteLength": 46,
+        "sha256": "04b3d09273351a45fe06c295e8795fe804c53e5ea5e6fbd1244062673ef79473",
+        "contentType": "text/plain;charset=UTF-8",
+        "charset": "UTF-8",
+        "textMatchesOriginalBytes": true
+      }
+    },
+    {
+      "id": "text-preview-8080-bbebc58abc2b479b98dde84e8731f2e8",
+      "result": "passed",
+      "evidence": {
+        "base": "http://localhost:8080/apis",
+        "fileId": "bbebc58abc2b479b98dde84e8731f2e8",
+        "folderId": "5yt-6XYqQPyJuZQt5XLA0w",
+        "fileName": "同名测试.txt",
+        "byteLength": 46,
+        "sha256": "4fdd8b125f5cf458be3eb36192cf789e6e9d19aff4301333ba39bba3f9f356e4",
+        "contentType": "text/plain;charset=UTF-8",
+        "charset": "UTF-8",
+        "textMatchesOriginalBytes": true
+      }
+    },
+    {
+      "id": "authenticated-5173",
+      "result": "passed",
+      "evidence": {
+        "base": "http://localhost:5173/apis/locode",
+        "userCode": "Up2s66wx"
+      }
+    },
+    {
+      "id": "text-preview-5173-b13210d58e984453a983e8f351a2e3e5",
+      "result": "passed",
+      "evidence": {
+        "base": "http://localhost:5173/apis/locode",
+        "fileId": "b13210d58e984453a983e8f351a2e3e5",
+        "folderId": "5yt-6XYqQPyJuZQt5XLA0w",
+        "fileName": "同名测试.txt",
+        "byteLength": 46,
+        "sha256": "04b3d09273351a45fe06c295e8795fe804c53e5ea5e6fbd1244062673ef79473",
+        "contentType": "text/plain;charset=UTF-8",
+        "charset": "UTF-8",
+        "textMatchesOriginalBytes": true
+      }
+    },
+    {
+      "id": "text-preview-5173-bbebc58abc2b479b98dde84e8731f2e8",
+      "result": "passed",
+      "evidence": {
+        "base": "http://localhost:5173/apis/locode",
+        "fileId": "bbebc58abc2b479b98dde84e8731f2e8",
+        "folderId": "5yt-6XYqQPyJuZQt5XLA0w",
+        "fileName": "同名测试.txt",
+        "byteLength": 46,
+        "sha256": "4fdd8b125f5cf458be3eb36192cf789e6e9d19aff4301333ba39bba3f9f356e4",
+        "contentType": "text/plain;charset=UTF-8",
+        "charset": "UTF-8",
+        "textMatchesOriginalBytes": true
+      }
+    }
+  ],
+  "originalDataMutation": false,
+  "summary": {
+    "passed": 6,
+    "failed": 0,
+    "fatal": false
+  }
+}

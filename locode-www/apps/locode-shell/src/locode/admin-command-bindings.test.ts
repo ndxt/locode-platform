@@ -1085,8 +1085,12 @@ describe('file server command bindings', () => {
 
   it.each([
     ['', '/'],
+    ['/', '/'],
     ['业务资料/历史', '业务资料/历史'],
+    ['/业务资料/历史', '业务资料/历史'],
+    ['/业务资料/历史/', '业务资料/历史'],
     [' 含空格目录 / 子目录 ', ' 含空格目录 / 子目录 '],
+    ['/ 含空格目录 / 子目录 /', ' 含空格目录 / 子目录 '],
   ])(
     'uploads into the backend folder path %j without overwriting a file record',
     async (folderPath, expectedPath) => {
@@ -1116,6 +1120,9 @@ describe('file server command bindings', () => {
       const requestUrl = new URL(String(input), 'http://localhost');
       expect(requestUrl.pathname).toBe('/apis/locode/file/upload/whole');
       expect(requestUrl.searchParams.get('folderPath')).toBe(expectedPath);
+      if (expectedPath !== '/') {
+        expect(requestUrl.searchParams.get('folderPath')?.split('/')[0]).not.toBe('');
+      }
       expect(requestUrl.searchParams.get('libraryId')).toBe('app-1');
       expect(requestUrl.searchParams.get('applicationId')).toBe('app-1');
       expect(requestUrl.searchParams.has('folderId')).toBe(false);
