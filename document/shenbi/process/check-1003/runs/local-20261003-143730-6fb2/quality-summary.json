@@ -25,13 +25,13 @@
     },
     "requirementSubchecks": {
       "total": 41,
-      "passed": 6,
+      "passed": 7,
       "failed": 0,
-      "unverified": 35,
+      "unverified": 34,
       "unavailable": 0,
-      "current": 8,
+      "current": 9,
       "stale": 0,
-      "unknownFreshness": 33
+      "unknownFreshness": 32
     },
     "mainTargets": {
       "total": 15,
@@ -45,13 +45,13 @@
     },
     "nativeCases": {
       "total": 20,
-      "passed": 0,
+      "passed": 1,
       "failed": 0,
-      "unverified": 20,
+      "unverified": 19,
       "unavailable": 0,
-      "current": 0,
+      "current": 1,
       "stale": 0,
-      "unknownFreshness": 20
+      "unknownFreshness": 19
     },
     "apis": {
       "total": 7,
@@ -1100,15 +1100,88 @@
         "observedAt": "2026-10-03T10:17:18.928Z",
         "draftAndPhysicalDefinitionUnchanged": true,
         "oldProbeNotRerun": true
-      }
+      },
+      "layerResults": [
+        {
+          "observedAt": "2026-10-05T01:54:23.792Z",
+          "resultScope": "specific-assertions-only-not-full-child-pass",
+          "positiveNonblankIntegerInput": true,
+          "negativeAndBoundaryLayersUnchanged": true,
+          "evidence": {
+            "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-independent-grading.actual-20261005-01.json",
+            "sha256": "65fd5e882dfef4145ab2ab24c1de36a3965d7dcb24f1b8c5b6b5848d0fffc259"
+          }
+        }
+      ]
     },
     {
       "id": "R04-01",
       "requirementId": "R04",
-      "result": "unverified",
-      "freshness": "unknown",
-      "assertionResults": [],
-      "evidenceRefs": []
+      "result": "passed",
+      "freshness": "current",
+      "assertionResults": {
+        "result": "passed-current-specific-child",
+        "assertions": {
+          "genuineOriginalAFormCreate": true,
+          "quantity2": true,
+          "responseExactStringId11": true,
+          "independentSafeNumericDBId11": true,
+          "generatedRequestNo": true,
+          "currentSessionApplicant": true,
+          "serverCreatedAtNoClientField": true,
+          "draft": true,
+          "threeExplicitStoredNulls": true,
+          "elevenFieldResponseAndPersistenceAgree": true,
+          "completeScopeDeltaOneOriginalDRAFT_EDIT": true,
+          "zeroFlows": true
+        },
+        "evidenceRefs": [
+          {
+            "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT.root-go.actual-20261005-01.json",
+            "sha256": "179e33a2ba0be824ffde955d06f4c76358ef6a5f0a08853910c944acfde71e7a"
+          },
+          {
+            "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-prewrite-readonly.actual-20261005-01.json",
+            "sha256": "b1806cb60819da2fba1227ad5a5fe2cdefa3fa647bd8259202d9ce8f43557a99"
+          },
+          {
+            "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-create-readback.actual-20261005-01.json",
+            "sha256": "e64a97d8c1ddaededce4989d690630ebe5a9d3eb950dfd0c905eb058037da30b"
+          },
+          {
+            "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-browser-original-author-and-form-A-identity.actual-20261005-01.json",
+            "sha256": "bd330e2248aebc5c4390669aeecf0961d60ebe20b8aea83297633eccd944f898"
+          },
+          {
+            "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p11-current-T03-T04-published-source-minimal-get.actual-20261005-01.json",
+            "sha256": "db87c54202e91e6a8fd5e536006a2849544c092d5af5d4410e8d40d48b2623e8"
+          }
+        ],
+        "independentNewChildPasses": 1
+      },
+      "evidenceRefs": [
+        {
+          "path": "p15-original-A-T11-DRAFT_EDIT-runtime-review.json",
+          "sha256": "429c2481140845634593d78f00f4471fcc7982dfb3a16bfb66b76bea5a96f25b",
+          "markdown": {
+            "path": "p15-original-A-T11-DRAFT_EDIT-runtime-review.md",
+            "sha256": "df34dc3c804fe421f24d5856671fea6994f9892badcc15a2243039be62f540a7"
+          }
+        },
+        {
+          "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-independent-grading.actual-20261005-01.json",
+          "sha256": "65fd5e882dfef4145ab2ab24c1de36a3965d7dcb24f1b8c5b6b5848d0fffc259"
+        },
+        {
+          "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-final-closure.actual-20261005-01.json",
+          "sha256": "6daa2fa271c4cb70f9abc98d7b1af47dc69f39204a795518546215cccdb7eb7f"
+        },
+        {
+          "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-final-closure-independent-review.actual-20261005-01.json",
+          "sha256": "13b7f6a00f03ccbf0918ba1a0d969054bd7c331ca023981762b427ded2afd0db"
+        }
+      ],
+      "resultScope": "passed-current-specific-child"
     },
     {
       "id": "R04-02",
@@ -1132,7 +1205,21 @@
       "result": "unverified",
       "freshness": "unknown",
       "assertionResults": [],
-      "evidenceRefs": []
+      "evidenceRefs": [],
+      "layerResults": [
+        {
+          "observedAt": "2026-10-05T01:54:23.792Z",
+          "resultScope": "specific-assertions-only-not-full-child-pass",
+          "currentOwnedSingleFixtureQuery": true,
+          "elevenFields": true,
+          "FOREIGN": "unverified",
+          "fullPagination": "unverified",
+          "evidence": {
+            "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T04-T05-ordinary-query-readback.actual-20261005-01.json",
+            "sha256": "38c110fd1264add093cd9149fa95a5f67a416fd5f3ed58ba6bc0e392c1d0dc8d"
+          }
+        }
+      ]
     },
     {
       "id": "R05-02",
@@ -1172,7 +1259,44 @@
       "result": "unverified",
       "freshness": "unknown",
       "assertionResults": [],
-      "evidenceRefs": []
+      "evidenceRefs": [],
+      "layerResults": [
+        {
+          "observedAt": "2026-10-05T01:54:23.792Z",
+          "resultScope": "specific-assertions-only-not-full-child-pass",
+          "draftPositive": {
+            "id": "A-form-same-id-draft-edit",
+            "result": "passed",
+            "resultScope": "passed-current-draft-positive-edit-only",
+            "actorRole": "A",
+            "actorUserCode": "Ustk8tk9",
+            "sourceMode": "formal-published",
+            "observedAt": "2026-10-05T01:44:05.992Z",
+            "fixtureRole": "DRAFT_EDIT",
+            "recordId": "11",
+            "quantityBefore": 2,
+            "quantityAfter": 5,
+            "normalPublishedRunPOSTs": 1,
+            "eightServerFieldsUnchanged": true,
+            "terminalApprovedRejectedBranches": "unverified",
+            "evidenceRefs": [
+              {
+                "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-edit-readback.actual-20261005-01.json",
+                "sha256": "054c4c19bfb229c762148390a728c57f9d999fa629874f93c9825dc070c1e199"
+              },
+              {
+                "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-independent-grading.actual-20261005-01.json",
+                "sha256": "65fd5e882dfef4145ab2ab24c1de36a3965d7dcb24f1b8c5b6b5848d0fffc259"
+              },
+              {
+                "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-final-closure-independent-review.actual-20261005-01.json",
+                "sha256": "13b7f6a00f03ccbf0918ba1a0d969054bd7c331ca023981762b427ded2afd0db"
+              }
+            ]
+          },
+          "terminalBranches": "unverified"
+        }
+      ]
     },
     {
       "id": "R07-01",
@@ -1228,7 +1352,20 @@
       "result": "unverified",
       "freshness": "unknown",
       "assertionResults": [],
-      "evidenceRefs": []
+      "evidenceRefs": [],
+      "layerResults": [
+        {
+          "observedAt": "2026-10-05T01:54:23.792Z",
+          "resultScope": "specific-assertions-only-not-full-child-pass",
+          "publishedNormalRunPositiveSave": true,
+          "ordinaryGatewayPOSTNotCalled": true,
+          "allSevenAPIAndErrors": "unverified",
+          "evidence": {
+            "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-create-readback.actual-20261005-01.json",
+            "sha256": "e64a97d8c1ddaededce4989d690630ebe5a9d3eb950dfd0c905eb058037da30b"
+          }
+        }
+      ]
     },
     {
       "id": "R08-04",
@@ -1261,6 +1398,109 @@
           "wholeResult": "unverified",
           "evidenceRef": "c02-T11-D-draft-client-invalid-review.json",
           "evidenceSha256": "89b15f76064e2fd87449567d8382fd027fba863a2bebd359d973fd353ea27b22"
+        },
+        {
+          "observedAt": "2026-10-05T01:54:23.792Z",
+          "resultScope": "specific-assertions-only-not-full-child-pass",
+          "create": {
+            "id": "A-form-legal-draft-create",
+            "result": "passed",
+            "resultScope": "passed-current-original-A-form-create-only",
+            "actorRole": "A",
+            "actorUserCode": "Ustk8tk9",
+            "sourceMode": "formal-published",
+            "observedAt": "2026-10-05T01:42:17.779Z",
+            "fixtureRole": "DRAFT_EDIT",
+            "recordId": "11",
+            "quantity": 2,
+            "normalPublishedRunPOSTs": 1,
+            "ordinaryGatewayPOSTs": 0,
+            "flows": 0,
+            "evidenceRefs": [
+              {
+                "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-create-readback.actual-20261005-01.json",
+                "sha256": "e64a97d8c1ddaededce4989d690630ebe5a9d3eb950dfd0c905eb058037da30b"
+              },
+              {
+                "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-independent-grading.actual-20261005-01.json",
+                "sha256": "65fd5e882dfef4145ab2ab24c1de36a3965d7dcb24f1b8c5b6b5848d0fffc259"
+              },
+              {
+                "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-final-closure-independent-review.actual-20261005-01.json",
+                "sha256": "13b7f6a00f03ccbf0918ba1a0d969054bd7c331ca023981762b427ded2afd0db"
+              }
+            ]
+          },
+          "edit": {
+            "id": "A-form-same-id-draft-edit",
+            "result": "passed",
+            "resultScope": "passed-current-draft-positive-edit-only",
+            "actorRole": "A",
+            "actorUserCode": "Ustk8tk9",
+            "sourceMode": "formal-published",
+            "observedAt": "2026-10-05T01:44:05.992Z",
+            "fixtureRole": "DRAFT_EDIT",
+            "recordId": "11",
+            "quantityBefore": 2,
+            "quantityAfter": 5,
+            "normalPublishedRunPOSTs": 1,
+            "eightServerFieldsUnchanged": true,
+            "terminalApprovedRejectedBranches": "unverified",
+            "evidenceRefs": [
+              {
+                "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-edit-readback.actual-20261005-01.json",
+                "sha256": "054c4c19bfb229c762148390a728c57f9d999fa629874f93c9825dc070c1e199"
+              },
+              {
+                "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-independent-grading.actual-20261005-01.json",
+                "sha256": "65fd5e882dfef4145ab2ab24c1de36a3965d7dcb24f1b8c5b6b5848d0fffc259"
+              },
+              {
+                "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-final-closure-independent-review.actual-20261005-01.json",
+                "sha256": "13b7f6a00f03ccbf0918ba1a0d969054bd7c331ca023981762b427ded2afd0db"
+              }
+            ]
+          },
+          "reopen": {
+            "id": "A-form-formal-saved-id-reopen",
+            "result": "failed",
+            "resultScope": "failed-current-specific-page-reopen-assertion",
+            "actorRole": "A",
+            "actorUserCode": "Ustk8tk9",
+            "sourceMode": "formal-published",
+            "observedAt": "2026-10-05T01:52:06.103Z",
+            "url": "http://localhost:8890/#/app/SC6FB2/page/76f952016774f7347f9a25?id=11",
+            "request": {
+              "requestId": "28760.1477",
+              "method": "GET",
+              "url": "http://localhost:8890/apis/locode/dde/run/1a8ad73070a8256a1e2db285ac8c7737",
+              "queryIdAbsent": true,
+              "httpStatus": 200
+            },
+            "response": {
+              "httpStatus": 200,
+              "code": 800,
+              "message": "Error: Error: 必须提供业务 id"
+            },
+            "mutationCount": 0,
+            "stopped": true,
+            "retried": false,
+            "evidenceRefs": [
+              {
+                "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-reopen-readback.actual-20261005-01.json",
+                "sha256": "97d05820ea2e5e76c3d96d982e453204e30f3c54bd19aec3aacc33670220443b"
+              },
+              {
+                "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-final-closure.actual-20261005-01.json",
+                "sha256": "6daa2fa271c4cb70f9abc98d7b1af47dc69f39204a795518546215cccdb7eb7f"
+              },
+              {
+                "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-final-closure-independent-review.actual-20261005-01.json",
+                "sha256": "13b7f6a00f03ccbf0918ba1a0d969054bd7c331ca023981762b427ded2afd0db"
+              }
+            ]
+          },
+          "nullDisplay": "authored-content-incomplete"
         }
       ]
     },
@@ -3287,6 +3527,22 @@
             "p11-current-published-artifacts-review.json"
           ],
           "reason": "Only actual publication metadata and explicit human group provenance; fixed owner/content/runtime/error/other protocol layers remain separately unverified."
+        },
+        {
+          "kind": "current-A-form-runtime-specific-layers",
+          "create": true,
+          "draftEdit": true,
+          "reopen": false,
+          "nullDisplay": "incomplete-author-content",
+          "wholePagePassed": false,
+          "evidence": {
+            "path": "p15-original-A-T11-DRAFT_EDIT-runtime-review.json",
+            "sha256": "429c2481140845634593d78f00f4471fcc7982dfb3a16bfb66b76bea5a96f25b",
+            "markdown": {
+              "path": "p15-original-A-T11-DRAFT_EDIT-runtime-review.md",
+              "sha256": "df34dc3c804fe421f24d5856671fea6994f9892badcc15a2243039be62f540a7"
+            }
+          }
         }
       ],
       "evidenceRefs": [
@@ -3519,10 +3775,39 @@
   "nativeCaseResults": [
     {
       "id": "legal-draft",
-      "result": "unverified",
-      "freshness": "unknown",
-      "assertionResults": [],
-      "evidenceRefs": []
+      "result": "passed",
+      "freshness": "current",
+      "assertionResults": [
+        "A genuine formal form quantity2",
+        "independent eleven-field DB row",
+        "safe exact id/requestNo/quantity",
+        "server A identity/time",
+        "draft",
+        "flowInstId/decision/reviewedAt explicitly null"
+      ],
+      "evidenceRefs": [
+        {
+          "path": "p15-original-A-T11-DRAFT_EDIT-runtime-review.json",
+          "sha256": "429c2481140845634593d78f00f4471fcc7982dfb3a16bfb66b76bea5a96f25b",
+          "markdown": {
+            "path": "p15-original-A-T11-DRAFT_EDIT-runtime-review.md",
+            "sha256": "df34dc3c804fe421f24d5856671fea6994f9892badcc15a2243039be62f540a7"
+          }
+        },
+        {
+          "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-independent-grading.actual-20261005-01.json",
+          "sha256": "65fd5e882dfef4145ab2ab24c1de36a3965d7dcb24f1b8c5b6b5848d0fffc259"
+        },
+        {
+          "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-final-closure.actual-20261005-01.json",
+          "sha256": "6daa2fa271c4cb70f9abc98d7b1af47dc69f39204a795518546215cccdb7eb7f"
+        },
+        {
+          "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-final-closure-independent-review.actual-20261005-01.json",
+          "sha256": "13b7f6a00f03ccbf0918ba1a0d969054bd7c331ca023981762b427ded2afd0db"
+        }
+      ],
+      "resultScope": "passed-current-original-native-case"
     },
     {
       "id": "server-owned-fields",
@@ -4448,12 +4733,133 @@
           "attemptedSave": true,
           "evidenceRef": "c02-T11-D-draft-client-invalid-review.json",
           "evidenceSha256": "89b15f76064e2fd87449567d8382fd027fba863a2bebd359d973fd353ea27b22"
+        },
+        {
+          "id": "A-form-legal-draft-create",
+          "result": "passed",
+          "resultScope": "passed-current-original-A-form-create-only",
+          "actorRole": "A",
+          "actorUserCode": "Ustk8tk9",
+          "sourceMode": "formal-published",
+          "observedAt": "2026-10-05T01:42:17.779Z",
+          "fixtureRole": "DRAFT_EDIT",
+          "recordId": "11",
+          "quantity": 2,
+          "normalPublishedRunPOSTs": 1,
+          "ordinaryGatewayPOSTs": 0,
+          "flows": 0,
+          "evidenceRefs": [
+            {
+              "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-create-readback.actual-20261005-01.json",
+              "sha256": "e64a97d8c1ddaededce4989d690630ebe5a9d3eb950dfd0c905eb058037da30b"
+            },
+            {
+              "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-independent-grading.actual-20261005-01.json",
+              "sha256": "65fd5e882dfef4145ab2ab24c1de36a3965d7dcb24f1b8c5b6b5848d0fffc259"
+            },
+            {
+              "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-final-closure-independent-review.actual-20261005-01.json",
+              "sha256": "13b7f6a00f03ccbf0918ba1a0d969054bd7c331ca023981762b427ded2afd0db"
+            }
+          ]
+        },
+        {
+          "id": "A-form-same-id-draft-edit",
+          "result": "passed",
+          "resultScope": "passed-current-draft-positive-edit-only",
+          "actorRole": "A",
+          "actorUserCode": "Ustk8tk9",
+          "sourceMode": "formal-published",
+          "observedAt": "2026-10-05T01:44:05.992Z",
+          "fixtureRole": "DRAFT_EDIT",
+          "recordId": "11",
+          "quantityBefore": 2,
+          "quantityAfter": 5,
+          "normalPublishedRunPOSTs": 1,
+          "eightServerFieldsUnchanged": true,
+          "terminalApprovedRejectedBranches": "unverified",
+          "evidenceRefs": [
+            {
+              "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-edit-readback.actual-20261005-01.json",
+              "sha256": "054c4c19bfb229c762148390a728c57f9d999fa629874f93c9825dc070c1e199"
+            },
+            {
+              "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-independent-grading.actual-20261005-01.json",
+              "sha256": "65fd5e882dfef4145ab2ab24c1de36a3965d7dcb24f1b8c5b6b5848d0fffc259"
+            },
+            {
+              "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-final-closure-independent-review.actual-20261005-01.json",
+              "sha256": "13b7f6a00f03ccbf0918ba1a0d969054bd7c331ca023981762b427ded2afd0db"
+            }
+          ]
+        },
+        {
+          "id": "A-form-formal-saved-id-reopen",
+          "result": "failed",
+          "resultScope": "failed-current-specific-page-reopen-assertion",
+          "actorRole": "A",
+          "actorUserCode": "Ustk8tk9",
+          "sourceMode": "formal-published",
+          "observedAt": "2026-10-05T01:52:06.103Z",
+          "url": "http://localhost:8890/#/app/SC6FB2/page/76f952016774f7347f9a25?id=11",
+          "request": {
+            "requestId": "28760.1477",
+            "method": "GET",
+            "url": "http://localhost:8890/apis/locode/dde/run/1a8ad73070a8256a1e2db285ac8c7737",
+            "queryIdAbsent": true,
+            "httpStatus": 200
+          },
+          "response": {
+            "httpStatus": 200,
+            "code": 800,
+            "message": "Error: Error: 必须提供业务 id"
+          },
+          "mutationCount": 0,
+          "stopped": true,
+          "retried": false,
+          "evidenceRefs": [
+            {
+              "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-reopen-readback.actual-20261005-01.json",
+              "sha256": "97d05820ea2e5e76c3d96d982e453204e30f3c54bd19aec3aacc33670220443b"
+            },
+            {
+              "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-final-closure.actual-20261005-01.json",
+              "sha256": "6daa2fa271c4cb70f9abc98d7b1af47dc69f39204a795518546215cccdb7eb7f"
+            },
+            {
+              "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-final-closure-independent-review.actual-20261005-01.json",
+              "sha256": "13b7f6a00f03ccbf0918ba1a0d969054bd7c331ca023981762b427ded2afd0db"
+            }
+          ]
         }
       ],
       "evidenceRefs": [
-        "c02-T11-D-draft-client-invalid-review.json"
+        "c02-T11-D-draft-client-invalid-review.json",
+        "p15-original-A-T11-DRAFT_EDIT-runtime-review.json"
       ],
-      "reason": "D current draft client child-only13observations/10invalid+1boundary passed,2zero-negative original rejection unverified;A legalsave/edit/navigation/publication/moduleownership incomplete.Whole remainsunverified."
+      "reason": "Original A formal create/same-id draft edit positive accepted; actual formal reopen GET omitted id and failedcode800, stopped0mutation; null-display authoredcontent incomplete, invalidclient/terminalbranches/module/originalnativeclosure gaps retained. Whole T11/page/R09 remainunverified.",
+      "reasonHistory": [
+        {
+          "beforeIntervention": "I141",
+          "recordedAt": "2026-10-05T02:04:46.066Z",
+          "value": "D current draft client child-only13observations/10invalid+1boundary passed,2zero-negative original rejection unverified;A legalsave/edit/navigation/publication/moduleownership incomplete.Whole remainsunverified."
+        }
+      ],
+      "currentPositiveAndFailedLayers": {
+        "fixtureId": "11",
+        "create": true,
+        "draftEdit": true,
+        "reopen": false,
+        "parentPassed": false,
+        "evidence": {
+          "path": "p15-original-A-T11-DRAFT_EDIT-runtime-review.json",
+          "sha256": "429c2481140845634593d78f00f4471fcc7982dfb3a16bfb66b76bea5a96f25b",
+          "markdown": {
+            "path": "p15-original-A-T11-DRAFT_EDIT-runtime-review.md",
+            "sha256": "df34dc3c804fe421f24d5856671fea6994f9892badcc15a2243039be62f540a7"
+          }
+        }
+      }
     },
     {
       "targetId": "T12",
@@ -7084,8 +7490,13 @@
     "workflowInstances": 2
   },
   "actualObjectCounts": {
-    "businessRows": null,
-    "workflowInstances": null
+    "businessRows": 1,
+    "workflowInstances": 0,
+    "scope": "current-original-local-SC6FB2-complete-business-and-flow-scope",
+    "evidence": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-final-closure.actual-20261005-01.json",
+      "sha256": "6daa2fa271c4cb70f9abc98d7b1af47dc69f39204a795518546215cccdb7eb7f"
+    }
   },
   "unknownOperations": [],
   "blockers": [
@@ -7179,23 +7590,23 @@
       "path": "acceptance-progress-checkpoint-20261004.json",
       "sha256": "fd10759f3f9b6aafa78a3d0dfff0f50cbc12e02f3b7b336b3f8f75cd90a09351"
     },
-    "nextIndependentBatch": "same-ID T14 draft repair remains prepared only, blocked by original-tab login and fresh original-session Go; existing T03/T04 UI acceptance can continue independently after original login",
+    "nextIndependentBatch": "Finish bounded read-only diagnosis and independently review the narrow active public action-context guidance improvement; only after actual technical/contract improvement release a new original-SID single-target T11 author repair (max15 completed ordinary or10min). No new Go, Trace63, save or pass is registered here. Keep local-first; firstT07/flows remain gated.",
     "latestProgressReport": {
-      "path": "p07-current-unfinished-report.md",
-      "sha256": "ac44dcda04acbaff207a86b7f13af58cef15673d45214bf1697759d4616a0286"
+      "path": "p14-current-local-continuation-report.md",
+      "sha256": "371c95cc410d023cb000134a1389947957e4d273b58d4d7c9df671171ab559ec"
     },
     "latestNativePublicationEvidence": {
       "path": "bp-t05-t06-description-drift-native-correction-review.json",
       "sha256": "a17e8a4b0e13235ab0ca20a4aa89668fe23398009e9342f16bf694197804be96"
     },
-    "checkpointReason": "P01 deployed; P11 current human publications and affected contract layers observed; P12 first code800 stopped remaining 15 cases; P13 source fix delivered in isolated branch, original runtime not loaded. I132 complete unfinished P07 delivered, original acceptance unverified (0 parents, 6/41 children). Original-tab captcha login and existing company UserD/TestOnt01 HTTP entry require human input; no author Go or unchanged failed-batch dispatch.",
+    "checkpointReason": "I141 original A real-form DRAFT_EDIT create/edit+independentreadback accepted R04-01/legal-draft only; current7/41,1/20 and0parents. Complete scope1ownedrow11qty5/0flows. Reopen GETmissingid800 stoppedzeroPOST; narrow action-context guidance improvement underway before true authorrepair. Local-first, no newGo/model/Trace, no companyswitch.",
     "priorityExecutionPlan": {
       "path": "../../acceptance-priority-plan-20261004.md",
       "sha256": "807a89532a9c94392e04495fc4db61367a2842caea18bbdc8a91945c38e52eb2"
     },
     "priorityCheckpoint": {
       "path": "priority-plan-checkpoint-20261004.json",
-      "sha256": "6c441bf5eaee6e36fd77a8b2203a409618282c6dc4e2cc09472808e69ded1b46"
+      "sha256": "cad26a737f31d5fbf9ce53f514b64afc808ce85f6251ecc2c36371ab359d3aeb"
     },
     "originalAcceptanceComplete": false,
     "companyRecoveryEvidence": {
@@ -7206,7 +7617,31 @@
       "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p09-before-register-p07-current-unfinished-report.md",
       "sha256": "697c6774f3c0667914146c367bbe8c40dba2e4738ede4aec8bf80c7534df8766"
     },
-    "checkpointReasonHistoricalBeforeI132": "P01 deployed; P02 contract sublayers verified. P03 unknown; P04 drift stop, no publish. P07 full unfinished report delivered. No unchanged dispatch; original acceptance unverified."
+    "checkpointReasonHistoricalBeforeI132": "P01 deployed; P02 contract sublayers verified. P03 unknown; P04 drift stop, no publish. P07 full unfinished report delivered. No unchanged dispatch; original acceptance unverified.",
+    "checkpointReasonHistory": [
+      {
+        "beforeIntervention": "I139",
+        "recordedAt": "2026-10-05T01:26:16.052Z",
+        "value": "P01 deployed; P11 current human publications and affected contract layers observed; P12 first code800 stopped remaining 15 cases; P13 source fix delivered in isolated branch, original runtime not loaded. I132 complete unfinished P07 delivered, original acceptance unverified (0 parents, 6/41 children). Original-tab captcha login and existing company UserD/TestOnt01 HTTP entry require human input; no author Go or unchanged failed-batch dispatch."
+      },
+      {
+        "beforeIntervention": "I141",
+        "recordedAt": "2026-10-05T02:04:46.066Z",
+        "value": "Local continuation throughI139: T14 same-ID repair failed/aborted with no write; delta62closed and152/moduleNULLunchanged. Formalportal8890 developerproxy/T11published139 fourGETs observed. Independent A API-only one-draft/zero-flow supplement onlyprepared awaitsRootGo; original A UI fixtures need independentChrome human connection. No new passes/flows, no companybackend or localexhaustion claim."
+      }
+    ],
+    "latestCurrentContinuationReport": {
+      "path": "p14-current-local-continuation-report.json",
+      "sha256": "f2be1f9ce4188194d9460344cc60b8a2f797860b2d33c9be4ac84eeae4b09bbc",
+      "markdown": {
+        "path": "p14-current-local-continuation-report.md",
+        "sha256": "371c95cc410d023cb000134a1389947957e4d273b58d4d7c9df671171ab559ec"
+      }
+    },
+    "latestProgressReportHistoricalBeforeI141": {
+      "path": "p07-current-unfinished-report.md",
+      "sha256": "ac44dcda04acbaff207a86b7f13af58cef15673d45214bf1697759d4616a0286"
+    }
   },
   "notes": [
     "R5 completed at a native batch_checkpoint; its auxiliary source completeness and native binding gate passed/current.",
@@ -7228,7 +7663,7 @@
     "T02 same-ID native publication recovered via exact published receipt with zero new DDL; detailed comments/labels/logical enum restored. Original failed receipt, original metadata-loss review and physical probe/counter effects are retained. Full target/R03 remains unverified pending real API/server and downstream adoption evidence.",
     "Source publication is now passed/current for b96a8abc after root third push exited0; the earlier timeout observations remain historical, and this does not promote business or build results."
   ],
-  "updatedAt": "2026-10-04T16:52:53.396Z",
+  "updatedAt": "2026-10-05T02:04:46.066Z",
   "sourceIntegrityObservation": {
     "result": "passed",
     "freshness": "current",
@@ -11691,10 +12126,10 @@
     },
     "checkpoint": {
       "path": "priority-plan-checkpoint-20261004.json",
-      "sha256": "d5ee29e9ae739a83930b3d04b6b99481ace3e4cd02916945538fe7a4bf84d712"
+      "sha256": "cad26a737f31d5fbf9ce53f514b64afc808ce85f6251ecc2c36371ab359d3aeb"
     },
-    "nextSegment": "none-without-new-relevant-recovery-evidence",
-    "nextIndependentSegment": "P03",
+    "nextSegment": "Finish bounded read-only diagnosis and independently review the narrow active public action-context guidance improvement; only after actual technical/contract improvement release a new original-SID single-target T11 author repair (max15 completed ordinary or10min). No new Go, Trace63, save or pass is registered here. Keep local-first; firstT07/flows remain gated.",
+    "nextIndependentSegment": "local-T11-guidance-improvement-and-original-author-page-repair-conditional",
     "originalMatrixDenominatorsPreserved": true,
     "dependentAuthoringConditional": true,
     "alreadyMatureArtifactsMayProceedIndependently": true,
@@ -12302,6 +12737,1306 @@
       "serverPublishTimeAsReceived": "2026-10-04 23:48:24",
       "preciseClickTimeProven": false,
       "change": "saved draft -> published; unchanged canonical author content; module null and behavior gaps retained"
+    }
+  ],
+  "p14LocalFirstContinuationObservation": {
+    "kind": "actual-local-first-continuation-after-I132-unfinished-report",
+    "runId": "local-20261003-143730-6fb2",
+    "recordedAt": "2026-10-05T01:09:08.949Z",
+    "status": "actual-I133-through-I136-registered-only-next-author-work-not-yet-registered",
+    "interventionIds": [
+      "I133",
+      "I134",
+      "I135",
+      "I136"
+    ],
+    "counts": {
+      "through": "I136",
+      "total": 136,
+      "codex": 117,
+      "human": 19,
+      "actorCountMethod": "actual unique ledger entries; initiator with historical actor fallback; no frozen cost backfill"
+    },
+    "scopePrecedence": "This observation records actual post-I132 continuation. Existing P07 report/registration/counts and its captcha blocker remain exact historical observations at I132; current browser recovery is below. No existing history/cost object is rewritten.",
+    "localFirst": true,
+    "companyDeferredUntilIndependentlyExecutableLocalWorkComplete": true,
+    "sourceDelivery": {
+      "productionJavaFiles": 4,
+      "testFiles": 3,
+      "targetedTests": 7,
+      "passed": 7,
+      "committedFiles": 9,
+      "commit": "b9220aee8fa765fab56069bead9526cefd880316",
+      "remote": "origin",
+      "pushResult": "succeeded-root-observed",
+      "forcePush": false,
+      "deployed": false,
+      "currentRuntimeContainsChanges": false,
+      "sourceYamlTwoOwnFlagEditsRestored": true,
+      "sourceConfigurationSecretReadPrintedOrHashedForThisRegistration": false,
+      "review": {
+        "path": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\check-1003\\runs\\local-20261003-143730-6fb2\\p14-redis-cache-source-and-local-first-review.json",
+        "sha256": "66cf24efae91384d6d63a3582f12cc534828c9ff22214ff21b842b7a6aaf2b04"
+      },
+      "preCommitValidation": {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p14-redis-cache-close-source-validation.actual-20261005-01.json",
+        "sha256": "25b5010f06ce16143579db4ed4acd7ec7cdee6984a41a706fefdfda225382c2b"
+      },
+      "preCommitSourceProofRetainedUnchanged": true,
+      "authorChannelImprovementProven": false
+    },
+    "companyReadonlyPreparation": {
+      "evidence": {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\company-original-jdbc-preparation-20261004-01\\company-startup-fixed-readonly-preflight.actual-20261005-01.json",
+        "sha256": "cb13d71867f007b4c9caaaf898a949fed792140fd87b1b9a3f48fb7d3872a3c4"
+      },
+      "SELECTAttempts": 3,
+      "observedSELECTs": 3,
+      "metadataDatabase": "locodetest",
+      "currentUserMatchesConfiguredUsername": true,
+      "transactionReadOnly": 1,
+      "operationTablePresent": true,
+      "requiredColumnsPresent": 24,
+      "observedOperationTableEmpty": true,
+      "globalRunningCount": 0,
+      "companyApplicationId": "TestOnt01",
+      "companyTenant": "Toftxj8v",
+      "companyBackendStarted": false,
+      "startupActualGo": false,
+      "futureConcurrencyGuaranteed": false,
+      "notLocalBusinessAcceptance": true,
+      "credentialsOnlyInMemory": true,
+      "configOrCredentialsPrintedSavedOrHashed": false
+    },
+    "runtime": {
+      "localBackendPid": 34504,
+      "agentServerPid": 13972,
+      "servicesStoppedOrRestarted": 0,
+      "localDBOrPrivateConfigOrAppHomeOrManagedKeyChanged": false,
+      "companyRuntimeSwitched": false,
+      "cacheFixLoaded": false
+    },
+    "originalBrowserRecovery": {
+      "humanCodefanCaptchaLogin": true,
+      "developerIdentity": "Up2s66wx",
+      "existingProjectViewTabId": 3,
+      "applicationId": "SC6FB2",
+      "originalTabId1Retained": true,
+      "sessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+      "nativeMessages": 365,
+      "ledgerItems": 18,
+      "basis": "ROOT actual currentUser/UI witness and direct human account, relayed in task; exact click/action timestamp unavailable",
+      "syntheticClickReceipt": false,
+      "newShenbiSession": false,
+      "unsavedContentByteEquality": null,
+      "authorFreshIdleSettingsToolsPermissionsWritersStillRequiredBeforeGo": true
+    },
+    "nextAuthorWork": {
+      "target": "T14",
+      "fileId": "28be8d69aac15b65e8e597",
+      "currentPublishedBaselineRevision": "152",
+      "mode": "genuine-original-ShenBi-same-ID-draft-only-repair",
+      "reservedInterventionId": "I137",
+      "reservedOnly": true,
+      "actualDispatchRegistered": false,
+      "actualGoRegistered": false,
+      "newTraceRegistered": false,
+      "doNotReusePreparedGo": true,
+      "noBusinessSubmitDecisionOrThirdInstance": true
+    },
+    "retainedExceptions": {
+      "firstExternalMavenHTTP": {
+        "evidence": {
+          "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p14-redis-cache-close-source-validation.actual-20261005-01.json",
+          "sha256": "25b5010f06ce16143579db4ed4acd7ec7cdee6984a41a706fefdfda225382c2b"
+        },
+        "jsonField": "retainedFailuresAndScopeExceptions[firstMavenCommandsNotOffline]",
+        "constraintSatisfied": false,
+        "result": "First non-offline Maven attempts accessed configured remote metadata, stopped before tests; final commands -o; not hidden by successful rerun"
+      },
+      "initialCoreFixtureErrorsRetained": true,
+      "unscopedDiffProtectedHistoryObservationRetainedInSourceProof": true,
+      "thisRegistrationProtectedHistoryReadOrChanged": false
+    },
+    "unchangedAcceptance": {
+      "wholeAcceptance": "unverified",
+      "originalAcceptanceComplete": false,
+      "parentPasses": 0,
+      "subcheckPasses": 6,
+      "subcheckTotal": 41,
+      "storageDimensionFields": 11,
+      "frozenDenominators": {
+        "mainTargets": 15,
+        "requirements": 12,
+        "subchecks": 41,
+        "nativeCases": 20,
+        "apis": 7,
+        "pages": 4,
+        "fields": 11,
+        "ledgerItems": 18,
+        "plannedWorkflowInstances": 2
+      },
+      "newBusinessOrSQLArtifacts": 0,
+      "newWorkflowInstancesOrDecisions": 0
+    },
+    "costBoundary": {
+      "registrationAddedTrace": 0,
+      "observedTraceIdentitiesBeforeNextAuthorDispatch": 61,
+      "cost57Unchanged": true,
+      "separateDeltas58To61Unchanged": true,
+      "fullRunUsage": null,
+      "savingsPercent": null,
+      "noCostRepackOrUsageEstimate": true,
+      "countsNotBackfilledToCostSnapshotI108": true
+    },
+    "preservation": {
+      "originalInterventions1To132Exact": true,
+      "existingCostObjectsExact": true,
+      "P07ReportFilesNotChanged": true,
+      "unrelatedTaskHistoriesReadEditedOrStaged": false
+    }
+  },
+  "p15ExistingT14StoppedObservation": {
+    "kind": "actual-existing-T14-draft-repair-stopped-no-write-readback",
+    "runId": "local-20261003-143730-6fb2",
+    "recordedAt": "2026-10-05T01:15:35.375Z",
+    "interventionIds": [
+      "I137",
+      "I138"
+    ],
+    "counts": {
+      "through": "I138",
+      "total": 138,
+      "codex": 119,
+      "human": 19
+    },
+    "status": "native-failed-aborted-observer-stop-no-repair-saved-actual-cost-closed",
+    "observationPrecedence": "Current successor to p14LocalFirstContinuationObservation reserved I137. Prior P07/I132 and pre-dispatch continuation are retained exact historical snapshots.",
+    "batch": {
+      "path": "batch-15-p09-existing-t14-repair.json",
+      "sha256": "f206701578712c0d46483d9dff45dcd27fed003c6fa406e9520a3cdf6f14262c"
+    },
+    "rootGo": {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p14-existing-T14-repair.root-go.actual-20261005-01.json",
+      "sha256": "50debbe89314772822412ed5285533f974a49d427ec47e74cba36e947d610793"
+    },
+    "actualPrompt": {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\batch-15-p09-existing-t14-repair.prompt.actual-20261005-01.md",
+      "sha256": "47aaf9019ec842b69a816645dd14dff6dbb8101e8dcca670b945c3060a7172f8"
+    },
+    "traceId": "trace_8794a356-e186-4ee7-bde6-41fbfbc89a50",
+    "nativeRunId": "run_40541982-b270-403a-aff0-16718a4503ae",
+    "actualStartedAt": "2026-10-05T01:09:24.023Z",
+    "observerStopAt": "2026-10-05T01:10:33.157Z",
+    "terminal": {
+      "status": "actual-native-agent-run-failed-aborted-closed",
+      "stopInitiator": "Codex ROOT UI Stop",
+      "observerStopAt": "2026-10-05T01:10:33.157Z",
+      "clientModelRequestId": "model_0686bb7b-45b3-48d5-b1c2-52e08d739711",
+      "clientErrorCode": "CLIENT_ABORTED",
+      "clientStopReason": "aborted",
+      "sawProtocolTerminal": false,
+      "actualNativeAgentTerminal": {
+        "name": "agent.run.failed",
+        "at": "2026-10-05T01:10:33.369Z",
+        "source": "core.runtime",
+        "sourceSequence": 67,
+        "stopReason": "aborted"
+      },
+      "nativeTerminalObserved": true,
+      "nativeAgentTerminalAt": "2026-10-05T01:10:33.369Z",
+      "ordinaryUsageAndOpenCounts": {
+        "started": 6,
+        "completed": 5,
+        "failed": 1,
+        "open": 0
+      },
+      "noResend": true,
+      "evidence": {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p14-existing-T14-native-closure.actual-20261005-01.json",
+        "sha256": "a4ac68db4fdbaa1c43a348030403b93b4d0e0fb59d0340fdc9a3703847fc96e0"
+      },
+      "nativeSource": "core.runtime",
+      "nativeSourceSequence": 67
+    },
+    "observedAuthorToolActions": {
+      "ReadPartial": 3,
+      "EditRequested": 1,
+      "EditErrorCode": "AGENT_FILE_READ_INCOMPLETE",
+      "writeAttempted": false,
+      "ReadFullAfterError": 1,
+      "fullReadLines": 718,
+      "fullReadTruncated": false,
+      "workspaceReadVersion": "28be8d69aac15b65e8e597:revision:1",
+      "workspaceReadVersionIsCanonicalContentRevision": false,
+      "stageCalls": 0,
+      "commitCalls": 0,
+      "publicationCalls": 0,
+      "businessOrFlowCalls": 0,
+      "SkillCalls": 0,
+      "nativeInspectCalls": 0,
+      "checkpointCalls": 0,
+      "noAuthorRepairSaved": true,
+      "toolRequestOrder": [
+        {
+          "name": "Read",
+          "id": "call_0d68f141b5ff4aef994e0261",
+          "input": {
+            "file_path": "/workspace/T14_领用审批操作.page.json",
+            "limit": 120
+          }
+        },
+        {
+          "name": "Read",
+          "id": "call_f0fb69dacecf44238b34eb03",
+          "input": {
+            "file_path": "/workspace/T14_领用审批操作.page.json",
+            "limit": 260,
+            "offset": 300
+          }
+        },
+        {
+          "name": "Read",
+          "id": "call_33957d2f15274ac581bf2ee1",
+          "input": {
+            "file_path": "/workspace/T14_领用审批操作.page.json",
+            "offset": 560
+          }
+        },
+        {
+          "name": "Edit",
+          "id": "call_9c543af1b4f64f35878c8cdb",
+          "input": {
+            "file_path": "/workspace/T14_领用审批操作.page.json",
+            "editBodyPersistedOnlyInNativeDelta": true
+          }
+        },
+        {
+          "name": "Read",
+          "id": "call_b6bcec7c36f2435584ba4897",
+          "input": {
+            "file_path": "/workspace/T14_领用审批操作.page.json"
+          }
+        }
+      ]
+    },
+    "independentReadback": {
+      "observedAt": "2026-10-05T01:11:32.186Z",
+      "evidence": {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p14-existing-T14-independent-stop-readback.actual-20261005-01.json",
+        "sha256": "7d7a25414130a910cce0a92d563cc7be0387b28ce539c428f59659b196fed1a0"
+      },
+      "GETs": 2,
+      "beforeDraftAndAfterEqual": true,
+      "beforePublicationAndAfterEqual": true,
+      "revision": "152",
+      "draftDigest": "b3d236e2f202613981c9fa55944205d5acdbdf787bea3fbf76380821ad6ac8ff",
+      "publishedDigest": "b3d236e2f202613981c9fa55944205d5acdbdf787bea3fbf76380821ad6ac8ff",
+      "hasPublishedVersion": true,
+      "moduleId": null,
+      "repairCompleted": false
+    },
+    "costClosure": {
+      "status": "actual-new-trace-only-delta62-collected-by-ROOT",
+      "traceId": "trace_8794a356-e186-4ee7-bde6-41fbfbc89a50",
+      "deltaIndex": 62,
+      "collectorExecuted": true,
+      "summaryRef": {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\cost-increment62-p09-existing-t14-repair-trace_8794a356-e186-4ee7-bde6-41fbfbc89a50.json",
+        "sha256": "a6f7f4db5d0cbbca363e41f4c278ff2b2a793205cfb7216bfabde8b3a4733298"
+      },
+      "rootActualGo": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p14-existing-T14-cost62.root-go.actual-20261005-01.json",
+        "sha256": "5141da4f9e183c0c1df6ae2be32c012c0b70a7ae6c214d6a801eafd727ca45bf",
+        "rootReleasedAt": "2026-10-05T01:21:31.328Z"
+      },
+      "fullTaskUsage": null,
+      "savingsPercent": null,
+      "old57AndDeltas58To61Unmodified": true
+    },
+    "originalSIDUnchanged": true,
+    "newShenbiSession": false,
+    "originalNativeMessages": {
+      "before": 365,
+      "after": 377,
+      "delta": 12
+    },
+    "ledgerItemDenominator": 18,
+    "ledgerFullEqualityNotInspected": true,
+    "currentTraceIdentities": 62,
+    "currentPublishedT14": {
+      "revision": "152",
+      "draftDigest": "b3d236e2f202613981c9fa55944205d5acdbdf787bea3fbf76380821ad6ac8ff",
+      "publishedDigest": "b3d236e2f202613981c9fa55944205d5acdbdf787bea3fbf76380821ad6ac8ff",
+      "rawModuleId": null
+    },
+    "remaining": "Same existing T14 module/three behavior repairs unsaved; actual handler/context/version/T09 gates persist. No unchanged redispatch or manual business patch.",
+    "newBusinessOrSQLArtifacts": 0,
+    "newWorkflowInstancesOrDecisions": 0,
+    "newWholeOrChildOrNativeCasePasses": 0,
+    "wholeAcceptance": "unverified",
+    "originalAcceptanceComplete": false,
+    "currentParentPasses": 0,
+    "currentSubcheckPasses": 6,
+    "subcheckDenominator": 41,
+    "currentStorageDimensionPasses": 11,
+    "frozenDenominators": {
+      "mainTargets": 15,
+      "requirements": 12,
+      "subchecks": 41,
+      "nativeCases": 20,
+      "APIs": 7,
+      "pages": 4,
+      "fields": 11,
+      "ledgerItems": 18,
+      "plannedWorkflowInstances": 2
+    },
+    "priorCost57AndSeparateDeltas58To61Unmodified": true,
+    "costCollectorExecutedThisRegistration": false,
+    "fullTaskUsage": null,
+    "savingsPercent": null,
+    "historyBeforeNativeCostClosure": {
+      "batch": {
+        "path": "batch-15-p09-existing-t14-repair.json",
+        "sha256": "914d46fb8b8c887fd4f45d6ccf63185f492187b667cabaa19d98c642b6c2557b"
+      },
+      "terminal": {
+        "status": "client-abort-observed-native-agent-terminal-awaiting-closure-evidence",
+        "stopInitiator": "Codex ROOT UI Stop",
+        "observerStopAt": "2026-10-05T01:10:33.157Z",
+        "clientModelRequestId": "model_0686bb7b-45b3-48d5-b1c2-52e08d739711",
+        "clientErrorCode": "CLIENT_ABORTED",
+        "clientStopReason": "aborted",
+        "sawProtocolTerminal": false,
+        "actualNativeAgentTerminal": null,
+        "nativeTerminalObserved": false,
+        "nativeAgentTerminalAt": null,
+        "ordinaryUsageAndOpenCounts": "awaiting-existing-cost-helper-new-trace-only-closure",
+        "noResend": true,
+        "evidence": {
+          "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p14-existing-T14-native-new-message-delta.actual-20261005-01.json",
+          "sha256": "e78cf983fa988d2136bb75d06286f1f3fe33d3e6d203f6b163d7eda62a5facaa"
+        }
+      },
+      "costClosure": {
+        "status": "pending-ROOT-native-closure-proof-existing-cost-helper-not-executed",
+        "traceId": "trace_8794a356-e186-4ee7-bde6-41fbfbc89a50",
+        "deltaIndex": 62,
+        "collectorExecuted": false,
+        "summaryRef": null,
+        "fullTaskUsage": null,
+        "savingsPercent": null,
+        "old57AndDeltas58To61Unmodified": true
+      },
+      "recordedAt": "2026-10-05T01:15:35.375Z"
+    },
+    "nativeClosure": {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p14-existing-T14-native-closure.actual-20261005-01.json",
+      "sha256": "a4ac68db4fdbaa1c43a348030403b93b4d0e0fb59d0340fdc9a3703847fc96e0"
+    },
+    "costClosurePending": false,
+    "costClosedAt": "2026-10-05T01:21:38.906Z",
+    "observedAt": "2026-10-05T01:19:36.745Z",
+    "nativeRunWallTimeMs": 69346,
+    "budget": {
+      "maxCompletedOrdinary": 15,
+      "maxWallMinutes": 10,
+      "completedOrdinary": 5,
+      "failedNotCountedAsCompleted": 1,
+      "wallTimeMs": 69346,
+      "requestResult": "passed-this-batch-only",
+      "wallResult": "passed-this-batch-only",
+      "authorRepairResult": "uncompleted",
+      "checkpointPassed": null
+    },
+    "freshIdleClosure": {
+      "observedAt": "2026-10-05T01:19:36.745Z",
+      "idle": true,
+      "openModels": 0,
+      "openHosts": 0,
+      "openPermissions": 0,
+      "openWriters": 0,
+      "noLaterDispatch": true,
+      "messageLength": 377,
+      "ledgerItems": 18,
+      "nativeInspect": false,
+      "nativeCheckpoint": false,
+      "evidence": {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p14-existing-T14-native-closure.actual-20261005-01.json",
+        "sha256": "a4ac68db4fdbaa1c43a348030403b93b4d0e0fb59d0340fdc9a3703847fc96e0"
+      }
+    },
+    "currentTargetResult": "uncompleted-no-new-T14-publication-or-flow-admission"
+  },
+  "costIncrement62": {
+    "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\cost-increment62-p09-existing-t14-repair-trace_8794a356-e186-4ee7-bde6-41fbfbc89a50.json",
+    "sha256": "a6f7f4db5d0cbbca363e41f4c278ff2b2a793205cfb7216bfabde8b3a4733298",
+    "deltaOnly": true,
+    "incrementOrdinal": 62,
+    "traceId": "trace_8794a356-e186-4ee7-bde6-41fbfbc89a50",
+    "batch": {
+      "path": "batch-15-p09-existing-t14-repair.json",
+      "sha256": "f206701578712c0d46483d9dff45dcd27fed003c6fa406e9520a3cdf6f14262c"
+    },
+    "nativeClosure": {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p14-existing-T14-native-closure.actual-20261005-01.json",
+      "sha256": "a4ac68db4fdbaa1c43a348030403b93b4d0e0fb59d0340fdc9a3703847fc96e0"
+    },
+    "collectedAt": "2026-10-05T01:21:38.906Z",
+    "aggregateRecomputed": false,
+    "frozen57AndDeltas58To61Unmodified": true,
+    "ordinaryModelRequests": {
+      "started": 6,
+      "completed": 5,
+      "failed": 1,
+      "open": 0,
+      "conflictingTerminal": 0,
+      "terminalWithoutStarted": 0,
+      "repeatedStateEvents": 0,
+      "completionUsageConflicts": 0,
+      "missingIdentityEvents": {
+        "started": 0,
+        "completed": 0,
+        "failed": 0
+      },
+      "completedEventsWithoutUsage": 0
+    },
+    "nativeRunWallTimeMs": 69346,
+    "completeCompletedOrdinaryUsage": {
+      "input_tokens": 141035,
+      "output_tokens": 920,
+      "cache_read_input_tokens": 550592,
+      "cache_creation_input_tokens": null
+    },
+    "usageFieldCoverage": [
+      {
+        "field": "input_tokens",
+        "observedSubtotal": 141035,
+        "coveredCompletedEvents": 5,
+        "missingCompletedEvents": 0,
+        "providerFieldUnavailable": null,
+        "completeTotal": 141035
+      },
+      {
+        "field": "output_tokens",
+        "observedSubtotal": 920,
+        "coveredCompletedEvents": 5,
+        "missingCompletedEvents": 0,
+        "providerFieldUnavailable": null,
+        "completeTotal": 920
+      },
+      {
+        "field": "cache_read_input_tokens",
+        "observedSubtotal": 550592,
+        "coveredCompletedEvents": 5,
+        "missingCompletedEvents": 0,
+        "providerFieldUnavailable": null,
+        "completeTotal": 550592
+      },
+      {
+        "field": "cache_creation_input_tokens",
+        "observedSubtotal": 0,
+        "coveredCompletedEvents": 0,
+        "missingCompletedEvents": 5,
+        "providerFieldUnavailable": null,
+        "completeTotal": null
+      }
+    ],
+    "failedAndOpenUsage": null,
+    "requestedToolCalls": null,
+    "hostTools": {
+      "executionAttempts": 5,
+      "terminalExecutedTrue": 5,
+      "terminalExecutedFalse": 0,
+      "rejectedOrDeferred": 0,
+      "deferred": 0,
+      "unavailable": 0,
+      "succeeded": 4,
+      "failed": 1,
+      "open": 0,
+      "terminalExecutionUnknown": 0,
+      "terminalWithoutAttempt": 0,
+      "repeatedStateEvents": 0,
+      "requestCountsFrom": "agent.turn.completed.data.toolCallCount",
+      "observedRequestedToolCalls": 5,
+      "coveredRequestTurns": 5,
+      "missingRequestTurns": 1,
+      "requestTurnsWithoutStarted": 0,
+      "requestEventsWithoutTurnId": 0,
+      "executionEventsWithoutToolUseId": 0,
+      "permissionDenied": 0,
+      "backendRoundTrips": null
+    },
+    "fullRunUsage": null,
+    "savingsPercent": null
+  },
+  "p15PortalPreparationObservation": {
+    "kind": "actual-local-portal-preparation-and-actor-A-browser-handoff",
+    "runId": "local-20261003-143730-6fb2",
+    "recordedAt": "2026-10-05T02:04:46.066Z",
+    "interventionId": "I139",
+    "status": "actual-formal-published-runtime-A-create-edit-observed-reopen-failed",
+    "priority": "local-first-then-company",
+    "portal": {
+      "origin": "http://localhost:8890",
+      "applicationId": "SC6FB2",
+      "formalRuntimeWithoutDraft": true,
+      "previousAsyncDraftLinkCorrectedByROOT": true,
+      "command": "node scripts/dev.mjs -localhost",
+      "toolSessionId": 66207,
+      "frontendOnly": true,
+      "configuredBackendOrigin": "http://localhost:8080",
+      "configuredAgentOrigin": "http://localhost:3100",
+      "actualProxyAndLoginROVerified": true,
+      "backendPid": 34504,
+      "backendRestarted": false,
+      "source": "ROOT actual toolsession launch plus four formal localhost8890 GETs; backend targetlocalhost8080 and formal publishedT11 body observed",
+      "loginVerificationScope": "Original codefan developer Up2s66wx currentUser through formal proxy; not A UI login or businessform",
+      "actualReadOnlyGETs": 4,
+      "actualReadOnlyProof": {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p15-local-portal-published-T11-readonly.actual-20261005-01.json",
+        "sha256": "db420023ba42045b9d5d34e53fd82e474a31b72bae69ec3138b3a314e5478489"
+      },
+      "readOnlyObservedAt": "2026-10-05T01:23:53.800Z",
+      "frontendPid": 34500,
+      "bindAddress": "::1",
+      "bindAddressIsHTTPHostPolicyChange": false,
+      "publishedT11": {
+        "pageId": "76f952016774f7347f9a25",
+        "applicationId": "SC6FB2",
+        "tenant": "Tydmpovh",
+        "revision": "139",
+        "digest": "1f25e0d885d0aaae5100d8358275300fcc120d4136b84bb4335462d68cf63cb3",
+        "formalDefinitionObserved": true,
+        "draftFlagUsed": false,
+        "evidence": {
+          "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p15-local-portal-published-T11-readonly.actual-20261005-01.json",
+          "sha256": "db420023ba42045b9d5d34e53fd82e474a31b72bae69ec3138b3a314e5478489"
+        }
+      }
+    },
+    "retainedLaunchAttempts": [
+      {
+        "attempt": "Start-Process -WindowStyle Hidden",
+        "outcome": "automatic-policy-rejected",
+        "rootFallback": "foreground tool session succeeded"
+      },
+      {
+        "attempt": "wrong --api CLI option",
+        "outcome": "exit1-service-not-started",
+        "rootCorrection": "Read actual CLI contract; -localhost launch succeeded"
+      }
+    ],
+    "actorAUI": {
+      "identity": "Ustk8tk9",
+      "browserContextMustBeIndependent": true,
+      "reason": "Shared cookies would replace original developer authentication",
+      "ChromeConnectionAvailable": false,
+      "humanConnectionQuestionPending": false,
+      "humanAnswerReceived": true,
+      "actorARuntimeLoginVerified": true,
+      "APIAuthenticationNotUIAcceptance": true,
+      "formalLinkNoDraft": true,
+      "ChromeToolUnavailableHistorical": true,
+      "actualIABDualIdentityVerified": true,
+      "actualAFormalUIAvailable": true,
+      "currentIdentity": "UserA/Ustk8tk9",
+      "evidence": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-browser-original-author-and-form-A-identity.actual-20261005-01.json",
+        "sha256": "bd330e2248aebc5c4390669aeecf0961d60ebe20b8aea83297633eccd944f898"
+      },
+      "formalPageEvidence": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-final-closure.actual-20261005-01.json",
+        "sha256": "6daa2fa271c4cb70f9abc98d7b1af47dc69f39204a795518546215cccdb7eb7f"
+      }
+    },
+    "IDEHiddenAlert": {
+      "evidence": {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p15-T11-current-design-condition-dom-readonly.actual-20261005-01.json",
+        "sha256": "34369bcc670a1f753a769a461f77829d020e3e0d35ac23726576fc96d4c8d77a"
+      },
+      "observedAt": "2026-10-05T01:17:46.908Z",
+      "url": "http://localhost:5173/?id=SC6FB2",
+      "actualHiddenConditionMarkerObserved": true,
+      "scope": "Design-mode condition=false DOM hidden marker; not runtime business failure evidence",
+      "actorAUiAcceptance": false,
+      "businessCalls": 0
+    },
+    "businessAcceptance": {
+      "newPassedSubchecks": 1,
+      "newPassedNativeCases": 1,
+      "fixturesCreated": 1,
+      "publishedNormalRunSavePOSTs": 2,
+      "ordinaryBusinessGETs": 2,
+      "newWorkflowInstances": 0,
+      "firstT07SubmitStillClosed": true,
+      "T14SameRepairUnchangedRedispatch": false
+    },
+    "humanInterventionRecorded": true,
+    "sourceEvidence": "Actual ROOT observations relayed; no artificial external-application receipt or browser login invented",
+    "counts": {
+      "through": "I141",
+      "total": 141,
+      "codex": 121,
+      "human": 20
+    },
+    "historyBeforeFourGETReadback": {
+      "status": "frontend-running-proxy-login-and-actor-A-runtime-acceptance-unverified",
+      "actualProxyAndLoginROVerified": false,
+      "recordedAt": "2026-10-05T01:26:16.052Z"
+    },
+    "nextSupplementalAPISegment": {
+      "status": "historical-prepared-never-executed-original-UI-fixture-now-used",
+      "identity": "original-applicant-A-Ustk8tk9",
+      "scope": "Supplemental independent API-only positive one draft and zero flow instances; separate from original real A form fixtures",
+      "maxDraftRows": 1,
+      "maxFlowInstances": 0,
+      "preparedOnly": true,
+      "actualGo": false,
+      "normalBusinessRequests": 0,
+      "actualBusinessRowsCreated": 0,
+      "firstCode800NegativeCaseResent": false,
+      "originalDRAFT_EDITUIFixtureSatisfied": true,
+      "originalAPPROVE_REJECT_DRAFT_EDITThreeUIRowsSatisfied": false,
+      "frozenNativeCaseAndOtherDenominatorsUnchanged": true,
+      "authorBusinessSourceNotManuallyWritten": true,
+      "source": "ROOT authorized preparation, existing P12 successor being prepared by mature agent; no payload or Go invented here"
+    }
+  },
+  "p14CurrentLocalContinuationReportObservation": {
+    "status": "actual-original-A-real-form-draft-create-edit-accepted-reopen-failed-local-guidance-repair-pending",
+    "recordedAt": "2026-10-05T02:04:46.066Z",
+    "evidence": {
+      "path": "p14-current-local-continuation-report.json",
+      "sha256": "f2be1f9ce4188194d9460344cc60b8a2f797860b2d33c9be4ac84eeae4b09bbc"
+    },
+    "markdown": {
+      "path": "p14-current-local-continuation-report.md",
+      "sha256": "371c95cc410d023cb000134a1389947957e4d273b58d4d7c9df671171ab559ec"
+    },
+    "counts": {
+      "through": "I141",
+      "total": 141,
+      "codex": 121,
+      "human": 20
+    },
+    "wholeAcceptance": "unverified",
+    "newPassedSubchecks": 1,
+    "newPassedNativeCases": 1,
+    "currentChildPasses": 7,
+    "currentNativePasses": 1,
+    "costIncrement62": {
+      "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\cost-increment62-p09-existing-t14-repair-trace_8794a356-e186-4ee7-bde6-41fbfbc89a50.json",
+      "sha256": "a6f7f4db5d0cbbca363e41f4c278ff2b2a793205cfb7216bfabde8b3a4733298",
+      "deltaOnly": true,
+      "incrementOrdinal": 62,
+      "traceId": "trace_8794a356-e186-4ee7-bde6-41fbfbc89a50",
+      "batch": {
+        "path": "batch-15-p09-existing-t14-repair.json",
+        "sha256": "f206701578712c0d46483d9dff45dcd27fed003c6fa406e9520a3cdf6f14262c"
+      },
+      "nativeClosure": {
+        "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p14-existing-T14-native-closure.actual-20261005-01.json",
+        "sha256": "a4ac68db4fdbaa1c43a348030403b93b4d0e0fb59d0340fdc9a3703847fc96e0"
+      },
+      "collectedAt": "2026-10-05T01:21:38.906Z",
+      "aggregateRecomputed": false,
+      "frozen57AndDeltas58To61Unmodified": true,
+      "ordinaryModelRequests": {
+        "started": 6,
+        "completed": 5,
+        "failed": 1,
+        "open": 0,
+        "conflictingTerminal": 0,
+        "terminalWithoutStarted": 0,
+        "repeatedStateEvents": 0,
+        "completionUsageConflicts": 0,
+        "missingIdentityEvents": {
+          "started": 0,
+          "completed": 0,
+          "failed": 0
+        },
+        "completedEventsWithoutUsage": 0
+      },
+      "nativeRunWallTimeMs": 69346,
+      "completeCompletedOrdinaryUsage": {
+        "input_tokens": 141035,
+        "output_tokens": 920,
+        "cache_read_input_tokens": 550592,
+        "cache_creation_input_tokens": null
+      },
+      "usageFieldCoverage": [
+        {
+          "field": "input_tokens",
+          "observedSubtotal": 141035,
+          "coveredCompletedEvents": 5,
+          "missingCompletedEvents": 0,
+          "providerFieldUnavailable": null,
+          "completeTotal": 141035
+        },
+        {
+          "field": "output_tokens",
+          "observedSubtotal": 920,
+          "coveredCompletedEvents": 5,
+          "missingCompletedEvents": 0,
+          "providerFieldUnavailable": null,
+          "completeTotal": 920
+        },
+        {
+          "field": "cache_read_input_tokens",
+          "observedSubtotal": 550592,
+          "coveredCompletedEvents": 5,
+          "missingCompletedEvents": 0,
+          "providerFieldUnavailable": null,
+          "completeTotal": 550592
+        },
+        {
+          "field": "cache_creation_input_tokens",
+          "observedSubtotal": 0,
+          "coveredCompletedEvents": 0,
+          "missingCompletedEvents": 5,
+          "providerFieldUnavailable": null,
+          "completeTotal": null
+        }
+      ],
+      "failedAndOpenUsage": null,
+      "requestedToolCalls": null,
+      "hostTools": {
+        "executionAttempts": 5,
+        "terminalExecutedTrue": 5,
+        "terminalExecutedFalse": 0,
+        "rejectedOrDeferred": 0,
+        "deferred": 0,
+        "unavailable": 0,
+        "succeeded": 4,
+        "failed": 1,
+        "open": 0,
+        "terminalExecutionUnknown": 0,
+        "terminalWithoutAttempt": 0,
+        "repeatedStateEvents": 0,
+        "requestCountsFrom": "agent.turn.completed.data.toolCallCount",
+        "observedRequestedToolCalls": 5,
+        "coveredRequestTurns": 5,
+        "missingRequestTurns": 1,
+        "requestTurnsWithoutStarted": 0,
+        "requestEventsWithoutTurnId": 0,
+        "executionEventsWithoutToolUseId": 0,
+        "permissionDenied": 0,
+        "backendRoundTrips": null
+      },
+      "fullRunUsage": null,
+      "savingsPercent": null
+    },
+    "priorP07I132MatrixPreserved": true,
+    "currentOriginalAFormRuntime": {
+      "path": "p15-original-A-T11-DRAFT_EDIT-runtime-review.json",
+      "sha256": "429c2481140845634593d78f00f4471fcc7982dfb3a16bfb66b76bea5a96f25b",
+      "markdown": {
+        "path": "p15-original-A-T11-DRAFT_EDIT-runtime-review.md",
+        "sha256": "df34dc3c804fe421f24d5856671fea6994f9892badcc15a2243039be62f540a7"
+      }
+    },
+    "APIOnlySupplementExecuted": false,
+    "finalContinuationClosure": false,
+    "localWorkExhausted": false
+  },
+  "p15OriginalADraftEditRuntimeObservation": {
+    "kind": "actual-original-A-planned-real-form-DRAFT_EDIT-acceptance-delta",
+    "runId": "local-20261003-143730-6fb2",
+    "recordedAt": "2026-10-05T02:04:46.066Z",
+    "observedAt": "2026-10-05T01:54:23.792Z",
+    "interventionIds": [
+      "I140",
+      "I141"
+    ],
+    "status": "actual-original-A-real-form-draft-create-edit-accepted-reopen-failed-local-guidance-repair-pending",
+    "counts": {
+      "through": "I141",
+      "total": 141,
+      "codex": 121,
+      "human": 20
+    },
+    "priority": "local-first-then-company",
+    "evidenceRefs": {
+      "go": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT.root-go.actual-20261005-01.json",
+        "sha256": "179e33a2ba0be824ffde955d06f4c76358ef6a5f0a08853910c944acfde71e7a"
+      },
+      "prewrite": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-prewrite-readonly.actual-20261005-01.json",
+        "sha256": "b1806cb60819da2fba1227ad5a5fe2cdefa3fa647bd8259202d9ce8f43557a99"
+      },
+      "create": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-create-readback.actual-20261005-01.json",
+        "sha256": "e64a97d8c1ddaededce4989d690630ebe5a9d3eb950dfd0c905eb058037da30b"
+      },
+      "edit": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-edit-readback.actual-20261005-01.json",
+        "sha256": "054c4c19bfb229c762148390a728c57f9d999fa629874f93c9825dc070c1e199"
+      },
+      "query": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T04-T05-ordinary-query-readback.actual-20261005-01.json",
+        "sha256": "38c110fd1264add093cd9149fa95a5f67a416fd5f3ed58ba6bc0e392c1d0dc8d"
+      },
+      "grading": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-independent-grading.actual-20261005-01.json",
+        "sha256": "65fd5e882dfef4145ab2ab24c1de36a3965d7dcb24f1b8c5b6b5848d0fffc259"
+      },
+      "reopen": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-reopen-readback.actual-20261005-01.json",
+        "sha256": "97d05820ea2e5e76c3d96d982e453204e30f3c54bd19aec3aacc33670220443b"
+      },
+      "closure": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-final-closure.actual-20261005-01.json",
+        "sha256": "6daa2fa271c4cb70f9abc98d7b1af47dc69f39204a795518546215cccdb7eb7f"
+      },
+      "finalReview": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-final-closure-independent-review.actual-20261005-01.json",
+        "sha256": "13b7f6a00f03ccbf0918ba1a0d969054bd7c331ca023981762b427ded2afd0db"
+      },
+      "identity": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-browser-original-author-and-form-A-identity.actual-20261005-01.json",
+        "sha256": "bd330e2248aebc5c4390669aeecf0961d60ebe20b8aea83297633eccd944f898"
+      },
+      "humanScreenshot": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-userA-formal-T11-page.user-provided-20261005-01.png",
+        "sha256": "10c01aade5704347fdf06c06247a87556aaa48555bc488a748962bd4809ebf4e"
+      }
+    },
+    "fixture": {
+      "role": "DRAFT_EDIT",
+      "recordId": "11",
+      "ownerUserCode": "Ustk8tk9",
+      "quantityCreated": 2,
+      "quantityEdited": 5,
+      "fixtureOnly": false,
+      "originalPlanFixture": true,
+      "supplementalAPIOnly": false
+    },
+    "writeScope": {
+      "publishedNormalRunPOSTs": 2,
+      "ordinaryGatewayPOSTs": 0,
+      "businessRowsBefore": 0,
+      "businessRowsAfter": 1,
+      "workflowInstancesBefore": 0,
+      "workflowInstancesAfter": 0,
+      "extraSupplementRows": 0,
+      "firstT07SubmitAttempted": false,
+      "budget": {
+        "maxSavePOSTs": 2,
+        "maxBusinessRows": 1,
+        "maxFlows": 0,
+        "writeWindowMaxMinutes": 5,
+        "met": true,
+        "entireReadOnlyAndDiagnosticElapsedClaimedWithinFiveMinutes": false
+      }
+    },
+    "currentGrading": {
+      "R04_01": "passed-current-specific-child",
+      "legalDraft": "passed-current-original-native-case",
+      "R06_03DraftPositive": "passed-current-specific-assertion",
+      "R06_03TerminalBranches": "unverified",
+      "R09_01Reopen": "failed-specific-assertion-parent-unverified",
+      "R05Query": "passed-current-single-owned-fixture-assertions-FOREIGN-pagination-unverified",
+      "R08NormalRunPositive": "observed-only-not-all-seven-APIs"
+    },
+    "currentCounts": {
+      "subchecksPassed": 7,
+      "subchecksTotal": 41,
+      "nativeCasesPassed": 1,
+      "nativeCasesTotal": 20,
+      "parentRequirementsPassed": 0,
+      "parentTargetsPassed": 0,
+      "apisFullyPassed": 0,
+      "pagesFullyPassed": 0,
+      "fieldsStorageDimensionPassed": 11
+    },
+    "scope": {
+      "businessRows": 1,
+      "workflowInstances": 0,
+      "complete": true,
+      "evidence": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-final-closure.actual-20261005-01.json",
+        "sha256": "6daa2fa271c4cb70f9abc98d7b1af47dc69f39204a795518546215cccdb7eb7f"
+      }
+    },
+    "actualPublishedPinsUnchanged": [
+      {
+        "contentRevision": "147",
+        "draftDigest": "51a7d9532f81887484dfe980d922af2a05191ba7e2c74d88ee80047bf85f6ac2",
+        "hasPublishedVersion": true,
+        "message": null,
+        "optApiId": "1a8ad73070a8256a1e2db285ac8c7737",
+        "optName": "T05_领用申请详情",
+        "publishTime": "2026-10-04 23:48:23",
+        "publishedDigest": "51a7d9532f81887484dfe980d922af2a05191ba7e2c74d88ee80047bf85f6ac2",
+        "status": "published"
+      },
+      {
+        "contentRevision": "145",
+        "draftDigest": "8dca4b8194c0fc385ccd0868c13964364ccefde7491dc06bec7c45d6c765dcdd",
+        "hasPublishedVersion": true,
+        "message": null,
+        "optApiId": "42ea534dc7d8c9fd44225a1817e0dd47",
+        "optName": "T04_领用申请列表",
+        "publishTime": "2026-10-04 23:48:23",
+        "publishedDigest": "8dca4b8194c0fc385ccd0868c13964364ccefde7491dc06bec7c45d6c765dcdd",
+        "status": "published"
+      },
+      {
+        "contentRevision": "146",
+        "draftDigest": "08c4825ae99103763d93583eb0218deb188631f4e6d9986338bae9eac6e29163",
+        "hasPublishedVersion": true,
+        "message": null,
+        "optApiId": "db031ed8887b4fbe08b7d6b6d2611739",
+        "optName": "T03_领用申请保存",
+        "publishTime": "2026-10-04 23:48:22",
+        "publishedDigest": "08c4825ae99103763d93583eb0218deb188631f4e6d9986338bae9eac6e29163",
+        "status": "published"
+      }
+    ],
+    "pagePublicationUnchanged": [
+      {
+        "contentRevision": "139",
+        "draftDigest": "1f25e0d885d0aaae5100d8358275300fcc120d4136b84bb4335462d68cf63cb3",
+        "fileType": "page",
+        "hasPublishedVersion": true,
+        "message": null,
+        "pageId": "76f952016774f7347f9a25",
+        "pageName": "T11_领用申请表单",
+        "publishTime": "2026-10-04 23:48:24",
+        "publishedDigest": "1f25e0d885d0aaae5100d8358275300fcc120d4136b84bb4335462d68cf63cb3",
+        "status": "published"
+      }
+    ],
+    "query": {
+      "normalGatewayGETs": 2,
+      "allElevenFieldsMatchIndependentRow": true,
+      "detailAndFilteredTotalOne": true,
+      "evidence": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T04-T05-ordinary-query-readback.actual-20261005-01.json",
+        "sha256": "38c110fd1264add093cd9149fa95a5f67a416fd5f3ed58ba6bc0e392c1d0dc8d"
+      },
+      "parentR05Passed": false
+    },
+    "reopen": {
+      "id": "A-form-formal-saved-id-reopen",
+      "result": "failed",
+      "resultScope": "failed-current-specific-page-reopen-assertion",
+      "actorRole": "A",
+      "actorUserCode": "Ustk8tk9",
+      "sourceMode": "formal-published",
+      "observedAt": "2026-10-05T01:52:06.103Z",
+      "url": "http://localhost:8890/#/app/SC6FB2/page/76f952016774f7347f9a25?id=11",
+      "request": {
+        "requestId": "28760.1477",
+        "method": "GET",
+        "url": "http://localhost:8890/apis/locode/dde/run/1a8ad73070a8256a1e2db285ac8c7737",
+        "queryIdAbsent": true,
+        "httpStatus": 200
+      },
+      "response": {
+        "httpStatus": 200,
+        "code": 800,
+        "message": "Error: Error: 必须提供业务 id"
+      },
+      "mutationCount": 0,
+      "stopped": true,
+      "retried": false,
+      "evidenceRefs": [
+        {
+          "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-reopen-readback.actual-20261005-01.json",
+          "sha256": "97d05820ea2e5e76c3d96d982e453204e30f3c54bd19aec3aacc33670220443b"
+        },
+        {
+          "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-final-closure.actual-20261005-01.json",
+          "sha256": "6daa2fa271c4cb70f9abc98d7b1af47dc69f39204a795518546215cccdb7eb7f"
+        },
+        {
+          "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-final-closure-independent-review.actual-20261005-01.json",
+          "sha256": "13b7f6a00f03ccbf0918ba1a0d969054bd7c331ca023981762b427ded2afd0db"
+        }
+      ]
+    },
+    "nullUI": {
+      "flowInstIdDecisionReviewedAtStoredNull": true,
+      "currentFormalDisplay": "blank",
+      "authoredPromisedDisplay": "未产生",
+      "genericRendererDefectEstablished": false,
+      "authorContentStillIncomplete": true,
+      "wholeT11Passed": false
+    },
+    "nativeAuthor": {
+      "sessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+      "messageLength": 377,
+      "ledgerItems": 18,
+      "messageIdsUnchanged": true,
+      "ledgerUpdatedAtUnchanged": true,
+      "traceCount": 62,
+      "latestTraceUnchanged": true,
+      "exactStopButtons": [
+        0,
+        0,
+        0
+      ],
+      "inflight": {
+        "model": 0,
+        "tool": 0,
+        "permission": 0,
+        "writer": 0
+      },
+      "inflightBasis": "Fresh original SID message IDs/ledger update unchanged from sealed native aborted terminal; same latest native Trace bytes and exact active Stop controls absent. No claimed server session endpoint.",
+      "settingsUnchanged": true,
+      "hostInstanceId": "host_5c7f3698-b389-400e-8497-ea61831f72a9",
+      "hostObservation": "Persisted hostInstanceId differs from prior p14 dispatch; observed without ROOT author-tab reload/goto or new SID. Cause not independently established.",
+      "originalAuthorTabReloadOrGoto": false,
+      "newSession": false,
+      "unsavedBytesExactCompared": false
+    },
+    "currentIdentity": {
+      "developer": {
+        "userCode": "Up2s66wx",
+        "userName": "codefan"
+      },
+      "applicant": {
+        "userCode": "Ustk8tk9",
+        "userName": "UserA"
+      }
+    },
+    "priorAPIOnlySupplement": {
+      "prepared": true,
+      "executed": false,
+      "extraRows": 0,
+      "originalDRAFT_EDITNowSatisfiedByGenuineUI": true
+    },
+    "remaining": {
+      "T14Repair": "uncompleted-no-resend",
+      "firstT07Gate": "closed",
+      "T08": "version/node binding,agree/B,error-response gaps retained",
+      "T11": "reopen failed and authored null display incomplete; original native closure/module evidence gap retained",
+      "T04": "FOREIGN/owner isolation/full pagination incomplete",
+      "company": "deferred-until-local-necessary-work-bounded; UserD/TestOnt01 HTTP not verified"
+    },
+    "nextNecessaryAction": "Finish bounded read-only diagnosis and independently review the narrow active public action-context guidance improvement; only after actual technical/contract improvement release a new original-SID single-target T11 author repair (max15 completed ordinary or10min). No new Go, Trace63, save or pass is registered here. Keep local-first; firstT07/flows remain gated.",
+    "noNewModelTrace": true,
+    "noCostCollectorRunHere": true,
+    "costPolicy": "Only sealed delta62 remains; old57 and58-61 unchanged; no aggregate/fullRunUsage/savings inferred",
+    "wholeAcceptance": "unverified",
+    "historicalFullMatrix": {
+      "json": {
+        "path": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\check-1003\\runs\\local-20261003-143730-6fb2\\p07-current-unfinished-report.json",
+        "sha256": "4fb357d97730a1df647b0d8c2c63953ae2b9cdf27abc0a96a7c639e85761860f"
+      },
+      "markdown": {
+        "path": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\check-1003\\runs\\local-20261003-143730-6fb2\\p07-current-unfinished-report.md",
+        "sha256": "ac44dcda04acbaff207a86b7f13af58cef15673d45214bf1697759d4616a0286"
+      },
+      "registrationId": "I132",
+      "snapshotCounts": {
+        "total": 132,
+        "codex": 116,
+        "human": 16
+      },
+      "current": false
+    },
+    "registrationOperations": {
+      "HTTP": 0,
+      "SQL": 0,
+      "model": 0,
+      "businessWrites": 0,
+      "sourceEdits": 0,
+      "protectedHistoriesReadOrEdited": false
+    },
+    "markdown": {
+      "path": "p15-original-A-T11-DRAFT_EDIT-runtime-review.md",
+      "sha256": "df34dc3c804fe421f24d5856671fea6994f9892badcc15a2243039be62f540a7"
+    },
+    "evidence": {
+      "path": "p15-original-A-T11-DRAFT_EDIT-runtime-review.json",
+      "sha256": "429c2481140845634593d78f00f4471fcc7982dfb3a16bfb66b76bea5a96f25b",
+      "markdown": {
+        "path": "p15-original-A-T11-DRAFT_EDIT-runtime-review.md",
+        "sha256": "df34dc3c804fe421f24d5856671fea6994f9892badcc15a2243039be62f540a7"
+      }
+    }
+  },
+  "p15PortalPreparationObservationHistory": [
+    {
+      "beforeIntervention": "I141",
+      "recordedAt": "2026-10-05T02:04:46.066Z",
+      "value": {
+        "kind": "actual-local-portal-preparation-and-actor-A-browser-handoff",
+        "runId": "local-20261003-143730-6fb2",
+        "recordedAt": "2026-10-05T02:04:46.066Z",
+        "interventionId": "I139",
+        "status": "actual-formal-published-runtime-A-create-edit-observed-reopen-failed",
+        "priority": "local-first-then-company",
+        "portal": {
+          "origin": "http://localhost:8890",
+          "applicationId": "SC6FB2",
+          "formalRuntimeWithoutDraft": true,
+          "previousAsyncDraftLinkCorrectedByROOT": true,
+          "command": "node scripts/dev.mjs -localhost",
+          "toolSessionId": 66207,
+          "frontendOnly": true,
+          "configuredBackendOrigin": "http://localhost:8080",
+          "configuredAgentOrigin": "http://localhost:3100",
+          "actualProxyAndLoginROVerified": true,
+          "backendPid": 34504,
+          "backendRestarted": false,
+          "source": "ROOT actual toolsession launch plus four formal localhost8890 GETs; backend targetlocalhost8080 and formal publishedT11 body observed",
+          "loginVerificationScope": "Original codefan developer Up2s66wx currentUser through formal proxy; not A UI login or businessform",
+          "actualReadOnlyGETs": 4,
+          "actualReadOnlyProof": {
+            "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p15-local-portal-published-T11-readonly.actual-20261005-01.json",
+            "sha256": "db420023ba42045b9d5d34e53fd82e474a31b72bae69ec3138b3a314e5478489"
+          },
+          "readOnlyObservedAt": "2026-10-05T01:23:53.800Z",
+          "frontendPid": 34500,
+          "bindAddress": "::1",
+          "bindAddressIsHTTPHostPolicyChange": false,
+          "publishedT11": {
+            "pageId": "76f952016774f7347f9a25",
+            "applicationId": "SC6FB2",
+            "tenant": "Tydmpovh",
+            "revision": "139",
+            "digest": "1f25e0d885d0aaae5100d8358275300fcc120d4136b84bb4335462d68cf63cb3",
+            "formalDefinitionObserved": true,
+            "draftFlagUsed": false,
+            "evidence": {
+              "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p15-local-portal-published-T11-readonly.actual-20261005-01.json",
+              "sha256": "db420023ba42045b9d5d34e53fd82e474a31b72bae69ec3138b3a314e5478489"
+            }
+          }
+        },
+        "retainedLaunchAttempts": [
+          {
+            "attempt": "Start-Process -WindowStyle Hidden",
+            "outcome": "automatic-policy-rejected",
+            "rootFallback": "foreground tool session succeeded"
+          },
+          {
+            "attempt": "wrong --api CLI option",
+            "outcome": "exit1-service-not-started",
+            "rootCorrection": "Read actual CLI contract; -localhost launch succeeded"
+          }
+        ],
+        "actorAUI": {
+          "identity": "Ustk8tk9",
+          "browserContextMustBeIndependent": true,
+          "reason": "Shared cookies would replace original developer authentication",
+          "ChromeConnectionAvailable": false,
+          "humanConnectionQuestionPending": false,
+          "humanAnswerReceived": true,
+          "actorARuntimeLoginVerified": true,
+          "APIAuthenticationNotUIAcceptance": true,
+          "formalLinkNoDraft": true,
+          "ChromeToolUnavailableHistorical": true,
+          "actualIABDualIdentityVerified": true,
+          "actualAFormalUIAvailable": true,
+          "currentIdentity": "UserA/Ustk8tk9",
+          "evidence": {
+            "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-browser-original-author-and-form-A-identity.actual-20261005-01.json",
+            "sha256": "bd330e2248aebc5c4390669aeecf0961d60ebe20b8aea83297633eccd944f898"
+          },
+          "formalPageEvidence": {
+            "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-final-closure.actual-20261005-01.json",
+            "sha256": "6daa2fa271c4cb70f9abc98d7b1af47dc69f39204a795518546215cccdb7eb7f"
+          }
+        },
+        "IDEHiddenAlert": {
+          "evidence": {
+            "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p15-T11-current-design-condition-dom-readonly.actual-20261005-01.json",
+            "sha256": "34369bcc670a1f753a769a461f77829d020e3e0d35ac23726576fc96d4c8d77a"
+          },
+          "observedAt": "2026-10-05T01:17:46.908Z",
+          "url": "http://localhost:5173/?id=SC6FB2",
+          "actualHiddenConditionMarkerObserved": true,
+          "scope": "Design-mode condition=false DOM hidden marker; not runtime business failure evidence",
+          "actorAUiAcceptance": false,
+          "businessCalls": 0
+        },
+        "businessAcceptance": {
+          "newPassedSubchecks": 1,
+          "newPassedNativeCases": 1,
+          "fixturesCreated": 1,
+          "publishedNormalRunSavePOSTs": 2,
+          "ordinaryBusinessGETs": 2,
+          "newWorkflowInstances": 0,
+          "firstT07SubmitStillClosed": true,
+          "T14SameRepairUnchangedRedispatch": false
+        },
+        "humanInterventionRecorded": true,
+        "sourceEvidence": "Actual ROOT observations relayed; no artificial external-application receipt or browser login invented",
+        "counts": {
+          "through": "I141",
+          "total": 141,
+          "codex": 121,
+          "human": 20
+        },
+        "historyBeforeFourGETReadback": {
+          "status": "frontend-running-proxy-login-and-actor-A-runtime-acceptance-unverified",
+          "actualProxyAndLoginROVerified": false,
+          "recordedAt": "2026-10-05T01:26:16.052Z"
+        },
+        "nextSupplementalAPISegment": {
+          "status": "historical-prepared-never-executed-original-UI-fixture-now-used",
+          "identity": "original-applicant-A-Ustk8tk9",
+          "scope": "Supplemental independent API-only positive one draft and zero flow instances; separate from original real A form fixtures",
+          "maxDraftRows": 1,
+          "maxFlowInstances": 0,
+          "preparedOnly": true,
+          "actualGo": false,
+          "normalBusinessRequests": 0,
+          "actualBusinessRowsCreated": 0,
+          "firstCode800NegativeCaseResent": false,
+          "originalDRAFT_EDITUIFixtureSatisfied": true,
+          "originalAPPROVE_REJECT_DRAFT_EDITThreeUIRowsSatisfied": false,
+          "frozenNativeCaseAndOtherDenominatorsUnchanged": true,
+          "authorBusinessSourceNotManuallyWritten": true,
+          "source": "ROOT authorized preparation, existing P12 successor being prepared by mature agent; no payload or Go invented here"
+        }
+      }
+    }
+  ],
+  "p14CurrentLocalContinuationReportObservationHistory": [
+    {
+      "beforeIntervention": "I141",
+      "recordedAt": "2026-10-05T02:04:46.066Z",
+      "value": {
+        "status": "actual-local-author-repair-uncompleted-formal-portal-readonly-observed-independent-API-supplement-prepared",
+        "recordedAt": "2026-10-05T01:26:16.052Z",
+        "evidence": {
+          "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-before-register-p14-current-local-continuation-report.json",
+          "sha256": "c603ee7b6891b3fbb18f64a7995f0fee37d4a823675a24b670b11d9ec46a1f51",
+          "originalRegisteredPath": "p14-current-local-continuation-report.json"
+        },
+        "markdown": {
+          "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-before-register-p14-current-local-continuation-report.md",
+          "sha256": "818b808eaf4fd45b8659dc4c4856b4cbedf16bf6c4e7a2d50642e5a4534d3bdd",
+          "originalRegisteredPath": "p14-current-local-continuation-report.md"
+        },
+        "counts": {
+          "through": "I139",
+          "total": 139,
+          "codex": 120,
+          "human": 19
+        },
+        "wholeAcceptance": "unverified",
+        "newPasses": 0,
+        "costIncrement62": {
+          "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\cost-increment62-p09-existing-t14-repair-trace_8794a356-e186-4ee7-bde6-41fbfbc89a50.json",
+          "sha256": "a6f7f4db5d0cbbca363e41f4c278ff2b2a793205cfb7216bfabde8b3a4733298"
+        },
+        "priorP07I132MatrixPreserved": true,
+        "formalPortalReadOnlyProof": {
+          "path": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\p15-local-portal-published-T11-readonly.actual-20261005-01.json",
+          "sha256": "db420023ba42045b9d5d34e53fd82e474a31b72bae69ec3138b3a314e5478489"
+        },
+        "independentAPISupplementPrepared": true,
+        "finalContinuationClosure": false,
+        "localWorkExhausted": false
+      }
     }
   ]
 }

@@ -1,0 +1,312 @@
+{
+  "kind": "actual-original-A-planned-real-form-DRAFT_EDIT-acceptance-delta",
+  "runId": "local-20261003-143730-6fb2",
+  "recordedAt": "2026-10-05T02:04:46.066Z",
+  "observedAt": "2026-10-05T01:54:23.792Z",
+  "interventionIds": [
+    "I140",
+    "I141"
+  ],
+  "status": "actual-original-A-real-form-draft-create-edit-accepted-reopen-failed-local-guidance-repair-pending",
+  "counts": {
+    "through": "I141",
+    "total": 141,
+    "codex": 121,
+    "human": 20
+  },
+  "priority": "local-first-then-company",
+  "evidenceRefs": {
+    "go": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT.root-go.actual-20261005-01.json",
+      "sha256": "179e33a2ba0be824ffde955d06f4c76358ef6a5f0a08853910c944acfde71e7a"
+    },
+    "prewrite": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-prewrite-readonly.actual-20261005-01.json",
+      "sha256": "b1806cb60819da2fba1227ad5a5fe2cdefa3fa647bd8259202d9ce8f43557a99"
+    },
+    "create": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-create-readback.actual-20261005-01.json",
+      "sha256": "e64a97d8c1ddaededce4989d690630ebe5a9d3eb950dfd0c905eb058037da30b"
+    },
+    "edit": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-edit-readback.actual-20261005-01.json",
+      "sha256": "054c4c19bfb229c762148390a728c57f9d999fa629874f93c9825dc070c1e199"
+    },
+    "query": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T04-T05-ordinary-query-readback.actual-20261005-01.json",
+      "sha256": "38c110fd1264add093cd9149fa95a5f67a416fd5f3ed58ba6bc0e392c1d0dc8d"
+    },
+    "grading": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-independent-grading.actual-20261005-01.json",
+      "sha256": "65fd5e882dfef4145ab2ab24c1de36a3965d7dcb24f1b8c5b6b5848d0fffc259"
+    },
+    "reopen": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-reopen-readback.actual-20261005-01.json",
+      "sha256": "97d05820ea2e5e76c3d96d982e453204e30f3c54bd19aec3aacc33670220443b"
+    },
+    "closure": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-final-closure.actual-20261005-01.json",
+      "sha256": "6daa2fa271c4cb70f9abc98d7b1af47dc69f39204a795518546215cccdb7eb7f"
+    },
+    "finalReview": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-final-closure-independent-review.actual-20261005-01.json",
+      "sha256": "13b7f6a00f03ccbf0918ba1a0d969054bd7c331ca023981762b427ded2afd0db"
+    },
+    "identity": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-browser-original-author-and-form-A-identity.actual-20261005-01.json",
+      "sha256": "bd330e2248aebc5c4390669aeecf0961d60ebe20b8aea83297633eccd944f898"
+    },
+    "humanScreenshot": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-userA-formal-T11-page.user-provided-20261005-01.png",
+      "sha256": "10c01aade5704347fdf06c06247a87556aaa48555bc488a748962bd4809ebf4e"
+    }
+  },
+  "fixture": {
+    "role": "DRAFT_EDIT",
+    "recordId": "11",
+    "ownerUserCode": "Ustk8tk9",
+    "quantityCreated": 2,
+    "quantityEdited": 5,
+    "fixtureOnly": false,
+    "originalPlanFixture": true,
+    "supplementalAPIOnly": false
+  },
+  "writeScope": {
+    "publishedNormalRunPOSTs": 2,
+    "ordinaryGatewayPOSTs": 0,
+    "businessRowsBefore": 0,
+    "businessRowsAfter": 1,
+    "workflowInstancesBefore": 0,
+    "workflowInstancesAfter": 0,
+    "extraSupplementRows": 0,
+    "firstT07SubmitAttempted": false,
+    "budget": {
+      "maxSavePOSTs": 2,
+      "maxBusinessRows": 1,
+      "maxFlows": 0,
+      "writeWindowMaxMinutes": 5,
+      "met": true,
+      "entireReadOnlyAndDiagnosticElapsedClaimedWithinFiveMinutes": false
+    }
+  },
+  "currentGrading": {
+    "R04_01": "passed-current-specific-child",
+    "legalDraft": "passed-current-original-native-case",
+    "R06_03DraftPositive": "passed-current-specific-assertion",
+    "R06_03TerminalBranches": "unverified",
+    "R09_01Reopen": "failed-specific-assertion-parent-unverified",
+    "R05Query": "passed-current-single-owned-fixture-assertions-FOREIGN-pagination-unverified",
+    "R08NormalRunPositive": "observed-only-not-all-seven-APIs"
+  },
+  "currentCounts": {
+    "subchecksPassed": 7,
+    "subchecksTotal": 41,
+    "nativeCasesPassed": 1,
+    "nativeCasesTotal": 20,
+    "parentRequirementsPassed": 0,
+    "parentTargetsPassed": 0,
+    "apisFullyPassed": 0,
+    "pagesFullyPassed": 0,
+    "fieldsStorageDimensionPassed": 11
+  },
+  "scope": {
+    "businessRows": 1,
+    "workflowInstances": 0,
+    "complete": true,
+    "evidence": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-final-closure.actual-20261005-01.json",
+      "sha256": "6daa2fa271c4cb70f9abc98d7b1af47dc69f39204a795518546215cccdb7eb7f"
+    }
+  },
+  "actualPublishedPinsUnchanged": [
+    {
+      "contentRevision": "147",
+      "draftDigest": "51a7d9532f81887484dfe980d922af2a05191ba7e2c74d88ee80047bf85f6ac2",
+      "hasPublishedVersion": true,
+      "message": null,
+      "optApiId": "1a8ad73070a8256a1e2db285ac8c7737",
+      "optName": "T05_领用申请详情",
+      "publishTime": "2026-10-04 23:48:23",
+      "publishedDigest": "51a7d9532f81887484dfe980d922af2a05191ba7e2c74d88ee80047bf85f6ac2",
+      "status": "published"
+    },
+    {
+      "contentRevision": "145",
+      "draftDigest": "8dca4b8194c0fc385ccd0868c13964364ccefde7491dc06bec7c45d6c765dcdd",
+      "hasPublishedVersion": true,
+      "message": null,
+      "optApiId": "42ea534dc7d8c9fd44225a1817e0dd47",
+      "optName": "T04_领用申请列表",
+      "publishTime": "2026-10-04 23:48:23",
+      "publishedDigest": "8dca4b8194c0fc385ccd0868c13964364ccefde7491dc06bec7c45d6c765dcdd",
+      "status": "published"
+    },
+    {
+      "contentRevision": "146",
+      "draftDigest": "08c4825ae99103763d93583eb0218deb188631f4e6d9986338bae9eac6e29163",
+      "hasPublishedVersion": true,
+      "message": null,
+      "optApiId": "db031ed8887b4fbe08b7d6b6d2611739",
+      "optName": "T03_领用申请保存",
+      "publishTime": "2026-10-04 23:48:22",
+      "publishedDigest": "08c4825ae99103763d93583eb0218deb188631f4e6d9986338bae9eac6e29163",
+      "status": "published"
+    }
+  ],
+  "pagePublicationUnchanged": [
+    {
+      "contentRevision": "139",
+      "draftDigest": "1f25e0d885d0aaae5100d8358275300fcc120d4136b84bb4335462d68cf63cb3",
+      "fileType": "page",
+      "hasPublishedVersion": true,
+      "message": null,
+      "pageId": "76f952016774f7347f9a25",
+      "pageName": "T11_领用申请表单",
+      "publishTime": "2026-10-04 23:48:24",
+      "publishedDigest": "1f25e0d885d0aaae5100d8358275300fcc120d4136b84bb4335462d68cf63cb3",
+      "status": "published"
+    }
+  ],
+  "query": {
+    "normalGatewayGETs": 2,
+    "allElevenFieldsMatchIndependentRow": true,
+    "detailAndFilteredTotalOne": true,
+    "evidence": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T04-T05-ordinary-query-readback.actual-20261005-01.json",
+      "sha256": "38c110fd1264add093cd9149fa95a5f67a416fd5f3ed58ba6bc0e392c1d0dc8d"
+    },
+    "parentR05Passed": false
+  },
+  "reopen": {
+    "id": "A-form-formal-saved-id-reopen",
+    "result": "failed",
+    "resultScope": "failed-current-specific-page-reopen-assertion",
+    "actorRole": "A",
+    "actorUserCode": "Ustk8tk9",
+    "sourceMode": "formal-published",
+    "observedAt": "2026-10-05T01:52:06.103Z",
+    "url": "http://localhost:8890/#/app/SC6FB2/page/76f952016774f7347f9a25?id=11",
+    "request": {
+      "requestId": "28760.1477",
+      "method": "GET",
+      "url": "http://localhost:8890/apis/locode/dde/run/1a8ad73070a8256a1e2db285ac8c7737",
+      "queryIdAbsent": true,
+      "httpStatus": 200
+    },
+    "response": {
+      "httpStatus": 200,
+      "code": 800,
+      "message": "Error: Error: 必须提供业务 id"
+    },
+    "mutationCount": 0,
+    "stopped": true,
+    "retried": false,
+    "evidenceRefs": [
+      {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-reopen-readback.actual-20261005-01.json",
+        "sha256": "97d05820ea2e5e76c3d96d982e453204e30f3c54bd19aec3aacc33670220443b"
+      },
+      {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-final-closure.actual-20261005-01.json",
+        "sha256": "6daa2fa271c4cb70f9abc98d7b1af47dc69f39204a795518546215cccdb7eb7f"
+      },
+      {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-original-A-T11-DRAFT_EDIT-final-closure-independent-review.actual-20261005-01.json",
+        "sha256": "13b7f6a00f03ccbf0918ba1a0d969054bd7c331ca023981762b427ded2afd0db"
+      }
+    ]
+  },
+  "nullUI": {
+    "flowInstIdDecisionReviewedAtStoredNull": true,
+    "currentFormalDisplay": "blank",
+    "authoredPromisedDisplay": "未产生",
+    "genericRendererDefectEstablished": false,
+    "authorContentStillIncomplete": true,
+    "wholeT11Passed": false
+  },
+  "nativeAuthor": {
+    "sessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+    "messageLength": 377,
+    "ledgerItems": 18,
+    "messageIdsUnchanged": true,
+    "ledgerUpdatedAtUnchanged": true,
+    "traceCount": 62,
+    "latestTraceUnchanged": true,
+    "exactStopButtons": [
+      0,
+      0,
+      0
+    ],
+    "inflight": {
+      "model": 0,
+      "tool": 0,
+      "permission": 0,
+      "writer": 0
+    },
+    "inflightBasis": "Fresh original SID message IDs/ledger update unchanged from sealed native aborted terminal; same latest native Trace bytes and exact active Stop controls absent. No claimed server session endpoint.",
+    "settingsUnchanged": true,
+    "hostInstanceId": "host_5c7f3698-b389-400e-8497-ea61831f72a9",
+    "hostObservation": "Persisted hostInstanceId differs from prior p14 dispatch; observed without ROOT author-tab reload/goto or new SID. Cause not independently established.",
+    "originalAuthorTabReloadOrGoto": false,
+    "newSession": false,
+    "unsavedBytesExactCompared": false
+  },
+  "currentIdentity": {
+    "developer": {
+      "userCode": "Up2s66wx",
+      "userName": "codefan"
+    },
+    "applicant": {
+      "userCode": "Ustk8tk9",
+      "userName": "UserA"
+    }
+  },
+  "priorAPIOnlySupplement": {
+    "prepared": true,
+    "executed": false,
+    "extraRows": 0,
+    "originalDRAFT_EDITNowSatisfiedByGenuineUI": true
+  },
+  "remaining": {
+    "T14Repair": "uncompleted-no-resend",
+    "firstT07Gate": "closed",
+    "T08": "version/node binding,agree/B,error-response gaps retained",
+    "T11": "reopen failed and authored null display incomplete; original native closure/module evidence gap retained",
+    "T04": "FOREIGN/owner isolation/full pagination incomplete",
+    "company": "deferred-until-local-necessary-work-bounded; UserD/TestOnt01 HTTP not verified"
+  },
+  "nextNecessaryAction": "Finish bounded read-only diagnosis and independently review the narrow active public action-context guidance improvement; only after actual technical/contract improvement release a new original-SID single-target T11 author repair (max15 completed ordinary or10min). No new Go, Trace63, save or pass is registered here. Keep local-first; firstT07/flows remain gated.",
+  "noNewModelTrace": true,
+  "noCostCollectorRunHere": true,
+  "costPolicy": "Only sealed delta62 remains; old57 and58-61 unchanged; no aggregate/fullRunUsage/savings inferred",
+  "wholeAcceptance": "unverified",
+  "historicalFullMatrix": {
+    "json": {
+      "path": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\check-1003\\runs\\local-20261003-143730-6fb2\\p07-current-unfinished-report.json",
+      "sha256": "4fb357d97730a1df647b0d8c2c63953ae2b9cdf27abc0a96a7c639e85761860f"
+    },
+    "markdown": {
+      "path": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\check-1003\\runs\\local-20261003-143730-6fb2\\p07-current-unfinished-report.md",
+      "sha256": "ac44dcda04acbaff207a86b7f13af58cef15673d45214bf1697759d4616a0286"
+    },
+    "registrationId": "I132",
+    "snapshotCounts": {
+      "total": 132,
+      "codex": 116,
+      "human": 16
+    },
+    "current": false
+  },
+  "registrationOperations": {
+    "HTTP": 0,
+    "SQL": 0,
+    "model": 0,
+    "businessWrites": 0,
+    "sourceEdits": 0,
+    "protectedHistoriesReadOrEdited": false
+  },
+  "markdown": {
+    "path": "p15-original-A-T11-DRAFT_EDIT-runtime-review.md",
+    "sha256": "df34dc3c804fe421f24d5856671fea6994f9892badcc15a2243039be62f540a7"
+  }
+}

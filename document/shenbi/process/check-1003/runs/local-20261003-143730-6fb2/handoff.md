@@ -1,3 +1,17 @@
+# 当前交接 2026-10-05（I141）
+
+原A真实T11正式表单DRAFT_EDIT已创建id11数量2并编辑为5；两发布普通/dde/run保存，完整scope0→1业务行/0flow、8服务端字段不变。仅R04-01与原legal-draft通过：当前7/41子检查、1/20原生例，全部父项0；11字段仅存储层通过，原15/12/41/20/7/4/11/18账本/预期2流程分母不变。A普通详情/本人筛选列表全11字段吻合；FOREIGN、owner隔离/完整分页与R06终态守卫仍未完成。[当前P15差量](p15-original-A-T11-DRAFT_EDIT-runtime-review.md) / [接续报告](p14-current-local-continuation-report.md)。
+
+正式?id=11重开原生详情GET缺id，HTTP200/code800首次失败停止，零POST/流程/重试；R09-01/T11整体不通过，null值UI空白而作者“未产生”内容未实现。ROOT已只读定位SET state.recordId后递归callMethod旧ctx快照，正在改善最窄公共指导并独审；此处没有预报新的Go/Trace63/作者修复/通过。先完成本地通用指导改善及真正作者一目标有界修复，再按本地优先决定后续公司；不写本地耗尽。T14/首次T07/真实context/T10版本/T09及T08绑定、agree/B、错误响应门继续关闭。
+
+I140用户Chrome登录、正式截图/切换时间unknown保留null；I141真实UI/查询/独立收口。IAB实际codefan/A双身份已核，过去Chrome工具不可达是历史；API-only补充只prepared未执行、未新增行。原SID377messageIDs/18ledger/Trace62hash未变、原设置保持、Stop控件0/无在途；host与P14dispatch不同但未reload/goto作者标签或新SID，原因unknown，未保存字节未逐字冻结。原8080PID34504/agent13972不重启，公司未启动；portal8890前端PID34500/tool66207。两保存/1行/0流程遵守写预算，不将后续只读整段称5分钟。
+
+当前141干预=121Codex+20human；成本只已封delta62、旧57–61不重封/不推缺失usage节省。缓存通用fix b9220aee8fa765fab56069bead9526cefd880316已提交未加载，原P07完整未完成历史保留。
+
+---
+
+以下为截至I132及更早的历史交接；当前事实以本I141段/P15差量/接续报告为准，旧6/41、验证码阻碍及365消息不是当前结论。
+
 # 当前交接 2026-10-05
 
 完整P07未完成报告已I132登记，0父项/6/41子项/11字段存储层不增；原15/12/41/20/7/4/11/预期2实例、18账本及原SID/settings保持。P11手动发布8项已核，T05/06当前147/148 D合同子层通过。P12同原A首zero HTTP200/code800后停、业务/流程scope0、余15负例未调。P13 serializer源码e0729a967在codex/shenbi-tool-history已推，仅隔离工作区，原runtime未加载该commit。
