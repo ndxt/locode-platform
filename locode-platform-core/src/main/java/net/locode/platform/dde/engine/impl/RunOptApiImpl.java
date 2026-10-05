@@ -49,7 +49,7 @@ public class RunOptApiImpl implements RunOptApi {
     @Autowired
     private MessageSource messageSource;
 
-    @Autowired
+    @Autowired(required = false)
     @Qualifier("cacheRedisTemplate")
     private StringRedisTemplate cacheRedisTemplate;
 

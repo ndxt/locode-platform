@@ -33,10 +33,6 @@ public class FilterConfig {
     @Autowired
     private ApplicationProperties applicationProperties;
 
-    @Autowired
-    @Qualifier("cacheRedisTemplate")
-    private StringRedisTemplate cacheRedisTemplate;
-
     /**
      * CSRF 来源校验过滤器（仅当 framework.csrf.enabled=true 时注册）
      * 合法来源白名单复用 cors.allowed-origins
@@ -118,7 +114,8 @@ public class FilterConfig {
      */
     @Bean
     @ConditionalOnProperty(name = "framework.rate-limit.enabled", havingValue = "true", matchIfMissing = true)
-    public FilterRegistrationBean<RateLimitFilter> rateLimitFilter() {
+    public FilterRegistrationBean<RateLimitFilter> rateLimitFilter(
+            @Qualifier("cacheRedisTemplate") StringRedisTemplate cacheRedisTemplate) {
         ApplicationProperties.RateLimitConfig rlConfig = applicationProperties.getRateLimit();
         FilterRegistrationBean<RateLimitFilter> bean = new FilterRegistrationBean<>();
         bean.setFilter(new RateLimitFilter(rlConfig.getDefaultLimit(),

@@ -1,0 +1,70 @@
+{
+  "kind": "redis-cache-source-and-local-first-review",
+  "runId": "local-20261003-143730-6fb2",
+  "reviewedAt": "2026-10-05T00:56:00Z",
+  "sourceState": "implemented-targeted-tests-and-independent-review-passed",
+  "runtimeState": "not-deployed-original-local-backend-unchanged",
+  "sourceReceipt": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p14-redis-cache-close-source-validation.actual-20261005-01.json",
+    "sha256": "25b5010f06ce16143579db4ed4acd7ec7cdee6984a41a706fefdfda225382c2b"
+  },
+  "companyReadonlyPreparation": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/company-original-jdbc-preparation-20261004-01/company-startup-fixed-readonly-preflight.actual-20261005-01.json",
+    "sha256": "cb13d71867f007b4c9caaaf898a949fed792140fd87b1b9a3f48fb7d3872a3c4",
+    "SELECTs": 3,
+    "observedRunningCount": 0,
+    "observedOperationTableEmpty": true,
+    "futureConcurrencyGuarantee": false,
+    "startupGo": false,
+    "companyBackendStarted": false
+  },
+  "change": {
+    "productionFiles": 4,
+    "testFiles": 3,
+    "cacheFlag": "framework.cache-redis.enabled=false excludes cacheRedisTemplate creation; missing/true retains required current enabled behavior",
+    "api": "Optional Redis injection activates existing no-buffer path",
+    "rateLimiter": "Only enabled rateLimitFilter requires Redis; enabling limiter without Redis remains a startup error",
+    "sso": "Both entries reject missing state store before directory, adapter, session or identity actions using existing bilingual error key",
+    "usbAndMcpEnabledDependencies": "unchanged required Redis; no invented auth fallback"
+  },
+  "validation": {
+    "targetedTests": 7,
+    "passed": 7,
+    "backgroundTests": 3,
+    "coreTests": 4,
+    "finalCommandsOffline": true,
+    "exactSevenPathDiffCheck": "passed",
+    "rootCodeAndTestReview": "passed",
+    "independentReadOnlyReview": "passed",
+    "fullStartupOrAllRedisIntegrationVerified": false,
+    "authorChannelImprovementProven": false
+  },
+  "retainedExceptions": [
+    "Initial Maven attempts omitted offline flag and accessed configured remote metadata; stopped before tests. Those attempts did not satisfy localhost-only HTTP constraint.",
+    "Initial core test fixture produced two errors; fixed fixture and reran only affected four tests, all passed.",
+    "One unscoped diff check observed protected unrelated history whitespace lines. Files were not edited or staged, and their content is not repeated here; subsequent checks used only seven task paths."
+  ],
+  "userSteering": {
+    "priority": "complete independently executable local work before company validation",
+    "companyFlagDraft": "two own application.yaml flag edits restored; original source configuration values unchanged",
+    "localBackendPid": 34504,
+    "agentServerPid": 13972,
+    "servicesStoppedOrRestarted": 0,
+    "companyProfilesOrDatabaseSwitches": 0,
+    "localOriginalLogin": "human restored codefan; genuine currentUser GET verified Up2s66wx",
+    "next": "restore original SC6FB2 IDE/AI view, fresh original SID/settings/permission/writer admission, existing same-ID T14 draft-only author repair; independent existing-artifact local acceptance remains eligible"
+  },
+  "acceptanceBoundary": {
+    "newNativeTrace": 0,
+    "currentTraceIdentities": 61,
+    "cost57AndSeparateDeltasUnmodified": true,
+    "fullRunUsage": null,
+    "savings": null,
+    "newBusinessArtifactsOrSQL": 0,
+    "newFlowInstancesOrDecisions": 0,
+    "childPasses": 6,
+    "subcheckDenominator": 41,
+    "parentPasses": 0,
+    "originalAcceptanceComplete": false
+  }
+}

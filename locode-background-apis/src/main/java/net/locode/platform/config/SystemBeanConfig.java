@@ -9,6 +9,7 @@ import net.locode.platform.framework.certification.PasswordEncoder;
 import net.locode.platform.framework.notification.EmailMessageSender;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.MessageSource;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -114,6 +115,7 @@ public class SystemBeanConfig {
     }
 
     @Bean("cacheRedisTemplate")
+    @ConditionalOnProperty(name = "framework.cache-redis.enabled", havingValue = "true", matchIfMissing = true)
     public StringRedisTemplate cacheRedisTemplate() {
         RedisStandaloneConfiguration configuration = new RedisStandaloneConfiguration(
                 applicationProperties.getCacheRedis().getHost(),

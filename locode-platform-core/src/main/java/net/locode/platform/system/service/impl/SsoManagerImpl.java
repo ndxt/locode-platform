@@ -75,7 +75,7 @@ public class SsoManagerImpl implements SsoManager {
     @Autowired
     private AuthProperties authProperties;
 
-    @Autowired
+    @Autowired(required = false)
     @Qualifier("cacheRedisTemplate")
     private StringRedisTemplate cacheRedisTemplate;
 
@@ -93,6 +93,7 @@ public class SsoManagerImpl implements SsoManager {
 
     @Override
     public String generateAuthUrl(String directoryId, String frontRedirectUri, HttpServletRequest request) {
+        requireStateStore();
         TenantUserDirectory directory = loadDirectory(directoryId);
         SsoProtocolAdapter adapter = requireAdapter(directory.getDirectoryType());
         String callbackBaseUrl = resolveCallbackBaseUrl(request);
@@ -114,6 +115,7 @@ public class SsoManagerImpl implements SsoManager {
 
     @Override
     public String handleCallback(String directoryId, HttpServletRequest request) {
+        requireStateStore();
         TenantUserDirectory directory = loadDirectory(directoryId);
         SsoProtocolAdapter adapter = requireAdapter(directory.getDirectoryType());
 
@@ -164,6 +166,12 @@ public class SsoManagerImpl implements SsoManager {
 
         String defaultRedirectUri = validateFrontRedirectUri(authProperties.getSso().getDefaultRedirectUri());
         return StringUtils.defaultIfBlank(statePayload.getString("redirectUri"), defaultRedirectUri);
+    }
+
+    private void requireStateStore() {
+        if (cacheRedisTemplate == null) {
+            throw new ObjectException(I18nSupport.getMessage("error.611.sso_state_invalid"));
+        }
     }
 
     private TenantUserDirectory loadDirectory(String directoryId) {
