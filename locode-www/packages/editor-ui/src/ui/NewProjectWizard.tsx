@@ -19,7 +19,7 @@ import {
   Box,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { resolvePublicAssetUrl } from './publicAssetUrl';
+import { locodeLogoUrl } from '../assets/branding';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -192,9 +192,10 @@ function TemplateCard({
       className={`
         group relative flex flex-col items-center rounded-lg border-2 p-4 pb-3
         transition-all duration-200 cursor-pointer text-center
-        ${selected
-          ? 'border-primary bg-primary/10 shadow-[0_0_0_1px_var(--color-primary)]'
-          : 'border-transparent bg-[var(--bg-activity-bar)] hover:bg-[var(--hover-bg)] hover:border-[var(--border-ide)]'
+        ${
+          selected
+            ? 'border-primary bg-primary/10 shadow-[0_0_0_1px_var(--color-primary)]'
+            : 'border-transparent bg-[var(--bg-activity-bar)] hover:bg-[var(--hover-bg)] hover:border-[var(--border-ide)]'
         }
       `}
     >
@@ -214,10 +215,12 @@ function TemplateCard({
       </div>
 
       {/* Title */}
-      <span className={`
+      <span
+        className={`
         text-[12px] font-medium leading-tight
         ${selected ? 'text-primary' : 'text-[var(--text-primary)]'}
-      `}>
+      `}
+      >
         {template.name}
       </span>
 
@@ -250,9 +253,10 @@ function CategoryItem({
       className={`
         relative flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-[12px]
         transition-colors cursor-pointer
-        ${active
-          ? 'bg-primary/10 text-primary font-medium'
-          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--hover-bg)]'
+        ${
+          active
+            ? 'bg-primary/10 text-primary font-medium'
+            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--hover-bg)]'
         }
       `}
     >
@@ -279,7 +283,6 @@ export function NewProjectWizard({
   const categories = customCategories ?? DEFAULT_CATEGORIES;
   const [activeCategoryId, setActiveCategoryId] = useState(categories[0]?.id ?? '');
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
-  const locodeLogoUrl = resolvePublicAssetUrl('logo_light_128_transparent.png');
 
   const activeCategory = useMemo(
     () => categories.find((c) => c.id === activeCategoryId) ?? categories[0],
@@ -326,14 +329,8 @@ export function NewProjectWizard({
         {/* ─── Header ─── */}
         <div className="flex items-center justify-between h-11 px-5 border-b border-[var(--border-ide)] shrink-0">
           <div className="flex items-center gap-2">
-            <img
-              src={locodeLogoUrl}
-              alt=""
-              className="w-5 h-5 object-contain"
-            />
-            <span className="text-[13px] font-semibold text-[var(--text-primary)]">
-              新建项目
-            </span>
+            <img src={locodeLogoUrl} alt="" className="w-5 h-5 object-contain" />
+            <span className="text-[13px] font-semibold text-[var(--text-primary)]">新建项目</span>
           </div>
           <button
             type="button"
@@ -349,8 +346,10 @@ export function NewProjectWizard({
         {/* ─── Body ─── */}
         <div className="flex flex-1 min-h-0">
           {/* Sidebar */}
-          <div className="w-[180px] shrink-0 border-r border-[var(--border-ide)] p-3 flex flex-col gap-0.5
-            bg-[var(--bg-sidebar)] overflow-y-auto">
+          <div
+            className="w-[180px] shrink-0 border-r border-[var(--border-ide)] p-3 flex flex-col gap-0.5
+            bg-[var(--bg-sidebar)] overflow-y-auto"
+          >
             <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-secondary)] opacity-60 px-3 mb-2">
               项目类型
             </div>
@@ -367,9 +366,7 @@ export function NewProjectWizard({
           {/* Template grid */}
           <div className="flex-1 overflow-y-auto p-5">
             <div className="mb-4">
-              <h3 className="text-[12px] font-semibold text-[var(--text-primary)]">
-                选择模板
-              </h3>
+              <h3 className="text-[12px] font-semibold text-[var(--text-primary)]">选择模板</h3>
               <p className="mt-0.5 text-[10px] text-[var(--text-secondary)]">
                 选择一个模板快速开始，后续可自由修改
               </p>
@@ -403,9 +400,10 @@ export function NewProjectWizard({
             disabled={!selectedTemplateId}
             className={`
               h-7 rounded-md px-5 text-[12px] font-medium transition-all
-              ${selectedTemplateId
-                ? 'bg-primary text-white hover:brightness-110 active:scale-[0.97]'
-                : 'bg-[var(--bg-activity-bar)] text-[var(--text-secondary)] opacity-50 cursor-not-allowed'
+              ${
+                selectedTemplateId
+                  ? 'bg-primary text-white hover:brightness-110 active:scale-[0.97]'
+                  : 'bg-[var(--bg-activity-bar)] text-[var(--text-secondary)] opacity-50 cursor-not-allowed'
               }
             `}
           >

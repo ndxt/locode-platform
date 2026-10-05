@@ -6,10 +6,13 @@ import 'antd/dist/reset.css';
 import '@shenbi/locode-runtime-components/dropdown-scrollbars.css';
 import './im/style.css';
 import { useAntdLocale } from '@shenbi/i18n';
+import { applyLocodeFavicon } from '@shenbi/editor-ui';
 import { App } from './App';
 import { bootstrapWorkspaceLocale } from './bootstrap-locale';
 import { useWorkbenchAntdTheme } from './useWorkbenchAntdTheme';
 import { resolveLocodeShellWorkspaceId } from '../../locode-shell/src/locode/context';
+
+applyLocodeFavicon();
 
 const container = document.getElementById('root');
 

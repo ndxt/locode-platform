@@ -126,7 +126,7 @@ import {
 import type { ProjectDropdownItem, TenantDropdownItem, TitleBarSwitcherVariant } from './TitleBar';
 import { NewProjectWizard, type ProjectCategory } from './NewProjectWizard';
 import { SchemaJsonViewer } from './SchemaJsonViewer';
-import { resolvePublicAssetCssUrl } from './publicAssetUrl';
+import { locodeLogoMaskUrl } from '../assets/branding';
 import { ComponentQuickInsertPanel } from '../panels/ComponentQuickInsertPanel';
 import { recordComponentUsage } from '../panels/component-usage';
 import { getComponentQuickInsertPostAction } from '../component-presets/quick-insert-smart-actions';
@@ -517,7 +517,6 @@ class CanvasRendererErrorBoundary extends React.Component<
 function EmptyWorkspaceState() {
   const { t } = useTranslation('editorUi');
   const applePlatform = isApplePlatform();
-  const locodeLogoMaskUrl = resolvePublicAssetCssUrl('logo_light_512_transparent.png');
   return (
     <div className="flex-1 flex flex-col items-center justify-center bg-bg-canvas px-8 py-12 select-none">
       <div

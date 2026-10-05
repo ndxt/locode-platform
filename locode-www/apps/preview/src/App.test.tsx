@@ -1183,6 +1183,53 @@ describe('preview/App integration', () => {
     expect(screen.getByText('用户管理', { selector: 'header' })).toBeInTheDocument();
   });
 
+  it('浏览器标题使用应用名称，并在宿主更新名称时刷新', async () => {
+    const props: PreviewShellAppProps = {
+      projectId: TEST_PROJECT_ID,
+      urlProjectIdOverride: null,
+      disableProjectChrome: true,
+      title: '客户管理',
+      tenantName: '当前租户',
+      vfsAdapter: createPreviewTestVfs(),
+    };
+    const { rerender } = render(<PreviewShellApp {...props} />);
+    await waitFor(() => expect(document.title).toBe('客户管理 - 乐扣智能平台'));
+
+    rerender(<PreviewShellApp {...props} title="客户服务" />);
+    await waitFor(() => expect(document.title).toBe('客户服务 - 乐扣智能平台'));
+  });
+
+  it('浏览器管理页标题随当前租户切换，不继承应用名称', async () => {
+    const props: PreviewShellAppProps = {
+      urlProjectIdOverride: null,
+      disableProjectChrome: true,
+      title: '上次打开的应用',
+      tenantName: '原租户',
+      selectedTopUnit: 'tenant-1',
+      tenantOptions: [
+        { topUnit: 'tenant-1', tenantName: '第一租户', raw: {} },
+        { topUnit: 'tenant-2', tenantName: '第二租户', raw: {} },
+      ],
+      vfsAdapter: createPreviewTestVfs(),
+    };
+    const { rerender } = render(<PreviewShellApp {...props} />);
+    await waitFor(() => expect(document.title).toBe('第一租户 - 乐扣智能平台'));
+
+    rerender(<PreviewShellApp {...props} selectedTopUnit="tenant-2" />);
+    await waitFor(() => expect(document.title).toBe('第二租户 - 乐扣智能平台'));
+  });
+
+  it('浏览器标题在名称尚未加载时保留平台名称', async () => {
+    render(
+      <PreviewShellApp
+        urlProjectIdOverride={null}
+        disableProjectChrome
+        vfsAdapter={createPreviewTestVfs()}
+      />,
+    );
+    await waitFor(() => expect(document.title).toBe('乐扣智能平台'));
+  });
+
   it('查询区在设计态正常渲染', async () => {
     await renderAppAndWaitFirstPage();
 

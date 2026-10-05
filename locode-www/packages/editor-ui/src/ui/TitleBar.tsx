@@ -29,7 +29,7 @@ import {
 import { type SupportedLocale, useTranslation } from '@shenbi/i18n';
 import { ThemeMode } from './AppShell';
 import { FloatingTooltip, TooltipButton } from './FloatingTooltip';
-import { resolvePublicAssetUrl } from './publicAssetUrl';
+import { locodeLogoUrl } from '../assets/branding';
 
 type ProjectSyncStatus = 'normal' | 'cloud' | 'deleted';
 
@@ -270,7 +270,6 @@ export function TitleBar({
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isLanguageDropdownOpen, setIsLanguageDropdownOpen] = useState(false);
   const [isProjectDropdownOpen, setIsProjectDropdownOpen] = useState(false);
-  const locodeLogoUrl = resolvePublicAssetUrl('logo_light_128_transparent.png');
   const dropdownRef = useRef<HTMLDivElement>(null);
   const languageDropdownRef = useRef<HTMLDivElement>(null);
   const projectDropdownRef = useRef<HTMLDivElement>(null);

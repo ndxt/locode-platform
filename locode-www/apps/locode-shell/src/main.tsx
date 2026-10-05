@@ -5,10 +5,13 @@ import zhCN from 'antd/locale/zh_CN';
 import 'antd/dist/reset.css';
 import '@shenbi/locode-runtime-components/dropdown-scrollbars.css';
 import { useAntdLocale } from '@shenbi/i18n';
+import { applyLocodeFavicon } from '@shenbi/editor-ui';
 import { bootstrapWorkspaceLocale } from '../../preview/src/bootstrap-locale';
 import { useWorkbenchAntdTheme } from '../../preview/src/useWorkbenchAntdTheme';
 import { App } from './App';
 import { resolveLocodeShellWorkspaceId } from './locode/context';
+applyLocodeFavicon();
+
 const container = document.getElementById('root');
 
 if (!container) {

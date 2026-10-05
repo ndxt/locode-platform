@@ -1130,12 +1130,15 @@ function PreviewShellAppContent({
     ],
   );
 
-  // Sync browser tab title with project name
+  const browserTitleName = isExplicitAdminEntry
+    ? (tenantOptions.find((tenant) => tenant.topUnit === (selectedTopUnit ?? topUnit))
+        ?.tenantName ?? tenantName)
+    : (title ?? getProjectDisplayName(projectState.activeProjectConfig));
+
   useEffect(() => {
-    const displayName = title ?? getProjectDisplayName(projectState.activeProjectConfig);
-    const titleSuffix = import.meta.env.DEV ? '本地开发' : '乐扣 IDE';
-    document.title = displayName ? `${displayName} — ${titleSuffix}` : titleSuffix;
-  }, [projectState.activeProjectConfig, title]);
+    const displayName = browserTitleName?.trim();
+    document.title = displayName ? `${displayName} - 乐扣智能平台` : '乐扣智能平台';
+  }, [browserTitleName]);
   const vfs = useMemo<VirtualFileSystemAdapter>(
     () => vfsAdapter ?? new IndexedDBFileSystemAdapter(),
     [vfsAdapter],
