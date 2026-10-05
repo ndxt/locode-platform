@@ -1,3 +1,17 @@
+# 当前交接 2026-10-05（I145）
+
+当前8/41子项、原legal-draft1/20、全部父项0、11字段仅存储层。I145=145干预/125Codex20human，Trace63；完整scope1业务row11qty5/0flow，原15/12/41/20/7/4/11/18账本/预期2实例不变。[当前完整未完成增量](p16-p17-current-local-unfinished-report.md) / [机器矩阵](p16-p17-current-local-unfinished-report.json)；P07/P15原件不改。
+
+R05-01经原A当前N1前缀/状态筛选+page1/page2完整只读11GET独审通过，7→8；不推任意多行/第二非空页/FOREIGN/B-U/nativeowner-query、整R05/API/页面通过。P16真实15ordinary/273533ms自然checkpoint，自动compact377→279另计；两Edit+合法paths-onlystage/commit草稿155行为保存，发布仍139/rawmoduleNULL。ROOT误引外部stdio module字段，不是作者漏不支持参数或后台吞显式值。reason169>150/inspect缺失/fullledgerexactunknown保留。新P18仅prepared未Go/派发，不登记I146/Trace64；继续原SID真正作者与最窄正规模块元数据合同改善，不能手写业务定义。
+
+同I144真实delta63成本已闭合，当前628004B/491records/sha6bb753...只追加2disposal无新usage；原路径/混合size守卫失败零成本写保留。15ordinary/15host成功，cacheCreation缺15/compactionusage/request-turn缺1/backend/fullrun/节省null，不重封旧57–62或累计推总。sealedbatch16保持c058...；新报告input hash仅私有pre-registration快照，不伪当前共享hash。
+
+原本机后台34504/3100保持，portal8890/frontend34500；原SID同18ledger、279messages、ROOTfreshStop4零/无在途证据保持。host新Trace5c与持久settingsbf不同原因unknown，不能伪相同或换SID。当前记录HEAD843373...是用户无关文档提交未读；89源码清单与JAR/core/3class加载证据分开，隔离指导/类型尚未新模型实传。T11正式139重开800与nullUI空白、T14办理/context、T08绑定/agree-B/错误缺口仍在，首次T07/流程闭门，不决定错绑pending/重提/第三实例/DBrollback推流程rollback。先本地必要成果验收，后公司UserD/TestOnt01真实HTTP；原公司unknown/ES等保持未完成，不宣称本地耗尽。
+
+---
+
+下文为I141及以前历史交接，最新以本I145段/当前报告为准。
+
 # 当前交接 2026-10-05（I141）
 
 原A真实T11正式表单DRAFT_EDIT已创建id11数量2并编辑为5；两发布普通/dde/run保存，完整scope0→1业务行/0flow、8服务端字段不变。仅R04-01与原legal-draft通过：当前7/41子检查、1/20原生例，全部父项0；11字段仅存储层通过，原15/12/41/20/7/4/11/18账本/预期2流程分母不变。A普通详情/本人筛选列表全11字段吻合；FOREIGN、owner隔离/完整分页与R06终态守卫仍未完成。[当前P15差量](p15-original-A-T11-DRAFT_EDIT-runtime-review.md) / [接续报告](p14-current-local-continuation-report.md)。

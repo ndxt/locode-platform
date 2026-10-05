@@ -1,0 +1,267 @@
+{
+  "schemaVersion": 1,
+  "kind": "actual_original_SID_single_target_T11_public_guidance_probe",
+  "preparedOnly": false,
+  "runId": "local-20261003-143730-6fb2",
+  "sessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+  "batchId": "B-P03-T11-ACTION-CONTEXT-GUIDANCE-PROBE",
+  "targetIds": [
+    "T11"
+  ],
+  "status": "native-batch-checkpoint-draft-behavior-saved-module-gate-uncompleted-stop-dependent-work",
+  "actualStartedAt": "2026-10-05T02:08:36.309Z",
+  "actualTerminalAt": "2026-10-05T02:13:09.842Z",
+  "nativeTraceId": "trace_5fa46bc3-dc8c-48aa-b812-2ce21d57e0ff",
+  "nativeRunId": "run_d58b1f90-3e1e-4c1c-b08f-b2b5514d6002",
+  "terminal": {
+    "name": "agent.run.completed",
+    "at": "2026-10-05T02:13:09.842Z",
+    "source": "core.runtime",
+    "sourceSequence": 184,
+    "stopReason": "batch_checkpoint"
+  },
+  "nativeRunWallTimeMs": 273533,
+  "budget": {
+    "maxCompletedOrdinary": 15,
+    "maxWallMinutes": 10,
+    "completedOrdinary": 15,
+    "ordinaryFailed": 0,
+    "ordinaryOpen": 0,
+    "requestResult": "passed-at15-boundary",
+    "wallResult": "passed",
+    "nativeCheckpointReasonMaxChars": 150,
+    "nativeCheckpointReasonChars": 169,
+    "nativeCheckpointReasonResult": "failed",
+    "inspectResult": "missing"
+  },
+  "sourceBinding": {
+    "primaryRecordHead": "9f5acc3410601e6a5607f6f168353abd5c3ade6f",
+    "commonGuidanceCommit": "0dada5d876a2afe722a81ec5a9baf494965fd1d4",
+    "commonGuidanceIsolatedWorktree": true,
+    "primaryRuntimeDescriptorOrSkillLoaded": false,
+    "actualNewContractTransport": "originalSID nativeuser explicit2011character prompt, exactfragment after1075 locode-context prefix",
+    "promptFile": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p16-current-T11-snapshot-guidance.prompt.actual-20261005-01.md",
+      "sha256": "2d1af89294ecc374bd430180c05c7996e3de35018be177fdc5ce33bb9fb7de86"
+    },
+    "nativeUserMessage": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p16-current-T11-new-guidance-native-user-message.actual-20261005-01.json",
+      "sha256": "64e1dee7497b74ce63a7c15390630ee322720df5be362a79e13f545b61227eee"
+    },
+    "backendRestarted": false,
+    "priorGatewayJARCore3ClassRuntimeEvidenceNotReplacedBySourceHead": true
+  },
+  "actualRootGo": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p16-current-T11-snapshot-guidance.root-go.actual-20261005-01.json",
+    "sha256": "e6c0b84b0282952ccf8b1a471b1160983a02e139fd2520967a8d9d405baac243"
+  },
+  "sourceGuidanceDelivery": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-action-state-snapshot-guidance-delivery.actual-20261005-01.json",
+    "sha256": "1835c4b71494cb9bd01481dc1d9d70fb43915a3d7f107c0a4fec8524046ec324"
+  },
+  "actualTarget": {
+    "pageId": "76f952016774f7347f9a25",
+    "filePath": "/workspace/T11_领用申请表单.page.json",
+    "tenant": "Tydmpovh",
+    "applicationId": "SC6FB2",
+    "moduleId": "TUU-VzJYL-_uUWQzXXau7A"
+  },
+  "newNativeEvidence": {
+    "newMessages": 31,
+    "currentMessageLength": 279,
+    "baselineMessageLength": 377,
+    "compactionCompleted": 1,
+    "compactionUsage": null,
+    "ledgerSummaryTotal": 18,
+    "fullLedgerExact": null,
+    "modelSettingsUnchanged": "ROOT observation; originalmodel/effort/native-thinking/subagents retained",
+    "evidence": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p16-current-T11-new-native-message-delta.actual-20261005-01.json",
+      "sha256": "8840a2f9a9df6d3bd1d587d8bb95bd70058455987b26fca84e690352538bcd6e"
+    },
+    "toolRegistryFingerprintObservation": {
+      "traceContextDistinct": [
+        "fnv1a-673244e6"
+      ],
+      "nativeUserMetadata": "fnv1a-673244e6",
+      "freshPersistedSettings": "fnv1a-673244e6",
+      "noGeneralSettingsDriftClaim": true
+    },
+    "hostObservation": {
+      "traceContextDistinct": [
+        "host_5c7f3698-b389-400e-8497-ea61831f72a9"
+      ],
+      "freshPersistedSettings": "host_bf506625-4856-4fe6-b84d-9c3113209d20",
+      "source": "Current wholeSID proof vs Tracecontext, not equal surfaces",
+      "cause": "unknown",
+      "newSID": false,
+      "ROOTAuthorTabReloadGoto": false
+    }
+  },
+  "authorToolProgress": {
+    "directEdits": 2,
+    "directEditStageOrderDeviationRetained": true,
+    "automaticDirectEditPersistenceObserved": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p16-current-T11-edit-mid-readback.actual-20261005-01.json",
+      "sha256": "8bc67e9fa1c818aa248e0e920622126a3095a3ef4fef8c9c4fdb7de578bf743a"
+    },
+    "validationCalls": 2,
+    "diffCalls": 1,
+    "stageCalls": 1,
+    "commitCalls": 1,
+    "stageArguments": {
+      "paths": [
+        "/workspace/T11_领用申请表单.page.json"
+      ]
+    },
+    "moduleArgumentSupplied": false,
+    "stageId": "locode-stage-muum77x2-87747c2a9783a8",
+    "commitRevision": "155",
+    "published": false,
+    "toolReceiptsOnlyNotAcceptance": true,
+    "nativeRawReadModuleId": null,
+    "evidence": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p16-current-T11-native-stage-commit-and-contract-review.actual-20261005-01.json",
+      "sha256": "ad0198b4525e2391a53c170a50c9b17c1a931a1cc57557bf39da8a1a35539ab6"
+    },
+    "stageContract": "Actualembeddedstage supports paths-only; outerartifacts.moduleId unsupported, Rootoldpromptmisreference retained"
+  },
+  "checkpoint": {
+    "reason": "T11修复已存：initPage显式传recordId给loadDetail，GET用params.recordId；validate/diff/stage一次commit rev155，同ID读回一致。阻塞：当前stage/commit合同无moduleId入参，raw.moduleId仍null，模块归属未落，unfinished。",
+    "reasonChars": 169,
+    "maxReasonChars": 150,
+    "reasonWithinLimit": false,
+    "inspectMissing": true,
+    "fullTaskComplete": false,
+    "summaryTotal18": true,
+    "nativeSettled": false
+  },
+  "independentReadback": {
+    "evidence": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p16-current-T11-independent-draft155-readback.actual-20261005-01.json",
+      "sha256": "d1d4feec4c642ba94f73c3f673b1956b9836a05c0bfb306e41749cede3881b08"
+    },
+    "revision": "155",
+    "draftDigest": "5d0cb8200ca0118eaa35cb4ac42d2fa09a2e1e6e7ca5cc41aacb7761315e20d9",
+    "publishedRevision": "139",
+    "publishedDigest": "1f25e0d885d0aaae5100d8358275300fcc120d4136b84bb4335462d68cf63cb3",
+    "status": "modified",
+    "moduleId": null,
+    "currentBusinessRows": 1,
+    "currentWorkflowInstances": 0,
+    "exactExistingFixture11Qty5": true,
+    "onlySavedBehaviorChange": "initPage explicit recordId ->loadDetail methodparam -> GETparams; lastUpdateTime changed",
+    "publicationOrBusinessAcceptancePromoted": false
+  },
+  "nativeTerminalObservation": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p16-new-Trace63-native-terminal-independent-observation.actual-20261005-01.json",
+    "sha256": "687f38ae8316fc9840ee47ad34a45420de2563ca9350b96f048b9c59817a8e70"
+  },
+  "rawStageCommitContractReview": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p16-current-T11-native-stage-commit-and-contract-review.actual-20261005-01.json",
+    "sha256": "ad0198b4525e2391a53c170a50c9b17c1a931a1cc57557bf39da8a1a35539ab6"
+  },
+  "acceptance": {
+    "currentPassedSubchecks": 7,
+    "subchecksTotal": 41,
+    "nativeCasesPassed": 1,
+    "nativeCasesTotal": 20,
+    "newPasses": 0,
+    "parentsPassed": 0,
+    "fieldStorageDimensionPassed": 11,
+    "firstT07GateOpen": false,
+    "T14Whole": "uncompleted",
+    "T08Gaps": "binding/version/agree-B/error-response retained",
+    "wholeT11": "unverified",
+    "wholeAcceptance": "unverified"
+  },
+  "stopDependentWork": {
+    "moduleStillNull": true,
+    "newPublish": false,
+    "additionalModelDispatch": false,
+    "repeatUnchangedRepair": false,
+    "ownerModuleCause": "Correct public schema/guidance for supported root.content.moduleId only if independentreview confirms; currentpaths-only stage was legal. No unchanged probe/publish or unsupportedartifactmodule assertion."
+  },
+  "costClosurePending": true,
+  "costCollectorExecuted": false,
+  "freshWholeSessionClosurePending": false,
+  "priorCurrentFullMatrix": {
+    "path": "p15-original-A-T11-DRAFT_EDIT-runtime-review.json",
+    "sha256": "429c2481140845634593d78f00f4471fcc7982dfb3a16bfb66b76bea5a96f25b"
+  },
+  "operations": {
+    "rootBusinessDefinitionWrites": 0,
+    "newBusinessPOSTs": 0,
+    "workflowStarts": 0,
+    "workflowDecisions": 0,
+    "ordinaryGatewayCalls": 0,
+    "newPublications": 0
+  },
+  "refs": {
+    "go": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p16-current-T11-snapshot-guidance.root-go.actual-20261005-01.json",
+      "sha256": "e6c0b84b0282952ccf8b1a471b1160983a02e139fd2520967a8d9d405baac243"
+    },
+    "prompt": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p16-current-T11-snapshot-guidance.prompt.actual-20261005-01.md",
+      "sha256": "2d1af89294ecc374bd430180c05c7996e3de35018be177fdc5ce33bb9fb7de86"
+    },
+    "nativeUser": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p16-current-T11-new-guidance-native-user-message.actual-20261005-01.json",
+      "sha256": "64e1dee7497b74ce63a7c15390630ee322720df5be362a79e13f545b61227eee"
+    },
+    "nativeDelta": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p16-current-T11-new-native-message-delta.actual-20261005-01.json",
+      "sha256": "8840a2f9a9df6d3bd1d587d8bb95bd70058455987b26fca84e690352538bcd6e"
+    },
+    "mid": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p16-current-T11-edit-mid-readback.actual-20261005-01.json",
+      "sha256": "8bc67e9fa1c818aa248e0e920622126a3095a3ef4fef8c9c4fdb7de578bf743a"
+    },
+    "post": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p16-current-T11-independent-draft155-readback.actual-20261005-01.json",
+      "sha256": "d1d4feec4c642ba94f73c3f673b1956b9836a05c0bfb306e41749cede3881b08"
+    },
+    "terminal": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p16-new-Trace63-native-terminal-independent-observation.actual-20261005-01.json",
+      "sha256": "687f38ae8316fc9840ee47ad34a45420de2563ca9350b96f048b9c59817a8e70"
+    },
+    "guidance": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p15-action-state-snapshot-guidance-delivery.actual-20261005-01.json",
+      "sha256": "1835c4b71494cb9bd01481dc1d9d70fb43915a3d7f107c0a4fec8524046ec324"
+    },
+    "freshWholeSID": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p16-current-T11-fresh-native-idle-closure.actual-20261005-01.json",
+      "sha256": "06f03241c4b1471678088cb6115f5856e0e52b414ce95543a520fd0343b362f9"
+    },
+    "owningContractCorrection": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p16-current-T11-embedded-stage-contract-correction-review.actual-20261005-01.json",
+      "sha256": "b0dec5bf375071bb0a82d7bb75a3604fc5e5ae3d6b1b9ff995ae125a0ea0218b"
+    },
+    "normalizedCostAdmissionClosure": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p16-current-T11-native-cost-admission-closure.actual-20261005-01.json",
+      "sha256": "9db22a288b83dbd9262d61210fbbeb3a805460340d51194b375f0abe57573c65"
+    }
+  },
+  "correctedOwningContractCause": {
+    "stagePathsOnlyLegitimate": true,
+    "ROOTMisreferencedExternalStdioContract": true,
+    "unsupportedModuleArgumentNotAuthorFault": true,
+    "moduleStillNULLAuthoritative": true,
+    "backendSwallowedExplicitModuleFalse": true,
+    "rootContentModuleCurrentlyMissing": true,
+    "sourceAndBoundaryEvidence": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p16-current-T11-embedded-stage-contract-correction-review.actual-20261005-01.json",
+      "sha256": "b0dec5bf375071bb0a82d7bb75a3604fc5e5ae3d6b1b9ff995ae125a0ea0218b"
+    },
+    "originalPreCorrectionFactsRetained": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p16-batch16-before-owning-contract-correction.actual-20261005-01.json",
+      "sha256": "2efaf63140a78a8bf850638aa8633e22bd153cdd0a92446a558b49b6639c45ea",
+      "originalRegisteredPath": "batch-16-p03-t11-action-context-guidance-probe.json"
+    }
+  },
+  "freshWholeSessionClosure": {
+    "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p16-current-T11-native-cost-admission-closure.actual-20261005-01.json",
+    "sha256": "9db22a288b83dbd9262d61210fbbeb3a805460340d51194b375f0abe57573c65"
+  }
+}

@@ -1,0 +1,1095 @@
+{
+  "schemaVersion": 1,
+  "kind": "current_complete_unfinished_acceptance_delta_through_I145_without_rewriting_historical_P07",
+  "runId": "local-20261003-143730-6fb2",
+  "recordedAt": "2026-10-05T02:48:37.424Z",
+  "status": "uncompleted-local-first-existing-artifact-acceptance-and-relevant-module-guidance-continuation",
+  "currentCounts": {
+    "through": "I145",
+    "total": 145,
+    "codex": 125,
+    "human": 20
+  },
+  "currentTraceIdentities": 63,
+  "frozenIdentity": {
+    "tenant": "Tydmpovh",
+    "application": "SC6FB2",
+    "module": "TUU-VzJYL-_uUWQzXXau7A",
+    "resource": "KIjh8CsqOwq93LPR6eux4w",
+    "schema": "shenbi_check_1003_6fb2",
+    "sessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+    "settings": "Max/zhipu/glm-5.3/anthropic/medium/native-thinkingon/ShenBisubagentsoff unchanged"
+  },
+  "frozenDenominators": {
+    "targets": 15,
+    "requirements": 12,
+    "subchecks": 41,
+    "nativeCases": 20,
+    "APIs": 7,
+    "pages": 4,
+    "fields": 11,
+    "ledgerItems": 18,
+    "expectedWorkflowInstances": 2
+  },
+  "currentPasses": {
+    "subchecks": 8,
+    "totalSubchecks": 41,
+    "nativeCases": 1,
+    "totalNativeCases": 20,
+    "parentTargets": 0,
+    "parentRequirements": 0,
+    "wholeAPIs": 0,
+    "wholePages": 0,
+    "storageDimensionFields": 11
+  },
+  "currentActualScope": {
+    "businessRows": 1,
+    "ownedDraftFixtureId": "11",
+    "quantity": 5,
+    "workflowInstances": 0,
+    "companyOriginalTwoInstancesNotLocalScope": true
+  },
+  "historicalFullMatrix": {
+    "json": {
+      "path": "p07-current-unfinished-report.json",
+      "sha256": "4fb357d97730a1df647b0d8c2c63953ae2b9cdf27abc0a96a7c639e85761860f"
+    },
+    "markdown": {
+      "path": "p07-current-unfinished-report.md",
+      "sha256": "ac44dcda04acbaff207a86b7f13af58cef15673d45214bf1697759d4616a0286"
+    },
+    "scope": "frozen historical full matrix throughI132; not rewritten or falsely current for newdraft/revisions/counters"
+  },
+  "priorAcceptedOriginalForm": {
+    "json": {
+      "path": "p15-original-A-T11-DRAFT_EDIT-runtime-review.json",
+      "sha256": "429c2481140845634593d78f00f4471fcc7982dfb3a16bfb66b76bea5a96f25b"
+    },
+    "markdown": {
+      "path": "p15-original-A-T11-DRAFT_EDIT-runtime-review.md",
+      "sha256": "df34dc3c804fe421f24d5856671fea6994f9892badcc15a2243039be62f540a7"
+    },
+    "scope": "accepted originalA form create/edit and retainedreopen800; original layer unchanged"
+  },
+  "currentMatrix": {
+    "targets": [
+      {
+        "id": "T01",
+        "kind": "ontology",
+        "result": "unverified",
+        "contentResult": "passed",
+        "runtimeResult": "unverified",
+        "freshness": "current"
+      },
+      {
+        "id": "T02",
+        "kind": "table",
+        "result": "unverified",
+        "contentResult": "unverified",
+        "runtimeResult": "unverified",
+        "freshness": "current"
+      },
+      {
+        "id": "T03",
+        "kind": "save-api",
+        "result": "unverified",
+        "contentResult": "unverified",
+        "runtimeResult": "unverified",
+        "freshness": "current-publication-observation-business-unverified"
+      },
+      {
+        "id": "T04",
+        "kind": "own-list-api",
+        "result": "unverified",
+        "contentResult": "unverified",
+        "runtimeResult": "unverified",
+        "freshness": "current-publication-observation-business-unverified"
+      },
+      {
+        "id": "T05",
+        "kind": "own-detail-api",
+        "result": "unverified",
+        "contentResult": "unverified",
+        "runtimeResult": "unverified",
+        "freshness": "current-publication-observation-business-unverified"
+      },
+      {
+        "id": "T06",
+        "kind": "review-detail-api",
+        "result": "unverified",
+        "contentResult": "unverified",
+        "runtimeResult": "unverified",
+        "freshness": "current-publication-observation-business-unverified"
+      },
+      {
+        "id": "T07",
+        "kind": "submit-api",
+        "result": "unverified",
+        "contentResult": "unverified",
+        "runtimeResult": "unverified",
+        "freshness": "current-publication-observation-business-unverified"
+      },
+      {
+        "id": "T08",
+        "kind": "approve-api",
+        "result": "unverified",
+        "contentResult": "unverified",
+        "runtimeResult": "unverified",
+        "freshness": "current-publication-observation-business-unverified"
+      },
+      {
+        "id": "T09",
+        "kind": "reject-api",
+        "result": "unverified",
+        "contentResult": "unverified",
+        "runtimeResult": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "T10",
+        "kind": "flow",
+        "result": "unverified",
+        "contentResult": "unverified",
+        "runtimeResult": "unverified",
+        "freshness": "current"
+      },
+      {
+        "id": "T11",
+        "kind": "form-page",
+        "result": "unverified",
+        "contentResult": "unverified",
+        "runtimeResult": "unverified",
+        "freshness": "current-publication-observation-business-unverified"
+      },
+      {
+        "id": "T12",
+        "kind": "list-page",
+        "result": "unverified",
+        "contentResult": "unverified",
+        "runtimeResult": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "T13",
+        "kind": "detail-page",
+        "result": "unverified",
+        "contentResult": "unverified",
+        "runtimeResult": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "T14",
+        "kind": "review-page",
+        "result": "unverified",
+        "contentResult": "unverified",
+        "runtimeResult": "unverified",
+        "freshness": "current-publication-observation-business-unverified"
+      },
+      {
+        "id": "T15",
+        "kind": "mapping",
+        "result": "unverified",
+        "contentResult": "unverified",
+        "runtimeResult": "unverified",
+        "freshness": "unknown"
+      }
+    ],
+    "requirements": [
+      {
+        "id": "R01",
+        "result": "unverified",
+        "freshness": "unknown",
+        "subcheckIds": [
+          "R01-01",
+          "R01-02",
+          "R01-03"
+        ]
+      },
+      {
+        "id": "R02",
+        "result": "unverified",
+        "freshness": "current",
+        "subcheckIds": [
+          "R02-01",
+          "R02-02",
+          "R02-03"
+        ]
+      },
+      {
+        "id": "R03",
+        "result": "unverified",
+        "freshness": "current",
+        "subcheckIds": [
+          "R03-01",
+          "R03-02",
+          "R03-03",
+          "R03-04"
+        ]
+      },
+      {
+        "id": "R04",
+        "result": "unverified",
+        "freshness": "unknown",
+        "subcheckIds": [
+          "R04-01",
+          "R04-02",
+          "R04-03"
+        ]
+      },
+      {
+        "id": "R05",
+        "result": "unverified",
+        "freshness": "unknown",
+        "subcheckIds": [
+          "R05-01",
+          "R05-02",
+          "R05-03"
+        ]
+      },
+      {
+        "id": "R06",
+        "result": "unverified",
+        "freshness": "unknown",
+        "subcheckIds": [
+          "R06-01",
+          "R06-02",
+          "R06-03"
+        ]
+      },
+      {
+        "id": "R07",
+        "result": "unverified",
+        "freshness": "unknown",
+        "subcheckIds": [
+          "R07-01",
+          "R07-02",
+          "R07-03",
+          "R07-04"
+        ]
+      },
+      {
+        "id": "R08",
+        "result": "unverified",
+        "freshness": "unknown",
+        "subcheckIds": [
+          "R08-01",
+          "R08-02",
+          "R08-03",
+          "R08-04"
+        ]
+      },
+      {
+        "id": "R09",
+        "result": "unverified",
+        "freshness": "unknown",
+        "subcheckIds": [
+          "R09-01",
+          "R09-02",
+          "R09-03",
+          "R09-04"
+        ]
+      },
+      {
+        "id": "R10",
+        "result": "unverified",
+        "freshness": "unknown",
+        "subcheckIds": [
+          "R10-01",
+          "R10-02",
+          "R10-03"
+        ]
+      },
+      {
+        "id": "R11",
+        "result": "unverified",
+        "freshness": "unknown",
+        "subcheckIds": [
+          "R11-01",
+          "R11-02",
+          "R11-03",
+          "R11-04"
+        ]
+      },
+      {
+        "id": "R12",
+        "result": "unverified",
+        "freshness": "unknown",
+        "subcheckIds": [
+          "R12-01",
+          "R12-02",
+          "R12-03"
+        ]
+      }
+    ],
+    "subchecks": [
+      {
+        "id": "R01-01",
+        "requirementId": "R01",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "R01-02",
+        "requirementId": "R01",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "R01-03",
+        "requirementId": "R01",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "R02-01",
+        "requirementId": "R02",
+        "result": "passed",
+        "freshness": "current"
+      },
+      {
+        "id": "R02-02",
+        "requirementId": "R02",
+        "result": "passed",
+        "freshness": "current"
+      },
+      {
+        "id": "R02-03",
+        "requirementId": "R02",
+        "result": "unverified",
+        "freshness": "current"
+      },
+      {
+        "id": "R03-01",
+        "requirementId": "R03",
+        "result": "passed",
+        "freshness": "current"
+      },
+      {
+        "id": "R03-02",
+        "requirementId": "R03",
+        "result": "passed",
+        "freshness": "current"
+      },
+      {
+        "id": "R03-03",
+        "requirementId": "R03",
+        "result": "passed",
+        "freshness": "current"
+      },
+      {
+        "id": "R03-04",
+        "requirementId": "R03",
+        "result": "unverified",
+        "freshness": "current"
+      },
+      {
+        "id": "R04-01",
+        "requirementId": "R04",
+        "result": "passed",
+        "freshness": "current",
+        "resultScope": "passed-current-specific-child"
+      },
+      {
+        "id": "R04-02",
+        "requirementId": "R04",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "R04-03",
+        "requirementId": "R04",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "R05-01",
+        "requirementId": "R05",
+        "result": "passed",
+        "freshness": "current",
+        "resultScope": "passed-current-entire-independently-known-owned-N1-dataset-only"
+      },
+      {
+        "id": "R05-02",
+        "requirementId": "R05",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "R05-03",
+        "requirementId": "R05",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "R06-01",
+        "requirementId": "R06",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "R06-02",
+        "requirementId": "R06",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "R06-03",
+        "requirementId": "R06",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "R07-01",
+        "requirementId": "R07",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "R07-02",
+        "requirementId": "R07",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "R07-03",
+        "requirementId": "R07",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "R07-04",
+        "requirementId": "R07",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "R08-01",
+        "requirementId": "R08",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "R08-02",
+        "requirementId": "R08",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "R08-03",
+        "requirementId": "R08",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "R08-04",
+        "requirementId": "R08",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "R09-01",
+        "requirementId": "R09",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "R09-02",
+        "requirementId": "R09",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "R09-03",
+        "requirementId": "R09",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "R09-04",
+        "requirementId": "R09",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "R10-01",
+        "requirementId": "R10",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "R10-02",
+        "requirementId": "R10",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "R10-03",
+        "requirementId": "R10",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "R11-01",
+        "requirementId": "R11",
+        "result": "passed",
+        "freshness": "current"
+      },
+      {
+        "id": "R11-02",
+        "requirementId": "R11",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "R11-03",
+        "requirementId": "R11",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "R11-04",
+        "requirementId": "R11",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "R12-01",
+        "requirementId": "R12",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "R12-02",
+        "requirementId": "R12",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "R12-03",
+        "requirementId": "R12",
+        "result": "unverified",
+        "freshness": "unknown"
+      }
+    ],
+    "nativeCases": [
+      {
+        "id": "legal-draft",
+        "result": "passed",
+        "freshness": "current",
+        "resultScope": "passed-current-original-native-case"
+      },
+      {
+        "id": "server-owned-fields",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "zero",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "negative",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "fraction",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "missing-quantity",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "blank-item",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "blank-purpose",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "owner-query",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "unauthorized-query",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "unauthorized-create",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "submit",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "duplicate-submit",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "self-approval",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "approve-double-terminal",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "repeat-approval",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "terminal-submit",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "terminal-create-update",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "reject-double-terminal",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "id": "repeat-rejection",
+        "result": "unverified",
+        "freshness": "unknown"
+      }
+    ],
+    "APIs": [
+      {
+        "targetId": "T03",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "targetId": "T04",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "targetId": "T05",
+        "result": "unverified",
+        "freshness": "current"
+      },
+      {
+        "targetId": "T06",
+        "result": "unverified",
+        "freshness": "current"
+      },
+      {
+        "targetId": "T07",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "targetId": "T08",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "targetId": "T09",
+        "result": "unverified",
+        "freshness": "unknown"
+      }
+    ],
+    "pages": [
+      {
+        "targetId": "T11",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "targetId": "T12",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "targetId": "T13",
+        "result": "unverified",
+        "freshness": "unknown"
+      },
+      {
+        "targetId": "T14",
+        "result": "unverified",
+        "freshness": "unknown"
+      }
+    ],
+    "fields": [
+      {
+        "id": "id",
+        "result": "passed",
+        "freshness": "current",
+        "resultScope": "raw-storage-dimension-comparison-only"
+      },
+      {
+        "id": "requestNo",
+        "result": "passed",
+        "freshness": "current",
+        "resultScope": "raw-storage-dimension-comparison-only"
+      },
+      {
+        "id": "itemName",
+        "result": "passed",
+        "freshness": "current",
+        "resultScope": "raw-storage-dimension-comparison-only"
+      },
+      {
+        "id": "quantity",
+        "result": "passed",
+        "freshness": "current",
+        "resultScope": "raw-storage-dimension-comparison-only"
+      },
+      {
+        "id": "purpose",
+        "result": "passed",
+        "freshness": "current",
+        "resultScope": "raw-storage-dimension-comparison-only"
+      },
+      {
+        "id": "applicantId",
+        "result": "passed",
+        "freshness": "current",
+        "resultScope": "raw-storage-dimension-comparison-only"
+      },
+      {
+        "id": "createdAt",
+        "result": "passed",
+        "freshness": "current",
+        "resultScope": "raw-storage-dimension-comparison-only"
+      },
+      {
+        "id": "status",
+        "result": "passed",
+        "freshness": "current",
+        "resultScope": "raw-storage-dimension-comparison-only"
+      },
+      {
+        "id": "flowInstId",
+        "result": "passed",
+        "freshness": "current",
+        "resultScope": "raw-storage-dimension-comparison-only"
+      },
+      {
+        "id": "decision",
+        "result": "passed",
+        "freshness": "current",
+        "resultScope": "raw-storage-dimension-comparison-only"
+      },
+      {
+        "id": "reviewedAt",
+        "result": "passed",
+        "freshness": "current",
+        "resultScope": "raw-storage-dimension-comparison-only"
+      }
+    ]
+  },
+  "matrixScope": "Current summary states derived from authorizedm/q plus onlyP16/P17real delta; unknown historical layers not reread or promoted",
+  "snapshotScope": {
+    "kind": "private-pre-registration-input-byte-pins-plus-real-delta",
+    "inputSnapshots": {
+      "run-manifest.json": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p16-p17-before-register-run-manifest.json",
+        "sha256": "8c5a23436ab94cb0f28644869babe3d35611637cb6c5016fbab1d54dc72ba279",
+        "originalRegisteredPath": "run-manifest.json",
+        "snapshotScope": "actual pre-registration shared bytes; not current post-registration file hash"
+      },
+      "quality-summary.json": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p16-p17-before-register-quality-summary.json",
+        "sha256": "3540c03643fad58a8ed823e62df7f6afa715aa2df2d9a316890a593dad58f452",
+        "originalRegisteredPath": "quality-summary.json",
+        "snapshotScope": "actual pre-registration shared bytes; not current post-registration file hash"
+      },
+      "priority-plan-checkpoint-20261004.json": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p16-p17-before-register-priority-plan-checkpoint-20261004.json",
+        "sha256": "0c92091e8ecb377bd7b59617ef6ad35400ce20e541675aabc2bb4a53dfbab088",
+        "originalRegisteredPath": "priority-plan-checkpoint-20261004.json",
+        "snapshotScope": "actual pre-registration shared bytes; not current post-registration file hash"
+      }
+    },
+    "notCurrentSharedOutputHashes": true
+  },
+  "P16": {
+    "immutableBatch": {
+      "path": "batch-16-p03-t11-action-context-guidance-probe.json",
+      "sha256": "c058af0f693411d06524f359803ef126a362d610bde3bedeb043c6def6d19408"
+    },
+    "ordinaryRequests": 15,
+    "wallMs": 273533,
+    "compaction1SeparatelyCounted": true,
+    "reason169Over150": true,
+    "inspectMissing": true,
+    "currentDraft155": "5d0cb8200ca0118eaa35cb4ac42d2fa09a2e1e6e7ca5cc41aacb7761315e20d9",
+    "published139": "1f25e0d885d0aaae5100d8358275300fcc120d4136b84bb4335462d68cf63cb3",
+    "moduleId": null,
+    "correctedCause": "Currentembeddedstage legitimately accepts paths-only. ROOT oldprompt misreferenced externalstdio artifacts/moduleId contract; no author unsupportedparameter omission or swallowed explicit backendmodule proven. Currenthydrateddocroot hasnomodule; schema/guidance normalization is isolated and not runtime deployed.",
+    "bodyBehaviorSaved": "initPage passesrecordId ->loadDetail methodparam ->GET params saveddraft only",
+    "newPasses": 0,
+    "fullLedgerExact": null,
+    "fullTaskComplete": false,
+    "compactionMessage377to279": true,
+    "ledger18RetainedCountOnly": true,
+    "sourceRecordHeadAtProbe": "9f5acc3410601e6a5607f6f168353abd5c3ade6f",
+    "commonGuidanceIsolatedCommit": "0dada5d876a2afe722a81ec5a9baf494965fd1d4",
+    "primaryDescriptorSkillHotLoaded": false,
+    "actualNativeGuidanceExactFragment2011": true,
+    "nativeContextPrefix1075": true
+  },
+  "P17": {
+    "interventionId": "I145",
+    "actual": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p17-original-A-R05-01-prefix-filter-pagination.actual-20261005-01.json",
+      "sha256": "8c29a9e586f128adfc52294572d1050bddcfdac3ffb325af6db6056ce399df9b"
+    },
+    "independentReview": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p17-original-A-R05-01-independent-grading.actual-20261005-01.json",
+      "sha256": "32f730dedfd2800d0eed374f6b8a4d25f023ef96507b36d7f04b5959959fa39b"
+    },
+    "readonlyGETs": 11,
+    "ordinaryT04GETs": 4,
+    "grade": {
+      "subcheckId": "R05-01",
+      "result": "passed-current-dataset-N1",
+      "basis": "Frozen R05-01 requires owner detail/list, name/status filters and complete pagination; no frozen minimum N>1. This proves the entire current independently known owned N=1 dataset only.",
+      "assertions": {
+        "genuineOriginalUserA": true,
+        "T05DetailAllElevenFieldsAndStrictNull": true,
+        "T04FullNameMatchingListReused": true,
+        "prefixNotContainsContract": true,
+        "prefixPage1ExactRowAndTotal1": true,
+        "prefixPage2EmptySameTotal1": true,
+        "nonmatchingNameEmptyTotal0": true,
+        "nonmatchingApprovedStatusEmptyTotal0": true,
+        "completeCurrentScopedOwnedRowsExhausted": true,
+        "paginationDescriptorInputsHonored": true,
+        "sourcePublication145147Unchanged": true,
+        "fullBusinessAndFlowScopeUnchanged": true,
+        "businessFlowArtifactModelWrites0": true
+      },
+      "dataScope": {
+        "role": "original DRAFT_EDIT",
+        "safeId": "11",
+        "quantity": 5,
+        "ownedRows": 1,
+        "flows": 0,
+        "multirowBehaviorVerified": false,
+        "secondNonemptyPageVerified": false
+      }
+    },
+    "otherResultsRetained": {
+      "R05Parent": "unverified",
+      "R05_02ForeignIsolation": "unverified",
+      "R05_03BU": "unverified",
+      "T04WholeAPI": "unverified",
+      "T05WholeAPI": "unverified",
+      "T12Page": "unverified",
+      "R08AllSeven": "unverified",
+      "arbitraryMultirowOrCrossOwnerPaging": "unverified"
+    },
+    "childOnlyPass": "R05-01",
+    "nativeOwnerQuery": "unverified-FOREIGN-absent",
+    "multirowBehavior": false,
+    "secondNonemptyPage": false
+  },
+  "cost63": {
+    "actual": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/cost-increment63-p16-T11-action-context-guidance-trace_5fa46bc3-dc8c-48aa-b812-2ce21d57e0ff.json",
+      "sha256": "ef4b172fe2f7edc62c276f558d1a66a469b59396da6c71683d7566054826ae13"
+    },
+    "actualGo": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p16-current-T11-cost63.root-go.v02.actual-20261005-01.json",
+      "sha256": "7ff22125e6fd86cc0ced4767f13f206e30b0f4ab987bb1a01fe2c3386b52538f"
+    },
+    "stableLateTail": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p16-Trace63-late-disposal-tail-and-stable-cost-snapshot.actual-20261005-01.json",
+      "sha256": "db32ebf7f1d009a5cecd941c9a792b9764369b1a24872e2899f97ee0f03fbab5"
+    },
+    "normalizedAdmission": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p16-current-T11-native-cost-admission-closure.v02.actual-20261005-01.json",
+      "sha256": "d3eb1b76955c2e5b6a1d160da9d133d89c08813774bd4b1996f6b12c43d9c142"
+    },
+    "metadata": {
+      "path": "D:/projects/centit/locode-platform/locode-www/.agent-runtime/traces/2026-10-05/trace_5fa46bc3-dc8c-48aa-b812-2ce21d57e0ff.jsonl",
+      "sha256": "6bb753807ef9b25add5f2f74feb0c703c1876bf534baf08582162eef302ee4a7",
+      "bytes": 628004,
+      "records": 491,
+      "partialTrailingRecord": false
+    },
+    "ordinary": {
+      "started": 15,
+      "completed": 15,
+      "failed": 0,
+      "open": 0,
+      "conflictingTerminal": 0,
+      "terminalWithoutStarted": 0,
+      "repeatedStateEvents": 0,
+      "completionUsageConflicts": 0,
+      "missingIdentityEvents": {
+        "started": 0,
+        "completed": 0,
+        "failed": 0
+      },
+      "completedEventsWithoutUsage": 0
+    },
+    "hostTools": {
+      "executionAttempts": 15,
+      "terminalExecutedTrue": 15,
+      "terminalExecutedFalse": 0,
+      "rejectedOrDeferred": 0,
+      "deferred": 0,
+      "unavailable": 0,
+      "succeeded": 15,
+      "failed": 0,
+      "open": 0,
+      "terminalExecutionUnknown": 0,
+      "terminalWithoutAttempt": 0,
+      "repeatedStateEvents": 0,
+      "requestCountsFrom": "agent.turn.completed.data.toolCallCount",
+      "observedRequestedToolCalls": 14,
+      "coveredRequestTurns": 14,
+      "missingRequestTurns": 1,
+      "requestTurnsWithoutStarted": 0,
+      "requestEventsWithoutTurnId": 0,
+      "executionEventsWithoutToolUseId": 0,
+      "permissionDenied": 0,
+      "backendRoundTrips": null
+    },
+    "completeCompletedOrdinaryUsage": {
+      "input_tokens": 655727,
+      "output_tokens": 3576,
+      "cache_read_input_tokens": 1179136,
+      "cache_creation_input_tokens": null
+    },
+    "usageCoverage": [
+      {
+        "field": "input_tokens",
+        "observedSubtotal": 655727,
+        "coveredCompletedEvents": 15,
+        "missingCompletedEvents": 0,
+        "providerFieldUnavailable": null,
+        "completeTotal": 655727
+      },
+      {
+        "field": "output_tokens",
+        "observedSubtotal": 3576,
+        "coveredCompletedEvents": 15,
+        "missingCompletedEvents": 0,
+        "providerFieldUnavailable": null,
+        "completeTotal": 3576
+      },
+      {
+        "field": "cache_read_input_tokens",
+        "observedSubtotal": 1179136,
+        "coveredCompletedEvents": 15,
+        "missingCompletedEvents": 0,
+        "providerFieldUnavailable": null,
+        "completeTotal": 1179136
+      },
+      {
+        "field": "cache_creation_input_tokens",
+        "observedSubtotal": 0,
+        "coveredCompletedEvents": 0,
+        "missingCompletedEvents": 15,
+        "providerFieldUnavailable": null,
+        "completeTotal": null
+      }
+    ],
+    "compaction": {
+      "completed": 1,
+      "eventReferences": [
+        {
+          "at": "2026-10-05T02:10:04.722Z",
+          "source": "core.runtime",
+          "sourceSequence": 31,
+          "modelRequestId": "model_6ed208cb-2bbe-4069-9d6f-80e90745d00e"
+        }
+      ],
+      "attributableUsage": null,
+      "usageFieldCoverage": null,
+      "countingScope": "Maintenance events separate from ordinary model.turn identity counts; no attributable compaction usage inferred."
+    },
+    "requestedToolCalls": null,
+    "missingRequestTurns": 1,
+    "backendRoundTrips": null,
+    "permissionsAreOpaqueNotNewHuman": true,
+    "guardFailuresRetained": [
+      {
+        "kind": "safePrivateJSON-backslash-path-rejected",
+        "costFileWritten": false
+      },
+      {
+        "kind": "mixed-early-bytes625890-and-currenthash628004-rejected",
+        "costFileWritten": false
+      }
+    ],
+    "old57To62Repacked": false,
+    "aggregateRecomputed": false,
+    "fullRunUsage": null,
+    "savingsPercent": null
+  },
+  "currentRecordHeadRelayedByROOT": "8433732523ffac07814ba1c211b4f096d6b535bf",
+  "userUnrelatedCommitContentsNotRead": true,
+  "sourceBoundary": "89inventorypins are not allruntime-loaded evidence; originalP01JAR/embeddedcore/3classes and deployedcode346remain the witnessed runtime. Recordhead/sourceisolatedguidance and nativeprompt contract transport are distinct.",
+  "unfinished": {
+    "allParentItems": true,
+    "T11ReopenOnPublished139": "actualP15missing-idcode800 retained; saved155notpublished/reopennotretested",
+    "T11NullUI": "publishedform storednull displayblank authoredcontentpromise未产生 stillmissing",
+    "T11Module": "rawcurrentNULL",
+    "T14": "sameIDrepairuncompleted/publishedhuman152notfullacceptance",
+    "T08": "version/node binding/agree-B/errorresponse gaps retained; no DBrollback-to-flowrollback inference",
+    "T09_T12_T13_T14_T15": "no unchanged faileddispatch; existingfailed/loop/missingclosing evidence preserved",
+    "T03NegativeAndTerminalGuards": "firstP12zero800stopped; remaining15negativecases uncalled; approved/rejectedterminalchecks unverified",
+    "FOREIGN_BU_nativeOwnerQuery": "unverified",
+    "companyUserD_TestOnt01": "actualHTTPlogin/entry/ESwholehandling/originalunknown stillunclosed; local-firstno companybackend start",
+    "historicalLedger": "prior2statusdrifts/currentautomaticrollback/missinginspect/checkpoint205260/historyunknown/costcoverage retained"
+  },
+  "nextNecessaryActions": [
+    "Keep native owner-query/FOREIGN/B/U unverified; no new fixtures or multirow behavior inferred. Finish supported module-metadata guidance review and actualGo before one originalSID module-only repair; currentP18 prepared only, not dispatched.",
+    "Only after actualsupported module-metadata contract improvement and freshROOTGo may genuineShenBi sameIDone-target module-only repair occur; P18currentlyprepared0dispatch, no Trace64 or I146 preregistered",
+    "Do not publish currentdraft155 withmoduleNULL; preserve firstT07T14/actualcontext/T10version/T09/T08gates, expected2instances; do not decide badpending/resubmit/appendthirdinstance",
+    "Continue localnecessaryindependent acceptance whenfixtures/contractspermit; company laterunderUserD/TestOnt01realHTTP gate, without overriding originalunknown"
+  ],
+  "stopConditions": [
+    "firstmax_tokens without save/stage/commit progress stops expansion",
+    "3unchangedSkill/Read stops",
+    "15ordinarycompleted or10min boundary",
+    "moduleNULL orpublished/contextgate fails stops dependentpublish/flow",
+    "boundeddiagnosiswithoutclearcommonfix sealsblocker rather than unlimitedextension"
+  ],
+  "wholeAcceptance": "unverified",
+  "originalPlanCompleted": false,
+  "localWorkExhausted": false,
+  "finalTaskClosure": false,
+  "registrationOperations": {
+    "HTTP": 0,
+    "SQL": 0,
+    "UI": 0,
+    "model": 0,
+    "businessWrite": 0,
+    "sourceWrite": 0,
+    "protectedHistoryReadOrEdit": 0,
+    "Git": 0
+  },
+  "markdown": {
+    "path": "p16-p17-current-local-unfinished-report.md",
+    "sha256": "18fad3ff4ff8583adad7e45946c3fe88b6ace479423bd1a963c45d70ea51ea74"
+  }
+}
